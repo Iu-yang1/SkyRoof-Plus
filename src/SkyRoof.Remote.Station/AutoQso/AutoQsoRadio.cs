@@ -4,6 +4,12 @@ namespace SkyRoof.Remote.Station;
 
 internal sealed class AutoQsoRadio(DspControlForwarder dsp, DeviceControlForwarder device, TrackingJobRunner tracking)
 {
+    internal Task<NativeDigitalWaveform> EncodeNativeAsync(NativeDigitalEncodeRequest request, CancellationToken token) =>
+        dsp.Client.EncodeNativeDigitalAsync(request, deadline: DateTime.UtcNow.AddSeconds(45), cancellationToken: token).ResponseAsync;
+
+    internal Task<NativeDigitalRxConfiguration> ConfigureNativeAsync(NativeDigitalRxConfiguration request, CancellationToken token) =>
+        dsp.Client.ConfigureNativeDigitalAsync(request, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
+
     internal Task<EncodedWaveform> EncodeFt4Async(Ft4EncodeRequest request, CancellationToken token) =>
         dsp.Client.EncodeFt4Async(request, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
 

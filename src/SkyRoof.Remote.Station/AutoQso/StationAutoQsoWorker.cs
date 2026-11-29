@@ -5,7 +5,7 @@ using SkyRoof.Remote.SignalBus;
 
 namespace SkyRoof.Remote.Station;
 
-public sealed class StationAutoQsoWorker : BackgroundService
+public sealed partial class StationAutoQsoWorker : BackgroundService
 {
     private readonly AutoQsoRadio radio;
     private readonly ILogger<StationAutoQsoWorker> logger;
@@ -30,10 +30,7 @@ public sealed class StationAutoQsoWorker : BackgroundService
                 throw new RpcException(new Status(StatusCode.AlreadyExists, "Another station automatic QSO is active."));
             active?.Dispose();
             active = null;
-            string name = request.Mode == "FT4"
-                ? Environment.GetEnvironmentVariable("SKYROOF_FT4_RESULTS_BUS") ?? "skyroof-ft4-results"
-                : Environment.GetEnvironmentVariable("SKYROOF_Q65_RESULTS_BUS") ?? "skyroof-q65-results";
-            var ring = new NamedSignalRing(name, 32, 32768);
+            var ring = OpenResults(request.Mode);
             try
             {
                 if (request.Mode == "Q65")
@@ -43,17 +40,19 @@ public sealed class StationAutoQsoWorker : BackgroundService
                     request.Rx.HisCall = request.Target;
                     await radio.ConfigureQ65Async(request.Rx, token);
                 }
+                if (request.Mode is "FT8" or "MSK144")
+                    await ConfigureNativeReceiverAsync(request, token);
                 var job = new AutoQsoJob(request);
                 active = job;
                 job.Execution = Task.Run(() => RunAsync(job, request, sequence, ring), CancellationToken.None);
                 return job.Snapshot();
             }
-            catch { ring.Dispose(); throw; }
+            catch { ring?.Dispose(); throw; }
         }
         finally { gate.Release(); }
     }
 
-    private static Ft4QsoSequence Validate(AutoQsoStart request)
+    private static Ft4QsoSequence? Validate(AutoQsoStart request)
     {
         try
         {
@@ -67,21 +66,32 @@ public sealed class StationAutoQsoWorker : BackgroundService
             if (request.Mode == "Q65" && request.Rx is not null &&
                 (request.FrequencyHz > 0 || request.TrackingJobId.Length > 0))
                 return Ft4QsoSequence.ForQ65(request.Call, request.Grid, request.Target, request.Attempts);
-            throw new ArgumentException("Invalid automatic QSO mode, frequency or receiver profile.");
+            return ValidateNative(request);
         }
         catch (ArgumentException error) { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
     }
 
-    private async Task RunAsync(AutoQsoJob job, AutoQsoStart request, Ft4QsoSequence sequence, NamedSignalRing ring)
+    private async Task RunAsync(AutoQsoJob job, AutoQsoStart request, Ft4QsoSequence? sequence, NamedSignalRing? ring)
     {
         using (ring)
         {
             try
             {
-                if (request.Mode == "FT4")
-                    await new Ft4AutoSession(job, request, radio).RunAsync(sequence, ring);
-                else
-                    await new Q65AutoSession(job, request, radio).RunAsync(sequence, request.Rx, ring);
+                switch (request.Mode)
+                {
+                    case "WSPR":
+                        await new WsprBeaconSession(job, request, radio).RunAsync();
+                        break;
+                    case "FT4":
+                        await new Ft4AutoSession(job, request, radio).RunAsync(sequence!, ring!);
+                        break;
+                    case "Q65":
+                        await new Q65AutoSession(job, request, radio).RunAsync(sequence!, request.Rx, ring!);
+                        break;
+                    default:
+                        await new NativeAutoSession(job, request, radio).RunAsync(sequence!, ring!);
+                        break;
+                }
             }
             catch (Exception error) when (job.Token.IsCancellationRequested &&
                 (error is OperationCanceledException || error is RpcException { StatusCode: StatusCode.Cancelled }))

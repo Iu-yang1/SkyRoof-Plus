@@ -15,14 +15,15 @@ public sealed partial class NativeDigitalLiveReceiver
             try
             {
                 var decoded = decoder.Decode(work);
-                if (work.Slot is null && decoded.Count == 0) continue;
+                if (work.Slot is null && decoded.Count == 0 && !decoder.ProgressDue) continue;
+                long period = work.Slot?.Index ?? decoder.MskPeriod;
                 lock (gate)
                     if (generation == work.Generation)
                         Publish(new { state = "decoded", mode = work.Config.Mode, messages = decoded,
-                            stage = work.Slot?.IsPrefix == true ? "early" : work.Slot is null ? "ping" : "final",
-                            period = work.Slot?.Index, sourceEpoch = work.Slot?.Epoch ?? work.Frame?.StreamEpoch,
+                            stage = work.Slot?.IsPrefix == true ? "early" : work.Slot is null ? (decoded.Count == 0 ? "rx-progress" : "ping") : "final",
+                            period, sourceGeneration = decoder.SourceGeneration, sourceEpoch = work.Slot?.Epoch ?? work.Frame?.StreamEpoch,
                             timing = work.Slot is null ? "msk-receiver-relative-seconds" : "estimated-publish-anchor",
-                            utc = work.Slot is { } slot ? DateTimeOffset.FromUnixTimeSeconds(slot.Index * work.Geometry.Seconds) : DateTimeOffset.UtcNow });
+                            utc = DateTimeOffset.FromUnixTimeSeconds(period * work.Geometry.Seconds) });
             }
             catch (Exception error) when (error is InvalidDataException or ArgumentException or DllNotFoundException or EntryPointNotFoundException)
             {
@@ -40,6 +41,10 @@ public sealed partial class NativeDigitalLiveReceiver
         private long generation = -1, lastPeriod = -1;
         private ulong epoch, next;
         private long mskPeriod = -1;
+        private ulong lastProgress;
+        internal long MskPeriod => mskPeriod;
+        internal long SourceGeneration { get; private set; }
+        internal bool ProgressDue { get; private set; }
 
         internal IReadOnlyList<Q65Decode> Decode(Work work)
         {
@@ -61,11 +66,15 @@ public sealed partial class NativeDigitalLiveReceiver
                 msk?.Dispose();
                 msk = new NativeMskReceiver(work.Config.RxHz, work.Config.ToleranceHz);
                 mskPeriod = -1;
+                SourceGeneration++;
+                lastProgress = frame.FirstSampleIndex;
             }
             epoch = frame.StreamEpoch;
             next = frame.FirstSampleIndex + (ulong)frame.SampleCount;
             var utc = DateTimeOffset.UtcNow - Stopwatch.GetElapsedTime(frame.MonotonicTimestampTicks);
             long period = utc.ToUnixTimeSeconds() / work.Geometry.Seconds;
+            ProgressDue = mskPeriod != period || next - lastProgress >= 48000;
+            if (ProgressDue) lastProgress = next;
             if (mskPeriod != period) { msk.NewPeriod(); mskPeriod = period; }
             return msk.Push(Mono(frame, channels));
         }
@@ -91,6 +100,7 @@ public sealed partial class NativeDigitalLiveReceiver
             slotDecoder?.Dispose(); slotDecoder = null;
             msk?.Dispose(); msk = null;
             lastPeriod = -1; mskPeriod = -1;
+            SourceGeneration++;
         }
 
         public void Dispose() => Reset();

@@ -214,6 +214,10 @@ message AutoQsoStart {
   bool detached = 13;
   string credential_id = 14;
   int64 authorization_expires_utc_ms = 15;
+  int32 native_period_seconds = 16;
+  string beacon_message = 17;
+  int32 beacon_interval_slots = 18;
+  float native_tolerance_hz = 19;
 }
 message AutoQsoQuery {
   string job_id = 1;

@@ -20,6 +20,12 @@ public sealed class Ft4QsoSequence
     public Ft4QsoSequence(string call, string grid, string target, int attemptLimit)
         : this(call, grid, target, attemptLimit, -24, 49) { }
 
+    public static Ft4QsoSequence ForFt8(string call, string grid, string target, int attemptLimit) =>
+        new(call, grid, target, attemptLimit, -50, 49);
+
+    public static Ft4QsoSequence ForMsk144(string call, string grid, string target, int attemptLimit) =>
+        new(call, grid, target, attemptLimit, -8, 24);
+
     public static Ft4QsoSequence ForQ65(string call, string grid, string target, int attemptLimit) =>
         new(call, grid, target, attemptLimit, -50, 50);
 
