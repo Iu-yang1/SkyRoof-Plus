@@ -33,9 +33,9 @@ public sealed partial class IcomLanSatelliteCat
             throw new ArgumentException("Requested TX must preserve the selected DUP direction and use a 100 Hz offset step.");
         byte[] bcd = new byte[3];
         long value = offset / 100;
-        for (int i = 0; i < bcd.Length; i++)
+        foreach (ref byte digit in bcd.AsSpan())
         {
-            bcd[i] = (byte)(((value / 10 % 10) << 4) | (value % 10));
+            digit = (byte)(((value / 10 % 10) << 4) | (value % 10));
             value /= 100;
         }
         await _control.WriteAsync([0x0D, .. bcd], token);

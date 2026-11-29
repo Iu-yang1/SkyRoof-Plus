@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState, type FormEvent, type RefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import type { HubConnection } from '@microsoft/signalr';
+import { RadioModeControls } from './RadioModeControls';
 import { useTxMicrophone } from './useTxMicrophone';
 import { DeviceHubContext, WorkspaceActiveContext, type DeviceReadback, DeviceOperation } from './host';
 
@@ -209,24 +210,7 @@ export function RadioPanel() {
       <form onSubmit={event => tune(event, 'tx')}><label>TX MHz<input value={tx} onChange={event => setTx(event.target.value)} inputMode="decimal" /></label>
         <button disabled={!hub}>SET TX</button></form>
     </div>
-    <label className="mode-select">TX MODE <select value={mode} onChange={event => setMode(event.target.value)}>
-      <option>USB</option><option>LSB</option><option>FM</option><option>AM</option><option>CW</option><option>PKTUSB</option>
-    </select></label>
-    <div className="audio-buttons">{(['RX', 'TX'] as const).map(side => <button key={side} disabled={!hub} onClick={() => {
-      if (!hub) return;
-      queue(async () => setRadio(await hub.invoke<DeviceReadback>('ExecuteCatCommand', {
-        TransactionId: crypto.randomUUID(), Operation: side === 'RX' ? DeviceOperation.RxMode : DeviceOperation.TxMode,
-        FrequencyHz: 0, Mode: mode, AudioSource: '', DualwatchEnabled: false
-      })));
-    }}>SET {side} MODE</button>)}
-    {radio?.DualwatchEnabled != null && <button disabled={!hub} onClick={() => {
-      if (!hub) return;
-      const enabled = !radio.DualwatchEnabled;
-      queue(async () => setRadio(await hub.invoke<DeviceReadback>('ExecuteCatCommand', {
-        TransactionId: crypto.randomUUID(), Operation: DeviceOperation.SetDualwatch,
-        FrequencyHz: 0, Mode: '', AudioSource: '', DualwatchEnabled: enabled
-      })));
-    }}>DUALWATCH {radio.DualwatchEnabled ? 'ON' : 'OFF'}</button>}</div>
+    <RadioModeControls hub={hub} radio={radio} mode={mode} setMode={setMode} queue={queue} setRadio={setRadio} />
     <button className={'ptt-button ' + (transmitting || radio?.ActualPtt ? 'active' : '')}
       disabled={!hub || !radio}
       onPointerDown={pointerDown} onPointerUp={pointerUp}

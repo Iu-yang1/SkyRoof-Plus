@@ -48,8 +48,8 @@ public sealed partial class ManagedProcessSupervisor
             if (temporary is not null)
             {
                 try { File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { logger.LogWarning(ex, "Cannot remove supervisor diagnostics temporary file."); }
             }
         }
     }
