@@ -71,7 +71,8 @@ public sealed partial class NativeDigitalLiveReceiver : IAsyncDisposable
             if (slots.IsDiscontinuous(frame)) generation++;
             DateTimeOffset first = DateTimeOffset.UtcNow - Stopwatch.GetElapsedTime(frame.MonotonicTimestampTicks)
                 - TimeSpan.FromSeconds(frame.SampleCount / 48000.0);
-            slots.Accept(frame, channels, first, slot => queue.Writer.TryWrite(new Work(generation, g, config, slot, null)));
+            void Enqueue(Q65Slot slot) => queue.Writer.TryWrite(new Work(generation, g, config, slot, null));
+            slots.Accept(frame, channels, first, Enqueue, g.Mode == 0 ? Enqueue : null);
         }
     }
 

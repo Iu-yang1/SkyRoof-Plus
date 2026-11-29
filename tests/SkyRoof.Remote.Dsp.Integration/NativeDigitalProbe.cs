@@ -42,7 +42,8 @@ internal static class NativeDigitalProbe
                 { Enabled = true, Mode = mode, RxHz = 1500, ToleranceHz = 100 }, cancellationToken: token);
             input.ResetEpoch(++epoch);
             await FeedAsync(input, slot, encoded.SlotSeconds, token);
-            await AssertAsync(output, mode, message, epoch, token);
+            if (mode == "FT8") await AssertAsync(output, mode, message, epoch, token, "early");
+            await AssertAsync(output, mode, message, epoch, token, mode == "MSK144" ? "ping" : "final");
             Console.WriteLine("PASS: native " + mode + " encode/offline/live DSP IPC and SignalBus.");
         }
         await dsp.ConfigureNativeDigitalAsync(new NativeDigitalRxConfiguration { Enabled = false }, cancellationToken: token);
@@ -64,7 +65,7 @@ internal static class NativeDigitalProbe
         }
     }
 
-    private static async Task AssertAsync(NamedSignalRing output, string mode, string message, ulong epoch, CancellationToken token)
+    private static async Task AssertAsync(NamedSignalRing output, string mode, string message, ulong epoch, CancellationToken token, string stage)
     {
         var cursor = new SignalCursor();
         while (true)
@@ -76,7 +77,7 @@ internal static class NativeDigitalProbe
                 if (row.GetProperty("state").GetString() == "error")
                     throw new InvalidDataException(row.GetProperty("error").GetString());
                 if (row.TryGetProperty("sourceEpoch", out var source) && source.GetUInt64() == epoch &&
-                    row.GetProperty("mode").GetString() == mode &&
+                    row.GetProperty("mode").GetString() == mode && row.GetProperty("stage").GetString() == stage &&
                     row.GetProperty("messages").EnumerateArray().Any(x => x.GetProperty("text").GetString()?.Trim() == message)) return;
             }
             await Task.Delay(50, token);

@@ -19,6 +19,7 @@ public sealed partial class NativeDigitalLiveReceiver
                 lock (gate)
                     if (generation == work.Generation)
                         Publish(new { state = "decoded", mode = work.Config.Mode, messages = decoded,
+                            stage = work.Slot?.IsPrefix == true ? "early" : work.Slot is null ? "ping" : "final",
                             period = work.Slot?.Index, sourceEpoch = work.Slot?.Epoch ?? work.Frame?.StreamEpoch,
                             timing = work.Slot is null ? "msk-receiver-relative-seconds" : "estimated-publish-anchor",
                             utc = work.Slot is { } slot ? DateTimeOffset.FromUnixTimeSeconds(slot.Index * work.Geometry.Seconds) : DateTimeOffset.UtcNow });
@@ -46,13 +47,13 @@ public sealed partial class NativeDigitalLiveReceiver
             generation = work.Generation;
             if (work.Slot is { } slot)
             {
-                if (slotDecoder is null || slot.Index != lastPeriod + 1)
+                if (slotDecoder is null || (slot.Index != lastPeriod && slot.Index != lastPeriod + 1))
                 {
                     slotDecoder?.Dispose();
                     slotDecoder = new NativeDigitalSlotDecoder(work.Geometry);
                 }
                 lastPeriod = slot.Index;
-                return slotDecoder.Decode(slot.Samples, slot.Index);
+                return slotDecoder.Decode(slot.Samples, slot.Index, usePrefixApi: work.Geometry.Mode == 0);
             }
             var frame = work.Frame ?? throw new InvalidDataException("Missing MSK144 PCM frame.");
             if (msk is null || epoch != frame.StreamEpoch || next != frame.FirstSampleIndex)

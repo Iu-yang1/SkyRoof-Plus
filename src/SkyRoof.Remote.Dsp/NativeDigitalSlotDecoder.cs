@@ -17,15 +17,16 @@ internal sealed unsafe class NativeDigitalSlotDecoder : IDisposable
         if (handle == 0) throw new InvalidDataException("Native slot decoder returned no handle.");
     }
 
-    internal Q65Decode[] Decode(short[] samples, long period)
+    internal Q65Decode[] Decode(short[] samples, long period, bool usePrefixApi = false)
     {
-        if (samples.Length != geometry.Seconds * 48000) throw new ArgumentException("Complete UTC slot required.");
+        bool checkpoint = usePrefixApi && geometry.Mode == 0 && samples.Length == 141696 * 4;
+        if (!checkpoint && samples.Length != geometry.Seconds * 48000) throw new ArgumentException("Complete UTC slot required.");
         var rows = new Row[64];
-        int status = Read(samples, period, rows, out nuint count);
+        int status = Read(samples, period, usePrefixApi, rows, out nuint count);
         if (count > (nuint)rows.Length)
         {
             rows = new Row[checked((int)count)];
-            status = Read(samples, period, rows, out count);
+            status = Read(samples, period, usePrefixApi, rows, out count);
         }
         Q65Codec.Check(status, handle);
         var result = new Q65Decode[(int)count];
@@ -38,13 +39,14 @@ internal sealed unsafe class NativeDigitalSlotDecoder : IDisposable
         return result;
     }
 
-    private int Read(short[] samples, long period, Row[] rows, out nuint count)
+    private int Read(short[] samples, long period, bool usePrefixApi, Row[] rows, out nuint count)
     {
         foreach (ref Row row in rows.AsSpan()) row.Size = (uint)sizeof(Row);
         fixed (short* audio = samples)
         fixed (Row* output = rows)
-            return mfsk_decoder_decode_i16(handle, audio, (nuint)samples.Length, 48000, period,
-                output, (nuint)rows.Length, out count);
+            return usePrefixApi
+                ? mfsk_decoder_decode_prefix_i16(handle, audio, (nuint)samples.Length, 48000, period, output, (nuint)rows.Length, out count)
+                : mfsk_decoder_decode_i16(handle, audio, (nuint)samples.Length, 48000, period, output, (nuint)rows.Length, out count);
     }
 
     public void Dispose()

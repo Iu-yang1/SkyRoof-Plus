@@ -29,5 +29,20 @@ internal static class NativeDigitalSelfTest
                 throw new InvalidDataException("Native roundtrip failed: " + mode + " " + message);
             Console.WriteLine("PASS: native 48 kHz " + mode + " waveform and receive roundtrip.");
         }
+        VerifyFt8Prefix();
+    }
+
+    private static void VerifyFt8Prefix()
+    {
+        const string message = "K1ABC W9XYZ -10";
+        var geometry = NativeDigitalCodec.Geometry("FT8");
+        var slot = new short[15 * 48000];
+        NativeDigitalCodec.Encode(geometry, message, 1500, 0.5f).CopyTo(slot, geometry.Start12k * 4);
+        using var decoder = new NativeDigitalSlotDecoder(geometry);
+        var early = decoder.Decode(slot[..(141696 * 4)], 200, usePrefixApi: true);
+        var final = decoder.Decode(slot, 200, usePrefixApi: true);
+        if (!early.Any(x => x.Text.Trim() == message) || !final.Any(x => x.Text.Trim() == message))
+            throw new InvalidDataException("FT8 checkpoint A/final decode missing known message.");
+        Console.WriteLine("PASS: FT8 11.808 s checkpoint and final on same native handle.");
     }
 }

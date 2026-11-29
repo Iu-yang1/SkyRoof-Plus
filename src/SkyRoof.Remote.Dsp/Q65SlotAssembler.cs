@@ -3,7 +3,7 @@ using SkyRoof.Remote.SignalBus;
 
 namespace SkyRoof.Remote.Dsp;
 
-internal sealed record Q65Slot(long Index, ulong Epoch, short[] Samples);
+internal sealed record Q65Slot(long Index, ulong Epoch, short[] Samples, bool IsPrefix = false);
 
 internal sealed class Q65SlotAssembler(int seconds)
 {
@@ -16,7 +16,7 @@ internal sealed class Q65SlotAssembler(int seconds)
     public bool IsDiscontinuous(SignalFrame frame) =>
         _epoch != frame.StreamEpoch || _next != frame.FirstSampleIndex;
 
-    public void Accept(SignalFrame frame, int channels, DateTimeOffset firstUtc, Action<Q65Slot> completed)
+    public void Accept(SignalFrame frame, int channels, DateTimeOffset firstUtc, Action<Q65Slot> completed, Action<Q65Slot>? prefix = null)
     {
         if (frame.SampleRate != 48000 || frame.SampleCount <= 0 || channels is < 1 or > 2 ||
             frame.Payload.Length != frame.SampleCount * channels * 2)
@@ -44,6 +44,10 @@ internal sealed class Q65SlotAssembler(int seconds)
             int value = BinaryPrimitives.ReadInt16LittleEndian(frame.Payload.AsSpan(at, 2));
             if (channels == 2) value = (value + BinaryPrimitives.ReadInt16LittleEndian(frame.Payload.AsSpan(at + 2, 2))) / 2;
             _samples[_filled++] = (short)value;
+            // FT8 checkpoint A: 141696 samples at 12 kHz, scaled to the input rate.
+            // Only a contiguous prefix from the actual UTC slot is eligible.
+            if (prefix is not null && _filled == 141696 * 4)
+                prefix(new(index, _epoch, _samples[.._filled], IsPrefix: true));
             if (_filled == _samples.Length)
             {
                 completed(new(index, _epoch, _samples));
