@@ -35,6 +35,7 @@ internal static class Q65LiveProbe
         if (!offline.Rows.Any(row => row.Text.Trim() == "CQ K1ABC FN42"))
             throw new InvalidDataException("Independent offline Q65 slot did not decode the encoded message.");
         Console.WriteLine("PASS: deployed DSP offline Q65 independent slot decode.");
+        await VerifySeriesAsync(dsp, configuration, offlineSlot, ct);
         await dsp.ConfigureQ65Async(configuration, cancellationToken: ct);
         using var output = new NamedSignalRing(resultsName, 32, 32768);
         var timeline = new byte[(encoded.SlotSeconds + 2) * 96000];
@@ -79,5 +80,23 @@ internal static class Q65LiveProbe
             }
             await Task.Delay(50, ct);
         }
+    }
+    private static async Task VerifySeriesAsync(DspWaveform.DspWaveformClient dsp, Q65RxConfiguration profile,
+        byte[] pcm, CancellationToken token)
+    {
+        var config = profile.Clone();
+        config.Averaging = true;
+        using var call = dsp.DecodeOfflineQ65(cancellationToken: token);
+        foreach (long index in new long[] { 100, 102 })
+        {
+            await call.RequestStream.WriteAsync(new OfflineQ65Slot { PeriodIndex = index,
+                Config = config, Pcm16 = Google.Protobuf.ByteString.CopyFrom(pcm) }, token);
+            if (!await call.ResponseStream.MoveNext(token) || call.ResponseStream.Current.PeriodIndex != index ||
+                !call.ResponseStream.Current.Rows.Any(row => row.Text.Trim() == "CQ K1ABC FN42"))
+                throw new InvalidDataException("Q65 multi-period offline decode mismatch.");
+        }
+        await call.RequestStream.CompleteAsync();
+        if (await call.ResponseStream.MoveNext(token)) throw new InvalidDataException("Unexpected series result.");
+        Console.WriteLine("PASS: two same-parity Q65 offline slots in a persistent native averaging context.");
     }
 }

@@ -9,6 +9,8 @@ internal sealed partial class StationIpcForm
     private readonly NumericUpDown offlineOffset = new() { Minimum = 0, Maximum = 1000000, DecimalPlaces = 3, Increment = 0.1m, Width = 100 };
     private readonly ComboBox offlineMode = new() { Width = 100, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly CheckBox offlineRight = new() { Text = "Right AF", AutoSize = true };
+    private readonly NumericUpDown offlineCycles = new() { Minimum = 1, Maximum = 10000, Value = 2, Width = 65 };
+    private readonly CheckBox offlineSameParity = new() { Text = "Same parity", AutoSize = true, Checked = true };
     private readonly TextBox offlineResults = new() { Multiline = true, Width = 750, Height = 100, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
 
     private void AddOfflineAfControls(FlowLayoutPanel layout)
@@ -17,6 +19,8 @@ internal sealed partial class StationIpcForm
         offlineMode.SelectedIndex = 0;
         layout.Controls.Add(Row("AF slot start (seconds from WAV start)", offlineOffset, offlineMode, offlineRight,
             ActionButton("DECODE AF SLOT", DecodeAfSlotAsync)));
+        layout.Controls.Add(Row("Q65 cycles", offlineCycles, offlineSameParity,
+            ActionButton("DECODE Q65 SERIES", DecodeQ65SeriesAsync), ActionButton("CANCEL ANALYSIS", () => StopStream(replaySource))));
         layout.Controls.Add(offlineResults);
     }
 

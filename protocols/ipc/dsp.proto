@@ -11,6 +11,7 @@ service DspWaveform {
   rpc ConfigureCw(CwRxConfiguration) returns (CwRxConfiguration);
   rpc EncodeFt4(Ft4EncodeRequest) returns (EncodedWaveform);
   rpc DecodeOfflineAf(OfflineAfDecodeRequest) returns (OfflineAfDecodeResult);
+  rpc DecodeOfflineQ65(stream OfflineQ65Slot) returns (stream OfflineQ65SlotResult);
 }
 message Ft4EncodeRequest {
   string message = 1;
@@ -135,6 +136,15 @@ message SdrStatus {
   SdrCaptureRequest request = 5;
 }
 
+message OfflineQ65Slot {
+  int64 period_index = 1;
+  bytes pcm16 = 2;
+  Q65RxConfiguration config = 3;
+}
+message OfflineQ65SlotResult {
+  int64 period_index = 1;
+  repeated OfflineAfDecodeRow rows = 2;
+}
 message OfflineAfDecodeRequest {
   bytes pcm16 = 1;
   int32 sample_rate = 2;

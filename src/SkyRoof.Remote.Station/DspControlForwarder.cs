@@ -60,5 +60,26 @@ public sealed class DspControlForwarder : DspWaveform.DspWaveformBase, IDisposab
         return await call.ResponseAsync;
     }
 
+    public override async Task DecodeOfflineQ65(IAsyncStreamReader<OfflineQ65Slot> input,
+        IServerStreamWriter<OfflineQ65SlotResult> output, ServerCallContext context)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        using var call = dsp.DecodeOfflineQ65(deadline: context.Deadline, cancellationToken: cancellation.Token);
+        var upload = UploadAsync();
+        try
+        {
+            while (await call.ResponseStream.MoveNext(cancellation.Token))
+                await output.WriteAsync(call.ResponseStream.Current, cancellation.Token);
+            await upload;
+        }
+        finally { await cancellation.CancelAsync(); }
+        async Task UploadAsync()
+        {
+            while (await input.MoveNext(cancellation.Token))
+                await call.RequestStream.WriteAsync(input.Current, cancellation.Token);
+            await call.RequestStream.CompleteAsync();
+        }
+    }
+
     public void Dispose() => channel.Dispose();
 }
