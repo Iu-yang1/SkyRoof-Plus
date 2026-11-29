@@ -119,7 +119,7 @@ export function TrackingPanel() {
       if (operation === 'passes' || operation === 'ground') {
         const start = Date.now();
         const hours = numeric(form.get('analysisHours'), 'Analysis hours');
-        const tracking = JSON.parse(JSON.stringify(request, (key, value) => {
+        const tracking = JSON.parse(JSON.stringify(request, (_key, value) => {
           if (value && typeof value === 'object' && !Array.isArray(value))
             return Object.fromEntries(Object.entries(value).map(([k,v]) => [k.charAt(0).toLowerCase()+k.slice(1), v]));
           return value;
