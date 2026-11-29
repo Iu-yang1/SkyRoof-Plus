@@ -20,6 +20,7 @@ public sealed partial class NativeDigitalLiveReceiver
                     if (generation == work.Generation)
                         Publish(new { state = "decoded", mode = work.Config.Mode, messages = decoded,
                             period = work.Slot?.Index, sourceEpoch = work.Slot?.Epoch ?? work.Frame?.StreamEpoch,
+                            timing = work.Slot is null ? "msk-receiver-relative-seconds" : "estimated-publish-anchor",
                             utc = work.Slot is { } slot ? DateTimeOffset.FromUnixTimeSeconds(slot.Index * work.Geometry.Seconds) : DateTimeOffset.UtcNow });
             }
             catch (Exception error) when (error is InvalidDataException or ArgumentException or DllNotFoundException or EntryPointNotFoundException)

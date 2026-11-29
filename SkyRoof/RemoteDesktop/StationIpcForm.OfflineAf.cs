@@ -52,7 +52,7 @@ internal sealed partial class StationIpcForm
             var result = await client.DecodeOfflineAfAsync(request, source.Token);
             if (!IsDisposed)
                 offlineResults.Text = string.Join(Environment.NewLine, result.Messages.Concat(
-                    result.Rows.Select(row => $"{row.SnrDb:F1} dB · {row.FrequencyHz:F1} Hz · DT {row.DtSeconds:F2} · {row.Text}")));
+                    result.Rows.Select(row => $"{row.SnrDb:F1} dB · {row.FrequencyHz:F1} Hz · {(mode == "MSK144" ? "Elapsed" : "DT")} {row.DtSeconds:F2} · {row.Text}")));
             if (!IsDisposed && offlineResults.TextLength == 0) offlineResults.Text = "No decoded messages in selected window.";
         }
         finally { replaySource = null; }

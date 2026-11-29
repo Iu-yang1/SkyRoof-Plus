@@ -24,7 +24,8 @@ info.Environment["SKYROOF_FT4_RX_DELAY_MS"] = "0";
 info.Environment["SKYROOF_DSP_PIPE"] = dspPipe;
 info.Environment["SKYROOF_CW_RESULTS_BUS"] = cwName;
 info.Environment["SKYROOF_Q65_RESULTS_BUS"] = q65Name;
-info.Environment["SKYROOF_NATIVE_DIGITAL_RESULTS_BUS"] = "skyroof-dsp-native-" + suffix;
+var nativeDigitalName = "skyroof-dsp-native-" + suffix;
+info.Environment["SKYROOF_NATIVE_DIGITAL_RESULTS_BUS"] = nativeDigitalName;
 info.Environment["SKYROOF_TELEMETRY_RESULTS_BUS"] = telemetryName;
 info.Environment["SKYROOF_CW_HISTORY_DIRECTORY"] = history;
 var archive = Path.Combine(history, "telemetry");
@@ -118,7 +119,10 @@ try
     await Ft4LiveProbe.RunAsync(dll, rx, ft4Name, dspPipe);
     await CwLiveProbe.RunAsync(rx, cwName, dspPipe, history);
     if (File.Exists(Path.Combine(Path.GetDirectoryName(dll)!, "mfsk.dll")))
+    {
         await Q65LiveProbe.RunAsync(rx, q65Name, dspPipe);
+        await NativeDigitalProbe.RunAsync(rx, nativeDigitalName, dspPipe);
+    }
     if (Environment.GetEnvironmentVariable("SKYROOF_SATELLITE_AUDIO_CORPUS") is { Length: > 0 } corpus)
         await TelemetryLiveProbe.RunAsync(rx, telemetryName, dspPipe, corpus, archive, satnogs);
 }

@@ -62,7 +62,7 @@ export function NativeDigitalPanel({ available }: { available: boolean }) {
     <header>FT8 / MSK144 / WSPR · Native DSP</header>
     <label>Mode <select value={mode} onChange={e => setMode(e.target.value)}><option>FT8</option><option>MSK144</option><option>WSPR</option></select></label>
     {mode === 'MSK144' && <label>Period <select value={period} onChange={e => setPeriod(Number(e.target.value))}>{[5,10,15,30].map(n => <option key={n}>{n}</option>)}</select></label>}
-    <label>AF Hz <input type="number" value={audio} onChange={e => setAudio(Number(e.target.value))} /></label>
+    <label>{mode === 'MSK144' ? 'RX center / TX AF Hz (TX fixed 1500)' : 'TX AF Hz'} <input type="number" value={audio} onChange={e => setAudio(Number(e.target.value))} /></label>
     <button disabled={!available} onClick={() => void configure(true)}>START NATIVE RX</button>
     <button disabled={!available} onClick={() => void configure(false)}>STOP NATIVE RX</button>
     <label>TX MHz <input value={frequency} onChange={e => setFrequency(e.target.value)} /></label>

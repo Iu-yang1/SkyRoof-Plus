@@ -19,23 +19,33 @@ internal static unsafe partial class NativeDigitalCodec
         fixed (float* output = audio)
             Q65Codec.Check(mfsk_encode_msk144(fields[0], fields[1], fields[2], (uint)g.Seconds, output, (nuint)audio.Length, out count));
         if (count == 0 || count > (nuint)audio.Length) throw new InvalidDataException("Invalid MSK144 waveform length.");
-        // Bandlimited 4x interpolation preserves the 1000/2000 Hz MSK tones.
         var result = new float[checked((int)count * 4)];
+        var weights = BuildInterpolationWeights();
         for (int i = 0; i < result.Length; i++)
         {
-            double x = i / 4.0, sum = 0;
-            int center = (int)x;
+            int center = i / 4, phase = i % 4;
+            double sum = 0;
             for (int k = -16; k <= 16; k++)
             {
                 int at = center + k;
-                if (at < 0 || at >= (int)count) continue;
-                double d = x - at;
-                if (Math.Abs(d) >= 16) continue;
-                double sinc = d == 0 ? 1 : Math.Sin(Math.PI * d) / (Math.PI * d);
-                sum += audio[at] * sinc * (0.5 + 0.5 * Math.Cos(Math.PI * d / 16));
+                if (at >= 0 && at < (int)count) sum += audio[at] * weights[phase, k + 16];
             }
             result[i] = (float)sum;
         }
         return ToPcm(result, gain);
+    }
+
+    private static double[,] BuildInterpolationWeights()
+    {
+        var weights = new double[4, 33];
+        for (int phase = 0; phase < 4; phase++)
+        for (int k = -16; k <= 16; k++)
+        {
+            double d = phase / 4.0 - k;
+            if (Math.Abs(d) >= 16) continue;
+            double sinc = d == 0 ? 1 : Math.Sin(Math.PI * d) / (Math.PI * d);
+            weights[phase, k + 16] = sinc * (0.5 + 0.5 * Math.Cos(Math.PI * d / 16));
+        }
+        return weights;
     }
 }
