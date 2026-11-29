@@ -63,6 +63,7 @@ stationInfo.Environment["SKYROOF_STATION_PIPE"] = stationPipe;
 stationInfo.Environment["SKYROOF_TRACKING_JOB_FILE"] = trackingFile;
 stationInfo.Environment["SKYROOF_LOGBOOK_DIRECTORY"] = trackingFile + "-logbook";
 stationInfo.Environment["SKYROOF_RECORDING_DIRECTORY"] = trackingFile + "-recordings";
+stationInfo.Environment["SKYROOF_AUTO_QSO_DIRECTORY"] = trackingFile + "-auto-qso";
 stationInfo.Environment["SKYROOF_SATELLITE_CATALOG"] = catalogFile;
 stationInfo.Environment["SKYROOF_ORBIT_BACKEND"] = Environment.GetEnvironmentVariable("SKYROOF_TEST_ORBIT_BACKEND") ?? "orekit";
 stationInfo.Environment["SKYROOF_OREKIT_DATA"] = Path.Combine(Path.GetDirectoryName(stationDll)!, "orekit-data");
@@ -257,6 +258,7 @@ finally
     if (File.Exists(trackingFile)) File.Delete(trackingFile);
     if (Directory.Exists(trackingFile + "-logbook")) Directory.Delete(trackingFile + "-logbook", true);
     if (Directory.Exists(trackingFile + "-recordings")) Directory.Delete(trackingFile + "-recordings", true);
+    if (Directory.Exists(trackingFile + "-auto-qso")) Directory.Delete(trackingFile + "-auto-qso", true);
     File.Delete(catalogFile);
     File.Delete(catalogFile + ".satnogs.json");
     File.Delete(catalogFile + ".celestrak.json");

@@ -7,8 +7,8 @@ namespace SkyRoof.Remote.Station;
 internal static class AutoQsoJournal
 {
     internal static string Root => Environment.GetEnvironmentVariable("SKYROOF_AUTO_QSO_DIRECTORY") ??
-        Path.Combine(Path.GetDirectoryName(Environment.GetEnvironmentVariable("SKYROOF_TRACKING_JOB_FILE") ??
-            Path.Combine(AppContext.BaseDirectory, "tracking.json")) ?? AppContext.BaseDirectory, "auto-qso");
+        (Environment.GetEnvironmentVariable("SKYROOF_TRACKING_JOB_FILE") ??
+            Path.Combine(AppContext.BaseDirectory, "tracking.json")) + ".auto-qso";
 
     internal static string DirectoryFor(string id)
     {

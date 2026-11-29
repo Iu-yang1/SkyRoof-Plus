@@ -56,4 +56,8 @@ internal interface IStationClient : IDisposable
     Task<TrackingJobStatus> TuneTrackingAsync(TrackingJobTune request, CancellationToken token);
     Task<TrackingJobStatus> StopTrackingAsync(string jobId, CancellationToken token);
     Task<RotatorPosition> ParkAsync(RotatorParkRequest request, CancellationToken token);
+    Task<AutoQsoStatus> StartAutoQsoJobAsync(AutoQsoStart request, CancellationToken token);
+    Task<AutoQsoStatus> ActiveAutoQsoJobAsync(CancellationToken token);
+    Task<AutoQsoEvents> AutoQsoJobEventsAsync(string jobId, long after, CancellationToken token);
+    Task<AutoQsoStatus> StopAutoQsoJobAsync(string jobId, CancellationToken token);
 }

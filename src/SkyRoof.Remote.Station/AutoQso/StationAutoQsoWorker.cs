@@ -29,6 +29,7 @@ public sealed class StationAutoQsoWorker : BackgroundService
             if (active?.Execution is { IsCompleted: false })
                 throw new RpcException(new Status(StatusCode.AlreadyExists, "Another station automatic QSO is active."));
             active?.Dispose();
+            active = null;
             string name = request.Mode == "FT4"
                 ? Environment.GetEnvironmentVariable("SKYROOF_FT4_RESULTS_BUS") ?? "skyroof-ft4-results"
                 : Environment.GetEnvironmentVariable("SKYROOF_Q65_RESULTS_BUS") ?? "skyroof-q65-results";
@@ -82,7 +83,8 @@ public sealed class StationAutoQsoWorker : BackgroundService
                 else
                     await new Q65AutoSession(job, request, radio).RunAsync(sequence, request.Rx, ring);
             }
-            catch (OperationCanceledException) when (job.Token.IsCancellationRequested)
+            catch (Exception error) when (job.Token.IsCancellationRequested &&
+                (error is OperationCanceledException || error is RpcException { StatusCode: StatusCode.Cancelled }))
             { await job.PublishAsync("cancelled", new { state = "cancelled" }); }
             catch (Exception error)
             {

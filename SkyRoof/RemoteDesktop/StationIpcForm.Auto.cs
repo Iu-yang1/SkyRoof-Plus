@@ -33,6 +33,7 @@ internal sealed partial class StationIpcForm
         layout.Controls.Add(Row(autoMode, "MY CALL", autoCall, "GRID", autoGrid, "DX (blank = CQ)", autoTarget, "Attempts", autoAttempts));
         layout.Controls.Add(Row("Host TX Hz", autoFrequency, ActionButton("USE CAT TX", CopyCatTxAsync), "Q65 Moon job ID", autoTrackingJob, ActionButton("USE MOON JOB", UseMoonJobAsync)));
         layout.Controls.Add(Row(ActionButton("START AUTO QSO", StartAutoAsync), ActionButton("STOP AUTO QSO", StopAutoAsync)));
+        layout.Controls.Add(CreateStationAutoRow());
         layout.Controls.Add(autoStatus);
         layout.Controls.Add(autoEvents);
         layout.Controls.Add(Row("AF/gain/parity and Q65 RX profile use DIGITAL / TELEMETRY settings."));
