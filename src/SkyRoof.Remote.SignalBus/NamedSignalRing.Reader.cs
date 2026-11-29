@@ -26,6 +26,17 @@ public sealed partial class NamedSignalRing
             }
             var start = SlotStart(cursor.NextSequence);
             var sequence = _view.ReadInt64(start);
+            // A producer may die during wraparound before publishing latest.
+            // Skip only the overwritten oldest slot, never deliver torn bytes.
+            if (cursor.NextSequence == oldestAvailable && latest >= _slots - 1 &&
+                (sequence == -1 || (sequence > latest && sequence - cursor.NextSequence == _slots)))
+            {
+                cursor.LostFrames++;
+                cursor.NextSequence++;
+                if (cursor.NextSequence > latest) return false;
+                start = SlotStart(cursor.NextSequence);
+                sequence = _view.ReadInt64(start);
+            }
             if (sequence != cursor.NextSequence || _view.ReadUInt64(start + 8) != epoch)
                 throw new InvalidDataException("Signal frame sequence or epoch mismatch.");
             var bytes = _view.ReadInt32(start + 40);

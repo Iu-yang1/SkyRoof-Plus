@@ -70,6 +70,25 @@ var now = new SignalCursor();
 Check(ring.TryReadNext(now, out var retained));
 Check(retained!.Sequence == 9993 && now.LostFrames == 9993);
 Console.WriteLine("PASS: 10000 published frames, deterministic wraparound/overrun recovery.");
+// Simulate an interrupted wraparound write under the actual named mutex.
+using (var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("Local\\SkyRoofRemoteBus_" + name))
+using (var view = mapping.CreateViewAccessor())
+using (var mutex = Mutex.OpenExisting("Local\\SkyRoofRemoteBusLock_" + name))
+{
+    mutex.WaitOne();
+    try
+    {
+        const long oldestSequence = 9993;
+        long slot = 64 + (oldestSequence % 8) * (48 + 128);
+        view.Write(slot, -1L);
+        view.Write(slot + 48, (byte)255);
+    }
+    finally { mutex.ReleaseMutex(); }
+}
+var afterCrash = new SignalCursor();
+Check(ring.TryReadNext(afterCrash, out var intact));
+Check(intact!.Sequence == 9994 && afterCrash.LostFrames == 9994 && intact.Payload[0] == 1);
+Console.WriteLine("PASS: interrupted wraparound never delivers a torn frame.");
 static void Check(bool valid)
 {
     if (!valid) throw new InvalidOperationException("Signal bus simulation assertion failed.");

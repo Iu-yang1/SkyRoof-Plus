@@ -31,7 +31,7 @@ internal sealed class StationAfcSession
             !double.IsFinite(input.ToneDeadbandHz) || input.ToneDeadbandHz <= 0 ||
             (input.HasCenterHz && !double.IsFinite(input.CenterHz)))
             throw new ArgumentException("Invalid AFC control profile.");
-        if (input.AutoCalibrate && input.Sign == 0)
+        if (control == AfcControlMode.Auto && input.AutoCalibrate && input.Sign == 0)
             probe = new StationAfcPolarityProbe(input.MaxCorrectionHz, DateTime.UtcNow);
         center = input.HasCenterHz ? input.CenterHz : null;
         controller.Configure(mode, control);

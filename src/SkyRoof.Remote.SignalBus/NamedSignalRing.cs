@@ -104,7 +104,11 @@ public sealed partial class NamedSignalRing : IDisposable
 
     private T Locked<T>(Func<T> action)
     {
-        try { _mutex.WaitOne(); }
+        try
+        {
+            if (!_mutex.WaitOne(TimeSpan.FromSeconds(2)))
+                throw new InvalidDataException("Signal ring lock timed out.");
+        }
         catch (AbandonedMutexException) { /* The published sequence is written last. */ }
         try { return action(); }
         finally { _mutex.ReleaseMutex(); }

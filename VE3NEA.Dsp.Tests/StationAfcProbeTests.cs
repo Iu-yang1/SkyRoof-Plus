@@ -51,4 +51,18 @@ public sealed class StationAfcProbeTests
         Assert.Equal("AbortRestore", probe.State);
         Assert.Equal(0, probe.Bias);
     }
+    [Fact]
+    public void ModeChangeRestoresAndTerminatesProbe()
+    {
+        var t = DateTime.UtcNow;
+        var probe = new StationAfcPolarityProbe(100, t);
+        probe.Readback(true, false, "USB", 0, t);
+        probe.Observe(Sample(100, t.AddSeconds(1)), true);
+        probe.Readback(true, false, "LSB", 100, t.AddSeconds(2));
+        Assert.Equal("AbortRestore", probe.State);
+        probe.Readback(true, false, "LSB", 0, t.AddSeconds(3));
+        Assert.Equal("Failed", probe.State);
+        Assert.Equal(0, probe.Sign);
+        Assert.Equal(0, probe.Bias);
+    }
 }

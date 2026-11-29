@@ -49,10 +49,11 @@ internal sealed class StationAfcPolarityProbe
     internal void Readback(bool duplex, bool ptt, string mode, double actualBias, DateTime utc)
     {
         if (phase == Phase.Failed) return;
-        if (radioMode.Length != 0 && mode != radioMode)
+        if (mode.Length > 0 && radioMode.Length != 0 && mode != radioMode)
         {
             Sign = 0;
-            Move(Phase.AbortRestore, utc);
+            radioMode = mode;
+            if (phase != Phase.AbortRestore) Move(Phase.AbortRestore, utc);
         }
         if (radioMode.Length == 0 && mode.Length > 0) radioMode = mode;
         if (phase == Phase.Verified) return;
