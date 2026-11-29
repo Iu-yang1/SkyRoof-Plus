@@ -29,6 +29,31 @@ function numeric(value: FormDataEntryValue | null, field: string): number {
   return Number(value);
 }
 
+function buildTrackingRequest(form: FormData, moon: boolean, emeMode: string, catalogSatelliteId: string) {
+  return {
+    TleLine1: String(form.get('tle1') ?? '').trim(),
+    TleLine2: String(form.get('tle2') ?? '').trim(),
+    LatitudeDegrees: numeric(form.get('latitude'), 'Latitude'),
+    LongitudeDegrees: numeric(form.get('longitude'), 'Longitude'),
+    HeightMetres: numeric(form.get('height'), 'Height'),
+    UtcUnixMilliseconds: Date.now(),
+    DownlinkHz: Math.round(numeric(form.get('rx'), 'Downlink') * 1e6),
+    UplinkHz: Math.round(numeric(form.get('tx'), 'Uplink') * 1e6),
+    CorrectDownlink: form.has('correctRx'),
+    CorrectUplink: form.has('correctTx'),
+    PointRotator: form.has('rotator'),
+    ElevationMaskDegrees: numeric(form.get('mask'), 'Elevation mask'),
+    RadioLink: moon ? null : readRadioLink(form),
+    CelestialTarget: moon ? 'MOON' : '', EmeDopplerMode: moon ? emeMode : '',
+    EmePeer: moon && emeMode === 'dx-fixed' ? {
+      LatitudeDegrees: numeric(form.get('peerLat'), 'DX latitude'),
+      LongitudeDegrees: numeric(form.get('peerLon'), 'DX longitude'),
+      HeightMetres: numeric(form.get('peerHeight'), 'DX height')
+    } : null,
+    CatalogSatelliteId: catalogSatelliteId
+  };
+}
+
 export function TrackingPanel() {
   const hub = useContext(DeviceHubContext);
   const [status, setStatus] = useState<TrackingStatus | null>(null);
@@ -94,28 +119,8 @@ export function TrackingPanel() {
     setPending(true);
     setError('');
     try {
-      const request = {
-        TleLine1: String(form.get('tle1') ?? '').trim(),
-        TleLine2: String(form.get('tle2') ?? '').trim(),
-        LatitudeDegrees: numeric(form.get('latitude'), 'Latitude'),
-        LongitudeDegrees: numeric(form.get('longitude'), 'Longitude'),
-        HeightMetres: numeric(form.get('height'), 'Height'),
-        UtcUnixMilliseconds: Date.now(),
-        DownlinkHz: Math.round(numeric(form.get('rx'), 'Downlink') * 1e6),
-        UplinkHz: Math.round(numeric(form.get('tx'), 'Uplink') * 1e6),
-        CorrectDownlink: form.has('correctRx'),
-        CorrectUplink: form.has('correctTx'),
-        PointRotator: form.has('rotator'),
-        ElevationMaskDegrees: numeric(form.get('mask'), 'Elevation mask'),
-        RadioLink: moon ? null : readRadioLink(form),
-        CelestialTarget: moon ? 'MOON' : '', EmeDopplerMode: moon ? emeMode : '',
-        EmePeer: moon && emeMode === 'dx-fixed' ? {
-          LatitudeDegrees: numeric(form.get('peerLat'), 'DX latitude'),
-          LongitudeDegrees: numeric(form.get('peerLon'), 'DX longitude'),
-          HeightMetres: numeric(form.get('peerHeight'), 'DX height')
-        } : null,
-        CatalogSatelliteId: !moon && useCatalogOrbit ? selection?.satellite.satelliteId ?? '' : ''
-      };
+      const request = buildTrackingRequest(form, moon, emeMode,
+        !moon && useCatalogOrbit ? selection?.satellite.satelliteId ?? '' : '');
       if (operation === 'passes' || operation === 'ground') {
         const start = Date.now();
         const hours = numeric(form.get('analysisHours'), 'Analysis hours');
