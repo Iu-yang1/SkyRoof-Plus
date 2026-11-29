@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)][string]$Template,
     [Parameter(Mandatory)][string]$Output,
     [ValidateRange(1024,65535)][int]$HttpPort = 8076,
+    [ValidateRange(0,65535)][int]$NativeGrpcPort = 0,
     [switch]$ProtectState,
     [string]$ServiceAccount = 'S-1-5-18',
     [string[]]$DesktopOperatorSid = @(),
@@ -14,6 +15,7 @@ param(
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
+if ($NativeGrpcPort -ne 0 -and ($NativeGrpcPort -lt 1024 -or $NativeGrpcPort -eq $HttpPort)) { throw 'Native gRPC port must be 1024-65535 and distinct from HTTP.' }
 $StationId = $StationId.ToLowerInvariant()
 $package = (Resolve-Path -LiteralPath $PackageRoot).Path
 $state = Join-Path ([IO.Path]::GetFullPath($DataRoot)) $StationId
@@ -88,6 +90,12 @@ foreach ($process in $config.Processes) {
         }
         Host {
             $process.Environment.ASPNETCORE_URLS = "http://127.0.0.1:$HttpPort"
+            if ($NativeGrpcPort -ne 0) {
+                $process.Environment.Kestrel__Endpoints__Web__Url = "http://127.0.0.1:$HttpPort"
+                $process.Environment.Kestrel__Endpoints__Web__Protocols = "Http1"
+                $process.Environment.Kestrel__Endpoints__Native__Url = "http://127.0.0.1:$NativeGrpcPort"
+                $process.Environment.Kestrel__Endpoints__Native__Protocols = "Http2"
+            }
             $process.Environment.SKYROOF_AUTH_DB = Join-Path $state 'station-users.db'
             $process.Environment.SKYROOF_AUTH_KEYS_DIRECTORY = Join-Path $state 'auth-keys'
         }

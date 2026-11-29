@@ -10,7 +10,7 @@ using SkyRoof.Remote.Ipc;
 internal static partial class NativeFt4HttpProbe
 {
     private static async Task VerifyHttpAsync(HttpClient anonymous, Uri address,
-        string dspPipe, FakeNativeIcomRadio fake, bool q65Runtime, CancellationToken ct)
+        string dspPipe, string stationPipe, FakeNativeIcomRadio fake, bool q65Runtime, CancellationToken ct)
     {
         var request = new { message = "CQ K1ABC FN42", frequencyHz = 435_550_000L,
             audioHz = 1500, gain = 0.5f, odd = false };
@@ -48,6 +48,7 @@ internal static partial class NativeFt4HttpProbe
             await VerifyQ65AutoAsync(anonymous, admin, dspPipe, fake, accessToken, ct);
         }
         else Console.WriteLine("Q65 UDP fixture not applicable: standalone FT4/CW build without native Q65 runtime.");
+        await VerifyDetachedFt4Async(stationPipe, dspPipe, fake, ct);
     }
 
     private static async Task<byte[]> ReadWaveformAsync(string pipe, CancellationToken ct, string message = "CQ K1ABC FN42")

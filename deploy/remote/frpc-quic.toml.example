@@ -20,3 +20,11 @@ type = "udp"
 localIP = "127.0.0.1"
 localPort = 50110
 remotePort = 52000
+
+# Optional native Windows HTTP/2 RPC endpoint (configure NativeGrpcPort=8077).
+# [[proxies]]
+# name = "skyroof-native"
+# type = "tcp"
+# localIP = "127.0.0.1"
+# localPort = 8077
+# remotePort = 18077

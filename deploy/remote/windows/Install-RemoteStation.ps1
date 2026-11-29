@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]{1,32}$')][string]$StationId,
     [Parameter(Mandatory)][string]$Template,
     [ValidateRange(1024,65535)][int]$HttpPort = 8076,
+    [ValidateRange(0,65535)][int]$NativeGrpcPort = 0,
     [ValidateSet('auto','demand')][string]$Startup = 'demand',
     [ValidateRange(10,300)][int]$ReadyTimeoutSeconds = 60,
     [string[]]$DesktopOperatorSid = @(),
@@ -32,7 +33,7 @@ if ($LASTEXITCODE -ne 0 -or -not ($runtimes -match '^Microsoft.NETCore.App 10\.'
     throw 'Install the Windows x64 .NET 10 and ASP.NET Core 10 runtimes first.'
 }
 $version = & "$PSScriptRoot/Stage-RemotePackage.ps1" -Archive $Archive -VersionsDirectory (Join-Path $root 'versions')
-& "$PSScriptRoot/New-StationConfiguration.ps1" -StationId $StationId -PackageRoot $version -DataRoot $dataRoot -Template $Template -Output $config -HttpPort $HttpPort -ProtectState -DesktopOperatorSid $DesktopOperatorSid -GlobalSignalBus:$GlobalSignalBus -SignalBusReaderSid $SignalBusReaderSid
+& "$PSScriptRoot/New-StationConfiguration.ps1" -StationId $StationId -PackageRoot $version -DataRoot $dataRoot -Template $Template -Output $config -HttpPort $HttpPort -NativeGrpcPort $NativeGrpcPort -ProtectState -DesktopOperatorSid $DesktopOperatorSid -GlobalSignalBus:$GlobalSignalBus -SignalBusReaderSid $SignalBusReaderSid
 $registered = $false
 try {
     & "$PSScriptRoot/Install-RemoteService.ps1" -Executable (Join-Path $version 'Supervisor/SkyRoof.Remote.Supervisor.exe') -Configuration $config -ServiceName $service -Startup $Startup
