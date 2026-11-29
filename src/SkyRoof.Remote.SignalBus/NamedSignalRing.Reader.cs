@@ -5,6 +5,7 @@ public sealed partial class NamedSignalRing
     public bool TryReadNext(SignalCursor cursor, out SignalFrame? frame)
     {
         ArgumentNullException.ThrowIfNull(cursor);
+        if (_v2) return TryReadV2(cursor, out frame);
         SignalFrame? result = null;
         bool available = Locked(() =>
         {
@@ -21,6 +22,7 @@ public sealed partial class NamedSignalRing
     {
         ArgumentNullException.ThrowIfNull(cursor);
         if (destination.Length == 0) return 0;
+        if (_v2) return ReadBatchV2(cursor, destination);
         Acquire();
         try
         {

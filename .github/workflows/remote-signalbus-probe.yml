@@ -32,6 +32,9 @@ jobs:
       - name: Simulate real shared memory across processes
         run: dotnet run --project tests/SkyRoof.Remote.SignalBus.Probe/SkyRoof.Remote.SignalBus.Probe.csproj -c Release --no-build
 
+      - name: SBS2 lock-free read path cross-process stress
+        run: dotnet run --project tests/SkyRoof.Remote.SignalBus.Probe/SkyRoof.Remote.SignalBus.Probe.csproj -c Release --no-build -- v2
+
       - name: Verify Global SignalBus ACL with Session 0 SYSTEM producer
         shell: pwsh
         run: ./deploy/remote/windows/Test-RemoteGlobalSignalBus.ps1

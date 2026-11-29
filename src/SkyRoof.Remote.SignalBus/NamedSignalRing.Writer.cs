@@ -8,6 +8,7 @@ public sealed partial class NamedSignalRing
         ArgumentNullException.ThrowIfNull(payload);
         if (sampleRate <= 0 || sampleCount <= 0 || payload.Length > _payloadCapacity)
             throw new ArgumentException("Invalid signal frame.");
+        if (_v2) return PublishV2(firstSampleIndex, monotonicTicks, sampleRate, sampleCount, payload);
         return Locked(() =>
         {
             ValidateHeader();

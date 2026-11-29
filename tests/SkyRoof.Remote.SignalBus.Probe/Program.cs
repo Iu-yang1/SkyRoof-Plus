@@ -3,6 +3,8 @@ using System.Reflection;
 using SkyRoof.Remote.SignalBus;
 
 if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+if (args is ["v2"]) Environment.SetEnvironmentVariable("SKYROOF_SIGNALBUS_PROTOCOL", "2");
+if (args is ["stress", var stressName]) { SignalRingStress.Read(stressName); return; }
 if (args.Length > 0 && args[0].StartsWith("global-", StringComparison.Ordinal))
 {
     GlobalRingProbe.Run(args);
@@ -23,6 +25,7 @@ if (args is ["reader", var readName])
 }
 
 var name = "sim-" + Guid.NewGuid().ToString("N");
+string physicalName = name + (Environment.GetEnvironmentVariable("SKYROOF_SIGNALBUS_PROTOCOL") == "2" ? "_v2" : "");
 using var ring = new NamedSignalRing(name, 8, 128, 101);
 for (var i = 0; i < 3; i++)
     Check(ring.Publish((ulong)i * 480, Stopwatch.GetTimestamp(), 48000, 480,
@@ -71,9 +74,9 @@ Check(ring.TryReadNext(now, out var retained));
 Check(retained!.Sequence == 9993 && now.LostFrames == 9993);
 Console.WriteLine("PASS: 10000 published frames, deterministic wraparound/overrun recovery.");
 // Simulate an interrupted wraparound write under the actual named mutex.
-using (var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("Local\\SkyRoofRemoteBus_" + name))
+using (var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("Local\\SkyRoofRemoteBus_" + physicalName))
 using (var view = mapping.CreateViewAccessor())
-using (var mutex = Mutex.OpenExisting("Local\\SkyRoofRemoteBusLock_" + name))
+using (var mutex = Mutex.OpenExisting("Local\\SkyRoofRemoteBusLock_" + physicalName))
 {
     mutex.WaitOne();
     try
@@ -99,6 +102,7 @@ ring.ResetEpoch(103);
 ring.Publish(0, Stopwatch.GetTimestamp(), 48000, 1, [3]);
 Check(ring.ReadBatch(batchCursor, batch) == 1 && batch[0]?.StreamEpoch == 103);
 Console.WriteLine("PASS: batched reads preserve crash recovery, loss accounting, ordering and epoch reset.");
+SignalRingStress.Run();
 static void Check(bool valid)
 {
     if (!valid) throw new InvalidOperationException("Signal bus simulation assertion failed.");

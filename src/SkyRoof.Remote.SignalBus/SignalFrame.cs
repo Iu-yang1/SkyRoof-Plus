@@ -15,4 +15,5 @@ public sealed class SignalCursor
     public long NextSequence { get; internal set; }
     public long LostFrames { get; internal set; }
     public bool Initialized { get; internal set; }
+    internal long Generation { get; set; }
 }

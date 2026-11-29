@@ -3,8 +3,7 @@ using System.Threading;
 
 namespace SkyRoof.Remote.SignalBus;
 
-// P1 mutex-backed interprocess prototype. A later performance gate may replace
-// the short critical section with a proven release/acquire sequence protocol.
+// SBS1 remains the default; SBS2 uses an opt-in sequence-validated reader path.
 public sealed partial class NamedSignalRing : IDisposable
 {
     private const uint Magic = 0x31534253; // SBS1, little endian
@@ -18,6 +17,7 @@ public sealed partial class NamedSignalRing : IDisposable
     private readonly int _slots;
     private readonly int _payloadCapacity;
     private readonly int _stride;
+    private readonly bool _v2;
 
     public NamedSignalRing(string name, int slots, int payloadCapacity, ulong initialEpoch = 0)
     {
@@ -27,7 +27,10 @@ public sealed partial class NamedSignalRing : IDisposable
             throw new ArgumentException("Invalid ring geometry.");
         _slots = slots;
         _payloadCapacity = payloadCapacity;
-        _stride = checked(FrameHeaderBytes + payloadCapacity);
+        _v2 = Environment.GetEnvironmentVariable("SKYROOF_SIGNALBUS_PROTOCOL") == "2";
+        if (_v2 && !Environment.Is64BitProcess) throw new PlatformNotSupportedException("SBS2 requires a 64-bit process.");
+        if (_v2) name += "_v2";
+        _stride = _v2 ? checked((FrameHeaderBytes + payloadCapacity + 7) & ~7) : checked(FrameHeaderBytes + payloadCapacity);
         var capacity = checked(HeaderBytes + (long)slots * _stride);
         var global = string.Equals(Environment.GetEnvironmentVariable("SKYROOF_SIGNALBUS_SCOPE"),
             "global", StringComparison.OrdinalIgnoreCase);
@@ -49,7 +52,9 @@ public sealed partial class NamedSignalRing : IDisposable
         }
         try
         {
+            if (_v2) OpenV2Pointer();
             if (initialEpoch != 0) ResetEpoch(initialEpoch);
+            else if (_v2) { if (!TryHeaderV2(out _)) throw new InvalidDataException("SBS2 producer not ready."); }
             else Locked(() =>
             {
                 ValidateHeader();
@@ -60,6 +65,7 @@ public sealed partial class NamedSignalRing : IDisposable
         {
             // A WSS reader may connect before the Media process creates the ring.
             // Failed opens must not retain named mapping, view or mutex handles.
+            ReleaseV2Pointer();
             _mutex.Dispose();
             _view.Dispose();
             _mapping.Dispose();
@@ -76,13 +82,14 @@ public sealed partial class NamedSignalRing : IDisposable
         catch { mapping.Dispose(); throw; }
     }
 
-    public ulong StreamEpoch => Locked(() => _view.ReadUInt64(8));
+    public ulong StreamEpoch => _v2 ? ReadEpochV2() : Locked(() => _view.ReadUInt64(8));
     public int SlotCount => _slots;
     public int MaxPayloadBytes => _payloadCapacity;
 
     public void ResetEpoch(ulong epoch)
     {
         if (epoch == 0) throw new ArgumentOutOfRangeException(nameof(epoch));
+        if (_v2) { ResetV2(epoch); return; }
         Locked(() =>
         {
             _view.Write(0, Magic);
@@ -123,6 +130,7 @@ public sealed partial class NamedSignalRing : IDisposable
 
     public void Dispose()
     {
+        ReleaseV2Pointer();
         _view.Dispose();
         _mapping.Dispose();
         _mutex.Dispose();

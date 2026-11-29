@@ -11,6 +11,7 @@ param(
     [string]$ServiceAccount = 'S-1-5-18',
     [string[]]$DesktopOperatorSid = @(),
     [switch]$GlobalSignalBus,
+    [ValidateSet('1','2')][string]$SignalBusProtocol = '1',
     [string[]]$SignalBusReaderSid = @(),
     [switch]$Force
 )
@@ -31,6 +32,7 @@ $rxChannels = if ($mediaEnv -and $mediaEnv.SKYROOF_RX_AUDIO_CHANNELS) { [string]
 if ($rxChannels -notin @('1','2')) { throw 'RX audio channels must be 1 or 2.' }
 $shared = @{
     SKYROOF_RX_AUDIO_CHANNELS = $rxChannels
+    SKYROOF_SIGNALBUS_PROTOCOL = $SignalBusProtocol
     SKYROOF_STATION_ID = $StationId
     SKYROOF_DEVICE_PIPE = "$ns-device"
     SKYROOF_STATION_PIPE = "$ns-station"
@@ -79,7 +81,7 @@ foreach ($process in $config.Processes) {
             $process.Environment.SKYROOF_RECORDING_DIRECTORY = Join-Path $state 'recordings'
             $process.Environment.SKYROOF_AUTO_QSO_DIRECTORY = Join-Path $state 'auto-qso'
             $hostEnv = ($config.Processes | Where-Object Name -eq Host).Environment
-            foreach ($delay in @('SKYROOF_FT4_TX_DELAY_MS','SKYROOF_Q65_TX_DELAY_MS')) {
+            foreach ($delay in @('SKYROOF_FT4_TX_DELAY_MS','SKYROOF_Q65_TX_DELAY_MS','SKYROOF_FT8_TX_DELAY_MS','SKYROOF_MSK144_TX_DELAY_MS','SKYROOF_WSPR_TX_DELAY_MS')) {
                 if ($hostEnv -and $hostEnv.ContainsKey($delay)) { $process.Environment[$delay] = [string]$hostEnv[$delay] }
             }
             $process.Environment.SKYROOF_SATELLITE_CATALOG = Join-Path $state 'Satellites.json'
