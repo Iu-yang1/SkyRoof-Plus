@@ -43,6 +43,7 @@ internal sealed partial class StationIpcForm
         return page;
     }
 
+    private string stationRecordingId = "";
     private readonly Label stationRecordStatus = new() { AutoSize = true, MaximumSize = new Size(750, 0) };
     private StationSignalKind SelectedRecordKind() => recordKind.SelectedIndex switch
     {
@@ -55,9 +56,10 @@ internal sealed partial class StationIpcForm
     private async Task StationRecordStatusAsync() =>
         ShowStationRecording(await client.StationRecordingAsync(lifetime.Token));
     private async Task StopStationRecordAsync() =>
-        ShowStationRecording(await client.StopStationRecordingAsync(lifetime.Token));
+        ShowStationRecording(await client.StopStationRecordingAsync(lifetime.Token, stationRecordingId));
     private void ShowStationRecording(StationRecordingStatus value)
     {
+        stationRecordingId = value.Id;
         if (!IsDisposed) stationRecordStatus.Text = $"Station · {value.Detail} · {value.DurationSeconds:F1} s · {value.Files.Count} files · {value.Discontinuities} gaps · resume {value.ResumeAfterRestart}";
     }
 

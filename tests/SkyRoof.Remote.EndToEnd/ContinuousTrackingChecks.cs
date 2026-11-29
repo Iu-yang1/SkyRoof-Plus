@@ -55,7 +55,7 @@ internal static class ContinuousTrackingChecks
         string pipe = stationInfo.Environment["SKYROOF_STATION_PIPE"] ?? throw new InvalidDataException("Missing Station pipe");
         string bus = stationInfo.Environment["SKYROOF_RX_AUDIO_BUS"] ?? throw new InvalidDataException("Missing audio bus");
         string directory = stationInfo.Environment["SKYROOF_RECORDING_DIRECTORY"] ?? throw new InvalidDataException("Missing recording directory");
-        string recordingId = await StationRecordingRestartChecks.BeginAsync(pipe);
+        string recordingId = await StationRecordingRestartChecks.BeginAsync(pipe, bus);
         station.Kill(entireProcessTree: true);
         await station.WaitForExitAsync();
         var replacement = Process.Start(stationInfo)

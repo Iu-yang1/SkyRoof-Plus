@@ -43,10 +43,18 @@ public sealed class StationRecordingWorker : BackgroundService
     {
         capture?.Dispose();
         // A distinct physical segment is mandatory even for the same durable task ID.
-        string file = Path.Combine(StationRecordingFiles.DirectoryPath,
-            $"skyroof-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.wav");
-        lock (stateGate) state = new() { Id = intent.Id, Kind = intent.Kind, Running = true,
-            ResumeAfterRestart = resume, Detail = restored ? "Resumed; waiting for signal" : "Waiting for signal" };
+        var previous = restored ? StationRecordingRecovery.ReadTask(intent.Id) : new StationRecordingStatus();
+        string file = StationRecordingRecovery.NextPath(intent.Id);
+        lock (stateGate)
+        {
+            state = previous;
+            state.Id = intent.Id;
+            state.Kind = intent.Kind;
+            state.Running = true;
+            state.ResumeAfterRestart = resume;
+            state.Detail = restored ? "Resumed; waiting for signal" : "Waiting for signal";
+            if (restored && state.Files.Count > 0) state.Discontinuities++;
+        }
         capture = new CancellationTokenSource();
         var ct = capture.Token;
         recording = Task.Run(() => RecordAsync(intent.Kind, file, ct), CancellationToken.None);
@@ -56,6 +64,7 @@ public sealed class StationRecordingWorker : BackgroundService
     {
         try
         {
+            StationRecordingRecovery.RepairAll(logger);
             if (StationRecordingIntent.Load() is { } intent)
                 Launch(intent, true, true);
         }
@@ -72,18 +81,20 @@ public sealed class StationRecordingWorker : BackgroundService
         string detail = "Stopped";
         try
         {
+            var prior = Snapshot();
             using var writer = new RemoteRecordingWriter(file, kind != StationSignalKind.StationSignalRxAudio);
             await foreach (var frame in StationSignalService.ReadFramesAsync(kind, ct))
             {
                 writer.Accept(frame);
                 lock (stateGate)
                 {
-                    state.Samples = writer.Samples;
-                    state.DurationSeconds = writer.DurationSeconds;
-                    state.Discontinuities = writer.Discontinuities;
-                    if (state.Files.Count != writer.Files.Count)
+                    state.Samples = prior.Samples + writer.Samples;
+                    state.DurationSeconds = prior.DurationSeconds + writer.DurationSeconds;
+                    state.Discontinuities = prior.Discontinuities + writer.Discontinuities;
+                    if (state.Files.Count != prior.Files.Count + writer.Files.Count)
                     {
                         state.Files.Clear();
+                        state.Files.AddRange(prior.Files);
                         state.Files.AddRange(writer.Files.Select(Path.GetFileName).OfType<string>());
                     }
                     state.Detail = "Recording";
@@ -99,11 +110,12 @@ public sealed class StationRecordingWorker : BackgroundService
         finally { lock (stateGate) { state.Running = false; state.Detail = detail; } }
     }
 
-    internal async Task<StationRecordingStatus> EndAsync(CancellationToken token, bool preserveIntent = false)
+    internal async Task<StationRecordingStatus> EndAsync(CancellationToken token, bool preserveIntent = false, string expectedId = "")
     {
         await gate.WaitAsync(token);
         try
         {
+            if (expectedId.Length > 0 && expectedId != Snapshot().Id) return Snapshot();
             if (!preserveIntent && Directory.Exists(StationRecordingFiles.DirectoryPath)) StationRecordingIntent.Clear();
             capture?.Cancel();
             if (recording is not null) await recording.WaitAsync(token);
@@ -131,5 +143,5 @@ public sealed partial class StationRecorderService(StationRecordingWorker worker
     public override Task<StationRecordingStatus> Status(StationRecordingQuery request, ServerCallContext context) =>
         Task.FromResult(worker.Snapshot());
     public override Task<StationRecordingStatus> Stop(StationRecordingQuery request, ServerCallContext context) =>
-        worker.EndAsync(context.CancellationToken);
+        worker.EndAsync(context.CancellationToken, expectedId: request.ExpectedId);
 }

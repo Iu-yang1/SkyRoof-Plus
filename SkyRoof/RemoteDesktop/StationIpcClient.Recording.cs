@@ -9,6 +9,6 @@ internal sealed partial class StationIpcClient
         Recorder.StartAsync(new StationRecordingStart { Kind = kind, ResumeAfterRestart = resumeAfterRestart }, deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: token).ResponseAsync;
     internal Task<StationRecordingStatus> StationRecordingAsync(CancellationToken token) =>
         Recorder.StatusAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: token).ResponseAsync;
-    internal Task<StationRecordingStatus> StopStationRecordingAsync(CancellationToken token) =>
-        Recorder.StopAsync(new(), deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
+    internal Task<StationRecordingStatus> StopStationRecordingAsync(CancellationToken token, string expectedId = "") =>
+        Recorder.StopAsync(new() { ExpectedId = expectedId }, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
 }

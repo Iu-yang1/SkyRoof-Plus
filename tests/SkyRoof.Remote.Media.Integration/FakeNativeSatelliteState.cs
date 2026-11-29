@@ -4,6 +4,12 @@ internal sealed partial class FakeNativeSatelliteState
     private readonly byte[][] _mode = [[1, 1], [0, 1]];
     private readonly byte[][] _data = [[0, 0], [0, 0]];
     private int _selected;
+    private volatile byte _satellite = 1, _split;
+    public void SetOperatingMode(bool sat, bool split)
+    {
+        _split = split ? (byte)1 : (byte)0;
+        _satellite = sat ? (byte)1 : (byte)0;
+    }
     private byte _ptt;
     private readonly byte[] _modInputs = [0, 0];
 
@@ -16,7 +22,12 @@ internal sealed partial class FakeNativeSatelliteState
             [0x14, 0x0C, _, _] => SetCwSpeed(command[2..]),
             [0x17, 0xFF] => StopCw(),
             [0x17, ..] => SendCw(command[1..]),
-            [0x16, 0x5A] => [0x16, 0x5A, 1],
+            [0x16, 0x5A] => [0x16, 0x5A, _satellite],
+            [0x0F] when _satellite == 0 => [0x0F, _split],
+            [0x25, 1] when _satellite == 0 && _selected == 0 => [0x25, 1, .. _frequency[1]],
+            [0x25, 1, _, _, _, _, _] when _satellite == 0 && _selected == 0 => SetSplitFrequency(command),
+            [0x26, 1] when _satellite == 0 && _selected == 0 => [0x26, 1, _mode[1][0], _data[1][0], _mode[1][1]],
+            [0x26, 1, _, _, _] when _satellite == 0 && _selected == 0 => SetSplitMode(command),
             [7, 0xD0] => Select(0),
             [7, 0xD1] => Select(1),
             [3] => [3, .. _frequency[_selected]],
@@ -33,6 +44,19 @@ internal sealed partial class FakeNativeSatelliteState
             _ => throw new InvalidDataException("Unexpected fake satellite CAT command: " +
                 Convert.ToHexString(command))
         };
+    }
+
+    private byte[] SetSplitFrequency(byte[] command)
+    {
+        _frequency[1] = command[2..];
+        return [0xFB];
+    }
+
+    private byte[] SetSplitMode(byte[] command)
+    {
+        _mode[1] = [command[2], command[4] == 0 ? (byte)1 : command[4]];
+        _data[1] = [command[3], command[4]];
+        return [0xFB];
     }
 
     private byte[] Select(int band)

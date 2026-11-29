@@ -81,7 +81,7 @@ service StationRecorder {
   rpc DeleteFile(StationRecordingFileRequest) returns (StationRecordingDeleteResult);
 }
 message StationRecordingStart { StationSignalKind kind = 1; bool resume_after_restart = 2; }
-message StationRecordingQuery {}
+message StationRecordingQuery { string expected_id = 1; }
 message StationRecordingStatus {
   bool running = 1;
   string id = 2;

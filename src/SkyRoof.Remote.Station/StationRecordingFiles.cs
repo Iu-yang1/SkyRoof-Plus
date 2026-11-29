@@ -15,6 +15,9 @@ internal static partial class StationRecordingFiles
     [GeneratedRegex(@"\Askyroof-[0-9]{8}-[0-9]{6}-[a-f0-9]{32}(?:-part[0-9]{3,})?\.wav\z", RegexOptions.CultureInvariant)]
     private static partial Regex RecordingName();
 
+    internal static bool IsStationFile(string path) => RecordingName().IsMatch(Path.GetFileName(path)) &&
+        (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0;
+
     private static string Resolve(string name)
     {
         if (!RecordingName().IsMatch(name))

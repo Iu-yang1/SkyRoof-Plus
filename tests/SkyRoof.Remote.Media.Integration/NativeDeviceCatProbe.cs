@@ -44,6 +44,25 @@ internal static class NativeDeviceCatProbe
         Console.WriteLine("PASS: independent native satellite CAT via Device IPC; MAIN/SUB and PTT ownership.");
     }
 
+    private static async Task CheckNormalModesAsync(StationDevice.StationDeviceClient cat,
+        FakeNativeIcomRadio fake, CancellationToken ct)
+    {
+        fake.SetOperatingMode(false, false);
+        var simplex = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceRxFrequency, FrequencyHz = 145_800_000 }, ct);
+        Check(!simplex.SupportsDuplexFrequencies && simplex.RxFrequencyHz == 145_800_000 &&
+            simplex.TxFrequencyHz == simplex.RxFrequencyHz, "Simplex did not share the selected VFO.");
+        var mode = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceTxMode, Mode = "USB-D" }, ct);
+        Check(mode.RxMode == "USB-D" && mode.TxMode == "USB-D", "Simplex mode did not share selected VFO.");
+        fake.SetOperatingMode(false, true);
+        var split = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceTxFrequency, FrequencyHz = 145_950_000 }, ct);
+        Check(split.SupportsDuplexFrequencies && split.RxFrequencyHz == 145_800_000 &&
+            split.TxFrequencyHz == 145_950_000, "Split TX changed selected RX VFO.");
+        mode = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceTxMode, Mode = "LSB-D" }, ct);
+        Check(mode.RxMode == "USB-D" && mode.TxMode == "LSB-D", "Split TX mode changed RX.");
+        fake.SetOperatingMode(true, false);
+        Console.WriteLine("PASS: native CI-V SAT/simplex/split switching and independent split frequency/mode.");
+    }
+
     private static async Task<DeviceSnapshot> AwaitReadyAsync(
         StationDevice.StationDeviceClient cat, CancellationToken ct)
     {

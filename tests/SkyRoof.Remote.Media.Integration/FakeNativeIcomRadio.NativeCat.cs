@@ -7,6 +7,8 @@ internal sealed partial class FakeNativeIcomRadio
     private readonly CancellationTokenSource _nativeCatDone = new();
     private readonly FakeNativeSatelliteState _catState = new();
 
+    public void SetOperatingMode(bool satellite, bool split) => _catState.SetOperatingMode(satellite, split);
+
     public void SeedOrphanedCw() => _catState.SeedOrphanedCw();
     public int CwStops => _catState.CwStops;
     public string LastCw => _catState.LastCw;
