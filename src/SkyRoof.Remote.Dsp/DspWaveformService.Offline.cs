@@ -55,7 +55,7 @@ public sealed partial class DspWaveformService
                 result.Rows.Add(new OfflineAfDecodeRow { Text = row.Text, FrequencyHz = row.FrequencyHz,
                     DtSeconds = row.DtSeconds, SnrDb = row.SnrDb, Flags = row.Flags, ApType = row.ApType });
         }
-        else throw new ArgumentException("Choose FT4 or Q65.");
+        else DecodeNativeDigital(request, result);
         return result;
     }
 }

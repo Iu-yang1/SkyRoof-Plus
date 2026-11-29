@@ -18,6 +18,7 @@ if (args is ["--telemetry-media-test", var corpus])
 if (args is ["--q65-self-test"])
 {
     Q65Command.SelfTest();
+    NativeDigitalSelfTest.Run();
     return;
 }
 if (args is ["--ft4-self-test"])

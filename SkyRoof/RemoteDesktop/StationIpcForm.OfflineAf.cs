@@ -15,7 +15,7 @@ internal sealed partial class StationIpcForm
 
     private void AddOfflineAfControls(FlowLayoutPanel layout)
     {
-        offlineMode.Items.AddRange(new object[] { "FT4", "Q65" });
+        offlineMode.Items.AddRange(new object[] { "FT4", "Q65", "FT8", "MSK144", "WSPR" });
         offlineMode.SelectedIndex = 0;
         layout.Controls.Add(Row("AF slot start (seconds from WAV start)", offlineOffset, offlineMode, offlineRight,
             ActionButton("DECODE AF SLOT", DecodeAfSlotAsync)));
@@ -32,7 +32,7 @@ internal sealed partial class StationIpcForm
         double offset = (double)offlineOffset.Value;
         int selectedChannel = offlineRight.Checked ? 1 : 0;
         var profile = mode == "Q65" ? JsonParser.Default.Parse<Q65RxConfiguration>(q65Config.Text) : null;
-        int samples = 290304;
+        int samples = mode switch { "FT8" or "MSK144" => 720000, "WSPR" => 5760000, _ => 290304 };
         if (profile is not null)
         {
             profile.Submode = q65Submode.Text.Trim().ToUpperInvariant();

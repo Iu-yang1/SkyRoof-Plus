@@ -7,6 +7,10 @@ namespace SkyRoof.Remote.Host.Realtime;
 public sealed partial class NativeDspWaveform
 {
     [Authorize(Roles = "Operator,Administrator")]
+    public override Task<NativeDigitalWaveform> EncodeNativeDigital(NativeDigitalEncodeRequest request, ServerCallContext context) =>
+        Client.EncodeNativeDigitalAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
+    [Authorize(Roles = "Operator,Administrator")]
     public override Task DecodeOfflineQ65(IAsyncStreamReader<OfflineQ65Slot> input,
         IServerStreamWriter<OfflineQ65SlotResult> output, ServerCallContext context) =>
         NativeRpcContext.WithLeaseAsync(context, async token =>

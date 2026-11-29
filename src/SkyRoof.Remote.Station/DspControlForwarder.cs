@@ -29,6 +29,9 @@ public sealed class DspControlForwarder : DspWaveform.DspWaveformBase, IDisposab
         dsp = new(channel);
     }
 
+    public override Task<NativeDigitalWaveform> EncodeNativeDigital(NativeDigitalEncodeRequest request, ServerCallContext context) =>
+        dsp.EncodeNativeDigitalAsync(request, deadline: context.Deadline, cancellationToken: context.CancellationToken).ResponseAsync;
+
     public override Task<EncodedWaveform> EncodeFt4(Ft4EncodeRequest request, ServerCallContext context) =>
         dsp.EncodeFt4Async(request, deadline: context.Deadline, cancellationToken: context.CancellationToken).ResponseAsync;
 

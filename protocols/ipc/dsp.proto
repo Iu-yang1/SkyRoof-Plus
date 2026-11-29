@@ -10,8 +10,21 @@ service DspWaveform {
   rpc GetCwHistory(CwHistoryRequest) returns (CwHistoryReply);
   rpc ConfigureCw(CwRxConfiguration) returns (CwRxConfiguration);
   rpc EncodeFt4(Ft4EncodeRequest) returns (EncodedWaveform);
+  rpc EncodeNativeDigital(NativeDigitalEncodeRequest) returns (NativeDigitalWaveform);
   rpc DecodeOfflineAf(OfflineAfDecodeRequest) returns (OfflineAfDecodeResult);
   rpc DecodeOfflineQ65(stream OfflineQ65Slot) returns (stream OfflineQ65SlotResult);
+}
+message NativeDigitalEncodeRequest {
+  string mode = 1;
+  string message = 2;
+  float audio_hz = 3;
+  float gain = 4;
+  int32 period_seconds = 5;
+}
+message NativeDigitalWaveform {
+  EncodedWaveform waveform = 1;
+  int32 slot_seconds = 2;
+  int32 tx_start_samples_12k = 3;
 }
 message Ft4EncodeRequest {
   string message = 1;
@@ -150,6 +163,8 @@ message OfflineAfDecodeRequest {
   int32 sample_rate = 2;
   string mode = 3;
   Q65RxConfiguration q65 = 4;
+  optional float rx_hz = 5;
+  optional float tolerance_hz = 6;
 }
 message OfflineAfDecodeResult {
   string mode = 1;
