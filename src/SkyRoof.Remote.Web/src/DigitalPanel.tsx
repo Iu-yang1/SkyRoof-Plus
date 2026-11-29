@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
+import { NativeDigitalPanel } from './NativeDigitalPanel';
 import { Q65ReceivePanel } from './Q65ReceivePanel';
 import { CwTransmitPanel } from './CwTransmitPanel';
 import { CwReceivePanel } from './CwReceivePanel';
@@ -43,6 +44,7 @@ export function DigitalPanel() {
     </div>
     <Ft4TransmitPanel available={Boolean(hub && active)} />
     <Q65ReceivePanel available={Boolean(hub && active)} />
+    <NativeDigitalPanel available={Boolean(hub && active)} />
     <CwTransmitPanel available={Boolean(hub && active)} />
     <CwReceivePanel available={Boolean(hub && active)} />
     <small>FT4 RX · estimated UTC (RX delay {slots.at(-1)?.rxDelayMs ?? 0} ms).</small>

@@ -24,7 +24,7 @@ internal sealed partial class StationIpcForm
             StationSignalKind.StationSignalRfMain, StationSignalKind.StationSignalRfSub });
         spectrumKind.SelectedIndex = 0;
         resultKind.Items.AddRange(new object[] { StationSignalKind.StationSignalFt4, StationSignalKind.StationSignalCw,
-            StationSignalKind.StationSignalQ65, StationSignalKind.StationSignalTelemetry });
+            StationSignalKind.StationSignalQ65, StationSignalKind.StationSignalNativeDigital, StationSignalKind.StationSignalTelemetry });
         resultKind.SelectedIndex = 0;
         var top = Row(ActionButton("PLAY RX", PlayRxAsync), ActionButton("STOP RX", () => StopStream(rxStream)),
             spectrumKind, ActionButton("SCOPE", ShowSpectrumAsync), resultKind,

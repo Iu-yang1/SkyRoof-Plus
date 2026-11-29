@@ -23,12 +23,13 @@ internal sealed partial class StationIpcForm
     {
         var page = new TabPage("DIGITAL / TELEMETRY");
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
-        digitalMode.Items.AddRange(new object[] { "FT4", "Q65" });
+        digitalMode.Items.AddRange(new object[] { "FT4", "Q65", "FT8", "MSK144", "WSPR" });
         digitalMode.SelectedIndex = 0;
         layout.Controls.Add(Row(digitalMode, "Q65 submode", q65Submode, "Audio Hz", digitalAudioHz, "Gain", digitalGain, digitalOdd));
         layout.Controls.Add(Row("Message", digitalMessage, ActionButton("TIMED TX", SendDigitalAsync),
             ActionButton("CANCEL TX", () => StopStream(digitalCancellation)), ActionButton("RESUME DIGITAL", ResumeDigitalAsync)));
         layout.Controls.Add(digitalStatus);
+        AddNativeDigitalControls(layout);
         layout.Controls.Add(Row("CW decoder", ActionButton("START NEW CW", () => ConfigureCwRxAsync(true)),
             ActionButton("STOP CW RX", () => ConfigureCwRxAsync(false)), ActionButton("CW HISTORY", LoadCwHistoryAsync)));
         layout.Controls.Add(cwHistory);
@@ -72,6 +73,8 @@ internal sealed partial class StationIpcForm
             if ((index % 2 == 1) != digitalOdd.Checked) index++;
             return (encoded, checked(index * slot + 150_000_000 - TxDelay("FT4") * 1_000_000));
         }
+        if (digitalMode.Text is "FT8" or "MSK144" or "WSPR")
+            return await PrepareNativeDigitalAsync(audioHz, gain, token);
         var q65 = await client.EncodeQ65Async(new Q65EncodeRequest { Submode = q65Submode.Text, Message = digitalMessage.Text, AudioHz = audioHz, Gain = gain }, token);
         long nowNs = (DateTime.UtcNow.Ticks - DateTime.UnixEpoch.Ticks) * 100;
         long delay = TxDelay("Q65");

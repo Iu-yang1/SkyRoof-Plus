@@ -36,6 +36,8 @@ internal interface IStationClient : IDisposable
     Task<Q65RxConfiguration> ConfigureQ65Async(Q65RxConfiguration config, CancellationToken token);
     Task<TelemetryRxConfiguration> ConfigureTelemetryAsync(TelemetryRxConfiguration config, CancellationToken token);
     Task<EncodedWaveform> EncodeFt4Async(Ft4EncodeRequest request, CancellationToken token);
+    Task<NativeDigitalWaveform> EncodeNativeDigitalAsync(NativeDigitalEncodeRequest request, CancellationToken token);
+    Task<NativeDigitalRxConfiguration> ConfigureNativeDigitalAsync(NativeDigitalRxConfiguration request, CancellationToken token);
     Task<Q65EncodedWaveform> EncodeQ65Async(Q65EncodeRequest request, CancellationToken token);
     Task<TimedTxReceipt> TimedTxAsync(EncodedWaveform waveform, long hz, long target, CancellationToken token);
     Task<OfflineAfDecodeResult> DecodeOfflineAfAsync(OfflineAfDecodeRequest request, CancellationToken token);

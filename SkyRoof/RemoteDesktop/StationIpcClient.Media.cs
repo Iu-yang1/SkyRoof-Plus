@@ -31,6 +31,12 @@ internal sealed partial class StationIpcClient
     public Task<EncodedWaveform> EncodeFt4Async(Ft4EncodeRequest request, CancellationToken token) =>
         dsp.EncodeFt4Async(request, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
 
+    public Task<NativeDigitalWaveform> EncodeNativeDigitalAsync(NativeDigitalEncodeRequest request, CancellationToken token) =>
+        dsp.EncodeNativeDigitalAsync(request, deadline: DateTime.UtcNow.AddSeconds(45), cancellationToken: token).ResponseAsync;
+
+    public Task<NativeDigitalRxConfiguration> ConfigureNativeDigitalAsync(NativeDigitalRxConfiguration request, CancellationToken token) =>
+        dsp.ConfigureNativeDigitalAsync(request, deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: token).ResponseAsync;
+
     public Task<Q65EncodedWaveform> EncodeQ65Async(Q65EncodeRequest request, CancellationToken token) =>
         dsp.EncodeQ65Async(request, deadline: DateTime.UtcNow.AddSeconds(35), cancellationToken: token).ResponseAsync;
 
