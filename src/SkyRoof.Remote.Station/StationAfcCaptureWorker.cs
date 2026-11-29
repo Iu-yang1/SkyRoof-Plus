@@ -104,7 +104,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             }
             finally
             {
-                lock (stateGate) { state.Running = false; state.Detail = detail; pending = null; }
+                lock (stateGate) { state.Running = false; state.Detail = detail; state.Spectrum = null; pending = null; }
             }
         }
     }
