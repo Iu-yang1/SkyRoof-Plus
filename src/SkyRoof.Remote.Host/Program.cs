@@ -57,6 +57,11 @@ builder.Services.ConfigureApplicationCookie(options =>
         ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 });
 builder.Services.AddAuthorization();
+builder.Services.AddGrpc(options =>
+{
+    options.MaxReceiveMessageSize = 32 * 1024 * 1024;
+    options.MaxSendMessageSize = 32 * 1024 * 1024;
+});
 // SignalR defaults to one active invocation per client: a delayed rotator
 // readback would queue an urgent STOP behind POINT on the same operator socket.
 // Device serializes hardware commands and owns the separate STOP TCP session.
@@ -118,6 +123,7 @@ app.MapStationCatalog();
 app.MapTimedFt4();
 app.MapAutoFt4();
 app.MapHub<StationControlHub>("/hub/control");
+app.MapNativeStationRpc();
 if (app.Environment.IsDevelopment()) app.MapSimulatedBinaryStreams();
 if (webUiAvailable) app.MapFallbackToFile("index.html");
 await app.RunAsync();

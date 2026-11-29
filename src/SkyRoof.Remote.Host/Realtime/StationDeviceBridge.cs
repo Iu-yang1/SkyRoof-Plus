@@ -52,8 +52,10 @@ public sealed partial class StationDeviceBridge(IConfiguration settings) : IDisp
             }
         };
         return GrpcChannel.ForAddress("http://localhost",
-            new GrpcChannelOptions { HttpHandler = handler });
+            new GrpcChannelOptions { HttpHandler = handler, MaxReceiveMessageSize = 32 * 1024 * 1024, MaxSendMessageSize = 32 * 1024 * 1024 });
     });
+
+    internal GrpcChannel NativeChannel => _channel.Value;
 
     private StationDevice.StationDeviceClient Client => new(_channel.Value);
 
