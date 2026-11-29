@@ -14,11 +14,13 @@ import { CameraPanel } from './CameraPanel';
 import { TelemetryPanel } from './TelemetryPanel';
 import { DigitalPanel } from './DigitalPanel';
 import { StationDataPanel } from './StationDataPanel';
+import { RecorderPanel } from './RecorderPanel';
+import { AfcPanel } from './AfcPanel';
 function RfSpectrumPanel() { return <RfScopePanel />; }
 function AfSpectrumPanel() { return <SpectrumPanel audioFrequency />; }
 const components = {
   radio: RadioPanel, audio: AudioPanel, scope: RfSpectrumPanel, afscope: AfSpectrumPanel,
-  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel
+  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel, recorder: RecorderPanel, afc: AfcPanel
 };
 
 function Workbench({ station }: { station: string }) {
@@ -54,6 +56,8 @@ function Workbench({ station }: { station: string }) {
       <button onClick={() => { if (api.current && !api.current.getPanel('telemetry')) api.current.addPanel({ id: 'telemetry', title: 'Telemetry', component: 'telemetry' }); }}>TELEMETRY</button>
       <button onClick={() => { if (api.current && !api.current.getPanel('camera')) api.current.addPanel({ id: 'camera', title: 'Camera', component: 'camera' }); }}>CAMERA</button>
       <button onClick={() => { if (api.current && !api.current.getPanel('stationdata')) api.current.addPanel({ id: 'stationdata', title: 'Station Data', component: 'stationdata' }); }}>STATION DATA</button>
+      <button onClick={() => { if (api.current && !api.current.getPanel('recorder')) api.current.addPanel({ id: 'recorder', title: 'Recorder', component: 'recorder' }); }}>RECORDER</button>
+      <button onClick={() => { if (api.current && !api.current.getPanel('afc')) api.current.addPanel({ id: 'afc', title: 'AFC', component: 'afc' }); }}>AFC</button>
     </div>
     <div className="dock">
       <DockviewReact className="dockview-theme-abyss" onReady={onReady} components={components} />
