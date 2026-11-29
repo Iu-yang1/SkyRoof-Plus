@@ -17,7 +17,7 @@ export function NativeAutoPanel({ available, mode, period, frequencyHz, audioHz,
   const current = useRef<AbortController | null>(null);
   const [running, setRunning] = useState(false);
   useEffect(() => () => current.current?.abort(), []);
-  useEffect(() => { if (!available && !running) current.current?.abort(); }, [available, running]);
+  useEffect(() => { if (!available) current.current?.abort(); }, [available, running]);
 
   async function start() {
     if (current.current || !available) return;

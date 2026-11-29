@@ -77,19 +77,23 @@ public sealed partial class StationAutoQsoWorker : BackgroundService
         {
             try
             {
+                if (request.Mode == "WSPR")
+                {
+                    await new WsprBeaconSession(job, request, radio).RunAsync();
+                    return;
+                }
+                if (sequence is null || ring is null)
+                    throw new InvalidOperationException("Automatic exchange requires a receiver and QSO sequence.");
                 switch (request.Mode)
                 {
-                    case "WSPR":
-                        await new WsprBeaconSession(job, request, radio).RunAsync();
-                        break;
                     case "FT4":
-                        await new Ft4AutoSession(job, request, radio).RunAsync(sequence!, ring!);
+                        await new Ft4AutoSession(job, request, radio).RunAsync(sequence, ring);
                         break;
                     case "Q65":
-                        await new Q65AutoSession(job, request, radio).RunAsync(sequence!, request.Rx, ring!);
+                        await new Q65AutoSession(job, request, radio).RunAsync(sequence, request.Rx, ring);
                         break;
                     default:
-                        await new NativeAutoSession(job, request, radio).RunAsync(sequence!, ring!);
+                        await new NativeAutoSession(job, request, radio).RunAsync(sequence, ring);
                         break;
                 }
             }
