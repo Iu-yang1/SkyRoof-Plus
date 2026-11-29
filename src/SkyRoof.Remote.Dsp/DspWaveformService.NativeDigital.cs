@@ -8,6 +8,14 @@ namespace SkyRoof.Remote.Dsp;
 
 public sealed partial class DspWaveformService
 {
+    public override Task<NativeDigitalRxConfiguration> ConfigureNativeDigital(NativeDigitalRxConfiguration request, ServerCallContext context)
+    {
+        try { return Task.FromResult(digital.Configure(request)); }
+        catch (ArgumentException ex) { throw new RpcException(new Status(StatusCode.InvalidArgument, ex.Message)); }
+        catch (Exception ex) when (ex is InvalidDataException or DllNotFoundException or EntryPointNotFoundException)
+        { throw new RpcException(new Status(StatusCode.Unavailable, ex.Message)); }
+    }
+
     public override async Task<NativeDigitalWaveform> EncodeNativeDigital(NativeDigitalEncodeRequest request, ServerCallContext context)
     {
         try

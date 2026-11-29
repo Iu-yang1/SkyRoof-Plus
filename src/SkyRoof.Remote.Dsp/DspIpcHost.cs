@@ -9,7 +9,7 @@ namespace SkyRoof.Remote.Dsp;
 
 internal static class DspIpcHost
 {
-    public static async Task<WebApplication> StartAsync(CwLiveReceiver cw, Q65LiveReceiver q65, TelemetryLiveReceiver telemetry)
+    public static async Task<WebApplication> StartAsync(CwLiveReceiver cw, Q65LiveReceiver q65, TelemetryLiveReceiver telemetry, NativeDigitalLiveReceiver digital)
     {
         string pipe = Environment.GetEnvironmentVariable("SKYROOF_DSP_PIPE") ?? "skyroof-station-dsp";
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -27,6 +27,7 @@ internal static class DspIpcHost
         builder.Services.AddSingleton(cw);
         builder.Services.AddSingleton(q65);
         builder.Services.AddSingleton(telemetry);
+        builder.Services.AddSingleton(digital);
         builder.Services.AddGrpc(options => options.MaxReceiveMessageSize = 32 * 1024 * 1024);
         var app = builder.Build();
         app.MapGrpcService<DspWaveformService>();

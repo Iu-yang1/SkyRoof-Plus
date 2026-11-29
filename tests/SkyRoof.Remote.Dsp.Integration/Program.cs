@@ -24,6 +24,7 @@ info.Environment["SKYROOF_FT4_RX_DELAY_MS"] = "0";
 info.Environment["SKYROOF_DSP_PIPE"] = dspPipe;
 info.Environment["SKYROOF_CW_RESULTS_BUS"] = cwName;
 info.Environment["SKYROOF_Q65_RESULTS_BUS"] = q65Name;
+info.Environment["SKYROOF_NATIVE_DIGITAL_RESULTS_BUS"] = "skyroof-dsp-native-" + suffix;
 info.Environment["SKYROOF_TELEMETRY_RESULTS_BUS"] = telemetryName;
 info.Environment["SKYROOF_CW_HISTORY_DIRECTORY"] = history;
 var archive = Path.Combine(history, "telemetry");

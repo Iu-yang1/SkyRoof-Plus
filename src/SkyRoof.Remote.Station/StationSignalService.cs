@@ -82,6 +82,7 @@ public sealed class StationSignalService : StationSignals.StationSignalsBase
         StationSignalKind.StationSignalRfSub => new(Env("RF_SCOPE_BUS", "skyroof-rf-scope") + "-sub", 64, 4096),
         StationSignalKind.StationSignalFt4 => new(Env("FT4_RESULTS_BUS", "skyroof-ft4-results"), 32, 32768),
         StationSignalKind.StationSignalCw => new(Env("CW_RESULTS_BUS", "skyroof-cw-results"), 16, 32768),
+        StationSignalKind.StationSignalNativeDigital => new(Env("NATIVE_DIGITAL_RESULTS_BUS", "skyroof-native-digital-results"), 64, 32768),
         StationSignalKind.StationSignalQ65 => new(Env("Q65_RESULTS_BUS", "skyroof-q65-results"), 32, 32768),
         StationSignalKind.StationSignalIqCf32 => new(Env("IQ_RECORD_BUS", "skyroof-iq-record"), 64, 32768, 2),
         StationSignalKind.StationSignalRawIqCf32 => new(Env("RAW_IQ_BUS", "skyroof-raw-iq"), 256, 65536, 2),

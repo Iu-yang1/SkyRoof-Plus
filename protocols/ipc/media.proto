@@ -58,6 +58,7 @@ enum StationSignalKind {
   STATION_SIGNAL_TELEMETRY = 8;
   STATION_SIGNAL_IQ_CF32 = 9;
   STATION_SIGNAL_RAW_IQ_CF32 = 10;
+  STATION_SIGNAL_NATIVE_DIGITAL = 11;
 }
 message StationSignalRequest { StationSignalKind kind = 1; }
 message StationSignalFrame {

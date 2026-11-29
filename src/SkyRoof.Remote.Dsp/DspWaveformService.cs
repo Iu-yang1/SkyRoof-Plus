@@ -5,7 +5,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Dsp;
 
-public sealed partial class DspWaveformService(CwLiveReceiver cw, Q65LiveReceiver q65, TelemetryLiveReceiver telemetry) : DspWaveform.DspWaveformBase
+public sealed partial class DspWaveformService(CwLiveReceiver cw, Q65LiveReceiver q65, TelemetryLiveReceiver telemetry, NativeDigitalLiveReceiver digital) : DspWaveform.DspWaveformBase
 {
     public override async Task<TelemetryIqReceipt> PublishTelemetryIq(IAsyncStreamReader<TelemetryIqBlock> requestStream, ServerCallContext context)
     {

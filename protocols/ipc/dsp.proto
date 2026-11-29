@@ -11,8 +11,16 @@ service DspWaveform {
   rpc ConfigureCw(CwRxConfiguration) returns (CwRxConfiguration);
   rpc EncodeFt4(Ft4EncodeRequest) returns (EncodedWaveform);
   rpc EncodeNativeDigital(NativeDigitalEncodeRequest) returns (NativeDigitalWaveform);
+  rpc ConfigureNativeDigital(NativeDigitalRxConfiguration) returns (NativeDigitalRxConfiguration);
   rpc DecodeOfflineAf(OfflineAfDecodeRequest) returns (OfflineAfDecodeResult);
   rpc DecodeOfflineQ65(stream OfflineQ65Slot) returns (stream OfflineQ65SlotResult);
+}
+message NativeDigitalRxConfiguration {
+  bool enabled = 1;
+  string mode = 2;
+  int32 period_seconds = 3;
+  float rx_hz = 4;
+  float tolerance_hz = 5;
 }
 message NativeDigitalEncodeRequest {
   string mode = 1;
