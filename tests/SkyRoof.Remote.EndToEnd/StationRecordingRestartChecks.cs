@@ -11,13 +11,13 @@ internal static class StationRecordingRestartChecks
         var state = await client.StartStationRecordingAsync(StationSignalKind.StationSignalRxAudio, timeout.Token, true);
         if (!state.Running || !state.ResumeAfterRestart) throw new InvalidDataException("Recording intent not armed.");
         using var ring = new NamedSignalRing(bus, 64, 4096, 70);
-        for (int i = 0; i < 100 && state.Samples == 0; i++)
+        for (int i = 0; i < 100 && state.Samples < 9600; i++)
         {
             ring.Publish((ulong)(i * 960), System.Diagnostics.Stopwatch.GetTimestamp(), 48000, 960, new byte[1920]);
             await Task.Delay(50, timeout.Token);
             state = await client.StationRecordingAsync(timeout.Token);
         }
-        if (state.Samples <= 0 || state.Files.Count == 0) throw new InvalidDataException("No samples recorded before process kill.");
+        if (state.Samples < 9600 || state.Files.Count == 0) throw new InvalidDataException("No persisted sample window recorded before process kill.");
         return state.Id;
     }
 

@@ -42,7 +42,7 @@ internal static class StationRecordingRecovery
         using var reader = new BinaryReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
         if (reader.ReadUInt32() != 0x46464952) return false; // RIFF
         uint riff = reader.ReadUInt32();
-        if (reader.ReadUInt32() != 0x45564157 || riff == stream.Length - 8) return false;
+        if (reader.ReadUInt32() != 0x45564157) return false;
         int align = 0;
         long fact = -1;
         while (stream.Position + 8 <= stream.Length && stream.Position < 4096)
@@ -51,8 +51,9 @@ internal static class StationRecordingRecovery
             long start = stream.Position;
             if (tag == 0x61746164) // data: final chunk in our writer
             {
-                if (align == 0 || (size != 0 && size > stream.Length - start)) return false;
+                if (align == 0) return false;
                 long bytes = (stream.Length - start) / align * align;
+                if (riff == stream.Length - 8 && size == bytes && start + bytes == stream.Length) return false;
                 stream.SetLength(start + bytes);
                 WriteSize(stream, 4, checked((uint)(stream.Length - 8)));
                 WriteSize(stream, start - 4, checked((uint)bytes));

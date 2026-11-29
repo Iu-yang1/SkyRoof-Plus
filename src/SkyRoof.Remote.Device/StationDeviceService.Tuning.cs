@@ -48,11 +48,15 @@ public sealed partial class StationDeviceService
         if (!cat.SupportsDuplexFrequencies && command.FrequencyHz > 0 && command.TxFrequencyHz > 0 &&
             command.TxFrequencyHz != command.FrequencyHz)
             throw new InvalidOperationException("This CAT dialect currently supports only simplex tracking. Use an independent RX/TX SkyCAT endpoint for duplex.");
-        long rx = await ResolveTrackingRxAsync(command, ct);
+        bool timed = _owner is { } active && active.TransactionId == _timedTransaction;
+        bool preserveTx = timed || _cwActive is not null;
+        // A timed waveform owns its scheduled RF frequency; on a simplex
+        // radio even an RX retune would change the transmitted carrier.
+        long rx = preserveTx && !cat.SupportsDuplexFrequencies ? 0 : await ResolveTrackingRxAsync(command, ct);
         if (rx > 0)
             await cat.SetRxFrequencyAsync(rx, ct);
-        if (command.TxFrequencyHz > 0 && _cwActive is not null)
-            return ("tracking-cw-tx-deferred", command.FrequencyHz > 0);
+        if (command.TxFrequencyHz > 0 && preserveTx)
+            return (timed ? "tracking-timed-tx-deferred" : "tracking-cw-tx-deferred", rx > 0);
         if (command.TxFrequencyHz > 0)
         {
             await cat.SetTxFrequencyAsync(command.TxFrequencyHz, ct);

@@ -53,6 +53,7 @@ builder.Services.AddHostedService<PttLeaseMonitor>();
 if (!string.IsNullOrWhiteSpace(nativeHost))
     builder.Services.AddHostedService<IcomLanReceiveWorker>();
 var app = builder.Build();
+TimedTxHistory.Recover(app.Logger);
 app.MapGrpcService<StationDeviceService>();
 app.MapGrpcService<RotatorService>();
 if (!nativeCat)

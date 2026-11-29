@@ -15,15 +15,30 @@ public sealed partial class StationDeviceService
     public override async Task<TimedTxReceipt> RunTimedTx(TimedTxRequest request, ServerCallContext context)
     {
         var ct = context.CancellationToken;
+        PreparedTimedTx? prepared = null;
+        TimedTxReceipt? receipt = null;
+        string final = "failed";
         try
         {
-            var prepared = await PrepareTimedTxAsync(request, ct);
-            return await ExecuteTimedTxAsync(prepared, ct);
+            prepared = await PrepareTimedTxAsync(request, ct);
+            receipt = await ExecuteTimedTxAsync(prepared, ct);
+            final = receipt.State;
+            return receipt;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            final = "cancelled";
+            throw;
         }
         catch (ArgumentException e) { throw new RpcException(new Status(StatusCode.InvalidArgument, e.Message)); }
         catch (InvalidOperationException e) { throw new RpcException(new Status(StatusCode.FailedPrecondition, e.Message)); }
         catch (Exception e) when (e is IOException or TimeoutException or System.Net.Sockets.SocketException)
         { throw FailedCat(e); }
+        finally
+        {
+            if (prepared is not null)
+                TimedTxHistory.Finish(prepared.Job.Id, final, receipt, logger);
+        }
     }
 
     private async Task<PreparedTimedTx> PrepareTimedTxAsync(TimedTxRequest request, CancellationToken ct)
@@ -52,11 +67,9 @@ public sealed partial class StationDeviceService
         return new(job, scheduler, command, audio, waveform);
     }
 
-    private static async Task SealOnceAsync(Guid id, byte[] pcm, CancellationToken ct)
+    private async Task SealOnceAsync(Guid id, byte[] pcm, CancellationToken ct)
     {
-        string root = Environment.GetEnvironmentVariable("SKYROOF_TIMED_TX_DIRECTORY") ??
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SkyRoof", "Remote", "timed-tx");
+        string root = TimedTxHistory.Root;
         Directory.CreateDirectory(root);
         // Durable single-use claim: never automatically replay a possibly keyed job.
         await using (var claim = new FileStream(Path.Combine(root, id.ToString("N") + ".claim"),
@@ -65,10 +78,18 @@ public sealed partial class StationDeviceService
             await claim.WriteAsync(id.ToByteArray(), ct);
             claim.Flush(flushToDisk: true);
         }
-        var store = new TimedWaveformStore(root);
-        using var input = new MemoryStream(pcm, writable: false);
-        await store.UploadAndSealAsync(new(id, 48000, 1, TimedWaveformFormat.Pcm16Le, pcm.Length / 2), input, ct);
-        if (!await store.VerifyAsync(id, ct)) throw new InvalidDataException("Sealed timed waveform verification failed.");
+        try
+        {
+            var store = new TimedWaveformStore(root);
+            using var input = new MemoryStream(pcm, writable: false);
+            await store.UploadAndSealAsync(new(id, 48000, 1, TimedWaveformFormat.Pcm16Le, pcm.Length / 2), input, ct);
+            if (!await store.VerifyAsync(id, ct)) throw new InvalidDataException("Sealed timed waveform verification failed.");
+        }
+        catch
+        {
+            TimedTxHistory.Finish(id, ct.IsCancellationRequested ? "cancelled" : "seal-failed", null, logger);
+            throw;
+        }
     }
 
     private sealed record PreparedTimedTx(TimedTxJob Job, TimedTxScheduler Scheduler,
