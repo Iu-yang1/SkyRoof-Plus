@@ -23,3 +23,29 @@
 ## 独立自动通联任务
 
 旧 Web/HTTP NDJSON FT4/Q65 路径仍默认随连接停止，但现在只是 Station 的 Start / Events / Renew / Stop 转发；6 秒未续租取消。Windows AUTO QSO 面板增加 START DETACHED JOB / RECONNECT / STOP STATION JOB，显式开启独立任务。断开客户端后可以使用 Job ID 重新读取连续事件，取消观察不等于停止任务。Station 独立执行原有 FT4/Q65 协议序列，保留原波形、时隙和实际 TX 回执验证，持久化事件与终态。Station 崩溃或重启标记 interrupted，绝不自动重发未确认的波形。WAN 独立任务绑定授权用户及令牌期限；Host 可用时检查撤销及角色变化，本机受信 Named Pipe 任务不依赖 Host。Host 不可用期间撤销不能即时传到 Station，此时已授权的独立任务仍受令牌有效期与用户设定的尝试次数约束。
+
+
+## 2026-11-29 P0–P2 增量实施与验收
+
+本节覆盖续开发提交；不把早期 CI 结果视为最新 HEAD 的通过证明。
+
+| 提交 | 实施与边界 |
+|---|---|
+| 917fa1e | 统一 IStationClient 麦克风适配，异步连接验证，定时 PCM 单调时钟末段等待，DSP 启动诊断；Compile Check、Media、DSP、Station E2E、aislop 已成功 |
+| e624952 | Station Logbook SQLite WAL/FULL 事务存储，旧 JSON 单事务迁移保留原文件，数据库 ID + revision 增量同步；Station E2E 已成功 |
+| cd0e22f | Q65 多周期独立离线解码，双向 gRPC 流、同奇偶周期选择、共享 native averaging context；DSP Integration 已成功 |
+| bb10395 / ec4c826 | Icom CI-V DUP± 100 Hz 偏移读写、Dualwatch 状态与控制、手动编辑与定时 TX owner 协调；最终集成验收待 CI |
+| a4b0964 | SignalBus 批量读保持 SBS1 共享内存格式，包含 epoch、覆盖、丢帧断言；不是无锁协议 V2 |
+| 431bf88 | Supervisor 每秒原子更新无凭据的进程状态；Station Diagnose RPC 另执行 Device CAT、DSP、Media 查询；新增真实子进程崩溃恢复断言 |
+| eb1f156 | Web Station Data 面板、认证 diagnostics 与 logbook/sync API、RX/TX Mode、Dualwatch；桌面诊断和安装器入口 |
+| 1c112a2 | 浏览器 PCM 自适应 60–200 ms 预缓冲、溢出计数、RTC 暂时断线恢复窗口；Node worklet 测试进入构建 |
+
+### 新配置与兼容
+
+- 新建 Station 配置自动设置 Supervisor DiagnosticsFile 和 Station 环境变量 SKYROOF_SUPERVISOR_DIAGNOSTICS；旧站点需手工配置同一 JSON 文件路径。超过 5 秒的快照显示 stale；进程 running 不能代替 IPC 可达性。
+- 日志自动创建 SQLite 数据库；迁移失败时事务回滚，原 JSON 保留。旧版回滚前必须导出 SQLite 新增 QSO，不能把原 JSON 当作最新备份。
+- GET /api/v1/station/diagnostics 和 GET /api/v1/station/logbook/sync?afterRevision=0&limit=100 需要身份认证。后续分页使用响应的 databaseId、nextRevision。数据库身份变更需要重新全量同步；当前 Web 面板为会话内增量读取，并非外部日志服务双向同步。
+- 原生 FT4/Q65 与 WSJT-X 外部音频/CAT Bridge 继续保留。FT8/MSK144/WSPR 独立 native codec、实时 slot receiver、自动任务状态机尚未完成；不将外部 WSJT-X 音频桥称为站端原生解码。
+- 完整旧 MainForm 面板迁移、Web 全功能等价、无锁 SignalBus V2、真实弱网/公网 ICE 与 FRP、实际 RF 标定、物理 IC-9700 模式/双接收实测、安装升级/回滚端到端验证仍是剩余交付项。
+
+当前保持 Draft PR，不创建正式 Release；最新累计提交的完整 CI 和 aislop 成功前不宣称完成全部 P0–P2。
