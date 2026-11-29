@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LogbookActions } from './LogbookActions';
 
 type Component = { name: string; state: string; pid?: number; failureCount?: number; detail?: string; exitCode?: number };
 type Diagnostics = { stationId: string; supervisorState: string; components: Component[] };
@@ -57,6 +58,7 @@ export function StationDataPanel() {
     <table><thead><tr><th>UTC</th><th>Call</th><th>Mode</th><th>Band</th><th>RST S/R</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}><td>{new Date(Number(row.utcMilliseconds)).toISOString()}</td>
         <td>{row.call}</td><td>{row.submode || row.mode}</td><td>{row.band}</td><td>{row.sent}/{row.received}</td></tr>)}</tbody></table>
+    <LogbookActions />
     <p role="status">{status}</p>
   </section>;
 }

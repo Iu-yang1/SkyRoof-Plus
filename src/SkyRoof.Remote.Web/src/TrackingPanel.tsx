@@ -1,5 +1,7 @@
 import { useContext, useEffect, useState, type FormEvent } from 'react';
 import { DeviceHubContext } from './host';
+import { stationApi } from './stationApi';
+import { OrbitAnalysisView, type PassResult, type GroundResult } from './OrbitAnalysisView';
 import { SatelliteCatalogPicker, type CatalogSelection } from './SatelliteCatalogPicker';
 import { LiveRadioLinkTune, type ActiveOffsets } from './LiveRadioLinkTune';
 import { RadioLinkOptions, readRadioLink } from './RadioLinkOptions';
@@ -32,6 +34,8 @@ export function TrackingPanel() {
   const [status, setStatus] = useState<TrackingStatus | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const [passes, setPasses] = useState<PassResult | null>(null);
+  const [ground, setGround] = useState<GroundResult | null>(null);
   const [selection, setSelection] = useState<CatalogSelection | null>(null);
   const [tle1, setTle1] = useState('');
   const [tle2, setTle2] = useState('');
@@ -112,7 +116,18 @@ export function TrackingPanel() {
         } : null,
         CatalogSatelliteId: !moon && useCatalogOrbit ? selection?.satellite.satelliteId ?? '' : ''
       };
-      if (operation === 'start') {
+      if (operation === 'passes' || operation === 'ground') {
+        const start = Date.now();
+        const hours = numeric(form.get('analysisHours'), 'Analysis hours');
+        const tracking = JSON.parse(JSON.stringify(request, (key, value) => {
+          if (value && typeof value === 'object' && !Array.isArray(value))
+            return Object.fromEntries(Object.entries(value).map(([k,v]) => [k.charAt(0).toLowerCase()+k.slice(1), v]));
+          return value;
+        }));
+        const window = { tracking, startUtcMilliseconds: String(start), endUtcMilliseconds: String(start + hours * 3600000) };
+        if (operation === 'passes') setPasses(await stationApi<PassResult>('passes', { ...window, commonMoonVisibility: moon && form.has('commonMoon') }));
+        else setGround(await stationApi<GroundResult>('groundtrack', { ...window, stepSeconds: 60 }));
+      } else if (operation === 'start') {
         const interval = numeric(form.get('interval'), 'Interval');
         setJob(await hub.invoke<TrackingJob>('StartTrackingJob',
           request, interval, form.has('resume')));
@@ -165,13 +180,18 @@ export function TrackingPanel() {
         <label><input name="rotator" type="checkbox" /> POINT ROTATOR</label>
         <label><input name="resume" type="checkbox" defaultChecked /> RESUME AFTER RESTART</label>
       </div>
+      <label>ANALYSIS HOURS <input name="analysisHours" type="number" min="1" max="24" defaultValue="12" required /></label>
+      {moon && emeMode === 'dx-fixed' && <label><input name="commonMoon" type="checkbox" /> COMMON MOON VISIBILITY</label>}
       <div className="audio-buttons">
+        <button disabled={!hub || pending} value="passes">PLAN PASSES</button>
+        <button disabled={!hub || pending} value="ground">GROUND TRACK</button>
         <button disabled={!hub || pending} value="predict">PREDICT NOW</button>
         <button disabled={!hub || pending} value="apply">APPLY ONCE</button>
         <button disabled={!hub || pending} value="start">START TRACKING</button>
         <button type="button" disabled={!hub || pending || !job?.Running} onClick={() => { void stopJob(); }}>STOP TRACKING</button>
       </div>
     </form>
+    <OrbitAnalysisView passes={passes} ground={ground} />
     {job?.Running && job.ActiveRadioLink && <LiveRadioLinkTune key={job.JobId} hub={hub} jobId={job.JobId} active={job.ActiveRadioLink} available={Boolean(hub)} />}
     {job && <div className="readout">STATION TASK · {job.Phase.toUpperCase()} · {job.CompletedTicks} updates · ROT {job.PointRotator ? 'TRACK' : 'OFF'}</div>}
     {jobError && <small>{jobError}</small>}
