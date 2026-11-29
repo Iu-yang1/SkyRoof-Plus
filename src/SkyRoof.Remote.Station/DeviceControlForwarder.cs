@@ -12,9 +12,11 @@ public sealed class DeviceControlForwarder : StationDevice.StationDeviceBase, ID
 {
     private readonly GrpcChannel _channel;
     private readonly StationDevice.StationDeviceClient _device;
+    private readonly IServiceProvider services;
 
-    public DeviceControlForwarder()
+    public DeviceControlForwarder(IServiceProvider services)
     {
+        this.services = services;
         var devicePipe = Environment.GetEnvironmentVariable("SKYROOF_DEVICE_PIPE")
             ?? "skyroof-station-device";
         var handler = new SocketsHttpHandler
@@ -43,10 +45,13 @@ public sealed class DeviceControlForwarder : StationDevice.StationDeviceBase, ID
     internal DeviceRotator.DeviceRotatorClient Rotator => new(_channel);
 
     public override async Task<DeviceSnapshot> Execute(
-        DeviceCommand request, ServerCallContext context) =>
-        await _device.ExecuteAsync(request,
-            deadline: DateTime.UtcNow.AddSeconds(8),
+        DeviceCommand request, ServerCallContext context)
+    {
+        if (request.Operation is DeviceOperation.DeviceRxFrequency or DeviceOperation.DeviceTxFrequency)
+            return await services.GetRequiredService<TrackingJobRunner>().ManualTuneAsync(request, context.CancellationToken);
+        return await _device.ExecuteAsync(request, deadline: DateTime.UtcNow.AddSeconds(8),
             cancellationToken: context.CancellationToken);
+    }
 
     public override async Task<DeviceSnapshot> Readback(
         DeviceReadbackRequest request, ServerCallContext context) =>

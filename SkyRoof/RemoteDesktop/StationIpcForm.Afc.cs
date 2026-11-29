@@ -26,6 +26,9 @@ internal sealed partial class StationIpcForm
     private CancellationTokenSource? afcSource;
     private AfcIfInput? afcInput;
     private bool afcRetargetPending;
+    private readonly System.Windows.Forms.Timer stationAfcPoll = new() { Interval = 250 };
+    private bool stationAfcPolling;
+    private long stationSpectrumUtc;
     private sealed record IfDevice(string Id, string Name) { public override string ToString() => Name; }
 
     private TabPage CreateAfcPage()
@@ -40,6 +43,14 @@ internal sealed partial class StationIpcForm
         panel.Controls.Add(Row(afcMode, afcControl, afcPreset, "Sign", afcSign, afcPilot, "Max Hz", afcMax, afcRelease, afcAutoProbe));
         panel.Controls.Add(Row("Search Hz", afcTarget, afcCenterEnabled, afcCenter, ActionButton("START AFC", StartAfcAsync),
             ActionButton("APPLY TARGET", QueueAfcTargetAsync), ActionButton("STOP AFC", () => StopStream(afcSource))));
+        stationAfcPoll.Tick += async (_, _) =>
+        {
+            if (stationAfcPolling || IsDisposed) return;
+            stationAfcPolling = true;
+            try { await RunAsync(ReadStationAfcAsync); }
+            finally { stationAfcPolling = false; }
+        };
+        Shown += async (_, _) => await RunAsync(ReadStationAfcAsync);
         afcLoopback.CheckedChanged += (_, _) => { afcDevice.Items.Clear(); };
         afcSpectrum.TargetSelected += hz =>
         {
@@ -76,6 +87,17 @@ internal sealed partial class StationIpcForm
     private void ShowStationAfc(AfcCaptureStatus value)
     {
         if (IsDisposed) return;
+        if (value.Running) stationAfcPoll.Start();
+        else { stationAfcPoll.Stop(); stationSpectrumUtc = 0; }
+        if (value.Spectrum is { } frame && frame.EndUtcMs > stationSpectrumUtc)
+        {
+            stationSpectrumUtc = frame.EndUtcMs;
+            afcSpectrum.SetDisplayFrame(new AfcIfDisplayFrame(
+                DateTimeOffset.FromUnixTimeMilliseconds(frame.EndUtcMs).UtcDateTime, frame.Generation,
+                frame.RelativeDb.ToArray(), frame.RawDb.ToArray(), frame.NoiseFloorDb,
+                frame.InputRms, frame.ClippingFraction),
+                value.Afc is { Confidence: > 0 } measured ? measured.ObservedHz : null, (double)afcTarget.Value);
+        }
         afcStatus.Text = value.Afc is { } afc
             ? $"Station IF · {value.Detail} · {value.Samples} samples · {afc.State} · IF {afc.ObservedHz:F1} Hz · correction {afc.CorrectionHz:F1} Hz"
             : "Station IF · " + value.Detail;

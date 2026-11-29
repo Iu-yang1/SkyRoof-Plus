@@ -50,6 +50,8 @@ message TrackingRequest {
   string celestial_target = 15;
   string eme_doppler_mode = 16;
   EmePeerSite eme_peer = 17;
+  double eme_rx_manual_hz = 18;
+  double eme_tx_manual_hz = 19;
 }
 message TrackingSnapshot {
   int32 norad_number = 1;
@@ -118,6 +120,8 @@ message TrackingJobStatus {
   RadioLinkProfile active_radio_link = 8;
   string celestial_target = 9;
   bool point_rotator = 10;
+  double eme_rx_manual_hz = 11;
+  double eme_tx_manual_hz = 12;
 }
 
 message RadioLinkProfile {
@@ -370,6 +374,16 @@ message AfcCaptureStatus {
   string detail = 2;
   int64 samples = 3;
   AfcSessionStatus afc = 4;
+  AfcIfSpectrum spectrum = 5;
+}
+message AfcIfSpectrum {
+  int64 end_utc_ms = 1;
+  int64 generation = 2;
+  repeated float relative_db = 3;
+  repeated float raw_db = 4;
+  float noise_floor_db = 5;
+  double input_rms = 6;
+  double clipping_fraction = 7;
 }
 
 message AfcEndpoint {

@@ -10,7 +10,11 @@ internal static class TrackingRadioLink
         double rxFactor = request.CorrectDownlink ? factor : 0;
         double txFactor = request.CorrectUplink ? factor : 0;
         if (request.CelestialTarget.Equals("MOON", StringComparison.OrdinalIgnoreCase))
-            return path is null ? CalculateMoon(request, factor) : CalculateDxFixed(request, path);
+        {
+            var (rx, tx) = path is null ? CalculateMoon(request, factor) : CalculateDxFixed(request, path);
+            return (rx > 0 ? Rounded(rx + request.EmeRxManualHz) : 0,
+                tx > 0 ? Rounded(tx + request.EmeTxManualHz) : 0);
+        }
         if (request.EmeDopplerMode.Length > 0)
             throw new ArgumentException("EME Doppler mode requires Moon target.");
         if (request.RadioLink is not { } link)

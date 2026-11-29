@@ -114,11 +114,13 @@ public sealed class StationAfcCaptureWorker : BackgroundService
         var mode = Enum.Parse<AfcSignalMode>(request.Control.Mode, true);
         var target = request.Target;
         var processor = new AfcSignalProcessing();
+        using var display = new AfcIfDisplayAnalyzer();
         while (!token.IsCancellationRequested)
         {
             if (stopped.IsCompleted)
                 throw new IOException("Station IF source stopped.", await stopped);
             var update = new AfcUpdateRequest { SessionId = session };
+            AfcIfSpectrum? spectrum = null;
             AfcCaptureTarget? change;
             lock (stateGate) { change = pending; pending = null; }
             if (change is not null)
@@ -126,6 +128,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
                 target = change;
                 var generation = buffer.Reset();
                 processor = new AfcSignalProcessing();
+                display.Reset();
                 update.Target = new AfcTargetChange { Generation = generation };
                 if (target.HasCenterHz) update.Target.CenterHz = target.CenterHz;
             }
@@ -140,16 +143,32 @@ public sealed class StationAfcCaptureWorker : BackgroundService
                     IfOffsetHz = obs.IfOffsetHz, SigmaHz = obs.SigmaHz, Confidence = obs.Confidence,
                     AbsoluteReference = obs.HasAbsoluteReference, Ambiguous = obs.Ambiguous
                 };
+                var frameDisplay = display.Analyze(frame.Pcm, frame.Utc.AddSeconds(frame.Pcm.Length / 96000.0), frame.Generation);
+                spectrum = EncodeSpectrum(frameDisplay);
             }
             var status = await runner.UpdateAfcAsync(update, token);
             lock (stateGate)
             {
                 state.Afc = status;
+                if (update.Target is not null) state.Spectrum = null;
+                else if (spectrum is not null) state.Spectrum = spectrum;
                 state.Samples = buffer.Samples;
                 state.Detail = update.Measurement is null ? "Waiting for fresh IF window" : "Station IF active";
             }
             await Task.Delay(profile.CadenceMilliseconds, token);
         }
+    }
+
+    private static AfcIfSpectrum EncodeSpectrum(AfcIfDisplayFrame frame)
+    {
+        var result = new AfcIfSpectrum
+        {
+            EndUtcMs = new DateTimeOffset(frame.EndUtc).ToUnixTimeMilliseconds(), Generation = frame.Generation,
+            NoiseFloorDb = frame.NoiseFloorDb, InputRms = frame.InputRms, ClippingFraction = frame.ClippingFraction
+        };
+        result.RelativeDb.AddRange(frame.RelativeDb);
+        result.RawDb.AddRange(frame.RawDb);
+        return result;
     }
 
     internal async Task<AfcCaptureStatus> EndAsync(CancellationToken token)

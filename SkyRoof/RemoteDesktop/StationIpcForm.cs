@@ -92,6 +92,7 @@ internal sealed partial class StationIpcForm : Form
         StopFilePlayback();
         StopMicrophone();
         heartbeat.Dispose();
+        stationAfcPoll.Dispose();
         polling.Dispose();
         lifetime.Cancel();
         client.Dispose();
