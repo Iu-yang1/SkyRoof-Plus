@@ -69,12 +69,19 @@ internal static class NativeRpcContext
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<StationIdentityDb>();
-                bool valid = await db.AccessTokens.AnyAsync(t => t.Id == id &&
-                    t.OwnerUserId == user && t.RevokedUtc == null &&
-                    t.ExpiresUtc > DateTimeOffset.UtcNow, lease.Token);
-                bool unlocked = await db.Users.AnyAsync(u => u.Id == user &&
-                    (u.LockoutEnd == null || u.LockoutEnd <= DateTimeOffset.UtcNow), lease.Token);
-                if (!valid || !unlocked) { await lease.CancelAsync(); return; }
+                var credentialRow = await db.AccessTokens.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id &&
+                    t.OwnerUserId == user && t.RevokedUtc == null, lease.Token);
+                var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == user, lease.Token);
+                if (credentialRow is null || credentialRow.ExpiresUtc <= DateTimeOffset.UtcNow ||
+                    account is null || account.LockoutEnd > DateTimeOffset.UtcNow)
+                { await lease.CancelAsync(); return; }
+                if (http.User.IsInRole("Operator") || http.User.IsInRole("Administrator"))
+                {
+                    var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<StationUser>>();
+                    var roles = await users.GetRolesAsync(account);
+                    if (!roles.Contains("Operator") && !roles.Contains("Administrator"))
+                    { await lease.CancelAsync(); return; }
+                }
             }
         }
         catch (OperationCanceledException) when (lease.IsCancellationRequested) { }

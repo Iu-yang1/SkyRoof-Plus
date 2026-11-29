@@ -23,7 +23,7 @@ internal sealed class DesktopStationSettingsDialog : Form
         ClientSize = new Size(720, 520);
         MinimumSize = new Size(650, 490);
         StartPosition = FormStartPosition.CenterParent;
-        mode.Items.AddRange(new object[] { "Standalone (local radio)", "Server workspace (local Station IPC)" });
+        mode.Items.AddRange(new object[] { "Standalone (local radio)", "Server workspace (local Station IPC)", "Remote client (HTTPS / HTTP2)" });
         mode.SelectedIndex = (int)profile.Mode;
         station.Text = profile.StationId;
         pipe.Text = profile.StationPipe;
@@ -36,13 +36,13 @@ internal sealed class DesktopStationSettingsDialog : Form
         layout.Controls.Add(Row("Local IPC pipe", pipe));
         layout.Controls.Add(Row("Host origin", host, Button("OPEN WEB", OpenWebAsync)));
         layout.Controls.Add(Row("Supervisor JSON", config, Button("BROWSE", BrowseAsync)));
-        layout.Controls.Add(Row(Button("EDIT CONFIGURATION", EditConfigAsync), Button("TEST IPC", TestAsync)));
+        layout.Controls.Add(Row(Button("EDIT CONFIGURATION", EditConfigAsync), Button("TEST CONNECTION", TestAsync)));
         layout.Controls.Add(Row(Button("SERVICE STATUS", () => ServiceAsync("query")),
             Button("START SERVICE", () => ServiceAsync("start"), serverWorkspace),
             Button("STOP SERVICE", () => ServiceAsync("stop"), serverWorkspace)));
         layout.Controls.Add(Row(Button("SAVE", SaveAsync), Button("CLOSE", () => { Close(); return Task.CompletedTask; })));
         layout.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(660, 0),
-            Text = "Mode and connection changes apply on next SkyRoof launch. Server mode never starts local CAT/SDR. Install the station package first; service commands require Windows administrator permission. Stop the station service before returning to standalone hardware control." });
+            Text = "Mode and connection changes apply on next SkyRoof launch. Server and remote client modes never start local CAT/SDR. Remote client requires the station's native HTTPS endpoint and access token. Install the station package first; service commands require Windows administrator permission. Stop the station service before returning to standalone hardware control." });
         layout.Controls.Add(status);
         Controls.Add(layout);
     }
@@ -110,7 +110,10 @@ internal sealed class DesktopStationSettingsDialog : Form
 
     private async Task TestAsync()
     {
-        using var client = new StationIpcClient(ReadFields().StationPipe);
+        var settings = ReadFields();
+        using var client = settings.Mode == DesktopStationMode.RemoteClient
+            ? RemoteStationLogin.Connect(settings.HostOrigin, this) : new StationIpcClient(settings.StationPipe);
+        if (client is null) return;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
         var identity = await client.IdentifyAsync(timeout.Token);
         status.Text = identity.StationId == ReadFields().StationId

@@ -29,6 +29,11 @@ listener.Start();
 var port = ((IPEndPoint)listener.LocalEndpoint).Port;
 listener.Stop();
 var baseUrl = $"http://127.0.0.1:{port}";
+listener = new TcpListener(IPAddress.Loopback, 0);
+listener.Start();
+var nativePort = ((IPEndPoint)listener.LocalEndpoint).Port;
+listener.Stop();
+var nativeUrl = new Uri($"http://127.0.0.1:{nativePort}");
 
 await using var radio = new FakeRigctld();
 await using var rotator = new FakeRigctld();
@@ -67,6 +72,10 @@ stationInfo.Environment["SKYROOF_CATALOG_AUTO"] = "false";
 var hostInfo = Setup(hostDll);
 hostInfo.Environment["SKYROOF_STATION_PIPE"] = stationPipe;
 hostInfo.Environment["ASPNETCORE_URLS"] = baseUrl;
+hostInfo.Environment["Kestrel__Endpoints__Web__Url"] = baseUrl;
+hostInfo.Environment["Kestrel__Endpoints__Web__Protocols"] = "Http1";
+hostInfo.Environment["Kestrel__Endpoints__Native__Url"] = nativeUrl.AbsoluteUri;
+hostInfo.Environment["Kestrel__Endpoints__Native__Protocols"] = "Http2";
 hostInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
 hostInfo.Environment["SKYROOF_AUTH_DB"] = db;
 hostInfo.Environment["SKYROOF_BOOTSTRAP_ADMIN_USER"] = "remote-admin";
@@ -228,6 +237,7 @@ try
     await viewer.StopAsync();
     await DesktopPttChecks.RunAsync(stationPipe, radio);
     await DesktopCwChecks.RunAsync(stationPipe, radio);
+    await NativeWanChecks.RunAsync(nativeUrl, stationPipe, admin, operatorToken);
     Console.WriteLine("PASS: authenticated Host -> Station Core -> real CAT Device; two operators, disconnect and token revocation.");
 }
 finally

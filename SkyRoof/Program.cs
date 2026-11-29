@@ -71,6 +71,8 @@ namespace SkyRoof
           }
           if (profile.Mode == RemoteDesktop.DesktopStationMode.ServerWorkspace)
             Application.Run(new RemoteDesktop.StationIpcForm(profile.StationPipe, profile.HostOrigin));
+          else if (profile.Mode == RemoteDesktop.DesktopStationMode.RemoteClient)
+            RemoteDesktop.RemoteStationLogin.Run(profile);
           else
             Application.Run(new MainForm());
         }
