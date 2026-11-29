@@ -13,6 +13,7 @@ export function AfcPanel() {
   const [sign, setSign] = useState(0);
   const [target, setTarget] = useState(0);
   const [max, setMax] = useState(1000);
+  const [preset, setPreset] = useState('Balanced');
   const [pilot, setPilot] = useState(false);
   const [calibrate, setCalibrate] = useState(false);
   const [endpoints, setEndpoints] = useState<Endpoints>({});
@@ -37,7 +38,7 @@ export function AfcPanel() {
     setBusy(true); setError('');
     try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
-  const profile = { targetHz: target, ssbPilot: pilot };
+  const profile = { targetHz: target, ssbPilot: pilot, preset };
   const bins = state.spectrum?.relativeDb ?? [];
   const points = bins.map((v, i) => (i * 480 / Math.max(1, bins.length - 1)) + ',' + (100 - Math.max(0, Math.min(80, Number.isFinite(v) ? v : 0)))).join(' ');
   return <section className="panel">
@@ -46,6 +47,7 @@ export function AfcPanel() {
     <label>MODE <select value={mode} onChange={e => setMode(e.target.value)}><option>FM</option><option>CW</option><option>SSB</option></select></label>
     <label>CONTROL <select value={control} onChange={e => setControl(e.target.value)}><option>Assist</option><option>Auto</option></select></label>
     <label>POLARITY <select value={sign} onChange={e => setSign(Number(e.target.value))}><option value={0}>Auto</option><option value={1}>+</option><option value={-1}>−</option></select></label>
+    <label>ACQUISITION <select value={preset} onChange={e => setPreset(e.target.value)}>{['Adaptive','Fast','Balanced','Sensitive'].map(p => <option key={p}>{p}</option>)}</select></label>
     <label>TARGET Hz <input type="number" value={target} onChange={e => setTarget(Number(e.target.value))} /></label>
     <label>MAX CORRECTION Hz <input type="number" min="1" value={max} onChange={e => setMax(Number(e.target.value))} /></label>
     <label><input type="checkbox" checked={pilot} onChange={e => setPilot(e.target.checked)} /> SSB pilot</label>

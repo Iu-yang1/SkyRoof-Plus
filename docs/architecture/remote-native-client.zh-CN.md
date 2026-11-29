@@ -59,3 +59,11 @@
 - 修复新 Host GET 路由 ASP0016（显式绑定 Delegate）；打开已有日志备份不执行 schema 初始化。旧配置若多站共用主机，应为每站指定独立 SKYROOF_NATIVE_DIGITAL_RESULTS_BUS；新配置自动生成各站名称。
 
 剩余：旧 MainForm 全面迁移、Web 与桌面等价、SignalBus 无锁 V2 及实测吞吐、FT8/MSK144 自动 QSO 与 WSPR 信标计划、外部日志系统增量双向同步、完整公网/实机及最新累计 CI 验收。保持 Draft，不发布正式版本。
+
+
+## 2026-11-29 第三轮 P0–P2
+
+- P0: 原 4d51281 的 23/25 工作流通过，两项因新增 SQLite NuGet lock 未更新失败。af7f4be 恢复完整子模块 locked restore；CW Pileup benchmark 已通过（46254232549），Windows DSP 单元测试 1880/1880（46254469792）。安装器后续发现 e_sqlite3.dll 漏打包，ea9b51f 改为完整 win-x64 native DLL 复制，保留原安装载荷断言，最终 CI 待确认。
+- P2: FT8 141696 x 4 PCM 样点（11.808 s）checkpoint A 和最终完整 slot 使用同一 native decoder；ABI 测试 46254232693 已通过。FT8/MSK144 自动交换和 WSPR 定次数、120 s slot 间隔任务接入 Station owner/lease/journal。桌面支持 detached，Web 当前 attached。MSK144 仍须验证真实 ping 的边界归属与完整自动交换消息；未实机发射。
+- SBS2: 环形总线独立名称 _v2，64 位对齐、序列与 epoch 双检验、读者无 mutex，生产者保留写事务锁。默认 SBS1；统一各进程 SKYROOF_SIGNALBUS_PROTOCOL=2 可切换。Windows CI 46254931713 记录 50,000 x 4096 B 双读者：SBS1 65.2 MB/s、两读者均零丢帧；SBS2 1019.9 MB/s、读者分别丢 47144/43160 帧，均无撕裂且 loss accounting 正确。15.6x 是写入吞吐而非无损端到端带宽。新增 16 MB/s paced 测试，结果待 CI。
+- P1: HTTP Station API 复用现有 gRPC recorder、AFC、orbit、logbook；Web Dockview 新增 Recorder/AFC，Tracking 新增过境预测、共同月面窗口、sky path、经纬度轨迹；Station Data 新增 QSO 查询、录入、分页 ADIF 导出。录音支持流式下载，不支持 HTTP Range。旧 MainForm 全量统一、Web/桌面完整等价、外部日志双向合并仍未完成。最新累计 CI、实际公网/射频/机械联动与升级回滚未验收，保持 Draft。

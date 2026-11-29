@@ -5,13 +5,18 @@ type Record = { id: string; call: string; utcMilliseconds: string; mode?: string
 type Search = { records?: Record[]; nextBeforeId?: string };
 type Export = { content?: string; count?: number; nextBeforeId?: string };
 
+function newId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+}
+
 export function LogbookActions() {
   const [call, setCall] = useState('');
   const [records, setRecords] = useState<Record[]>([]);
   const [cursor, setCursor] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const [id, setId] = useState(newId);
+  const [utc, setUtc] = useState(() => Date.now());
   async function run(action: () => Promise<void>) {
     setBusy(true); setStatus('');
     try { await action(); } catch (e) { setStatus(String(e)); } finally { setBusy(false); }
@@ -24,16 +29,28 @@ export function LogbookActions() {
     e.preventDefault();
     const values = Object.fromEntries(new FormData(e.currentTarget));
     await run(async () => {
-      await stationApi('logbook/save', { ...values, id, utcMilliseconds: String(Date.now()), txHz: String(Math.round(Number(values.txHz) * 1e6)), rxHz: String(Math.round(Number(values.rxHz) * 1e6)) });
-      setId(crypto.randomUUID()); setStatus('QSO saved to Station'); await search(false);
+      await stationApi('logbook/save', { ...values, id, utcMilliseconds: String(utc), txHz: String(Math.round(Number(values.txHz) * 1e6)), rxHz: String(Math.round(Number(values.rxHz) * 1e6)) });
+      setId(newId()); setUtc(Date.now()); setStatus('QSO saved to Station'); await search(false);
     });
   }
   async function exportPage() {
-    const page = await stationApi<Export>('logbook/export', { call, limit: 1000, beforeId: '' });
-    const url = URL.createObjectURL(new Blob([page.content ?? ''], { type: 'text/plain;charset=utf-8' }));
+    let next = '', count = 0;
+    const parts: string[] = [];
+    do {
+      const page = await stationApi<Export>('logbook/export', { call, limit: 100, beforeId: next });
+      const content = page.content ?? '';
+      const headerEnd = content.indexOf('<EOH>');
+      if (headerEnd < 0) throw new Error('Invalid ADIF page');
+      parts.push(parts.length === 0 ? content : content.slice(headerEnd + 5));
+      count += page.count ?? 0;
+      const cursor = page.nextBeforeId ?? '';
+      if (cursor && cursor === next) throw new Error('Logbook cursor did not advance');
+      next = cursor;
+    } while (next);
+    const url = URL.createObjectURL(new Blob(parts, { type: 'text/plain;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = 'skyroof-logbook.adi'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setStatus('Exported ' + (page.count ?? 0) + ' QSOs' + (page.nextBeforeId ? ' · more records exist; export limited to first page' : ''));
+    setStatus('Exported ' + count + ' QSOs');
   }
   return <section>
     <h4>QSO SEARCH / ENTRY</h4>
@@ -42,7 +59,8 @@ export function LogbookActions() {
     <button disabled={busy || !cursor} onClick={() => void run(() => search(true))}>NEXT PAGE</button>
     <button disabled={busy} onClick={() => void run(exportPage)}>EXPORT ADIF</button>
     <table><thead><tr><th>UTC</th><th>Call</th><th>Mode</th><th>Band</th></tr></thead><tbody>{records.map(r => <tr key={r.id}><td>{new Date(Number(r.utcMilliseconds)).toISOString()}</td><td>{r.call}</td><td>{r.mode}</td><td>{r.band}</td></tr>)}</tbody></table>
-    <details><summary>NEW QSO · current UTC on save</summary><form onSubmit={e => void save(e)}>
+    <details><summary>NEW QSO</summary><form onSubmit={e => void save(e)}>
+      <label>UTC <input type="datetime-local" value={new Date(utc).toISOString().slice(0, 16)} onChange={e => { const ms = Date.parse(e.target.value + 'Z'); if (Number.isFinite(ms)) setUtc(ms); }} required /></label>
       {['stationCall','myGrid','call','grid','mode','submode','band','satellite','propagation','sent','received','notes'].map(key => <label key={key}>{key}<input name={key} required={['stationCall','call','mode','band'].includes(key)}/></label>)}
       <label>TX MHz <input name="txHz" type="number" step="any" min="0" defaultValue="0"/></label>
       <label>RX MHz <input name="rxHz" type="number" step="any" min="0" defaultValue="0"/></label>
