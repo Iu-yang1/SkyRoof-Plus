@@ -73,7 +73,7 @@ internal static class AutoQsoJournal
 
     private static void AtomicWrite(string path, byte[] data)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new IOException("Missing journal directory."));
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {

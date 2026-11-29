@@ -36,10 +36,8 @@ internal static class RemoteStationLogin
         {
             using var client = Connect(profile.HostOrigin);
             if (client is null) return;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            var identity = client.IdentifyAsync(timeout.Token).GetAwaiter().GetResult();
-            if (!string.Equals(identity.StationId, profile.StationId, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"Selected station {profile.StationId}, connected {identity.StationId}.");
+            var identity = VerifyIdentity(client, profile);
+            if (identity is null) return;
             Application.Run(new StationIpcForm(client, identity.StationId, profile.HostOrigin, false));
         }
         catch (Exception error) when (error is Grpc.Core.RpcException or HttpRequestException or
@@ -47,5 +45,33 @@ internal static class RemoteStationLogin
         {
             MessageBox.Show(error.Message, "Station connection failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+    private static SkyRoof.Remote.Ipc.StationRuntimeIdentity? VerifyIdentity(IStationClient client, DesktopStationSettings profile)
+    {
+        using var dialog = new Form { Text = "Connecting to Station", ClientSize = new Size(420, 100),
+            StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog };
+        var status = new Label { Dock = DockStyle.Fill, Text = "Checking station identity…", TextAlign = ContentAlignment.MiddleCenter };
+        dialog.Controls.Add(status);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        SkyRoof.Remote.Ipc.StationRuntimeIdentity? identity = null;
+        dialog.FormClosing += (_, _) => timeout.Cancel();
+        dialog.Shown += async (_, _) =>
+        {
+            try
+            {
+                var result = await client.IdentifyAsync(timeout.Token);
+                if (dialog.IsDisposed) return;
+                if (!string.Equals(result.StationId, profile.StationId, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"Selected station {profile.StationId}, connected {result.StationId}.");
+                identity = result;
+                dialog.Close();
+            }
+            catch (Exception error) when (error is Grpc.Core.RpcException or HttpRequestException or InvalidOperationException or OperationCanceledException)
+            {
+                if (!dialog.IsDisposed) { status.Text = error.Message; dialog.Text = "Connection failed — close to exit"; }
+            }
+        };
+        dialog.ShowDialog();
+        return identity;
     }
 }

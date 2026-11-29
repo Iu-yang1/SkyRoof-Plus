@@ -9,7 +9,6 @@ internal sealed partial class StationIpcClient
     public Task<AutoQsoStatus> StartAutoQsoJobAsync(AutoQsoStart request, CancellationToken token)
     {
         request = request.Clone();
-        // Local pipe is a trusted local operator; WAN Host replaces the owner.
         request.Owner = "local-desktop";
         return AutoQso.StartAsync(request, deadline: DateTime.UtcNow.AddSeconds(20), cancellationToken: token).ResponseAsync;
     }

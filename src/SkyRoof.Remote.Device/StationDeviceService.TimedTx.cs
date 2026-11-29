@@ -32,7 +32,9 @@ public sealed partial class StationDeviceService
         }
         catch (ArgumentException e) { throw new RpcException(new Status(StatusCode.InvalidArgument, e.Message)); }
         catch (InvalidOperationException e) { throw new RpcException(new Status(StatusCode.FailedPrecondition, e.Message)); }
-        catch (Exception e) when (e is IOException or TimeoutException or System.Net.Sockets.SocketException)
+        catch (TimeoutException e)
+        { throw new RpcException(new Status(StatusCode.DeadlineExceeded, e.Message)); }
+        catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException)
         { throw FailedCat(e); }
         finally
         {

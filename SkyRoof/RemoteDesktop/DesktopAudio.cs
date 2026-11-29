@@ -50,7 +50,7 @@ internal sealed class DesktopMicrophone : IDisposable
     private readonly CancellationTokenSource lifetime;
     private readonly Channel<(ulong Sequence, byte[] Pcm)> queue = Channel.CreateBounded<(ulong, byte[])>(
         new BoundedChannelOptions(8) { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest });
-    private readonly StationIpcClient client;
+    private readonly IStationClient client;
     private readonly string transaction;
     private readonly ulong epoch;
     private readonly byte[] pending = new byte[1920];
@@ -58,7 +58,7 @@ internal sealed class DesktopMicrophone : IDisposable
     private ulong sequence;
     private Task? sender;
 
-    internal DesktopMicrophone(StationIpcClient client, string transaction, ulong epoch, CancellationToken token)
+    internal DesktopMicrophone(IStationClient client, string transaction, ulong epoch, CancellationToken token)
     {
         this.client = client;
         this.transaction = transaction;

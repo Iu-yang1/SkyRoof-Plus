@@ -35,8 +35,10 @@ using var process = Process.Start(info) ?? throw new InvalidOperationException("
 try
 {
     NamedSignalRing? opened = null;
-    for (var attempt = 0; attempt < 100; ++attempt)
+    var startup = Stopwatch.StartNew();
+    while (startup.Elapsed < TimeSpan.FromSeconds(30))
     {
+        if (process.HasExited) throw new InvalidOperationException($"DSP exited during startup: {process.ExitCode}");
         try { opened = new NamedSignalRing(spectrumName, 64, 4096); break; }
         catch (InvalidDataException) { await Task.Delay(50); }
     }
