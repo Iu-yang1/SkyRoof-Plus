@@ -13,15 +13,19 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Generate dependency lock candidates
+      - name: Restore pinned SkyCAT
+        run: dotnet restore Vendor/SkyCAT/skycatd/skycatd.csproj --locked-mode
+      - name: Verify committed dependency locks
         shell: pwsh
         run: |
-          dotnet restore VE3NEA.Dsp.Tests/VE3NEA.Dsp.Tests.csproj --force-evaluate -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:Platform=x64
+          dotnet restore SkyRoof.sln --locked-mode
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet restore VE3NEA.Dsp.Tests/VE3NEA.Dsp.Tests.csproj --locked-mode -p:Platform=x64
+          git diff --exit-code -- SkyRoof/packages.lock.json VE3NEA.Dsp.Tests/packages.lock.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
