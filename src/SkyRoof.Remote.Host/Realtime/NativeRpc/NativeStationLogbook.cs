@@ -29,4 +29,6 @@ public sealed class NativeStationLogbook(StationDeviceBridge bridge) : StationLo
         return result;
     }
 
+    public override Task<QsoSyncResult> Sync(QsoSyncRequest request, ServerCallContext context) =>
+        Client.SyncAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
 }

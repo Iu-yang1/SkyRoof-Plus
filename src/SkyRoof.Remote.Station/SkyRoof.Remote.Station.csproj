@@ -20,6 +20,7 @@
     <None Include="../../Vendor/VE3NEA.Dsp/libfftw3f-3.dll;../../Vendor/VE3NEA.Dsp/libgcc_s_sjlj-1.dll;../../Vendor/VE3NEA.Dsp/libquadmath-0.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
     <PackageReference Include="Serilog" Version="4.3.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="NAudio" Version="2.3.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />

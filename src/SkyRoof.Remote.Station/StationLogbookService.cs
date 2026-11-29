@@ -12,33 +12,18 @@ public sealed partial class StationLogbookService : StationLogbook.StationLogboo
     private readonly string directory = Environment.GetEnvironmentVariable("SKYROOF_LOGBOOK_DIRECTORY") ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyRoofRemote", "logbook");
 
+    private StationLogbookStore? store;
+    private StationLogbookStore Store => store ??= new StationLogbookStore(directory);
+
     public override Task<QsoRecord> Save(QsoRecord request, ServerCallContext context)
     {
         var qso = Normalize(request);
-        lock (gate)
-        {
-            Directory.CreateDirectory(directory);
-            string path = Path.Combine(directory, qso.Id + ".json");
-            if (File.Exists(path))
-            {
-                var prior = JsonParser.Default.Parse<QsoRecord>(File.ReadAllText(path));
-                if (!prior.Equals(qso))
-                    throw new RpcException(new Status(StatusCode.AlreadyExists, "QSO ID already contains different data."));
-                return Task.FromResult(prior);
-            }
-            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    file.Write(Encoding.UTF8.GetBytes(JsonFormatter.Default.Format(qso)));
-                    file.Flush(true);
-                }
-                File.Move(temporary, path);
-            }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        }
-        return Task.FromResult(qso);
+        lock (gate) return Task.FromResult(Store.Save(qso));
+    }
+
+    public override Task<QsoSyncResult> Sync(QsoSyncRequest request, ServerCallContext context)
+    {
+        lock (gate) return Task.FromResult(Store.Sync(request));
     }
 
     public override Task<QsoSearchResult> Search(QsoSearch request, ServerCallContext context)
@@ -69,25 +54,8 @@ public sealed partial class StationLogbookService : StationLogbook.StationLogboo
 
     private static int PageSize(QsoSearch query) => Math.Clamp(query.Limit == 0 ? 100 : query.Limit, 1, 1000);
 
-    private List<QsoRecord> ReadPage(QsoSearch query, CancellationToken ct)
-    {
-        var records = new List<QsoRecord>();
-        if (!Directory.Exists(directory)) return records;
-        foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
-        {
-            ct.ThrowIfCancellationRequested();
-            var record = JsonParser.Default.Parse<QsoRecord>(File.ReadAllText(path));
-            if ((query.FromUtcMilliseconds == 0 || record.UtcMilliseconds >= query.FromUtcMilliseconds) &&
-                (query.ToUtcMilliseconds == 0 || record.UtcMilliseconds <= query.ToUtcMilliseconds) &&
-                (string.IsNullOrWhiteSpace(query.Call) || record.Call.Contains(query.Call.Trim(), StringComparison.OrdinalIgnoreCase)))
-                records.Add(record);
-        }
-        var sorted = records.OrderByDescending(x => x.UtcMilliseconds).ThenBy(x => x.Id, StringComparer.Ordinal).ToList();
-        int start = query.BeforeId.Length == 0 ? 0 : sorted.FindIndex(x => x.Id == query.BeforeId) + 1;
-        if (query.BeforeId.Length > 0 && start == 0)
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "Unknown logbook cursor."));
-        return sorted.Skip(start).Take(PageSize(query) + 1).ToList();
-    }
+    private List<QsoRecord> ReadPage(QsoSearch query, CancellationToken ct) =>
+        Store.Search(query, PageSize(query), ct);
 
     private static QsoRecord Normalize(QsoRecord request)
     {

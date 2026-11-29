@@ -11,4 +11,6 @@ internal sealed partial class StationIpcClient
         Logbook.SearchAsync(request, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
     public Task<QsoAdif> ExportQsoAsync(QsoSearch request, CancellationToken token) =>
         Logbook.ExportAsync(request, deadline: DateTime.UtcNow.AddSeconds(30), cancellationToken: token).ResponseAsync;
+    public Task<QsoSyncResult> SyncQsoAsync(QsoSyncRequest request, CancellationToken token) =>
+        Logbook.SyncAsync(request, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
 }

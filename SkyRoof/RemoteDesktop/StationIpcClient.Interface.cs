@@ -60,4 +60,5 @@ internal interface IStationClient : IDisposable
     Task<AutoQsoStatus> ActiveAutoQsoJobAsync(CancellationToken token);
     Task<AutoQsoEvents> AutoQsoJobEventsAsync(string jobId, long after, CancellationToken token);
     Task<AutoQsoStatus> StopAutoQsoJobAsync(string jobId, CancellationToken token);
+    Task<QsoSyncResult> SyncQsoAsync(QsoSyncRequest request, CancellationToken token);
 }

@@ -30,7 +30,17 @@ internal static class LogbookChecks
             !export.Content.Contains("<FREQ:6>435.65") || !export.Content.Contains("<FREQ_RX:5>145.9") ||
             !export.Content.Contains("<APP_TEST_NOTE:5:S><EOR>") || !export.Content.Contains("<TX_PWR:2:N>50"))
             throw new InvalidDataException("Station QSO idempotency/ADIF export mismatch.");
+        var page = await client.SyncQsoAsync(new QsoSyncRequest { Limit = 1 }, token);
+        if (page.Entries.Count != 1 || !page.Entries[0].Record.Equals(first) || page.DatabaseId.Length == 0)
+            throw new InvalidDataException("SQLite initial sync did not return the saved record.");
         await CheckImportAsync(client, first, export, token);
+        var next = await client.SyncQsoAsync(new QsoSyncRequest { AfterRevision = page.NextRevision,
+            DatabaseId = page.DatabaseId, Limit = 1 }, token);
+        if (next.Entries.Count != 1 || next.Entries[0].Record.Call != "W1AD" || next.NextRevision <= page.NextRevision)
+            throw new InvalidDataException("SQLite incremental sync missed or duplicated a record.");
+        var empty = await client.SyncQsoAsync(new QsoSyncRequest { AfterRevision = next.NextRevision,
+            DatabaseId = next.DatabaseId }, token);
+        if (empty.Entries.Count != 0) throw new InvalidDataException("SQLite sync replayed acknowledged records.");
         var changed = qso.Clone(); changed.Notes = "different";
         try { await client.SaveQsoAsync(changed, token); throw new InvalidDataException("Changed idempotency key accepted."); }
         catch (RpcException error) when (error.StatusCode == StatusCode.AlreadyExists)
