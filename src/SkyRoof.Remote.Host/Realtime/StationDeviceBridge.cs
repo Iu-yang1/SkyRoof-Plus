@@ -8,7 +8,7 @@ namespace SkyRoof.Remote.Host.Realtime;
 public sealed record RemoteTxPcmReceipt(bool Accepted, string State);
 
 public sealed record RemoteCatCommand(string TransactionId, DeviceOperation Operation,
-    long FrequencyHz = 0, string Mode = "", string AudioSource = "");
+    long FrequencyHz = 0, string Mode = "", string AudioSource = "", bool DualwatchEnabled = false);
 
 public sealed record RemoteCatStatus
 {
@@ -25,6 +25,8 @@ public sealed record RemoteCatStatus
     public string Outcome { get; init; } = "";
     public bool SupportsDuplexFrequencies { get; init; }
     public bool NativeTxAvailable { get; init; }
+    public string OperatingPath { get; init; } = "";
+    public bool? DualwatchEnabled { get; init; }
 }
 
 public sealed partial class StationDeviceBridge(IConfiguration settings) : IDisposable
@@ -82,7 +84,7 @@ public sealed partial class StationDeviceBridge(IConfiguration settings) : IDisp
                 SessionId = sessionId,
                 FrequencyHz = command.FrequencyHz,
                 Mode = command.Mode,
-                AudioSource = command.AudioSource
+                AudioSource = command.AudioSource, DualwatchEnabled = command.DualwatchEnabled
             }, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token);
             return Map(result);
         }

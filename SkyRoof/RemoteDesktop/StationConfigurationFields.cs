@@ -21,18 +21,20 @@ internal static class StationConfigurationFields
             "SKYROOF_ISS_OEM_AUTO", "SKYROOF_ISS_OEM_URL", "SKYROOF_CATALOG_AUTO",
             "SKYROOF_SATNOGS_API", "SKYROOF_CELESTRAK_OMM_URL", "SKYROOF_SATELLITE_CATALOG",
             "SKYROOF_SDR_DEVICE_ARGS", "SKYROOF_SDR_BRIDGE_PATH", "SKYROOF_LOGBOOK_DIRECTORY",
-            "SKYROOF_TRACKING_JOB_FILE", "SKYROOF_RECORDING_DIRECTORY", "SKYROOF_AFC_IF_DEVICE", "SKYROOF_AFC_IF_LOOPBACK", "SKYROOF_AFC_IF_CHANNEL" ],
+            "SKYROOF_TRACKING_JOB_FILE", "SKYROOF_RECORDING_DIRECTORY", "SKYROOF_AUTO_QSO_DIRECTORY",
+            "SKYROOF_FT4_TX_DELAY_MS", "SKYROOF_Q65_TX_DELAY_MS", "SKYROOF_AFC_IF_DEVICE", "SKYROOF_AFC_IF_LOOPBACK", "SKYROOF_AFC_IF_CHANNEL" ],
         "Media" => [ "SKYROOF_RX_AUDIO_CHANNELS", "SKYROOF_MEDIA_PIPE_CLIENT_SIDS" ],
         "Dsp" => [
             "SKYROOF_CW_MODEL_DIRECTORY", "SKYROOF_CW_HISTORY_DIRECTORY", "SKYROOF_FT4_RX_DELAY_MS",
             "SKYROOF_TELEMETRY_ARCHIVE_DIRECTORY", "SKYROOF_SATNOGS_TOKEN",
             "SKYROOF_STATION_CALLSIGN", "SKYROOF_STATION_GRID", "SKYROOF_DSP_PIPE_CLIENT_SIDS" ],
         "Host" => [
-            "ASPNETCORE_URLS", "SKYROOF_AUTH_DB", "SKYROOF_AUTH_KEYS_DIRECTORY",
+            "ASPNETCORE_URLS", "Kestrel__Endpoints__Web__Url", "Kestrel__Endpoints__Web__Protocols",
+            "Kestrel__Endpoints__Native__Url", "Kestrel__Endpoints__Native__Protocols", "SKYROOF_AUTH_DB", "SKYROOF_AUTH_KEYS_DIRECTORY",
             "SKYROOF_BOOTSTRAP_ADMIN_USER", "SKYROOF_BOOTSTRAP_ADMIN_PASSWORD",
             "SKYROOF_RTC_ICE_SERVER", "SKYROOF_WORKSPACE_ORIGINS",
             "SKYROOF_ONVIF_ENDPOINT", "SKYROOF_ONVIF_USERNAME", "SKYROOF_ONVIF_PASSWORD",
-            "SKYROOF_FT4_TX_DELAY_MS" ],
+            "SKYROOF_FT4_TX_DELAY_MS", "SKYROOF_Q65_TX_DELAY_MS" ],
         _ => []
     };
 
@@ -52,6 +54,11 @@ internal static class StationConfigurationFields
                 throw new InvalidDataException("RX audio channels must be 1 or 2.");
             foreach (var part in new[] { "Device", "Station", "Media", "Dsp", "Host" })
                 Write(ReadEnvironment(document, part), key, value);
+        }
+        else if (key is "SKYROOF_FT4_TX_DELAY_MS" or "SKYROOF_Q65_TX_DELAY_MS")
+        {
+            Write(ReadEnvironment(document, "Station"), key, value);
+            Write(ReadEnvironment(document, "Host"), key, value);
         }
         else Write(ReadEnvironment(document, process), key, value);
     }

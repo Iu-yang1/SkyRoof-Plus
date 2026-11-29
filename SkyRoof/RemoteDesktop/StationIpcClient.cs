@@ -80,5 +80,10 @@ internal sealed partial class StationIpcClient : IStationClient
     public Task<TrackingJobStatus> TrackingAsync(CancellationToken token) =>
         tracking.StatusAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: token).ResponseAsync;
 
+    public Task<DeviceSnapshot> SetDualWatchAsync(bool enabled, CancellationToken token) =>
+        cat.ExecuteAsync(new DeviceCommand { Operation = DeviceOperation.DeviceSetDualwatch,
+            TransactionId = Guid.NewGuid().ToString("N"), SessionId = session, DualwatchEnabled = enabled },
+            deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token).ResponseAsync;
+
     public void Dispose() => channel.Dispose();
 }

@@ -14,6 +14,7 @@ public sealed partial class StationDeviceService
         {
             var ct = context.CancellationToken;
             await RecoverOrphanedPttAsync(ct);
+            await InterruptTimedForManualEditAsync(request.Operation, ct);
             var result = request.Operation switch
             {
                 DeviceOperation.DeviceRxFrequency => await TuneRxAsync(request, ct),
@@ -29,6 +30,7 @@ public sealed partial class StationDeviceService
                 DeviceOperation.DeviceManualHeartbeat => RenewExternalLease(request, false),
                 DeviceOperation.DeviceDigitalHeartbeat => RenewExternalLease(request, true),
                 DeviceOperation.DeviceReadModes => await ReadModesAsync(ct),
+                DeviceOperation.DeviceSetDualwatch => await SetDualWatchAsync(request, ct),
                 DeviceOperation.DeviceTrackFrequencies => await TrackFrequenciesAsync(request, ct),
                 _ => throw new ArgumentException("Invalid DeviceOperation")
             };

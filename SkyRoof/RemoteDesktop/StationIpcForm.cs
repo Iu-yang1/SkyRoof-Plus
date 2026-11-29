@@ -43,6 +43,8 @@ internal sealed partial class StationIpcForm : Form
         layout.Controls.Add(Row("Mode", mode,
             ActionButton("RX MODE", () => ModeAsync(DeviceOperation.DeviceRxMode)),
             ActionButton("TX MODE", () => ModeAsync(DeviceOperation.DeviceTxMode))));
+        layout.Controls.Add(Row(ActionButton("DUALWATCH ON", () => SetDualWatchAsync(true)),
+            ActionButton("DUALWATCH OFF", () => SetDualWatchAsync(false))));
         layout.Controls.Add(CreatePttRow());
         layout.Controls.Add(rotator);
         layout.Controls.Add(Row("AZ", az, "EL", el,
@@ -153,6 +155,9 @@ internal sealed partial class StationIpcForm : Form
     private async Task ModeAsync(DeviceOperation operation) =>
         ShowRadio(await client.SetRadioAsync(operation, 0, mode.Text.Trim(), lifetime.Token));
 
+    private async Task SetDualWatchAsync(bool enabled) =>
+        ShowRadio(await client.SetDualWatchAsync(enabled, lifetime.Token));
+
     private async Task PointAsync() =>
         ShowRotator(await client.PointAsync(double.Parse(az.Text, CultureInfo.InvariantCulture),
             double.Parse(el.Text, CultureInfo.InvariantCulture), lifetime.Token));
@@ -163,6 +168,8 @@ internal sealed partial class StationIpcForm : Form
     {
         if (IsDisposed) return;
         radio.Text = $"RX {snapshot.RxFrequencyHz:N0} Hz {snapshot.RxMode} · TX {snapshot.TxFrequencyHz:N0} Hz {snapshot.TxMode} · {(snapshot.ActualPtt ? "PTT" : "RX")}";
+        if (snapshot.OperatingPath.Length > 0) radio.Text += " · " + snapshot.OperatingPath;
+        if (snapshot.HasDualwatchEnabled) radio.Text += snapshot.DualwatchEnabled ? " · DUALWATCH ON" : " · DUALWATCH OFF";
         if (rx.Text.Length == 0) rx.Text = snapshot.RxFrequencyHz.ToString(CultureInfo.InvariantCulture);
         if (tx.Text.Length == 0) tx.Text = snapshot.TxFrequencyHz.ToString(CultureInfo.InvariantCulture);
         status.Text = snapshot.StatusText;

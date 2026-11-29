@@ -18,6 +18,8 @@ public sealed partial class StationDeviceBridge
         DigitalAutomationPaused = result.DigitalAutomationPaused,
         Outcome = result.StatusText,
         SupportsDuplexFrequencies = result.SupportsDuplexFrequencies,
-        NativeTxAvailable = result.NativeTxAvailable
+        NativeTxAvailable = result.NativeTxAvailable,
+        OperatingPath = result.OperatingPath,
+        DualwatchEnabled = result.HasDualwatchEnabled ? result.DualwatchEnabled : null
     };
 }
