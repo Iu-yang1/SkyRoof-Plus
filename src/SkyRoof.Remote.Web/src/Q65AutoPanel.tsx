@@ -1,3 +1,4 @@
+import { DetachedAutoStart } from './DetachedAutoStart';
 import { useEffect, useRef, useState } from 'react';
 import { Q65TrackingSelector } from './Q65TrackingSelector';
 import { readFt4Events, type Ft4AutoEvent } from './Ft4AutoEvents';
@@ -59,6 +60,10 @@ export function Q65AutoPanel({ available, config, onRunning }: { available: bool
     </fieldset>
     <button disabled={!available || running} type="submit">START AUTO QSO</button>
     <button disabled={!running} type="button" onClick={() => active.current?.abort()}>STOP AUTO QSO</button>
+    <DetachedAutoStart available={available && !running} request={() => ({
+      mode: 'Q65', call, grid, target, frequencyHz: jobId ? 0 : Math.round(Number(mhz) * 1e6),
+      trackingJobId: jobId, gain: gain / 100, odd, attempts, rx: config
+    })} />
     <p role="status">Q65 AUTO · {event.state} · {event.stage ?? ''} {event.peer ?? ''}</p>
     {event.slotIndex != null && Boolean(event.slotSeconds) && <p>SLOT {new Date(event.slotIndex * (event.slotSeconds ?? 0) * 1000).toISOString().slice(11, 19)} UTC</p>}
     {event.message && <p>{event.message}</p>}

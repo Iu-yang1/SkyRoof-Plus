@@ -1,3 +1,4 @@
+import { DetachedAutoStart } from './DetachedAutoStart';
 import { useEffect, useRef, useState } from 'react';
 import { readFt4Events, type Ft4AutoEvent } from './Ft4AutoEvents';
 
@@ -55,6 +56,9 @@ export function Ft4AutoPanel({ available, radio, onRunning }: Props) {
     <label>ATTEMPTS PER STAGE <input type="number" min="1" value={attempts} onChange={e => setAttempts(e.target.value)} disabled={running} /></label>
     <button type="submit" disabled={!available || running}>START AUTO QSO</button>
     <button type="button" disabled={!running} onClick={() => current.current?.abort()}>STOP AUTO QSO</button>
+    <DetachedAutoStart available={available && !running} request={() => ({
+      mode: 'FT4', ...radio, call, grid, target, attempts: Number(attempts)
+    })} />
     <p role="status">AUTO QSO · {event.state}{event.stage ? ' · ' + event.stage : ''}{event.peer ? ' · ' + event.peer : ''}</p>
     {event.slotIndex != null && <p>SLOT {new Date(event.slotIndex * 7500).toISOString().slice(11, 23)} UTC</p>}
     {event.message && <p>{event.message}</p>}

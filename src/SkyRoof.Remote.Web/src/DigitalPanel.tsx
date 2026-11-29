@@ -1,3 +1,4 @@
+import { StationAutoJobsPanel } from './StationAutoJobsPanel';
 import { useContext, useEffect, useState } from 'react';
 import { NativeDigitalPanel } from './NativeDigitalPanel';
 import { Q65ReceivePanel } from './Q65ReceivePanel';
@@ -42,6 +43,7 @@ export function DigitalPanel() {
         {slot.messages.length ? slot.messages.map((message, i) => <div key={i}>{message}</div>) : <div>—</div>}
       </div>)}
     </div>
+    <StationAutoJobsPanel available={Boolean(hub && active)} />
     <Ft4TransmitPanel available={Boolean(hub && active)} />
     <Q65ReceivePanel available={Boolean(hub && active)} />
     <NativeDigitalPanel available={Boolean(hub && active)} />

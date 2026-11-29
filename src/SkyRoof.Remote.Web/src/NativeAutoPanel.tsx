@@ -1,3 +1,4 @@
+import { DetachedAutoStart } from './DetachedAutoStart';
 import { useEffect, useRef, useState } from 'react';
 import { readFt4Events, type Ft4AutoEvent } from './Ft4AutoEvents';
 
@@ -54,6 +55,11 @@ export function NativeAutoPanel({ available, mode, period, frequencyHz, audioHz,
     <label>{mode === 'WSPR' ? 'Transmissions' : 'Attempts per stage'} <input type="number" min="1" value={attempts} onChange={e => setAttempts(Number(e.target.value))} /></label>
     <button type="submit" disabled={!available || running}>START {mode === 'WSPR' ? 'BEACON' : 'AUTO QSO'}</button>
     <button type="button" disabled={!running} onClick={() => current.current?.abort()}>STOP</button>
+    <DetachedAutoStart available={available && !running} request={() => ({
+      mode, call, grid, target, attempts, frequencyHz, audioHz, gain, odd,
+      nativePeriodSeconds: mode === 'MSK144' ? period : mode === 'WSPR' ? 120 : 15,
+      nativeToleranceHz: 100, beaconMessage: message, beaconIntervalSlots: interval
+    })} />
     <p role="status">{event.state} {event.stage} {event.peer} {event.message} {event.error}</p>
     {event.slotIndex != null && event.slotSeconds != null && <p>{new Date(event.slotIndex * event.slotSeconds * 1000).toISOString()} UTC</p>}
   </form>;

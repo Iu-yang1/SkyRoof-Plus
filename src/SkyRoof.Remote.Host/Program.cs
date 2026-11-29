@@ -125,6 +125,7 @@ app.MapCwKeyer();
 app.MapStationCatalog();
 app.MapTimedFt4();
 app.MapAutoFt4();
+app.MapDetachedAutoQso();
 app.MapHub<StationControlHub>("/hub/control");
 app.MapNativeStationRpc();
 if (app.Environment.IsDevelopment()) app.MapSimulatedBinaryStreams();

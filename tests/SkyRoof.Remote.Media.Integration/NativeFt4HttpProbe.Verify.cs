@@ -49,6 +49,7 @@ internal static partial class NativeFt4HttpProbe
         }
         else Console.WriteLine("Q65 UDP fixture not applicable: standalone FT4/CW build without native Q65 runtime.");
         await VerifyDetachedFt4Async(stationPipe, dspPipe, fake, ct);
+        await VerifyWebDetachedAsync(anonymous, admin, address, accessToken, ct);
     }
 
     private static async Task<byte[]> ReadWaveformAsync(string pipe, CancellationToken ct, string message = "CQ K1ABC FN42")
