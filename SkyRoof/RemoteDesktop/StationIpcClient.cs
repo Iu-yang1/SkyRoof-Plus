@@ -57,6 +57,9 @@ internal sealed partial class StationIpcClient : IStationClient
     public Task<StationRuntimeIdentity> IdentifyAsync(CancellationToken token) =>
         new StationRuntime.StationRuntimeClient(channel).IdentifyAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: token).ResponseAsync;
 
+    public Task<StationDiagnostics> DiagnoseAsync(CancellationToken token) =>
+        new StationRuntime.StationRuntimeClient(channel).DiagnoseAsync(new(), deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token).ResponseAsync;
+
     public Task<DeviceSnapshot> ReadRadioAsync(CancellationToken token) =>
         cat.ReadbackAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: token).ResponseAsync;
 

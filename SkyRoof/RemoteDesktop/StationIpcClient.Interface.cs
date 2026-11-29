@@ -7,6 +7,7 @@ namespace SkyRoof.RemoteDesktop;
 internal interface IStationClient : IDisposable
 {
     Task<StationRuntimeIdentity> IdentifyAsync(CancellationToken token);
+    Task<StationDiagnostics> DiagnoseAsync(CancellationToken token);
     Task<DeviceSnapshot> ReadRadioAsync(CancellationToken token);
     Task<DeviceSnapshot> SetRadioAsync(DeviceOperation operation, long frequency, string mode, CancellationToken token);
     Task<RotatorPosition> ReadRotatorAsync(CancellationToken token);

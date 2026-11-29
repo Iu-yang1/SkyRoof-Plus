@@ -21,6 +21,7 @@ public sealed partial class ManagedProcessSupervisor(
         public ManagedProcessSpec Spec { get; } = spec;
         public Process? Process { get; set; }
         public int FailureCount { get; set; }
+        public int? LastExitCode { get; set; }
         public DateTimeOffset NextStart { get; set; } = DateTimeOffset.MinValue;
     }
 
@@ -44,6 +45,7 @@ public sealed partial class ManagedProcessSupervisor(
                     {
                         logger.LogWarning("Child {Child} exited with code {Code}.",
                             child.Spec.Name, process.ExitCode);
+                        child.LastExitCode = process.ExitCode;
                         process.Dispose();
                         child.Process = null;
                         child.FailureCount++;
@@ -68,11 +70,16 @@ public sealed partial class ManagedProcessSupervisor(
                             child.Spec.Name, delay);
                     }
                 }
+                WriteDiagnostics(children);
                 await timer.WaitForNextTickAsync(stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-        finally { await ShutdownChildrenAsync(children, logger); }
+        finally
+        {
+            await ShutdownChildrenAsync(children, logger);
+            WriteDiagnostics(children, stopped: true);
+        }
     }
 
     private static Process Launch(ManagedProcessSpec spec)

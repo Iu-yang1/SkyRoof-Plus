@@ -13,5 +13,7 @@ public sealed class NativeStationRuntime(StationDeviceBridge bridge) : StationRu
         var result = await call.ResponseAsync;
         return result;
     }
-
+    public override Task<StationDiagnostics> Diagnose(StationRuntimeQuery request, ServerCallContext context) =>
+        Client.DiagnoseAsync(request, deadline: NativeRpcContext.Deadline(context),
+            cancellationToken: context.CancellationToken).ResponseAsync;
 }

@@ -3,7 +3,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
 
-public sealed class StationRuntimeService : StationRuntime.StationRuntimeBase
+public sealed partial class StationRuntimeService(DeviceControlForwarder device, DspControlForwarder dsp) : StationRuntime.StationRuntimeBase
 {
     private readonly string instance = Guid.NewGuid().ToString("N");
     public override Task<StationRuntimeIdentity> Identify(StationRuntimeQuery request, ServerCallContext context) =>

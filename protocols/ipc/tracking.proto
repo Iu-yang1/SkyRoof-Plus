@@ -205,8 +205,23 @@ message EmePathStatus {
 // Process-scoped identity shared by local IPC and authenticated Host.
 service StationRuntime {
   rpc Identify(StationRuntimeQuery) returns (StationRuntimeIdentity);
+  rpc Diagnose(StationRuntimeQuery) returns (StationDiagnostics);
 }
 message StationRuntimeQuery {}
+message StationDiagnostics {
+  int64 utc_ms = 1;
+  string station_id = 2;
+  string supervisor_state = 3;
+  repeated StationComponentDiagnostic components = 4;
+}
+message StationComponentDiagnostic {
+  string name = 1;
+  string state = 2;
+  int32 pid = 3;
+  int32 failure_count = 4;
+  string detail = 5;
+  optional int32 exit_code = 6;
+}
 message StationRuntimeIdentity {
   string station_id = 1;
   string instance_id = 2;
