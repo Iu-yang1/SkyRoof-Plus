@@ -42,7 +42,7 @@ export function StationAutoJobsPanel({ available }: { available: boolean }) {
     setBusy(true);
     try {
       const { job: active } = await autoJobRequest<{ job: StationAutoJob | null }>('/active');
-      if (!active) { setError('No active detached job for this account.'); return; }
+      if (!active) { setSelected(''); setError('No active detached job for this account.'); return; }
       setDraft(active.jobId);
       setSelected(active.jobId);
       setError('');

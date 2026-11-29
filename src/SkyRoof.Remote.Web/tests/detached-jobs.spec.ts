@@ -4,8 +4,8 @@ test('detached FT4 job can be started, recovered after reload and explicitly sto
   const id = '0123456789abcdef0123456789abcdef';
   const token = 'srt_browser_fixture_only';
   let running = false;
-  const job = () => ({ jobId: id, mode: 'FT4', state: running ? 'queued' : 'cancelled', running, lastSequence: 1 });
-  await page.route('**/api/v1/station/auto-jobs**', async route => {
+  const job = () => ({ jobId: id, mode: 'FT4', state: running ? 'queued' : 'cancelled', running, lastSequence: running ? 1 : 2 });
+  await page.route(/\/api\/v1\/station\/auto-jobs(?:\/|\?|$)/, async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     if (path.endsWith('/auto-jobs') && req.method() === 'POST') {
@@ -17,8 +17,10 @@ test('detached FT4 job can be started, recovered after reload and explicitly sto
     if (path.endsWith('/active')) return route.fulfill({ json: { job: running ? job() : null } });
     if (path.endsWith('/stop')) { running = false; return route.fulfill({ json: job() }); }
     if (path.endsWith('/events')) return route.fulfill({ json: {
-      status: job(), events: new URL(req.url()).searchParams.get('after') === '0'
-        ? [{ sequence: 1, state: job().state, json: JSON.stringify({ state: job().state }) }] : []
+      status: job(), events: [
+        { sequence: 1, state: 'queued', json: JSON.stringify({ state: 'queued' }) },
+        ...(!running ? [{ sequence: 2, state: 'cancelled', json: JSON.stringify({ state: 'cancelled' }) }] : [])
+      ].filter(item => item.sequence > Number(new URL(req.url()).searchParams.get('after') ?? 0))
     } });
     return route.abort();
   });
@@ -45,6 +47,7 @@ test('detached FT4 job can be started, recovered after reload and explicitly sto
   await expect(jobs.getByText('FT4 · queued · ' + id)).toBeVisible();
   await jobs.getByRole('button', { name: 'STOP STATION JOB' }).click();
   await expect(jobs.getByText('FT4 · cancelled · ' + id)).toBeVisible();
+  await expect(jobs.getByText('2 · cancelled', { exact: false })).toBeVisible();
   await jobs.getByRole('button', { name: 'FIND ACTIVE JOB' }).click();
   await expect(jobs.getByText('No active detached job for this account.')).toBeVisible();
 });

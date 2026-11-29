@@ -33,6 +33,7 @@ internal static partial class NativeFt4HttpProbe
             using var current = JsonDocument.Parse(await active.Content.ReadAsStringAsync(ct));
             if (current.RootElement.GetProperty("job").GetProperty("jobId").GetString() != id)
                 throw new InvalidDataException("Browser did not recover the detached job.");
+            await VerifyOtherOperatorDeniedAsync(admin, address, id, ct);
             using var events = await admin.GetAsync(route + "/" + id + "/events?after=0", ct);
             events.EnsureSuccessStatusCode();
             using var page = JsonDocument.Parse(await events.Content.ReadAsStringAsync(ct));
@@ -53,5 +54,28 @@ internal static partial class NativeFt4HttpProbe
         if (empty.RootElement.GetProperty("job").ValueKind != JsonValueKind.Null)
             throw new InvalidDataException("Stopped job was reported as active.");
         Console.WriteLine("PASS: authenticated Web detached start, initiating HTTP client disposal, active job recovery, events and explicit stop.");
+    }
+
+    private static async Task VerifyOtherOperatorDeniedAsync(HttpClient admin, Uri address, string id, CancellationToken ct)
+    {
+        const string route = "/api/v1/station/auto-jobs";
+        const string user = "detached-other-operator";
+        const string password = "OtherFixturePassword!2026";
+        using var created = await admin.PostAsJsonAsync("/api/v1/admin/users",
+            new { userName = user, password, role = "Operator" }, ct);
+        created.EnsureSuccessStatusCode();
+        using var other = new HttpClient(new HttpClientHandler { CookieContainer = new CookieContainer() })
+            { BaseAddress = address };
+        using var login = await other.PostAsJsonAsync("/api/v1/auth/login", new { userName = user, password }, ct);
+        login.EnsureSuccessStatusCode();
+        using var active = await other.GetAsync(route + "/active", ct);
+        active.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await active.Content.ReadAsStringAsync(ct));
+        if (doc.RootElement.GetProperty("job").ValueKind != JsonValueKind.Null)
+            throw new InvalidDataException("Other operator can discover a foreign job.");
+        using var events = await other.GetAsync(route + "/" + id + "/events?after=0", ct);
+        using var stop = await other.PostAsync(route + "/" + id + "/stop", null, ct);
+        if (events.StatusCode != HttpStatusCode.Forbidden || stop.StatusCode != HttpStatusCode.Forbidden)
+            throw new InvalidDataException("Other operator can read or stop a foreign job.");
     }
 }
