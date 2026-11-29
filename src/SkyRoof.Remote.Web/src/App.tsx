@@ -13,11 +13,12 @@ import { StationWorkspaceTabs, StationFrame, useStationWorkspaces, useEmbeddedWo
 import { CameraPanel } from './CameraPanel';
 import { TelemetryPanel } from './TelemetryPanel';
 import { DigitalPanel } from './DigitalPanel';
+import { StationDataPanel } from './StationDataPanel';
 function RfSpectrumPanel() { return <RfScopePanel />; }
 function AfSpectrumPanel() { return <SpectrumPanel audioFrequency />; }
 const components = {
   radio: RadioPanel, audio: AudioPanel, scope: RfSpectrumPanel, afscope: AfSpectrumPanel,
-  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, camera: CameraPanel
+  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel
 };
 
 function Workbench({ station }: { station: string }) {
@@ -52,6 +53,7 @@ function Workbench({ station }: { station: string }) {
       }}>SAVE LAYOUT</button>
       <button onClick={() => { if (api.current && !api.current.getPanel('telemetry')) api.current.addPanel({ id: 'telemetry', title: 'Telemetry', component: 'telemetry' }); }}>TELEMETRY</button>
       <button onClick={() => { if (api.current && !api.current.getPanel('camera')) api.current.addPanel({ id: 'camera', title: 'Camera', component: 'camera' }); }}>CAMERA</button>
+      <button onClick={() => { if (api.current && !api.current.getPanel('stationdata')) api.current.addPanel({ id: 'stationdata', title: 'Station Data', component: 'stationdata' }); }}>STATION DATA</button>
     </div>
     <div className="dock">
       <DockviewReact className="dockview-theme-abyss" onReady={onReady} components={components} />

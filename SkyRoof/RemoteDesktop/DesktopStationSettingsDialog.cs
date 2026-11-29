@@ -40,6 +40,7 @@ internal sealed class DesktopStationSettingsDialog : Form
         layout.Controls.Add(Row(Button("SERVICE STATUS", () => ServiceAsync("query")),
             Button("START SERVICE", () => ServiceAsync("start"), serverWorkspace),
             Button("STOP SERVICE", () => ServiceAsync("stop"), serverWorkspace)));
+        layout.Controls.Add(Row(Button("OPEN STATION INSTALLER", OpenInstallerAsync)));
         layout.Controls.Add(Row(Button("SAVE", SaveAsync), Button("CLOSE", () => { Close(); return Task.CompletedTask; })));
         layout.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(660, 0),
             Text = "Mode and connection changes apply on next SkyRoof launch. Server and remote client modes never start local CAT/SDR. Remote client requires the station's native HTTPS endpoint and access token. Install the station package first; service commands require Windows administrator permission. Stop the station service before returning to standalone hardware control." });
@@ -99,6 +100,15 @@ internal sealed class DesktopStationSettingsDialog : Form
         var current = ReadFields();
         using var editor = new StationConfigurationEditor(current.ConfigurationFile, current.StationPipe);
         editor.ShowDialog(this);
+        return Task.CompletedTask;
+    }
+
+    private Task OpenInstallerAsync()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Station Setup executable|*.exe", Title = "Select a trusted SkyRoof Station installer" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return Task.CompletedTask;
+        Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true, Verb = "runas" });
+        status.Text = "Installer launched. Follow its setup and verify Service Status after completion.";
         return Task.CompletedTask;
     }
 

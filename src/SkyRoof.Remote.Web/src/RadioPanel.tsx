@@ -202,7 +202,7 @@ export function RadioPanel() {
     <div className="frequency">{radio ? fromHz(radio.RxFrequencyHz) : '—'} <small>MHz RX</small></div>
     <div className="frequency tx-frequency">{radio ? fromHz(radio.TxFrequencyHz) : '—'} <small>MHz TX</small></div>
     <div className="readout">{radio?.ActualPtt ? 'PTT ON' : 'RX'} · {radio?.TxMode || 'mode pending'}
-      · Epoch {radio?.Epoch ?? '—'}</div>
+      · Epoch {radio?.Epoch ?? '—'} · {radio?.OperatingPath ?? ''}</div>
     <div className="tune-grid">
       <form onSubmit={event => tune(event, 'rx')}><label>RX MHz<input value={rx} onChange={event => setRx(event.target.value)} inputMode="decimal" /></label>
         <button disabled={!hub}>SET RX</button></form>
@@ -212,6 +212,21 @@ export function RadioPanel() {
     <label className="mode-select">TX MODE <select value={mode} onChange={event => setMode(event.target.value)}>
       <option>USB</option><option>LSB</option><option>FM</option><option>AM</option><option>CW</option><option>PKTUSB</option>
     </select></label>
+    <div className="audio-buttons">{(['RX', 'TX'] as const).map(side => <button key={side} disabled={!hub} onClick={() => {
+      if (!hub) return;
+      queue(async () => setRadio(await hub.invoke<DeviceReadback>('ExecuteCatCommand', {
+        TransactionId: crypto.randomUUID(), Operation: side === 'RX' ? DeviceOperation.RxMode : DeviceOperation.TxMode,
+        FrequencyHz: 0, Mode: mode, AudioSource: '', DualwatchEnabled: false
+      })));
+    }}>SET {side} MODE</button>)}
+    {radio?.DualwatchEnabled != null && <button disabled={!hub} onClick={() => {
+      if (!hub) return;
+      const enabled = !radio.DualwatchEnabled;
+      queue(async () => setRadio(await hub.invoke<DeviceReadback>('ExecuteCatCommand', {
+        TransactionId: crypto.randomUUID(), Operation: DeviceOperation.SetDualwatch,
+        FrequencyHz: 0, Mode: '', AudioSource: '', DualwatchEnabled: enabled
+      })));
+    }}>DUALWATCH {radio.DualwatchEnabled ? 'ON' : 'OFF'}</button>}</div>
     <button className={'ptt-button ' + (transmitting || radio?.ActualPtt ? 'active' : '')}
       disabled={!hub || !radio}
       onPointerDown={pointerDown} onPointerUp={pointerUp}

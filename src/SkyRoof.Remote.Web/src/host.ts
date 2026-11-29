@@ -16,7 +16,8 @@ export enum DeviceOperation {
   DigitalEnd = 8,
   Stop = 9,
   ResumeDigital = 10,
-  ManualHeartbeat = 11
+  ManualHeartbeat = 11,
+  SetDualwatch = 15
 }
 
 export interface DeviceReadback {
@@ -31,6 +32,8 @@ export interface DeviceReadback {
   Revision: number;
   DigitalAutomationPaused: boolean;
   Outcome: string;
+  OperatingPath?: string;
+  DualwatchEnabled?: boolean | null;
 }
 
 export interface StationInfo { protocol: string; runtimeMode: string; stationId?: string; user: string | null }

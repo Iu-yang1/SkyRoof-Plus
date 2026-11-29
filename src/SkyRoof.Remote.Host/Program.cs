@@ -116,6 +116,7 @@ app.MapQ65();
 app.MapAutoQ65();
 app.MapTelemetry();
 app.MapRuntimeIdentity();
+app.MapStationData();
 app.MapStationSdr();
 app.MapCamera();
 app.MapCwResults();
