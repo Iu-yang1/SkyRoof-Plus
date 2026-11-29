@@ -42,26 +42,31 @@ public sealed class StationSignalService : StationSignals.StationSignalsBase
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
     {
         var cursor = new SignalCursor();
+        var batch = new SignalFrame?[8];
         while (!token.IsCancellationRequested)
         {
-            SignalFrame? frame;
-            try
-            {
-                if (!ring.TryReadNext(cursor, out frame) || frame is null)
-                {
-                    await Task.Delay(15, token);
-                    continue;
-                }
-            }
+            int count;
+            try { count = ring.ReadBatch(cursor, batch); }
             catch (InvalidDataException) { yield break; }
-            yield return new StationSignalFrame
+            if (count == 0)
             {
-                Sequence = frame.Sequence, Epoch = frame.StreamEpoch,
-                FirstSampleIndex = frame.FirstSampleIndex, MonotonicTicks = frame.MonotonicTimestampTicks,
-                SampleRate = frame.SampleRate, SampleCount = frame.SampleCount,
-                Payload = ByteString.CopyFrom(frame.Payload), LostFrames = cursor.LostFrames,
-                Channels = spec.Channels
-            };
+                await Task.Delay(15, token);
+                continue;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var frame = batch[i] ?? throw new InvalidDataException("Missing batch frame.");
+                batch[i] = null;
+                yield return new StationSignalFrame
+                {
+                    Sequence = frame.Sequence, Epoch = frame.StreamEpoch,
+                    FirstSampleIndex = frame.FirstSampleIndex, MonotonicTicks = frame.MonotonicTimestampTicks,
+                    SampleRate = frame.SampleRate, SampleCount = frame.SampleCount,
+                    Payload = ByteString.CopyFrom(frame.Payload), LostFrames = cursor.LostFrames,
+                    Channels = spec.Channels
+                };
+            }
         }
     }
 

@@ -80,6 +80,7 @@ public static class LiveRtcRxWebSocket
         var cursor = new SignalCursor();
         var audio = voice ? new VoicePcmAssembler(channels) : null;
         DateTimeOffset nextCheck = DateTimeOffset.MinValue;
+        var batch = new SignalFrame?[4];
         while (!ct.IsCancellationRequested)
         {
             if (DateTimeOffset.UtcNow >= nextCheck)
@@ -87,12 +88,16 @@ public static class LiveRtcRxWebSocket
                 nextCheck = DateTimeOffset.UtcNow.AddSeconds(1);
                 if (!await LiveAudioWebSocket.StillAuthorizedAsync(context)) return;
             }
-            if (ring.TryReadNext(cursor, out var frame) && frame is not null)
+            int count = ring.ReadBatch(cursor, batch);
+            if (count == 0) { await Task.Delay(10, ct); continue; }
+            for (int i = 0; i < count; i++)
             {
+                ct.ThrowIfCancellationRequested();
+                var frame = batch[i] ?? throw new InvalidDataException("Missing RTC batch frame.");
+                batch[i] = null;
                 if (audio is null) peer.Send(RxPcmPacket.Encode(frame, channels));
                 else audio.Accept(frame, samples => peer.SendVoice(samples));
             }
-            else await Task.Delay(10, ct);
         }
     }
 }

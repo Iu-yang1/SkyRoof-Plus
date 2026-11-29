@@ -102,7 +102,7 @@ public sealed partial class NamedSignalRing : IDisposable
             throw new InvalidDataException("Incompatible or uninitialized signal ring.");
     }
 
-    private T Locked<T>(Func<T> action)
+    private void Acquire()
     {
         try
         {
@@ -110,6 +110,11 @@ public sealed partial class NamedSignalRing : IDisposable
                 throw new InvalidDataException("Signal ring lock timed out.");
         }
         catch (AbandonedMutexException) { /* The published sequence is written last. */ }
+    }
+
+    private T Locked<T>(Func<T> action)
+    {
+        Acquire();
         try { return action(); }
         finally { _mutex.ReleaseMutex(); }
     }

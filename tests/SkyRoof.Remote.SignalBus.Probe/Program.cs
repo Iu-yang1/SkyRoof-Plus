@@ -89,6 +89,16 @@ var afterCrash = new SignalCursor();
 Check(ring.TryReadNext(afterCrash, out var intact));
 Check(intact!.Sequence == 9994 && afterCrash.LostFrames == 9994 && intact.Payload[0] == 1);
 Console.WriteLine("PASS: interrupted wraparound never delivers a torn frame.");
+var batchCursor = new SignalCursor();
+var batch = new SignalFrame?[4];
+Check(ring.ReadBatch(batchCursor, batch) == 4 && batchCursor.LostFrames == 9994);
+Check(batch.Select(x => x?.Sequence).SequenceEqual(new long?[] { 9994, 9995, 9996, 9997 }));
+Check(ring.ReadBatch(batchCursor, batch) == 3 && batch[2]?.Sequence == 10000);
+Check(ring.ReadBatch(batchCursor, batch) == 0);
+ring.ResetEpoch(103);
+ring.Publish(0, Stopwatch.GetTimestamp(), 48000, 1, [3]);
+Check(ring.ReadBatch(batchCursor, batch) == 1 && batch[0]?.StreamEpoch == 103);
+Console.WriteLine("PASS: batched reads preserve crash recovery, loss accounting, ordering and epoch reset.");
 static void Check(bool valid)
 {
     if (!valid) throw new InvalidOperationException("Signal bus simulation assertion failed.");
