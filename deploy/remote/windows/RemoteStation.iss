@@ -65,7 +65,7 @@ begin
   Args := '-Archive "' + ExpandConstant('{tmp}\station.zip') +
     '" -InstallRoot "' + ExpandConstant('{app}') +
     '" -StationId alpha -Template "' + ExpandConstant('{app}\deployment\supervisor.icom9700.json.example') +
-    '" -RegisterOnly';
+    '" -NativeGrpcPort 8077 -GrantInstallingOperator -RegisterOnly';
   if not RunScript('Install-RemoteStation.ps1', Args) then
     RaiseException('Station registration failed. Existing station configuration and data have not been overwritten.');
   if not SaveStringToFile(ExpandConstant('{app}\station-registration.txt'), 'SkyRoofRemote-alpha', False) then

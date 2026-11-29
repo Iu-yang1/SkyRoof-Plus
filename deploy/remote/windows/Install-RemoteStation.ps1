@@ -9,11 +9,16 @@ param(
     [ValidateSet('auto','demand')][string]$Startup = 'demand',
     [ValidateRange(10,300)][int]$ReadyTimeoutSeconds = 60,
     [string[]]$DesktopOperatorSid = @(),
+    [switch]$GrantInstallingOperator,
     [switch]$GlobalSignalBus,
     [string[]]$SignalBusReaderSid = @(),
     [switch]$RegisterOnly
 )
 $ErrorActionPreference = 'Stop'
+if ($GrantInstallingOperator) {
+    $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $DesktopOperatorSid = @($DesktopOperatorSid + $sid | Select-Object -Unique)
+}
 $StationId = $StationId.ToLowerInvariant()
 $service = "SkyRoofRemote-$StationId"
 if (Get-Service -Name $service -ErrorAction SilentlyContinue) {

@@ -61,6 +61,12 @@ namespace SkyRoof
             args, Environment.GetEnvironmentVariable("SKYROOF_DPI_MODE")));
           Theme.Initialize(); // must run before any window is created
           ApplicationConfiguration.Initialize();
+          if (args is ["--remote-settings"])
+          {
+            using var settings = new RemoteDesktop.DesktopStationSettingsDialog(true);
+            settings.ShowDialog();
+            return;
+          }
           RemoteDesktop.DesktopStationSettings profile;
           try { profile = RemoteDesktop.DesktopStationSettings.Load(); }
           catch (Exception error)

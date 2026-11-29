@@ -133,7 +133,7 @@ internal sealed class DesktopStationSettingsDialog : Form
 
     private async Task ServiceAsync(string action)
     {
-        if (action != "query" && !serverWorkspace)
+        if (action != "query" && (!serverWorkspace || mode.SelectedIndex != (int)DesktopStationMode.ServerWorkspace))
             throw new InvalidOperationException("Switch to server workspace before changing service state.");
         var settings = ReadFields();
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"))

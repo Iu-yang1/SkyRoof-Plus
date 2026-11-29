@@ -105,6 +105,7 @@ Source: ..\docs\VB-CABLE-NOTICE.txt; DestDir: {app}\ThirdParty\VB-CABLE; Flags: 
 
 [Icons]
 Name: {commonprograms}\{#MyAppName}; Filename: {app}\{#MyAppExeName}
+Name: {commonprograms}\SkyRoof Remote Settings; Filename: {app}\{#MyAppExeName}; Parameters: "--remote-settings"
 Name: {commondesktop}\{#MyAppName}; Filename: {app}\{#MyAppExeName}; Tasks: desktopicon
 
 [Run]

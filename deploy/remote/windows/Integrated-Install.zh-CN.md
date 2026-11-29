@@ -1,0 +1,26 @@
+# SkyRoof Remote V1.7 集成开发包
+
+本包由同一个 GitHub Actions 工作流、同一 Git revision 的已通过测试的桌面安装器和 Station 安装器组成。manifest.json 记录 SHA-256；这不是 Authenticode 签名或实机验收证明。
+
+## 选择安装方式
+
+- 独立服务端：运行 server/SkyRoof-Remote-Station-Setup.exe，包含六进程服务和 Host 内置 Web。
+- 台站机集成版：先安装服务端，再运行 client/SkyRoofSetup.exe；使用开始菜单 **SkyRoof Remote Settings**，不需要先启动本地 CAT/SDR。
+- 纯远控客户端：只安装 client/SkyRoofSetup.exe，使用同一设置入口选择 Remote client (HTTPS / HTTP2)。
+
+需要 Windows x64、.NET 10 Desktop Runtime（桌面）、.NET 10 Runtime / ASP.NET Core 10 Runtime 和 PowerShell 7（服务端）。安装器只注册尚未配置的服务，不自动启动真实电台。
+
+## 台站机首次配置
+
+1. 从开始菜单打开 SkyRoof Remote Settings，选择 Server workspace，Station ID 为 alpha、IPC pipe 为 skyroof-alpha-station、Web origin 为 http://127.0.0.1:8076。
+2. 以管理员身份运行设置入口，打开已安装的 Supervisor JSON。配置 Device 的实际设备地址及凭据、CAT 后端和旋转器；Host 设置 SKYROOF_BOOTSTRAP_ADMIN_USER 和 SKYROOF_BOOTSTRAP_ADMIN_PASSWORD（至少 12 字符）。如果安装使用了另一管理员账户，显式执行 AUTHORIZE THIS WINDOWS USER 或配置实际操作员 SID。不得授权 Everyone。
+3. 保存配置、保存桌面启动模式，再启动 SkyRoofRemote-alpha 服务。使用 TEST CONNECTION 检查 IPC；访问 http://127.0.0.1:8076/health/ready 检查设备读回。Web 登录地址为 http://127.0.0.1:8076/。
+4. 重新打开 SkyRoof，即可进入本机 Station IPC 工作台。不得同时开启 Standalone 的设备连接与占用相同硬件的 Station。
+
+## 公网原生客户端与 Web
+
+安装器默认注册两个仅绑定回环的 Host 监听端口：8076 HTTP/1 Web 与 8077 HTTP/2 gRPC。按 configuration-examples 中的 FRP/Caddy/Nginx 示例接入 HTTPS，原生 RPC 路径转发到 HTTP/2，其他 HTTP/WSS 请求转发到 Web。不要直接对公网开放 h2c。
+
+浏览器登录后创建 Station access token；远程电脑设置 Remote client 和对应 Station ID、HTTPS Origin，保存后重新打开 SkyRoof，输入令牌。测试本机原生 gRPC 时可使用 http://127.0.0.1:8077；浏览器仍使用 8076。令牌不写入桌面配置文件。
+
+升级前备份站端 SQLite 与配置，使用版本切换脚本，不覆盖正在运行的服务目录。卸载服务保留台站状态。当前仍为开发候选，不声明公网、射频、机械实机或全部旧 MainForm 功能已经验收。

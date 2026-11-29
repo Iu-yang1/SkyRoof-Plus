@@ -9,6 +9,8 @@ on:
 permissions:
   contents: read
 jobs:
+  desktop-client:
+    uses: ./.github/workflows/compile-check.yml
   rtc-runtime:
     uses: ./.github/workflows/remote-webrtc-datachannel.yml
   q65-runtime:
@@ -163,4 +165,44 @@ jobs:
         with:
           name: SkyRoof-Remote-V1-development-win-x64
           path: artifacts/SkyRoof-Remote-V1-development-win-x64.zip
+          retention-days: 5
+
+  integrated-distribution:
+    needs: [desktop-client, packaged-e2e]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-base-frequency-test-installer
+          path: artifacts/integrated/client
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-Remote-Station-Setup-unsigned
+          path: artifacts/integrated/server
+      - name: Assemble same-revision client and station distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'artifacts/integrated'
+          $client = Join-Path $root 'client/SkyRoofSetup.exe'
+          $server = Join-Path $root 'server/SkyRoof-Remote-Station-Setup.exe'
+          foreach ($file in @($client, $server)) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing tested installer: $file" }
+          }
+          Copy-Item deploy/remote/windows/Integrated-Install.zh-CN.md "$root/README.zh-CN.md"
+          $manifest = [ordered]@{
+            revision = $env:GITHUB_SHA
+            version = 'Remote V1.7 development'
+            files = @('client/SkyRoofSetup.exe','server/SkyRoof-Remote-Station-Setup.exe','README.zh-CN.md') | ForEach-Object {
+              @{ path = $_; sha256 = (Get-FileHash (Join-Path $root $_) -Algorithm SHA256).Hash.ToLowerInvariant() }
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content "$root/manifest.json" -Encoding utf8
+          Compress-Archive -Path "$root/*" -DestinationPath artifacts/SkyRoof-Remote-V1.7-Integrated-win-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkyRoof-Remote-V1.7-Integrated-win-x64
+          path: artifacts/SkyRoof-Remote-V1.7-Integrated-win-x64.zip
+          if-no-files-found: error
           retention-days: 5
