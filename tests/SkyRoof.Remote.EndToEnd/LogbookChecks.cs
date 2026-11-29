@@ -41,6 +41,7 @@ internal static class LogbookChecks
         var empty = await client.SyncQsoAsync(new QsoSyncRequest { AfterRevision = next.NextRevision,
             DatabaseId = next.DatabaseId }, token);
         if (empty.Entries.Count != 0) throw new InvalidDataException("SQLite sync replayed acknowledged records.");
+        await LogbookBackupChecks.RunAsync(client, page, next, token);
         var changed = qso.Clone(); changed.Notes = "different";
         try { await client.SaveQsoAsync(changed, token); throw new InvalidDataException("Changed idempotency key accepted."); }
         catch (RpcException error) when (error.StatusCode == StatusCode.AlreadyExists)

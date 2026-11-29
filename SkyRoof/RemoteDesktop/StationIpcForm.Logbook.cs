@@ -40,6 +40,7 @@ internal sealed partial class StationIpcForm
             ActionButton("IMPORT ADIF", ImportQsoAsync), ActionButton("EXPORT ADIF", ExportQsoAsync)));
         fields.Controls.Add(Row("WSJT-X UDP port", wsjtxLogPort, ActionButton("START WSJT-X LOG", StartWsjtxLogAsync), ActionButton("STOP WSJT-X LOG", StopWsjtxLogAsync)));
         AddExternalLogControls(fields);
+        AddLogbookBackupControls(fields);
         foreach (var column in new[] { "UTC", "CALL", "GRID", "BAND", "MODE", "SAT", "SENT", "RCVD" }) qsoList.Columns.Add(column, 100);
         page.Controls.Add(qsoList); page.Controls.Add(fields); page.Controls.Add(qsoStatus);
         return page;
@@ -101,7 +102,9 @@ internal sealed partial class StationIpcForm
         try
         {
             if (reset) { currentFilter = qsoFilter.Text.Trim(); qsoCursor = ""; }
-            var result = await client.SearchQsoAsync(new QsoSearch { Call = currentFilter, Limit = 100, BeforeId = qsoCursor }, lifetime.Token);
+            var query = new QsoSearch { Call = currentFilter, Limit = 100, BeforeId = qsoCursor };
+            var result = localBackup is null ? await client.SearchQsoAsync(query, lifetime.Token) :
+                await Task.Run(() => localBackup.Search(query), lifetime.Token);
             qsoList.Items.Clear();
             foreach (var q in result.Records)
                 qsoList.Items.Add(new ListViewItem(new[] { UtcLabel(q.UtcMilliseconds), q.Call, q.Grid, q.Band,
