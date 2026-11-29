@@ -154,3 +154,58 @@ message OfflineAfDecodeRow {
   uint32 flags = 5;
   uint32 ap_type = 6;
 }
+
+
+// Station-owned automatic QSO. No TX is replayed after process restart.
+service StationAutoQso {
+  rpc Start(AutoQsoStart) returns (AutoQsoStatus);
+  rpc Status(AutoQsoQuery) returns (AutoQsoStatus);
+  rpc Events(AutoQsoQuery) returns (AutoQsoEvents);
+  rpc Stop(AutoQsoQuery) returns (AutoQsoStatus);
+  rpc Renew(AutoQsoQuery) returns (AutoQsoStatus);
+  rpc Active(AutoQsoActiveQuery) returns (AutoQsoStatus);
+}
+message AutoQsoStart {
+  string owner = 1;
+  string mode = 2;
+  string call = 3;
+  string grid = 4;
+  string target = 5;
+  int32 attempts = 6;
+  int64 frequency_hz = 7;
+  string tracking_job_id = 8;
+  float audio_hz = 9;
+  float gain = 10;
+  bool odd = 11;
+  Q65RxConfiguration rx = 12;
+  bool detached = 13;
+  string credential_id = 14;
+  int64 authorization_expires_utc_ms = 15;
+}
+message AutoQsoQuery {
+  string job_id = 1;
+  string owner = 2;
+  int64 after_sequence = 3;
+}
+message AutoQsoActiveQuery {}
+message AutoQsoStatus {
+  string job_id = 1;
+  string owner = 2;
+  string mode = 3;
+  string state = 4;
+  bool running = 5;
+  bool detached = 6;
+  int64 last_sequence = 7;
+  string credential_id = 8;
+  int64 authorization_expires_utc_ms = 9;
+}
+message AutoQsoEvent {
+  int64 sequence = 1;
+  int64 utc_ms = 2;
+  string state = 3;
+  string json = 4;
+}
+message AutoQsoEvents {
+  AutoQsoStatus status = 1;
+  repeated AutoQsoEvent events = 2;
+}

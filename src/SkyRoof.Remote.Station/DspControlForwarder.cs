@@ -8,6 +8,7 @@ public sealed class DspControlForwarder : DspWaveform.DspWaveformBase, IDisposab
 {
     private readonly GrpcChannel channel;
     private readonly DspWaveform.DspWaveformClient dsp;
+    internal DspWaveform.DspWaveformClient Client => dsp;
 
     public DspControlForwarder()
     {
