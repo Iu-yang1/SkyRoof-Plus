@@ -18,6 +18,8 @@ export function AudioPanel() {
   const [frames, setFrames] = useState(0);
   const [bufferedMs, setBufferedMs] = useState(0);
   const [underruns, setUnderruns] = useState(0);
+  const [targetMs, setTargetMs] = useState(60);
+  const [droppedFrames, setDroppedFrames] = useState(0);
   const { media, mediaMessage } = useMediaRxStatus(hub);
 
   function disposePlayback() {
@@ -57,10 +59,12 @@ export function AudioPanel() {
       let count = 0;
       timeline.current.reset();
       node.port.onmessage = (event: MessageEvent<{ kind: string;
-        underruns: number; bufferedMilliseconds: number }>) => {
+        underruns: number; bufferedMilliseconds: number; targetMilliseconds: number; droppedFrames: number }>) => {
         if (event.data.kind !== 'statistics') return;
         setUnderruns(event.data.underruns);
         setBufferedMs(event.data.bufferedMilliseconds);
+        setTargetMs(event.data.targetMilliseconds);
+        setDroppedFrames(event.data.droppedFrames);
       };
       const socket = new RxPcmTransport(message => {
         if (attempt === generation.current) setStatus(message);
@@ -121,7 +125,7 @@ export function AudioPanel() {
     <header>RX AUDIO · PCM / OPUS</header>
     <p>{status}</p>
     <div className="readout">48,000 samples/s · PCM16 · SAP/1</div>
-    <div className="readout">Received {frames} frames · Buffer {bufferedMs} ms · Underruns {underruns}</div>
+    <div className="readout">Received {frames} frames · Buffer {bufferedMs}/{targetMs} ms · Underruns {underruns} · Dropped samples {droppedFrames}</div>
     <div className="readout">{mediaMessage}{media ? ` · ${media.source || 'pcm16'} · Epoch ${media.epoch}` : ''}</div>
     {media && <div className="readout">Source frames {media.framesWritten} · Missing samples {media.samplesSkipped}
       · UDP RX {media.datagramsReceived} · Out-of-order {media.datagramsOutOfOrder}

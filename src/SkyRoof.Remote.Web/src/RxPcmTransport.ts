@@ -7,6 +7,7 @@ export class RxPcmTransport {
   private timer: number | null = null;
   private stopped = false;
   private fallbackStarted = false;
+  private disconnectTimer: number | null = null;
 
   constructor(private status: (message: string) => void,
     private disconnected: () => void, private packet: (buffer: ArrayBuffer) => void,
@@ -27,8 +28,19 @@ export class RxPcmTransport {
     if (voice) this.configureVoice(peer);
     else this.configureData(peer);
     peer.onconnectionstatechange = () => {
-      if (this.rtc === peer && ['failed', 'closed', 'disconnected'].includes(peer.connectionState))
-        this.fallback();
+      if (this.rtc !== peer) return;
+      if (peer.connectionState === 'failed' || peer.connectionState === 'closed') this.fallback();
+      else if (peer.connectionState === 'disconnected') {
+        if (this.disconnectTimer !== null) return;
+        this.status('RTC temporarily disconnected · recovering');
+        this.disconnectTimer = window.setTimeout(() => {
+          this.disconnectTimer = null;
+          if (this.rtc === peer && peer.connectionState !== 'connected') this.fallback();
+        }, 3000);
+      } else if (peer.connectionState === 'connected' && this.disconnectTimer !== null) {
+        window.clearTimeout(this.disconnectTimer);
+        this.disconnectTimer = null;
+      }
     };
     this.arm(12000);
     await peer.setLocalDescription(await peer.createOffer());
@@ -100,6 +112,8 @@ export class RxPcmTransport {
   }
 
   private closeRtc() {
+    if (this.disconnectTimer !== null) window.clearTimeout(this.disconnectTimer);
+    this.disconnectTimer = null;
     if (this.timer !== null) window.clearTimeout(this.timer);
     this.timer = null;
     const peer = this.rtc;

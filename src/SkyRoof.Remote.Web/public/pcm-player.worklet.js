@@ -9,6 +9,9 @@ class SkyRoofPcmPlayer extends globalThis.AudioWorkletProcessor {
     this.epoch = -1;
     this.underruns = 0;
     this.callbacks = 0;
+    this.targetFrames = 2880;
+    this.stableFrames = 0;
+    this.droppedFrames = 0;
     this.port.onmessage = event => {
       const packet = event.data;
       if (packet.kind === 'reset') { this.reset(); return; }
@@ -21,11 +24,13 @@ class SkyRoofPcmPlayer extends globalThis.AudioWorkletProcessor {
       const count = frame.samples.length / frame.channels;
       this.queue.push(frame);
       this.queuedFrames += count;
-      while (this.queuedFrames > 9600 && this.queue.length > 1) {
+      while (this.queuedFrames > Math.max(9600, this.targetFrames + 4800) && this.queue.length > 1) {
         const oldest = this.queue.shift();
-        this.queuedFrames -= oldest.samples.length / oldest.channels;
+        const dropped = oldest.samples.length / oldest.channels;
+        this.queuedFrames -= dropped;
+        this.droppedFrames += dropped;
       }
-      if (!this.started && this.queuedFrames >= 2880) this.started = true;
+      if (!this.started && this.queuedFrames >= this.targetFrames) this.started = true;
     };
   }
 
@@ -36,6 +41,7 @@ class SkyRoofPcmPlayer extends globalThis.AudioWorkletProcessor {
     this.queuedFrames = 0;
     this.started = false;
     this.epoch = -1;
+    this.stableFrames = 0;
   }
 
   process(_inputs, outputs) {
@@ -52,6 +58,8 @@ class SkyRoofPcmPlayer extends globalThis.AudioWorkletProcessor {
         this.offset = 0;
         if (!this.current) {
           this.underruns++;
+          this.targetFrames = Math.min(9600, this.targetFrames + 960);
+          this.stableFrames = 0;
           this.started = false;
           break;
         }
@@ -63,6 +71,11 @@ class SkyRoofPcmPlayer extends globalThis.AudioWorkletProcessor {
       if (right !== left) right[i] = samples[pos + (channels === 2 ? 1 : 0)];
       this.offset++;
       this.queuedFrames--;
+      this.stableFrames++;
+      if (this.stableFrames >= 480000) {
+        this.targetFrames = Math.max(2880, this.targetFrames - 960);
+        this.stableFrames = 0;
+      }
       if (this.offset >= samples.length / channels) {
         this.current = null;
         this.offset = 0;
@@ -71,7 +84,8 @@ class SkyRoofPcmPlayer extends globalThis.AudioWorkletProcessor {
     this.callbacks++;
     if (this.callbacks % 400 === 0)
       this.port.postMessage({ kind: 'statistics', underruns: this.underruns,
-        bufferedMilliseconds: Math.round(this.queuedFrames / 48) });
+        bufferedMilliseconds: Math.round(this.queuedFrames / 48),
+        targetMilliseconds: this.targetFrames / 48, droppedFrames: this.droppedFrames });
     return true;
   }
 }
