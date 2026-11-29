@@ -4,8 +4,10 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Host.Realtime;
 
-public sealed class NativeStationDevice(StationDeviceBridge bridge) : StationDevice.StationDeviceBase
+public sealed class NativeStationDevice : StationDevice.StationDeviceBase
 {
+    private readonly StationDeviceBridge bridge;
+    public NativeStationDevice(StationDeviceBridge bridge) => this.bridge = bridge;
     private StationDevice.StationDeviceClient Client => new(bridge.NativeChannel);
     [Authorize(Roles = "Operator,Administrator")]
     public override async Task<DeviceSnapshot> Execute(DeviceCommand request, ServerCallContext context)
