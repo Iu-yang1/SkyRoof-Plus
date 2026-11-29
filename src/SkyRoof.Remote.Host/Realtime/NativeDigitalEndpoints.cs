@@ -7,7 +7,7 @@ using SkyRoof.Remote.SignalBus;
 
 namespace SkyRoof.Remote.Host.Realtime;
 
-internal static class NativeDigitalEndpoints
+internal static partial class NativeDigitalEndpoints
 {
     private sealed record TransmitRequest(string Mode, string Message, long FrequencyHz, float AudioHz, float Gain, int PeriodSeconds, bool Odd);
 
@@ -17,6 +17,7 @@ internal static class NativeDigitalEndpoints
         group.MapGet("", (Delegate)ReadAsync);
         group.MapPut("", ConfigureAsync).RequireAuthorization(policy => policy.RequireRole("Operator", "Administrator"));
         group.MapPost("/transmit", TransmitAsync).RequireAuthorization(policy => policy.RequireRole("Operator", "Administrator"));
+        group.MapPost("/auto", RunAutomaticAsync).RequireAuthorization(policy => policy.RequireRole("Operator", "Administrator"));
     }
 
     private static async Task<IResult> ReadAsync(HttpContext context)

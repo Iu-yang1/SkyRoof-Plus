@@ -34,6 +34,7 @@ internal sealed partial class StationIpcForm
             request.Rx.Submode = q65Submode.Text.Trim();
             request.Rx.RxHz = request.AudioHz;
         }
+        ApplyNativeAutoFields(request);
         return request;
     }
 

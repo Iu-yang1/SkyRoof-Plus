@@ -48,6 +48,7 @@ internal sealed class DesktopAutoSession : IDisposable
         {
             "FT4" => "/api/v1/dsp/ft4/auto",
             "Q65" => "/api/v1/dsp/q65/auto",
+            "FT8" or "MSK144" or "WSPR" => "/api/v1/dsp/native/auto",
             _ => throw new ArgumentException("Unknown automatic digital mode.")
         };
         using var post = new HttpRequestMessage(HttpMethod.Post, route) { Content = JsonContent.Create(request) };
@@ -68,7 +69,7 @@ internal sealed class DesktopAutoSession : IDisposable
             var evt = json.RootElement.Clone();
             var state = evt.GetProperty("state").GetString();
             if (terminal) throw new InvalidDataException("Event arrived after terminal automatic QSO receipt.");
-            terminal = state is "completed" or "attempts-exhausted" or "error";
+            terminal = state is "completed" or "attempts-exhausted" or "error" or "cancelled" or "interrupted";
             return evt;
         }
         if (!terminal) throw new EndOfStreamException("Automatic QSO ended without a terminal receipt; check CAT RX.");

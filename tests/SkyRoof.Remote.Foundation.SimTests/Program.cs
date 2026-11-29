@@ -67,6 +67,22 @@ Test("Q65 standard weak-signal reports and same-parity deferral", () =>
     Check(slot == 4);
     Check(SkyRoof.Remote.Foundation.Digital.Q65SlotTiming.Target(slot, 60, 12000, 0) == 241_000_000_000L);
 });
+Test("Native FT8 and MSK144 exchange reports and UTC slot parity", () =>
+{
+    var ft8 = SkyRoof.Remote.Foundation.Digital.Ft4QsoSequence.ForFt8("K1ABC", "FN42", "W1XYZ", 3);
+    ft8.Sent();
+    ft8.Observe([new("K1ABC", "W1XYZ", "-28", -30)]);
+    Check(ft8.Message == "W1XYZ K1ABC R-30");
+    var msk = SkyRoof.Remote.Foundation.Digital.Ft4QsoSequence.ForMsk144("K1ABC", "FN42", "W1XYZ", 3);
+    msk.Sent();
+    msk.Observe([new("K1ABC", "W1XYZ", "-08", -20)]);
+    Check(msk.Message == "W1XYZ K1ABC R-08");
+    foreach (int seconds in new[] { 5, 10, 15, 30, 120 })
+    {
+        long target = SkyRoof.Remote.Foundation.Digital.NativeDigitalSlotTiming.Next(123_000_000_000L, seconds, 0, 0, true);
+        Check(target >= 126_000_000_000L && target / (seconds * 1_000_000_000L) % 2 == 1);
+    }
+});
 Test("FT4 native fixed-width receive record parses calls and SNR", () =>
 {
     string line = "123456 " + "-12" + "  0.1 1500 +  " + "K1ABC W1XYZ FN31";

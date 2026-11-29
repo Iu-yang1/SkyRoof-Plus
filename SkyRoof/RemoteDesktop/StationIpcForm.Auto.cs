@@ -27,13 +27,14 @@ internal sealed partial class StationIpcForm
     {
         var page = new TabPage("AUTO QSO");
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
-        autoMode.Items.AddRange(new object[] { "FT4", "Q65" });
+        autoMode.Items.AddRange(new object[] { "FT4", "Q65", "FT8", "MSK144", "WSPR" });
         autoMode.SelectedIndex = 0;
         layout.Controls.Add(Row("Host origin", autoHost, "Access token", autoToken, ActionButton("CONNECT", ConnectAutoAsync)));
         layout.Controls.Add(Row(autoMode, "MY CALL", autoCall, "GRID", autoGrid, "DX (blank = CQ)", autoTarget, "Attempts", autoAttempts));
         layout.Controls.Add(Row("Host TX Hz", autoFrequency, ActionButton("USE CAT TX", CopyCatTxAsync), "Q65 Moon job ID", autoTrackingJob, ActionButton("USE MOON JOB", UseMoonJobAsync)));
         layout.Controls.Add(Row(ActionButton("START AUTO QSO", StartAutoAsync), ActionButton("STOP AUTO QSO", StopAutoAsync)));
         layout.Controls.Add(CreateStationAutoRow());
+        layout.Controls.Add(CreateBeaconRow());
         layout.Controls.Add(autoStatus);
         layout.Controls.Add(autoEvents);
         layout.Controls.Add(Row("AF/gain/parity and Q65 RX profile use DIGITAL / TELEMETRY settings."));
@@ -132,8 +133,8 @@ internal sealed partial class StationIpcForm
             ["call"] = autoCall.Text.Trim(), ["grid"] = autoGrid.Text.Trim(), ["target"] = autoTarget.Text.Trim(),
             ["frequencyHz"] = hz, ["gain"] = gain, ["odd"] = digitalOdd.Checked, ["attempts"] = (int)autoAttempts.Value
         };
-        if (mode == "FT4") body["audioHz"] = af;
-        else
+        if (mode != "Q65") body["audioHz"] = af;
+        if (mode == "Q65")
         {
             var config = JsonParser.Default.Parse<Q65RxConfiguration>(q65Config.Text);
             config.Submode = q65Submode.Text.Trim();
@@ -141,6 +142,7 @@ internal sealed partial class StationIpcForm
             body["rx"] = config;
             body["trackingJobId"] = job.Length > 0 ? job : null;
         }
+        AddNativeAutoFields(mode, body);
         return body;
     }
 
@@ -162,7 +164,7 @@ internal sealed partial class StationIpcForm
         {
             Id = Guid.NewGuid().ToString("N"), UtcMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             StationCall = call, MyGrid = grid, Call = peer, Grid = Field(terminal, "grid"),
-            Mode = "MFSK", Submode = mode, Sent = Field(terminal, "reportSent"),
+            Mode = mode is "FT8" or "MSK144" ? mode : "MFSK", Submode = mode is "FT8" or "MSK144" ? "" : mode, Sent = Field(terminal, "reportSent"),
             Received = Field(terminal, "reportReceived"), Propagation = moon ? "EME" : ""
         };
         autoStatus.Text += " · QSO draft available in QSO LOG";

@@ -1,5 +1,5 @@
 export type Ft4AutoEvent = {
-  state: string; slotIndex?: number; stage?: string; peer?: string; message?: string;
+  state: string; slotIndex?: number; slotSeconds?: number; stage?: string; peer?: string; message?: string;
   grid?: string; reportSent?: number; reportReceived?: number; error?: string;
 };
 
@@ -12,7 +12,7 @@ export async function readFt4Events(stream: ReadableStream<Uint8Array>, publish:
     if (!line.trim()) return;
     const event = JSON.parse(line) as Ft4AutoEvent;
     publish(event);
-    terminal = ['completed', 'attempts-exhausted', 'error'].includes(event.state);
+    terminal = ['completed', 'attempts-exhausted', 'error', 'cancelled', 'interrupted'].includes(event.state);
   };
   try {
     while (true) {
