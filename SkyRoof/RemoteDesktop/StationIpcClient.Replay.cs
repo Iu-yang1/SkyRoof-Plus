@@ -7,7 +7,7 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class StationIpcClient
 {
-    internal async Task<TelemetryIqReceipt> ReplayIqAsync(Stream source, CancellationToken token, int inputRate = 48000, double offsetHz = 0)
+    public async Task<TelemetryIqReceipt> ReplayIqAsync(Stream source, CancellationToken token, int inputRate = 48000, double offsetHz = 0)
     {
         var channelizer = inputRate == 48000 && offsetHz == 0 ? null : new IqChannelizer(inputRate, offsetHz);
         using var call = dsp.PublishTelemetryIq(cancellationToken: token);

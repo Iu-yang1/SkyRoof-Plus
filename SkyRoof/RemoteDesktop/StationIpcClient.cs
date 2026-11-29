@@ -3,7 +3,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed partial class StationIpcClient : IDisposable
+internal sealed partial class StationIpcClient : IStationClient
 {
     private readonly GrpcChannel channel;
     private readonly StationDevice.StationDeviceClient cat;
@@ -13,9 +13,13 @@ internal sealed partial class StationIpcClient : IDisposable
     private readonly StationSignals.StationSignalsClient signals;
     private readonly StationCatalog.StationCatalogClient catalog;
     private readonly StationTracking.StationTrackingClient predictor;
-    private readonly string session = "desktop-" + Guid.NewGuid().ToString("N");
+    private readonly string session;
 
-    internal StationIpcClient(string pipe)
+    internal StationIpcClient(string pipe) : this(CreatePipeChannel(pipe), NewSession()) { }
+
+    private static string NewSession() => "desktop-" + Guid.NewGuid().ToString("N");
+
+    private static GrpcChannel CreatePipeChannel(string pipe)
     {
         var handler = new SocketsHttpHandler
         {
@@ -34,7 +38,13 @@ internal sealed partial class StationIpcClient : IDisposable
                 }
             }
         };
-        channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = handler, MaxReceiveMessageSize = 32 * 1024 * 1024, MaxSendMessageSize = 32 * 1024 * 1024 });
+        return GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = handler, MaxReceiveMessageSize = 32 * 1024 * 1024, MaxSendMessageSize = 32 * 1024 * 1024 });
+    }
+
+    private StationIpcClient(GrpcChannel channel, string session)
+    {
+        this.channel = channel;
+        this.session = session;
         cat = new(channel);
         rotator = new(channel);
         tracking = new(channel);
@@ -44,30 +54,30 @@ internal sealed partial class StationIpcClient : IDisposable
         predictor = new(channel);
     }
 
-    internal Task<StationRuntimeIdentity> IdentifyAsync(CancellationToken token) =>
+    public Task<StationRuntimeIdentity> IdentifyAsync(CancellationToken token) =>
         new StationRuntime.StationRuntimeClient(channel).IdentifyAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: token).ResponseAsync;
 
-    internal Task<DeviceSnapshot> ReadRadioAsync(CancellationToken token) =>
+    public Task<DeviceSnapshot> ReadRadioAsync(CancellationToken token) =>
         cat.ReadbackAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: token).ResponseAsync;
 
-    internal Task<DeviceSnapshot> SetRadioAsync(DeviceOperation operation, long frequency, string mode, CancellationToken token) =>
+    public Task<DeviceSnapshot> SetRadioAsync(DeviceOperation operation, long frequency, string mode, CancellationToken token) =>
         cat.ExecuteAsync(new DeviceCommand
         {
             TransactionId = Guid.NewGuid().ToString("N"), SessionId = session,
             Operation = operation, FrequencyHz = frequency, Mode = mode
         }, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token).ResponseAsync;
 
-    internal Task<RotatorPosition> ReadRotatorAsync(CancellationToken token) =>
+    public Task<RotatorPosition> ReadRotatorAsync(CancellationToken token) =>
         rotator.ReadAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: token).ResponseAsync;
 
-    internal Task<RotatorPosition> PointAsync(double az, double el, CancellationToken token) =>
+    public Task<RotatorPosition> PointAsync(double az, double el, CancellationToken token) =>
         rotator.PointAsync(new() { AzimuthDegrees = az, ElevationDegrees = el },
             deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token).ResponseAsync;
 
-    internal Task<RotatorPosition> StopAsync(CancellationToken token) =>
+    public Task<RotatorPosition> StopAsync(CancellationToken token) =>
         rotator.StopAsync(new(), deadline: DateTime.UtcNow.AddSeconds(35), cancellationToken: token).ResponseAsync;
 
-    internal Task<TrackingJobStatus> TrackingAsync(CancellationToken token) =>
+    public Task<TrackingJobStatus> TrackingAsync(CancellationToken token) =>
         tracking.StatusAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: token).ResponseAsync;
 
     public void Dispose() => channel.Dispose();

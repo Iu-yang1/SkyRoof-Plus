@@ -5,15 +5,15 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class StationIpcClient
 {
-    internal Task<StationRecordingListResult> ListStationRecordingsAsync(string cursor, CancellationToken token) =>
+    public Task<StationRecordingListResult> ListStationRecordingsAsync(string cursor, CancellationToken token) =>
         Recorder.ListFilesAsync(new StationRecordingListRequest { BeforeName = cursor, Limit = 100 },
             deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: token).ResponseAsync;
 
-    internal Task<StationRecordingDeleteResult> DeleteStationRecordingAsync(string name, CancellationToken token) =>
+    public Task<StationRecordingDeleteResult> DeleteStationRecordingAsync(string name, CancellationToken token) =>
         Recorder.DeleteFileAsync(new StationRecordingFileRequest { Name = name },
             deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: token).ResponseAsync;
 
-    internal async Task<long> CopyStationRecordingAsync(string name, Stream destination, IProgress<long>? progress, CancellationToken token)
+    public async Task<long> CopyStationRecordingAsync(string name, Stream destination, IProgress<long>? progress, CancellationToken token)
     {
         using var call = Recorder.Download(new StationRecordingFileRequest { Name = name }, cancellationToken: token);
         long offset = 0, length = -1;

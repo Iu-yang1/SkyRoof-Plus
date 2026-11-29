@@ -6,7 +6,7 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class StationIpcForm : Form
 {
-    private readonly StationIpcClient client;
+    private readonly IStationClient client;
     private readonly CancellationTokenSource lifetime = new();
     private readonly System.Windows.Forms.Timer polling = new() { Interval = 1200 };
     private readonly Label radio = new() { AutoSize = true, Text = "Connecting CAT..." };
@@ -23,10 +23,13 @@ internal sealed partial class StationIpcForm : Form
     private readonly RemoteDockWorkspace workspace;
 
     internal StationIpcForm(string pipe, string? hostOrigin = null)
+        : this(new StationIpcClient(pipe), pipe, hostOrigin, true) { }
+
+    internal StationIpcForm(IStationClient stationClient, string name, string? hostOrigin, bool localServer)
     {
-        client = new(pipe);
+        client = stationClient;
         if (hostOrigin is not null) autoHost.Text = hostOrigin;
-        Text = "SkyRoof Remote · " + pipe;
+        Text = "SkyRoof Remote · " + name;
         ClientSize = new Size(1000, 730);
         MinimumSize = new Size(760, 520);
         var layout = new FlowLayoutPanel
@@ -58,7 +61,7 @@ internal sealed partial class StationIpcForm : Form
         });
         workspace.AddSettingsAction(() =>
         {
-            using var dialog = new DesktopStationSettingsDialog(true);
+            using var dialog = new DesktopStationSettingsDialog(localServer);
             dialog.ShowDialog(this);
             return Task.CompletedTask;
         }, RunAsync);

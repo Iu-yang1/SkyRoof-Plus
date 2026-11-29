@@ -112,7 +112,7 @@ internal sealed partial class StationIpcClient
         return (long)decimal.Round(mhz * 1_000_000m, 0, MidpointRounding.AwayFromZero);
     }
 
-    internal async Task<int> ImportAdifAsync(IReadOnlyList<QsoRecord> records, Action<int> progress, CancellationToken token)
+    public async Task<int> ImportAdifAsync(IReadOnlyList<QsoRecord> records, Action<int> progress, CancellationToken token)
     {
         int count = 0;
         foreach (var qso in records)
