@@ -10,6 +10,10 @@ internal static partial class NativeFt4HttpProbe
         var station = Setup(paths.Station);
         station.Environment["SKYROOF_DEVICE_PIPE"] = fixture.DevicePipe;
         station.Environment["SKYROOF_STATION_PIPE"] = fixture.StationPipe;
+        station.Environment["SKYROOF_DSP_PIPE"] = fixture.DspPipe;
+        station.Environment["SKYROOF_FT4_RESULTS_BUS"] = "skyroof-ft4-test-results-" + fixture.DspPipe;
+        station.Environment["SKYROOF_Q65_RESULTS_BUS"] = "skyroof-q65-test-results-" + fixture.DspPipe;
+        station.Environment["SKYROOF_AUTO_QSO_DIRECTORY"] = Path.Combine(fixture.Root, "auto-qso");
         station.Environment["SKYROOF_ORBIT_BACKEND"] = "sgpnet";
         station.Environment["SKYROOF_CATALOG_AUTO"] = "false";
         station.Environment["SKYROOF_ISS_OEM_AUTO"] = "false";

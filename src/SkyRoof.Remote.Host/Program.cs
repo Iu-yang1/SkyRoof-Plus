@@ -72,6 +72,7 @@ builder.Services.AddSignalR(options =>
 builder.Services.AddSingleton<StationDeviceBridge>();
 builder.Services.AddSingleton<MediaStatusBridge>();
 builder.Services.AddSingleton<DspWaveformBridge>();
+builder.Services.AddHostedService<AutoQsoAuthorizationMonitor>();
 
 var app = builder.Build();
 await StationIdentityBootstrap.InitializeAsync(app.Services);
