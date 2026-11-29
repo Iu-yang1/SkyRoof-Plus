@@ -13,7 +13,7 @@ public sealed partial class IcomLanSatelliteCat
             var bk = await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x16, 0x47], 1), token);
             if (bk[0] > 2) throw new InvalidDataException("Invalid BK-IN readback.");
             return new IcomCwReadback(mode.ToModeName(false), bk[0], await ReadKeySpeedAsync(token),
-                splitTx ? await ReadSplitFrequencyAsync(token) : await _readbacks.ReadSelectedFrequencyAsync(token),
+                await ReadPathFrequencyAsync(true, splitTx, token),
                 await _readbacks.ReadPttAsync(token));
         }, ct);
 

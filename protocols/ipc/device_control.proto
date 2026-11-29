@@ -29,6 +29,7 @@ enum DeviceOperation {
   DEVICE_TRACK_FREQUENCIES = 12;
   DEVICE_DIGITAL_HEARTBEAT = 13;
   DEVICE_READ_MODES = 14;
+  DEVICE_SET_DUALWATCH = 15;
 }
 
 message DeviceCommand {
@@ -41,6 +42,7 @@ message DeviceCommand {
   int64 tx_frequency_hz = 7;
   int64 afc_rx_correction_hz = 8;
   int64 afc_hold_correction_hz = 9;
+  bool dualwatch_enabled = 10;
 }
 
 message DeviceReadbackRequest {}
@@ -62,6 +64,8 @@ message DeviceSnapshot {
   bool supports_duplex_frequencies = 13;
   bool native_tx_available = 14;
   int64 rx_readback_utc_milliseconds = 15;
+  string operating_path = 16;
+  optional bool dualwatch_enabled = 17;
 }
 
 message TxPcmChunk {

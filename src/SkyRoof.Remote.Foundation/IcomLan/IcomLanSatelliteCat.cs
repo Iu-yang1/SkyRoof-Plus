@@ -11,19 +11,22 @@ public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte ra
 
     // CI-V 16 5A and 0F distinguish SAT, split and simplex without changing VFO.
     private volatile bool duplex;
+    private int repeaterDirection;
+    private volatile string operatingPath = "UNKNOWN";
+    public string OperatingPath => operatingPath;
     public bool SupportsDuplexFrequencies => duplex;
 
     public Task<bool> RefreshDuplexAsync(CancellationToken ct) =>
         OnPathAsync(false, (splitTx, token) => Task.FromResult(duplex), ct);
 
     public Task<long> ReadFrequencyAsync(bool uplink, CancellationToken ct) =>
-        OnPathAsync(uplink, (splitTx, token) => splitTx
-            ? ReadSplitFrequencyAsync(token) : _readbacks.ReadSelectedFrequencyAsync(token), ct);
+        OnPathAsync(uplink, (splitTx, token) => ReadPathFrequencyAsync(uplink, splitTx, token), ct);
 
     public Task SetFrequencyAsync(bool uplink, long hz, CancellationToken ct) =>
         OnPathAsync(uplink, async (splitTx, token) =>
         {
             if (splitTx) await SetSplitFrequencyAsync(hz, token);
+            else if (uplink && repeaterDirection != 0) await SetRepeaterTxFrequencyAsync(hz, token);
             else await _control.SetSelectedFrequencyAsync(hz, token);
             return true;
         }, ct);

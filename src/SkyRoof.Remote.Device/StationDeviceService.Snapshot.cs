@@ -15,7 +15,7 @@ public sealed partial class StationDeviceService
         // Mode may be changed on the physical panel, not just via Execute.
         _rxMode = await cat.ReadModeAsync(false, token);
         _txMode = await cat.ReadModeAsync(true, token);
-        return new DeviceSnapshot
+        var result = new DeviceSnapshot
         {
             RxFrequencyHz = _rxHz,
             RxReadbackUtcMilliseconds = rxReadUtc,
@@ -33,6 +33,12 @@ public sealed partial class StationDeviceService
             SupportsDuplexFrequencies = cat.SupportsDuplexFrequencies,
             NativeTxAvailable = cat is NativeIcomCatBackend native && native.Tx is not null
         };
+        if (cat is NativeIcomCatBackend nativeMode)
+        {
+            result.OperatingPath = nativeMode.OperatingPath;
+            if (result.OperatingPath != "SAT") result.DualwatchEnabled = await nativeMode.ReadDualWatchAsync(token);
+        }
+        return result;
     }
 
 

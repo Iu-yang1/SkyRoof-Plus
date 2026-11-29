@@ -9,6 +9,8 @@ internal sealed partial class FakeNativeIcomRadio
 
     public void SetOperatingMode(bool satellite, bool split) => _catState.SetOperatingMode(satellite, split);
 
+    public void SetRepeater(byte duplex) => _catState.SetRepeater(duplex);
+
     public void SeedOrphanedCw() => _catState.SeedOrphanedCw();
     public int CwStops => _catState.CwStops;
     public string LastCw => _catState.LastCw;

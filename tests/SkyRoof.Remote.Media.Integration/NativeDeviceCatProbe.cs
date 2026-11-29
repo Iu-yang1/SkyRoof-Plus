@@ -60,6 +60,13 @@ internal static class NativeDeviceCatProbe
             split.TxFrequencyHz == 145_950_000, "Split TX changed selected RX VFO.");
         mode = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceTxMode, Mode = "LSB-D" }, ct);
         Check(mode.RxMode == "USB-D" && mode.TxMode == "LSB-D", "Split TX mode changed RX.");
+        fake.SetRepeater(0x11);
+        var repeat = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceTxFrequency, FrequencyHz = 145_200_000 }, ct);
+        Check(repeat.RxFrequencyHz == 145_800_000 && repeat.TxFrequencyHz == 145_200_000 &&
+            repeat.OperatingPath == "DUP-" && !repeat.SupportsDuplexFrequencies, "DUP offset write or readback failed.");
+        fake.SetRepeater(0x12);
+        repeat = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceTxFrequency, FrequencyHz = 146_400_000 }, ct);
+        Check(repeat.TxFrequencyHz == 146_400_000 && repeat.OperatingPath == "DUP+", "DUP+ readback failed.");
         fake.SetOperatingMode(true, false);
         Console.WriteLine("PASS: native CI-V SAT/simplex/split switching and independent split frequency/mode.");
     }

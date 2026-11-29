@@ -20,8 +20,10 @@ public sealed partial class IcomLanSatelliteCat
             {
                 byte split = sat ? (byte)0 : (await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x0F], 1), ct))[0];
                 duplex = sat || split == 1;
-                if (uplink && !sat && split is not (0 or 1))
-                    throw new InvalidOperationException("Repeater-offset TX is not an independent VFO; select simplex or split for direct TX tuning.");
+                if (!sat && split is not (0 or 1 or 0x11 or 0x12 or 0x13))
+                    throw new InvalidDataException("Unknown IC-9700 split/duplex state.");
+                repeaterDirection = sat ? 0 : split == 0x11 ? -1 : split == 0x12 ? 1 : 0;
+                operatingPath = sat ? "SAT" : split switch { 1 => "SPLIT", 0x11 => "DUP-", 0x12 => "DUP+", 0x13 => "RPS", _ => "SIMPLEX" };
                 return await operation(!sat && uplink && split == 1, ct);
             }
             finally

@@ -5,6 +5,9 @@ internal sealed partial class FakeNativeSatelliteState
     private readonly byte[][] _data = [[0, 0], [0, 0]];
     private int _selected;
     private volatile byte _satellite = 1, _split;
+    private byte _dualwatch;
+    private byte[] _offset = [0, 0x60, 0];
+    public void SetRepeater(byte duplex) { _satellite = 0; _split = duplex; }
     public void SetOperatingMode(bool sat, bool split)
     {
         _split = split ? (byte)1 : (byte)0;
@@ -24,6 +27,10 @@ internal sealed partial class FakeNativeSatelliteState
             [0x17, ..] => SendCw(command[1..]),
             [0x16, 0x5A] => [0x16, 0x5A, _satellite],
             [0x0F] when _satellite == 0 => [0x0F, _split],
+            [0x0C] => [0x0C, .. _offset],
+            [0x0D, _, _, _] => SetOffset(command[1..]),
+            [0x16, 0x59] => [0x16, 0x59, _dualwatch],
+            [0x16, 0x59, 0 or 1] => SetDualWatch(command[2]),
             [0x25, 1] when _satellite == 0 && _selected == 0 => [0x25, 1, .. _frequency[1]],
             [0x25, 1, _, _, _, _, _] when _satellite == 0 && _selected == 0 => SetSplitFrequency(command),
             [0x26, 1] when _satellite == 0 && _selected == 0 => [0x26, 1, _mode[1][0], _data[1][0], _mode[1][1]],
@@ -45,6 +52,9 @@ internal sealed partial class FakeNativeSatelliteState
                 Convert.ToHexString(command))
         };
     }
+
+    private byte[] SetOffset(byte[] value) { _offset = value; return [0xFB]; }
+    private byte[] SetDualWatch(byte value) { _dualwatch = value; return [0xFB]; }
 
     private byte[] SetSplitFrequency(byte[] command)
     {
