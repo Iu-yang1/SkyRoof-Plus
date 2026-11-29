@@ -4,11 +4,12 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Host.Realtime;
 
-internal static class StationDataEndpoints
+internal static partial class StationDataEndpoints
 {
     internal static void MapStationData(this WebApplication app)
     {
         var group = app.MapGroup("/api/v1/station").RequireAuthorization();
+        MapOperations(group);
         group.MapGet("/diagnostics", (HttpContext context, StationDeviceBridge bridge) =>
             QueryAsync(context, async token => await new StationRuntime.StationRuntimeClient(bridge.NativeChannel)
                 .DiagnoseAsync(new(), deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token)));
@@ -35,6 +36,8 @@ internal static class StationDataEndpoints
                 StatusCode.InvalidArgument => 400,
                 StatusCode.FailedPrecondition => 409,
                 StatusCode.PermissionDenied => 403,
+                StatusCode.NotFound => 404,
+                StatusCode.AlreadyExists => 409,
                 _ => 503
             };
             return Results.Problem(title: ex.StatusCode.ToString(), statusCode: code);
