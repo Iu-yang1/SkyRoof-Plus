@@ -26,8 +26,7 @@ public sealed partial class NamedSignalRing
         _view.SafeMemoryMappedViewHandle.ReleasePointer();
     }
 
-    // SBS2 aligns every marker to 8 bytes; 64-bit volatile loads work on
-    // read-only mappings. Atomic exchanges are only used by the producer.
+    // Read-only mappings require aligned 64-bit loads, not atomic exchanges.
     private unsafe long ReadAtomic(long offset) => Volatile.Read(ref *(long*)(_pointer + offset));
     private unsafe void WriteAtomic(long offset, long value) => Interlocked.Exchange(ref *(long*)(_pointer + offset), value);
 
