@@ -18,6 +18,7 @@ public static class StationAuthEndpoints
         auth.MapPost("/login", LoginAsync);
         auth.MapPost("/redeem", RedeemAsync);
         auth.MapPost("/tokens", CreateTokenAsync).RequireAuthorization();
+        auth.MapGet("/tokens", ListTokensAsync).RequireAuthorization();
         auth.MapDelete("/tokens/{id:guid}", RevokeTokenAsync).RequireAuthorization();
         auth.MapPost("/login-codes", CreateCodeAsync).RequireAuthorization();
         auth.MapPost("/logout", async (SignInManager<StationUser> signin) =>
@@ -36,7 +37,7 @@ public static class StationAuthEndpoints
     }
 
     private static async Task<IResult> CreateTokenAsync(
-        NameRequest request, ClaimsPrincipal principal, StationIdentityDb db)
+        NameRequest request, ClaimsPrincipal principal, StationIdentityDb db, HttpContext context)
     {
         var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? throw new InvalidOperationException("Authenticated user ID is missing.");
@@ -49,7 +50,22 @@ public static class StationAuthEndpoints
         };
         db.AccessTokens.Add(record);
         await db.SaveChangesAsync();
+        context.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new { record.Id, Token = raw, record.ExpiresUtc });
+    }
+
+    private static async Task<IResult> ListTokensAsync(
+        ClaimsPrincipal principal, StationIdentityDb db, HttpContext context)
+    {
+        var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Results.Unauthorized();
+        context.Response.Headers.CacheControl = "no-store";
+        var tokens = await db.AccessTokens.AsNoTracking()
+            .Where(t => t.OwnerUserId == userId)
+            .OrderBy(t => t.Name).ThenBy(t => t.Id)
+            .Select(t => new { t.Id, t.Name, t.ExpiresUtc, t.RevokedUtc })
+            .ToListAsync();
+        return Results.Ok(tokens);
     }
 
     private static async Task<IResult> RevokeTokenAsync(

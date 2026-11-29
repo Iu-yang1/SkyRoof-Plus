@@ -16,6 +16,7 @@ import { DigitalPanel } from './DigitalPanel';
 import { StationDataPanel } from './StationDataPanel';
 import { RecorderPanel } from './RecorderPanel';
 import { AfcPanel } from './AfcPanel';
+import { AccessTokensPanel } from './AccessTokensPanel';
 function RfSpectrumPanel() { return <RfScopePanel />; }
 function AfSpectrumPanel() { return <SpectrumPanel audioFrequency />; }
 const components = {
@@ -144,7 +145,7 @@ export default function App() {
 
   return <div className="app">
     <div className="titlebar"><strong>SkyRoof</strong><span>REMOTE V1 · DEV PROTOTYPE</span>
-      <small>{station.stationId || 'default'} · {station.user} · {status}</small></div>
+      <small>{station.stationId || 'default'} · {station.user} · {status}</small><AccessTokensPanel /></div>
     {!embedded.embedded && <StationWorkspaceTabs workspaces={workspaces} />}
     <div className="workspace-slot" style={{ display: workspaces.active === 'local' ? 'flex' : 'none' }}>
       <DeviceHubContext.Provider value={hub}>
