@@ -44,8 +44,8 @@ internal static class DetachedAutoQsoEndpoints
         {
             var job = await Client(station).ActiveAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5),
                 cancellationToken: context.RequestAborted);
-            return Results.Ok(job.Running && job.Detached && job.Owner == AutoQsoIdentity.Owner(context)
-                ? Project(job) : null);
+            return Results.Ok(new { job = job.Running && job.Detached && job.Owner == AutoQsoIdentity.Owner(context)
+                ? Project(job) : null });
         });
 
     private static Task<IResult> EventsAsync(string id, long? after, HttpContext context, StationDeviceBridge station) =>

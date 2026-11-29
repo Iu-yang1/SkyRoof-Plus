@@ -31,7 +31,7 @@ internal static partial class NativeFt4HttpProbe
             using var active = await admin.GetAsync(route + "/active", ct);
             active.EnsureSuccessStatusCode();
             using var current = JsonDocument.Parse(await active.Content.ReadAsStringAsync(ct));
-            if (current.RootElement.GetProperty("jobId").GetString() != id)
+            if (current.RootElement.GetProperty("job").GetProperty("jobId").GetString() != id)
                 throw new InvalidDataException("Browser did not recover the detached job.");
             using var events = await admin.GetAsync(route + "/" + id + "/events?after=0", ct);
             events.EnsureSuccessStatusCode();
@@ -47,6 +47,11 @@ internal static partial class NativeFt4HttpProbe
             if (result.RootElement.GetProperty("running").GetBoolean())
                 throw new InvalidDataException("Browser stop did not complete.");
         }
+        using var inactive = await admin.GetAsync(route + "/active", ct);
+        inactive.EnsureSuccessStatusCode();
+        using var empty = JsonDocument.Parse(await inactive.Content.ReadAsStringAsync(ct));
+        if (empty.RootElement.GetProperty("job").ValueKind != JsonValueKind.Null)
+            throw new InvalidDataException("Stopped job was reported as active.");
         Console.WriteLine("PASS: authenticated Web detached start, initiating HTTP client disposal, active job recovery, events and explicit stop.");
     }
 }

@@ -41,7 +41,7 @@ export function StationAutoJobsPanel({ available }: { available: boolean }) {
   async function findActive() {
     setBusy(true);
     try {
-      const active = await autoJobRequest<StationAutoJob | null>('/active');
+      const { job: active } = await autoJobRequest<{ job: StationAutoJob | null }>('/active');
       if (!active) { setError('No active detached job for this account.'); return; }
       setDraft(active.jobId);
       setSelected(active.jobId);
@@ -60,7 +60,7 @@ export function StationAutoJobsPanel({ available }: { available: boolean }) {
     finally { setBusy(false); }
   }
 
-  return <section>
+  return <section aria-label="Station detached jobs">
     <header>STATION JOBS · DETACHED</header>
     <label>Station job ID <input value={draft} onChange={e => setDraft(e.target.value)} /></label>
     <button disabled={!available || busy} onClick={() => void findActive()}>FIND ACTIVE JOB</button>
