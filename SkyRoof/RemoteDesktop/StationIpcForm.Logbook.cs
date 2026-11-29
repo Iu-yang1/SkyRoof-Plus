@@ -103,8 +103,9 @@ internal sealed partial class StationIpcForm
         {
             if (reset) { currentFilter = qsoFilter.Text.Trim(); qsoCursor = ""; }
             var query = new QsoSearch { Call = currentFilter, Limit = 100, BeforeId = qsoCursor };
-            var result = localBackup is null ? await client.SearchQsoAsync(query, lifetime.Token) :
-                await Task.Run(() => localBackup.Search(query), lifetime.Token);
+            var backup = localBackup;
+            var result = backup is null ? await client.SearchQsoAsync(query, lifetime.Token) :
+                await Task.Run(() => backup.Search(query), lifetime.Token);
             qsoList.Items.Clear();
             foreach (var q in result.Records)
                 qsoList.Items.Add(new ListViewItem(new[] { UtcLabel(q.UtcMilliseconds), q.Call, q.Grid, q.Band,

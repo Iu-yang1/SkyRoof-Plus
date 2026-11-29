@@ -14,7 +14,7 @@ internal static class NativeDigitalEndpoints
     internal static void MapNativeDigital(this WebApplication app)
     {
         var group = app.MapGroup("/api/v1/dsp/native").RequireAuthorization();
-        group.MapGet("", ReadAsync);
+        group.MapGet("", (Delegate)ReadAsync);
         group.MapPut("", ConfigureAsync).RequireAuthorization(policy => policy.RequireRole("Operator", "Administrator"));
         group.MapPost("/transmit", TransmitAsync).RequireAuthorization(policy => policy.RequireRole("Operator", "Administrator"));
     }

@@ -13,7 +13,7 @@ internal sealed partial class LogbookBackup
         if (!File.Exists(path) || !name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose an existing SkyRoof logbook backup.");
         return new LogbookBackup(Path.GetDirectoryName(path) ?? throw new InvalidDataException("Missing backup folder."),
-            name[..^suffix.Length]);
+            name[..^suffix.Length], initialize: false);
     }
 
     internal QsoSearchResult Search(QsoSearch query)

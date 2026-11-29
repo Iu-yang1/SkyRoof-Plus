@@ -49,3 +49,13 @@
 - 完整旧 MainForm 面板迁移、Web 全功能等价、无锁 SignalBus V2、真实弱网/公网 ICE 与 FRP、实际 RF 标定、物理 IC-9700 模式/双接收实测、安装升级/回滚端到端验证仍是剩余交付项。
 
 当前保持 Draft PR，不创建正式 Release；最新累计提交的完整 CI 和 aislop 成功前不宣称完成全部 P0–P2。
+
+## 2026-11-29 第二轮 P0–P2 续开发
+
+- 基线 a3a1b8b 的 25 项工作流中 24 项通过，仅 aislop 未通过；c11a8fd 修正五项新增告警，aislop 已通过。该修复的 Compile Check 曾有 rotator continuous move 单项超时（1879/1880），已触发原样复测，不修改 STOP 行为。
+- e68d055 新增 FT8/MSK144/WSPR 固定 mfsk ABI 原生波形与离线解码；Native ABI 46244426728、DSP 46244426751、Station E2E 46244426729 和 aislop 46244426710 已通过。
+- e12c5c9 与 01eae1e 增加站端实时接收、桌面与 Web 控制、UTC 定时 TX。FT8/WSPR 采用完整 UTC slot，MSK144 采用独立流式 receiver；FT8 尚无提前解码驱动的自动 QSO，WSPR 尚无持续信标计划。672fbe7 增加三模式跨进程 SignalBus 回归，不将生成波形回放视为实际射频验收。
+- 9333d80 增加桌面 SQLite 日志备份，以 Station database ID 区分文件，记录与 revision 在同一事务中更新，断线可续传，并支持离线分页查询。保存、导入和 ADIF 导出仍操作在线 Station；没有实现双向合并或离线编辑。新增 E2E 回滚和续传断言，验收以最新 CI 为准。
+- 修复新 Host GET 路由 ASP0016（显式绑定 Delegate）；打开已有日志备份不执行 schema 初始化。旧配置若多站共用主机，应为每站指定独立 SKYROOF_NATIVE_DIGITAL_RESULTS_BUS；新配置自动生成各站名称。
+
+剩余：旧 MainForm 全面迁移、Web 与桌面等价、SignalBus 无锁 V2 及实测吞吐、FT8/MSK144 自动 QSO 与 WSPR 信标计划、外部日志系统增量双向同步、完整公网/实机及最新累计 CI 验收。保持 Draft，不发布正式版本。

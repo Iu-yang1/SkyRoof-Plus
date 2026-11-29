@@ -12,15 +12,16 @@ internal sealed partial class LogbookBackup
     private readonly string databaseId;
     internal string FilePath { get; }
 
-    internal LogbookBackup(string directory, string databaseId)
+    internal LogbookBackup(string directory, string databaseId, bool initialize = true)
     {
         if (!Guid.TryParseExact(databaseId, "N", out _))
             throw new InvalidDataException("Invalid logbook database identity.");
         this.databaseId = databaseId;
         Directory.CreateDirectory(directory);
         FilePath = Path.Combine(directory, databaseId + ".skyroof-log.db");
-        connectionString = new SqliteConnectionStringBuilder { DataSource = FilePath, Pooling = false }.ToString();
+        connectionString = new SqliteConnectionStringBuilder { DataSource = FilePath, Pooling = false, Mode = initialize ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite }.ToString();
         using var db = Open();
+        if (!initialize) { ReadCheckpoint(db, null); return; }
         using var command = db.CreateCommand();
         command.CommandText = """
             PRAGMA journal_mode=WAL;

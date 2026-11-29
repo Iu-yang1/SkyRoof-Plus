@@ -34,7 +34,7 @@ internal sealed partial class StationIpcForm
         using var dialog = new OpenFileDialog { Filter = "SkyRoof logbook backup|*.skyroof-log.db" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         localBackup = await Task.Run(() => LogbookBackup.OpenExisting(dialog.FileName), lifetime.Token);
-        logbookSource.Text = "Local backup (read only)";
+        logbookSource.Text = "Local backup search · Save/Import/Export use Station";
         await QueryQsoAsync(true);
     }
 
