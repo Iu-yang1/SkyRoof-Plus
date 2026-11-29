@@ -12,6 +12,9 @@ public sealed partial class StationDeviceService
         long rxReadUtc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _txHz = await cat.ReadTxFrequencyAsync(token);
         var ptt = await cat.ReadPttAsync(token);
+        // Mode may be changed on the physical panel, not just via Execute.
+        _rxMode = await cat.ReadModeAsync(false, token);
+        _txMode = await cat.ReadModeAsync(true, token);
         return new DeviceSnapshot
         {
             RxFrequencyHz = _rxHz,

@@ -44,6 +44,7 @@ public sealed partial class StationDeviceService
         if (command.FrequencyHz < 0 || command.TxFrequencyHz < 0 ||
             (command.FrequencyHz == 0 && command.TxFrequencyHz == 0))
             throw new ArgumentException("Invalid tracking frequencies.");
+        if (cat is NativeIcomCatBackend native) await native.RefreshDuplexAsync(ct);
         if (!cat.SupportsDuplexFrequencies && command.FrequencyHz > 0 && command.TxFrequencyHz > 0 &&
             command.TxFrequencyHz != command.FrequencyHz)
             throw new InvalidOperationException("This CAT dialect currently supports only simplex tracking. Use an independent RX/TX SkyCAT endpoint for duplex.");

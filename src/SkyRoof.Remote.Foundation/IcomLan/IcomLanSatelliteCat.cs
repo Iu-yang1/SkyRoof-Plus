@@ -9,31 +9,43 @@ public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte ra
     private readonly IcomLanCivReadbacks _readbacks = new(socket, radioAddress);
     private readonly SemaphoreSlim _bandGate = new(1, 1);
 
+    // CI-V 16 5A and 0F distinguish SAT, split and simplex without changing VFO.
+    private volatile bool duplex;
+    public bool SupportsDuplexFrequencies => duplex;
+
+    public Task<bool> RefreshDuplexAsync(CancellationToken ct) =>
+        OnPathAsync(false, (splitTx, token) => Task.FromResult(duplex), ct);
+
     public Task<long> ReadFrequencyAsync(bool uplink, CancellationToken ct) =>
-        OnBandAsync(uplink, _readbacks.ReadSelectedFrequencyAsync, ct);
+        OnPathAsync(uplink, (splitTx, token) => splitTx
+            ? ReadSplitFrequencyAsync(token) : _readbacks.ReadSelectedFrequencyAsync(token), ct);
 
     public Task SetFrequencyAsync(bool uplink, long hz, CancellationToken ct) =>
-        OnBandAsync(uplink, async token =>
+        OnPathAsync(uplink, async (splitTx, token) =>
         {
-            await _control.SetSelectedFrequencyAsync(hz, token);
+            if (splitTx) await SetSplitFrequencyAsync(hz, token);
+            else await _control.SetSelectedFrequencyAsync(hz, token);
             return true;
         }, ct);
 
     public Task<string> ReadModeAsync(bool uplink, CancellationToken ct) =>
-        OnBandAsync(uplink, async token =>
+        OnPathAsync(uplink, async (splitTx, token) =>
         {
-            var mode = await _readbacks.ReadSelectedModeAsync(token);
-            bool data = mode.Code is 0 or 1 or 2 or 5 &&
-                (await _readbacks.ReadDataModeAsync(token)).Enabled;
+            var (mode, data) = await ReadPathModeAsync(splitTx, token);
             return mode.ToModeName(data);
         }, ct);
 
     public Task SetModeAsync(bool uplink, string mode, CancellationToken ct) =>
-        OnBandAsync(uplink, async token =>
+        OnPathAsync(uplink, async (splitTx, token) =>
         {
             var request = IcomCivModeRequest.Parse(mode);
-            var previous = await _readbacks.ReadSelectedModeAsync(token);
+            var (previous, _) = await ReadPathModeAsync(splitTx, token);
             byte filter = previous.Filter is >= 1 and <= 3 ? previous.Filter : (byte)1;
+            if (splitTx)
+            {
+                await SetSplitModeAsync(request, filter, token);
+                return true;
+            }
             await _control.SetSelectedModeAsync(new(request.Code, filter), token);
             if (request.Code is 0 or 1 or 2 or 5)
                 await _control.SetDataModeAsync(request.Data, filter, token);
@@ -41,11 +53,9 @@ public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte ra
         }, ct);
 
     public Task PrepareLanModulationAsync(CancellationToken ct) =>
-        OnBandAsync(true, async token =>
+        OnPathAsync(true, async (splitTx, token) =>
         {
-            var mode = await _readbacks.ReadSelectedModeAsync(token);
-            bool data = mode.Code is 0 or 1 or 2 or 5 &&
-                (await _readbacks.ReadDataModeAsync(token)).Enabled;
+            var (_, data) = await ReadPathModeAsync(splitTx, token);
             var mod = new IcomLanModulationControl(socket, radioAddress);
             if (await mod.ReadAsync(data, token) != IcomLanModulationInput.Lan)
                 await mod.SetAsync(data, IcomLanModulationInput.Lan, token);
@@ -62,20 +72,31 @@ public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte ra
         }, ct)
         : _control.SetPttAsync(false, ct);
 
-    private async Task<T> OnBandAsync<T>(bool uplink,
-        Func<CancellationToken, Task<T>> operation, CancellationToken ct)
+    private Task<T> OnBandAsync<T>(bool uplink,
+        Func<CancellationToken, Task<T>> operation, CancellationToken ct) =>
+        OnPathAsync(uplink, (_, token) => operation(token), ct);
+
+    private async Task<T> OnPathAsync<T>(bool uplink,
+        Func<bool, CancellationToken, Task<T>> operation, CancellationToken ct)
     {
         await _bandGate.WaitAsync(ct);
         try
         {
             byte[] mode = await socket.QueryAsync(new(radioAddress, 0xE0, [0x16, 0x5A], 1), ct);
-            if (mode[0] != 1)
-                throw new InvalidOperationException("IC-9700 is not in SATELLITE mode.");
-            await _control.SelectBandAsync(uplink, ct);
-            try { return await operation(ct); }
+            if (mode[0] > 1) throw new InvalidDataException("Invalid satellite mode readback.");
+            bool sat = mode[0] == 1;
+            await _control.SelectBandAsync(sat && uplink, ct);
+            try
+            {
+                byte split = sat ? (byte)0 : (await socket.QueryAsync(new(radioAddress, 0xE0, [0x0F], 1), ct))[0];
+                duplex = sat || split == 1;
+                if (uplink && !sat && split is not (0 or 1))
+                    throw new InvalidOperationException("Repeater-offset TX is not an independent VFO; select simplex or split for direct TX tuning.");
+                return await operation(!sat && uplink && split == 1, ct);
+            }
             finally
             {
-                if (uplink && !socket.QueryFailureTask.IsCompleted)
+                if (sat && uplink && !socket.QueryFailureTask.IsCompleted)
                     await _control.SelectBandAsync(false, ct);
             }
         }

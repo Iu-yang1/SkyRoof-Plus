@@ -6,7 +6,8 @@ internal sealed class NativeIcomCatBackend(NativeIcomCatSession session) : IStat
     internal NativeIcomTxAudio? Tx => session.Tx;
     internal Task PrepareLanModulationAsync(CancellationToken ct) =>
         session.Current.PrepareLanModulationAsync(ct);
-    public bool SupportsDuplexFrequencies => true;
+    public bool SupportsDuplexFrequencies => session.Current.SupportsDuplexFrequencies;
+    internal Task<bool> RefreshDuplexAsync(CancellationToken ct) => session.Current.RefreshDuplexAsync(ct);
     public Task<long> ReadRxFrequencyAsync(CancellationToken ct) =>
         session.Current.ReadFrequencyAsync(false, ct);
     public Task<long> ReadTxFrequencyAsync(CancellationToken ct) =>
