@@ -39,6 +39,7 @@ internal sealed partial class StationIpcForm
             ActionButton("LOOKUP CALL", LookupQsoAsync), "Search call", qsoFilter, ActionButton("SEARCH LOG", () => QueryQsoAsync(true)), ActionButton("NEXT PAGE", () => QueryQsoAsync(false)),
             ActionButton("IMPORT ADIF", ImportQsoAsync), ActionButton("EXPORT ADIF", ExportQsoAsync)));
         fields.Controls.Add(Row("WSJT-X UDP port", wsjtxLogPort, ActionButton("START WSJT-X LOG", StartWsjtxLogAsync), ActionButton("STOP WSJT-X LOG", StopWsjtxLogAsync)));
+        AddQsoEditControls(fields);
         fields.Controls.Add(Row(ActionButton("IMPORT LEGACY SKYROOF LOGS", ImportLegacyLogsAsync)));
         AddExternalLogControls(fields);
         AddLogbookBackupControls(fields);
@@ -78,7 +79,11 @@ internal sealed partial class StationIpcForm
         qsoBusy = true;
         try
         {
-            var saved = await client.SaveQsoAsync(BuildQso(), lifetime.Token);
+            var draft = BuildQso();
+            ApplyQslFields(draft);
+            var saved = qsoEditOriginal is { } expected
+                ? (await client.MutateQsoAsync(new QsoMutationRequest { Expected = expected, Replacement = draft }, lifetime.Token)).Record
+                : await client.SaveQsoAsync(draft, lifetime.Token);
             qsoStatus.Text = "Saved · " + saved.Id;
             if (lastAutoQso?.Id == saved.Id) lastAutoQso = null;
             await NewQsoAsync();
@@ -89,6 +94,9 @@ internal sealed partial class StationIpcForm
 
     private Task NewQsoAsync()
     {
+        qsoEditOriginal = null;
+        qsoEditLabel.Text = "New QSO";
+        qslSent.Text = ""; qslReceived.Text = "";
         qsoId = Guid.NewGuid().ToString("N");
         qsoUtc.Value = DateTime.UtcNow;
         foreach (var field in new[] { "CALL", "GRID", "NAME", "STATE", "NOTES", "SENT", "RCVD" }) qsoFields[field].Clear();
@@ -136,6 +144,9 @@ internal sealed partial class StationIpcForm
     private Task FillLastAutoQsoAsync()
     {
         if (lastAutoQso is not { } draft) throw new InvalidOperationException("No completed automatic QSO.");
+        qsoEditOriginal = null;
+        qsoEditLabel.Text = "New QSO (auto exchange)";
+        qslSent.Text = ""; qslReceived.Text = "";
         qsoId = draft.Id;
         qsoUtc.Value = DateTimeOffset.FromUnixTimeMilliseconds(draft.UtcMilliseconds).UtcDateTime;
         foreach (var field in new[] { "GRID", "NAME", "STATE", "NOTES", "SENT", "RCVD", "SAT", "PROP", "BAND", "TX Hz", "RX Hz" })

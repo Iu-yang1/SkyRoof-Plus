@@ -33,7 +33,7 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
   }, [available]);
   function queue(pass: PassWindow) {
     if (!planned) return;
-    const id = crypto.randomUUID().replaceAll('-', '');
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
     setEntries(old => [...old, { id, label: planned.label, tracking: planned.tracking,
       startUtcMs: pass.aosUtcMilliseconds, endUtcMs: pass.losUtcMilliseconds, priority, recordAudio: record }]);
   }

@@ -39,6 +39,8 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("IMPORT LEGACY SKYROOF LOGS", buttons);
                 Assert.Equal(10, workspace.Panes.Select(pane => pane.LayoutKey).Distinct().Count());
                 Assert.Contains("SAVE QSO", buttons);
+                Assert.Contains("EDIT SELECTED QSO", buttons);
+                Assert.Contains("DELETE SELECTED QSO", buttons);
                 Assert.Contains("RECORD WAV", buttons);
                 Assert.Contains("START AFC", buttons);
                 Assert.Contains("APPLY TARGET", buttons);
