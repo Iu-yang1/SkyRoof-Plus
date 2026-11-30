@@ -28,6 +28,10 @@ internal sealed partial class StationLogbookStore
             );
             CREATE INDEX IF NOT EXISTS qso_utc_id ON qso(utc DESC, id ASC);
             CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS external_links (
+                peer TEXT NOT NULL, qso_id TEXT NOT NULL, remote_id INTEGER NOT NULL, baseline TEXT NOT NULL,
+                PRIMARY KEY(peer,qso_id), UNIQUE(peer,remote_id)
+            );
             CREATE TABLE IF NOT EXISTS external_delivered (
                 peer TEXT NOT NULL, qso_id TEXT NOT NULL, PRIMARY KEY(peer,qso_id)
             );

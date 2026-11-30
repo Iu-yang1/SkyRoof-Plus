@@ -68,26 +68,30 @@ public sealed partial class TrackingJobRunner
     private async Task EndScheduleLockedAsync(CancellationToken ct)
     {
         if (schedule is null) return;
-        await ClearTrackingLockedAsync(ct);
         store.Clear();
         schedule = null;
         scheduleStatus.Running = false;
         scheduleStatus.Phase = "stopped";
         scheduleStatus.ActivePassId = "";
+        try { await ClearTrackingLockedAsync(ct); }
+        catch (RpcException error) { scheduleStatus.Detail = error.Status.Detail; }
     }
 
     private async Task ClearTrackingLockedAsync(CancellationToken ct)
     {
-        if (scheduleStatus.RecordingId.Length > 0)
-        {
-            await recorder.EndAsync(ct, expectedId: scheduleStatus.RecordingId);
-            scheduleStatus.RecordingId = "";
-        }
         _request = null;
         _afc = null;
         _pointingJob = null;
         _status = new TrackingJobStatus { Phase = "stopped" };
-        if (_rotatorNeedsStop) await StopRotatorAsync(ct);
+        try
+        {
+            if (scheduleStatus.RecordingId.Length > 0)
+            {
+                await recorder.EndAsync(ct, expectedId: scheduleStatus.RecordingId);
+                scheduleStatus.RecordingId = "";
+            }
+        }
+        finally { if (_rotatorNeedsStop) await StopRotatorAsync(ct); }
     }
 
     private async Task TickScheduleAsync(CancellationToken ct)

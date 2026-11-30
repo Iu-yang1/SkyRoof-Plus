@@ -6,7 +6,7 @@ namespace SkyRoof.Remote.Ipc;
 
 public static class StationAdif
 {
-    public static IReadOnlyList<QsoRecord> Parse(string text, string fallbackStationCall)
+    public static IReadOnlyList<QsoRecord> Parse(string text, string fallbackStationCall, string fallbackGrid = "")
     {
         var result = new List<QsoRecord>();
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -23,7 +23,7 @@ public static class StationAdif
             if (tag.Equals("EOH", StringComparison.OrdinalIgnoreCase)) { fields.Clear(); types.Clear(); }
             else if (tag.Equals("EOR", StringComparison.OrdinalIgnoreCase))
             {
-                result.Add(MapAdif(fields, types, fallbackStationCall));
+                result.Add(MapAdif(fields, types, fallbackStationCall, fallbackGrid));
                 fields.Clear(); types.Clear();
             }
             else ReadAdifField(text, tag, fields, types, ref offset);
@@ -45,7 +45,7 @@ public static class StationAdif
         offset += length;
     }
 
-    private static QsoRecord MapAdif(Dictionary<string, string> fields, Dictionary<string, string> types, string fallbackStationCall)
+    private static QsoRecord MapAdif(Dictionary<string, string> fields, Dictionary<string, string> types, string fallbackStationCall, string fallbackGrid)
     {
         string Field(string key) => fields.TryGetValue(key, out var value) ? value : "";
         string Upper(string key) => Field(key).Trim().ToUpperInvariant();
@@ -60,6 +60,7 @@ public static class StationAdif
             UtcMilliseconds = AdifUtc(Field("QSO_DATE"), Field("TIME_ON"), Field("APP_SKYROOF_UTC_MS"))
         };
         if (qso.StationCall.Length == 0) qso.StationCall = fallbackStationCall.Trim().ToUpperInvariant();
+        if (qso.MyGrid.Length == 0) qso.MyGrid = fallbackGrid.Trim().ToUpperInvariant();
         string id = Field("APP_SKYROOF_QSO_ID");
         bool hasId = Guid.TryParseExact(id, "N", out var existing);
         if (!hasId && (qso.Mode is "FT4" or "Q65"))

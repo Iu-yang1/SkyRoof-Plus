@@ -5,7 +5,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
 
-internal sealed class WavelogProtocol(HttpClient http, WavelogSettings settings) : IExternalLogProvider
+internal sealed partial class WavelogProtocol(HttpClient http, WavelogSettings settings) : IExternalLogProvider
 {
     public async Task<ExternalLogPage> PullAsync(long cursor, CancellationToken token)
     {
@@ -19,7 +19,7 @@ internal sealed class WavelogProtocol(HttpClient http, WavelogSettings settings)
         int count = data.GetProperty("exported").GetInt32();
         if (count == 0) return new(cursor, [], false);
         long next = data.GetProperty("lastfetchedid").GetInt64();
-        var records = StationAdif.Parse(data.GetProperty("adif").GetString() ?? "", settings.Call);
+        var records = StationAdif.Parse(data.GetProperty("adif").GetString() ?? "", settings.Call, settings.Grid);
         if (next <= cursor || records.Count != count)
             throw new InvalidDataException("Wavelog export count or cursor mismatch.");
         return new(next, records, document.RootElement.GetProperty("meta").GetProperty("has_more").GetBoolean());

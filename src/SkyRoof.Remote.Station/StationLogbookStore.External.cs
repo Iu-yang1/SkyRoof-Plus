@@ -35,7 +35,6 @@ internal sealed partial class StationLogbookStore
         {
             token.ThrowIfCancellationRequested();
             var record = StationLogbookService.Normalize(input);
-            if (record.MyGrid.Length == 0 && settings.Grid.Length > 0) record.MyGrid = settings.Grid;
             if (!settings.Matches(record))
                 throw new InvalidDataException("Wavelog station callsign/grid differs from configured profile.");
             var prior = FindExternalMatch(db, tx, record, settings);
