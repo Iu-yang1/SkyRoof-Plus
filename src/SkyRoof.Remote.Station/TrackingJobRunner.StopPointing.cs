@@ -39,7 +39,15 @@ public sealed partial class TrackingJobRunner
         RotatorPosition final;
         try
         {
-            if (updated.ResumeAfterRestart) store.Save(_status.JobId, updated);
+            if (schedule is not null)
+            {
+                // An urgent STOP must not be undone by a subsequent scheduled pass.
+                foreach (var pass in schedule.Passes) pass.Tracking.PointRotator = false;
+                scheduleStatus.Passes.Clear();
+                scheduleStatus.Passes.AddRange(schedule.Passes);
+                if (schedule.ResumeAfterRestart) store.SaveSchedule(scheduleStatus.Id, schedule);
+            }
+            else if (updated.ResumeAfterRestart) store.Save(_status.JobId, updated);
         }
         finally
         {

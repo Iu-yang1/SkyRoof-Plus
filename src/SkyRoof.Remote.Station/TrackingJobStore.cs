@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace SkyRoof.Remote.Station;
 
-public sealed record SavedTrackingJob(string Id, string RequestBase64);
+public sealed record SavedTrackingJob(string Id, string RequestBase64, string? ScheduleBase64 = null);
 
 public sealed class TrackingJobStore
 {
@@ -21,10 +21,25 @@ public sealed class TrackingJobStore
         if (!File.Exists(_path)) return null;
         var saved = JsonSerializer.Deserialize<SavedTrackingJob>(File.ReadAllBytes(_path))
             ?? throw new InvalidDataException("Invalid tracking job file.");
-        return (saved.Id, TrackingJobStart.Parser.ParseFrom(Convert.FromBase64String(saved.RequestBase64)));
+        return saved.ScheduleBase64 is not null ? null : (saved.Id, TrackingJobStart.Parser.ParseFrom(Convert.FromBase64String(saved.RequestBase64)));
     }
 
-    public void Save(string id, TrackingJobStart request)
+    public (string Id, PassSchedulePlan Plan)? LoadSchedule()
+    {
+        if (!File.Exists(_path)) return null;
+        var saved = JsonSerializer.Deserialize<SavedTrackingJob>(File.ReadAllBytes(_path))
+            ?? throw new InvalidDataException("Invalid tracking job file.");
+        return saved.ScheduleBase64 is null ? null :
+            (saved.Id, PassSchedulePlan.Parser.ParseFrom(Convert.FromBase64String(saved.ScheduleBase64)));
+    }
+
+    public void Save(string id, TrackingJobStart request) =>
+        Write(new SavedTrackingJob(id, Convert.ToBase64String(request.ToByteArray())));
+
+    public void SaveSchedule(string id, PassSchedulePlan plan) =>
+        Write(new SavedTrackingJob(id, "", Convert.ToBase64String(plan.ToByteArray())));
+
+    private void Write(SavedTrackingJob saved)
     {
         var folder = Path.GetDirectoryName(_path)
             ?? throw new InvalidOperationException("Tracking job directory is missing.");
@@ -32,8 +47,7 @@ public sealed class TrackingJobStore
         var temp = _path + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {
-            var data = JsonSerializer.SerializeToUtf8Bytes(
-                new SavedTrackingJob(id, Convert.ToBase64String(request.ToByteArray())));
+            var data = JsonSerializer.SerializeToUtf8Bytes(saved);
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write,
                 FileShare.None, 4096, FileOptions.WriteThrough))
             {

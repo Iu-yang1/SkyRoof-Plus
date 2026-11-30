@@ -10,6 +10,13 @@ public sealed partial class TrackingJobRunner
     {
         try
         {
+            if (store.LoadSchedule() is { } savedSchedule && savedSchedule.Plan.ResumeAfterRestart)
+            {
+                ValidateSchedule(savedSchedule.Plan, cancellationToken);
+                ActivateSchedule(savedSchedule.Id, savedSchedule.Plan);
+                _rotatorNeedsStop = savedSchedule.Plan.Passes.Any(p => p.Tracking.PointRotator);
+                return base.StartAsync(cancellationToken);
+            }
             var saved = store.Load();
             if (saved is { } job && job.Request.ResumeAfterRestart)
             {

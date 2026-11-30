@@ -10,6 +10,23 @@ public sealed partial class TrackingJobRunner
 
     public async Task<PassScheduleStatus> StartScheduleAsync(PassSchedulePlan plan, CancellationToken ct)
     {
+        ValidateSchedule(plan, ct);
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EndScheduleLockedAsync(ct);
+            await ClearTrackingLockedAsync(ct);
+            string id = Guid.NewGuid().ToString("N");
+            if (plan.ResumeAfterRestart) store.SaveSchedule(id, plan);
+            else store.Clear();
+            ActivateSchedule(id, plan);
+            return scheduleStatus.Clone();
+        }
+        finally { _gate.Release(); }
+    }
+
+    private void ValidateSchedule(PassSchedulePlan plan, CancellationToken ct)
+    {
         if (plan.Passes.Count == 0 || plan.Passes.Select(p => p.Id).Distinct().Count() != plan.Passes.Count)
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Schedule requires unique pass IDs."));
         foreach (var pass in plan.Passes)
@@ -20,18 +37,14 @@ public sealed partial class TrackingJobRunner
                 throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid scheduled pass."));
             Validate(new TrackingJobStart { Tracking = pass.Tracking, IntervalMilliseconds = 1000 });
         }
-        await _gate.WaitAsync(ct);
-        try
-        {
-            await EndScheduleLockedAsync(ct);
-            await ClearTrackingLockedAsync(ct);
-            store.Clear();
-            schedule = plan.Clone();
-            scheduleStatus = new PassScheduleStatus { Id = Guid.NewGuid().ToString("N"), Running = true, Phase = "waiting" };
-            scheduleStatus.Passes.AddRange(schedule.Passes);
-            return scheduleStatus.Clone();
-        }
-        finally { _gate.Release(); }
+    }
+
+    private void ActivateSchedule(string id, PassSchedulePlan plan)
+    {
+        schedule = plan.Clone();
+        scheduleStatus = new PassScheduleStatus { Id = id, Running = true, Phase = "waiting",
+            ResumeAfterRestart = plan.ResumeAfterRestart };
+        scheduleStatus.Passes.AddRange(schedule.Passes);
     }
 
     public async Task<PassScheduleStatus> GetScheduleAsync(CancellationToken ct)
@@ -56,6 +69,7 @@ public sealed partial class TrackingJobRunner
     {
         if (schedule is null) return;
         await ClearTrackingLockedAsync(ct);
+        store.Clear();
         schedule = null;
         scheduleStatus.Running = false;
         scheduleStatus.Phase = "stopped";
@@ -72,8 +86,7 @@ public sealed partial class TrackingJobRunner
         _request = null;
         _afc = null;
         _pointingJob = null;
-        _status.Running = false;
-        _status.Phase = "stopped";
+        _status = new TrackingJobStatus { Phase = "stopped" };
         if (_rotatorNeedsStop) await StopRotatorAsync(ct);
     }
 
@@ -86,12 +99,12 @@ public sealed partial class TrackingJobRunner
         if (target?.Id == active?.Id && target is not null) return;
         try
         {
-            if (active is not null) await ClearTrackingLockedAsync(ct);
+            if (active is not null || _rotatorNeedsStop) await ClearTrackingLockedAsync(ct);
             scheduleStatus.ActivePassId = "";
             if (target is null)
             {
                 scheduleStatus.Phase = schedule.Passes.Any(p => p.EndUtcMs > now) ? "waiting" : "completed";
-                if (scheduleStatus.Phase == "completed") { schedule = null; scheduleStatus.Running = false; }
+                if (scheduleStatus.Phase == "completed") { store.Clear(); schedule = null; scheduleStatus.Running = false; }
                 return;
             }
             Activate(Guid.NewGuid().ToString("N"), new TrackingJobStart

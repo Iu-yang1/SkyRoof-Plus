@@ -12,6 +12,7 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
   const [priority, setPriority] = useState(0);
   const [record, setRecord] = useState(false);
   const [finish, setFinish] = useState(true);
+  const [resume, setResume] = useState(false);
   const [status, setStatus] = useState<Status>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,7 +42,7 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
     setBusy(true); setError('');
     try {
       setStatus(await stationApi<Status>('schedule/' + (start ? 'start' : 'stop'),
-        start ? { passes: entries, finishCurrent: finish } : { jobId: status.id }));
+        start ? { passes: entries, finishCurrent: finish, resumeAfterRestart: resume } : { jobId: status.id }));
     } catch (e) { setError(String(e)); }
     finally { setBusy(false); }
   }
@@ -50,6 +51,7 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
     <label>Priority <input type="number" value={priority} onChange={e => setPriority(Number(e.target.value))}/></label>
     <label><input type="checkbox" checked={record} onChange={e => setRecord(e.target.checked)}/>Record AF</label>
     <label><input type="checkbox" checked={finish} onChange={e => setFinish(e.target.checked)}/>Finish current pass</label>
+    <label><input type="checkbox" checked={resume} onChange={e => setResume(e.target.checked)}/>Resume after Station restart</label>
     {planned?.passes.map(p => <div key={p.aosUtcMilliseconds}>
       {planned.label} · {utc(p.aosUtcMilliseconds)} – {utc(p.losUtcMilliseconds)}
       <button onClick={() => queue(p)}>QUEUE PASS</button>
@@ -64,6 +66,6 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
     <p role="status">{status.phase ?? 'idle'} · {status.detail}</p>
     {(status.passes ?? []).map(e => <div key={e.id}>{e.id === status.activePassId ? 'ACTIVE · ' : ''}{e.label} · {utc(e.startUtcMs)} – {utc(e.endUtcMs)}</div>)}
     {error && <p role="alert">{error}</p>}
-    <small>Runs in Station after client disconnect; a Station restart requires rearming the schedule.</small>
+    <small>Runs in Station after client disconnect. Optional restart recovery recomputes current UTC, never replays expired passes.</small>
   </section>;
 }

@@ -44,7 +44,7 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
         await _gate.WaitAsync(ct);
         try
         {
-            if (jobId != _status.JobId) return Snapshot();
+            if (jobId.Length == 0 || jobId != _status.JobId) return Snapshot();
             await EndScheduleLockedAsync(ct);
             store.Clear();
             _request = null;

@@ -33,7 +33,8 @@ namespace SkyRoof
     private UniformControlScale? genericRotatorPopupScale;
     private UniformControlScale? yaesuRotatorPopupScale;
 
-    private readonly EmbeddedSkyCatHost EmbeddedSkyCat = new();
+    private readonly LegacyStationRuntime legacyRuntime;
+    private EmbeddedSkyCatHost EmbeddedSkyCat => legacyRuntime.EmbeddedSkyCat;
     private readonly ToolStripStatusLabel[] ifAfStageLeds = new ToolStripStatusLabel[4];
     private readonly ToolStripStatusLabel[] ifAfStageLabels = new ToolStripStatusLabel[4];
     private readonly IcomDirectLanMeterBar directLanMeters = new();
@@ -103,6 +104,7 @@ namespace SkyRoof
 
     public MainForm()
     {
+      legacyRuntime = new(ctx);
       InitializeComponent();
       ConfigureCwConsoleMenuItem();
       ConfigureSstvConsoleMenuItem();
@@ -200,28 +202,8 @@ namespace SkyRoof
       ctx.AudioVacSoundcard.StateChanged += Soundcard_StateChanged;
       ctx.IqVacSoundcard.StateChanged += Soundcard_StateChanged;
 
-      ApplyAudioSettings();
-      ctx.CwAudio = new CwAudioSourceController(ctx);
-      ctx.CwAudio.ApplySettings();
-      ctx.CwReceiveWorker =
-        new CwReceiveWorker(ctx.CwAudio.Ingress,
-          new CwReceiveWorkerOptions
-          {
-            DecoderMode=ctx.Settings.CwConsole.DecoderMode
-          });
-      ctx.CwReceiveWorker.Start();
-      ctx.CwTransmit =
-        new CwTransmitController(
-          ctx.Settings.CwConsole,
-          new CwOperatorTransmitInterlock());
-      ApplyOutputStreamSettings();
-      ctx.IfAf = new IfAfService();
-      ApplyIfAfSettings();
-      ApplyKissServerSettings();
-      ctx.CatControl.ApplySettings();
-      GainWidget.ApplyRfGain();
-      ctx.RotatorControl.ApplySettings();
-      ctx.PttHotkey = new PttHotkeyController(ctx);
+      legacyRuntime.Start(ApplyAudioSettings, ApplyOutputStreamSettings,
+        ApplyIfAfSettings, ApplyKissServerSettings, GainWidget.ApplyRfGain);
 
       ConfigureToolbarScaleMenu();
       ConfigureDockScaleMenu();
@@ -491,74 +473,29 @@ namespace SkyRoof
     }
 
     private bool radioShutdownCompleted;
+    private bool radioShutdownInProgress;
     private async void MainForm_FormClosing(object sender, FormClosingEventArgs e)
     {
       startupDataCancellation.Cancel();
       CancelPendingHamPassRebuild();
       CancelPendingGroupPassRebuild();
-      // CAT/CW radio release is deliberately asynchronous: an unreachable
-      // SkyCAT worker or a stuck USB/serial port must not block WinForms.
-      if(!radioShutdownCompleted)
+      if (!radioShutdownCompleted)
       {
-        e.Cancel=true;
-        timer.Enabled=false;
-        if(ctx.Slicer!=null)ctx.Slicer.Enabled=false;
-        ctx.AutoSelector.Shutdown();
-        ctx.PttHotkey?.Dispose();
-        ctx.PttHotkey=null;
-        var cw=ctx.CwTransmit;
-        ctx.CwTransmit=null;
-        if(cw!=null)
-        {
-          try{await cw.DisposeAsync().AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(3));}
-          catch(Exception ex)
-          {
-            Log.Warning(ex,"CW STOP timed out during asynchronous shutdown");
-          }
-        }
-
-        // Preserve the CAT owner's PTT-release ordering, but perform the
-        // potentially 4-second PTT verification and thread shutdown OFF UI.
-        try
-        {
-          await Task.Run(()=>ctx.CatControl.Shutdown())
-            .WaitAsync(TimeSpan.FromSeconds(6));
-        }
-        catch(Exception ex)
-        {
-          Log.Error(ex,"CAT shutdown timed out: verify actual radio PTT; SkyCAT child will attempt owner cleanup");
-        }
-        radioShutdownCompleted=true;
-        if(!IsDisposed && !Disposing)BeginInvoke((Action)Close);
+        e.Cancel = true;
+        if (radioShutdownInProgress) return;
+        radioShutdownInProgress = true;
+        timer.Enabled = false;
+        await legacyRuntime.ShutdownRadioAsync();
+        radioShutdownCompleted = true;
+        if (!IsDisposed && !Disposing) BeginInvoke((Action)Close);
         return;
       }
-      timer.Enabled = false;
-      if (ctx.Slicer != null) ctx.Slicer.Enabled = false;
-
-      // stop auto-selection and flush any recording segment in progress (plan §1.8), keeping the
-      // WasEnabled flag that the save below persists for the restore option
-      ctx.AutoSelector.Shutdown();
-
-      // Release a held physical PTT key before CAT teardown, then dispose
-      // the global keyboard hook so no new PTT request can race shutdown.
-      ctx.PttHotkey?.Dispose();
-      ctx.PttHotkey = null;
-
-      // CW STOP has already been attempted on the asynchronous first
-      // FormClosing pass; the SkyCAT worker independently owns fail-safe
-      // cleanup if that endpoint becomes unresponsive.
-
-      // CAT ownership release was awaited asynchronously above; now the
-      // separate SkyCAT worker may restore CI-V state and close its own port.
-      // An unresolved PTT release requires an operator hardware check.
-      EmbeddedSkyCat.Dispose();
+      legacyRuntime.EmbeddedSkyCat.Dispose();
 
       // save settings
       ctx.Settings.Ui.StoreDockingLayout(DockHost);
       ctx.ClosePanels();
-      ctx.DirectLanMediaOwner?.Dispose();
-      ctx.DirectLanMediaOwner = null;
+      legacyRuntime.StopDirectMedia();
 
       ctx.Settings.Ui.StoreWindowPosition(this);
       ctx.Settings.Ui.ClockUtcMode = Clock.UtcMode;
@@ -569,26 +506,7 @@ namespace SkyRoof
 
       ThemeRenderer = null;
 
-      // Stop decode/tracking first: it owns background work over the
-      // ingress and may still hold an immutable ONNX snapshot.
-      ctx.CwReceiveWorker?.Dispose();
-      ctx.CwReceiveWorker = null;
-
-      // Then stop optional Windows capture/loopback readers before tearing
-      // down the shared SDR/audio devices they may be observing.
-      ctx.CwAudio?.Dispose();
-      ctx.CwAudio = null;
-      ctx.IfAf?.Dispose();
-      ctx.IfAf = null;
-
-      // dispose sdr and dsp
-      ctx.Sdr?.Dispose();
-      ctx.Slicer?.Dispose();
-      ctx.SpeakerSoundcard.Dispose();
-      ctx.AudioVacSoundcard?.Dispose();
-      ctx.IqVacSoundcard?.Dispose();
-      ctx.KissServer.Dispose();
-      Fft<Complex32>.SaveWisdom();
+      legacyRuntime.DisposeMedia();
     }
 
     // Settings.LoadFromFile recovers from a damaged settings file on its own. Name that file, so that the
