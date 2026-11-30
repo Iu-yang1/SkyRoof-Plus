@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { LogbookTransfer } from './LogbookTransfer';
 import { stationApi } from './stationApi';
 
 type Record = { id: string; call: string; utcMilliseconds: string; mode?: string; band?: string; sent?: string; received?: string };
@@ -60,12 +61,13 @@ export function LogbookActions() {
     <button disabled={busy} onClick={() => void run(exportPage)}>EXPORT ADIF</button>
     <table><thead><tr><th>UTC</th><th>Call</th><th>Mode</th><th>Band</th></tr></thead><tbody>{records.map(r => <tr key={r.id}><td>{new Date(Number(r.utcMilliseconds)).toISOString()}</td><td>{r.call}</td><td>{r.mode}</td><td>{r.band}</td></tr>)}</tbody></table>
     <details><summary>NEW QSO</summary><form onSubmit={e => void save(e)}>
-      <label>UTC <input type="datetime-local" value={new Date(utc).toISOString().slice(0, 16)} onChange={e => { const ms = Date.parse(e.target.value + 'Z'); if (Number.isFinite(ms)) setUtc(ms); }} required /></label>
-      {['stationCall','myGrid','call','grid','mode','submode','band','satellite','propagation','sent','received','notes'].map(key => <label key={key}>{key}<input name={key} required={['stationCall','call','mode','band'].includes(key)}/></label>)}
+      <label>UTC <input type="datetime-local" step="1" value={new Date(utc).toISOString().slice(0, 19)} onChange={e => { const ms = Date.parse(e.target.value + 'Z'); if (Number.isFinite(ms)) setUtc(ms); }} required /></label>
+      {['stationCall','myGrid','call','grid','mode','submode','band','satellite','propagation','sent','received','name','state','notes'].map(key => <label key={key}>{key}<input name={key} required={['stationCall','call','mode','band'].includes(key)}/></label>)}
       <label>TX MHz <input name="txHz" type="number" step="any" min="0" defaultValue="0"/></label>
       <label>RX MHz <input name="rxHz" type="number" step="any" min="0" defaultValue="0"/></label>
       <button disabled={busy}>SAVE QSO</button>
     </form></details>
+    <LogbookTransfer busy={busy} onRefresh={() => search(false)} onRun={run} onStatus={setStatus} />
     <p role="status">{status}</p>
   </section>;
 }

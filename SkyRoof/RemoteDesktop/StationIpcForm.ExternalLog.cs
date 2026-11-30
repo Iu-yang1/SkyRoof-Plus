@@ -13,10 +13,24 @@ internal sealed partial class StationIpcForm
 
     private void AddExternalLogControls(FlowLayoutPanel fields)
     {
+        fields.Controls.Add(Row(ActionButton("SYNC WAVELOG", SynchronizeExternalAsync)));
         fields.Controls.Add(Row(ActionButton("LOOKUP EXTERNAL LOGGER", ExternalLookupAsync),
             ActionButton("SEND SELECTED QSO TO LOGGER", ExternalSendAsync)));
         fields.Controls.Add(Row("TQSL", tqslExecutable, ActionButton("BROWSE TQSL", BrowseTqslAsync),
             "Station location", tqslLocation, ActionButton("UPLOAD FILTERED LOG TO LOTW", UploadLotwAsync)));
+    }
+
+    private async Task SynchronizeExternalAsync()
+    {
+        if (qsoBusy) return;
+        qsoBusy = true;
+        try
+        {
+            var result = await client.SyncExternalLogAsync(lifetime.Token);
+            qsoStatus.Text = $"Wavelog: {result.Pulled} new RX, {result.Matched} matched, {result.Pushed} uploaded, {result.Skipped} skipped."
+                + (result.HasMore ? " More pending; run sync again." : " Up to date.");
+        }
+        finally { qsoBusy = false; }
     }
 
     private void InitializeExternalLogger()

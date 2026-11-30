@@ -1,0 +1,69 @@
+using Grpc.Core;
+using SkyRoof.Remote.Ipc;
+
+namespace SkyRoof.Remote.Station;
+
+public sealed partial class StationLogbookService
+{
+    private readonly SemaphoreSlim externalGate = new(1, 1);
+
+    public override async Task<ExternalLogSyncResult> SyncExternal(ExternalLogSyncRequest request, ServerCallContext context)
+    {
+        var settings = WavelogSettings.Load();
+        var token = context.CancellationToken;
+        await externalGate.WaitAsync(token);
+        try
+        {
+            StationLogbookStore current;
+            lock (gate) current = Store;
+            using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
+            return await SyncWavelogAsync(current, settings, new WavelogProtocol(http, settings), token);
+        }
+        catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or
+            KeyNotFoundException or InvalidDataException or InvalidOperationException)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition,
+                error is InvalidDataException ? error.Message : "Wavelog response or connection failed; retry from saved cursors."));
+        }
+        finally { externalGate.Release(); }
+    }
+
+    private static async Task<ExternalLogSyncResult> SyncWavelogAsync(StationLogbookStore store,
+        WavelogSettings settings, WavelogProtocol protocol, CancellationToken token)
+    {
+        string peer = settings.Peer;
+        var result = new ExternalLogSyncResult
+        {
+            RemoteCursor = store.ExternalCursor(peer + ":pull"),
+            LocalRevision = store.ExternalCursor(peer + ":push")
+        };
+        var pull = await protocol.PullAsync(result.RemoteCursor, token);
+        if (pull.Records.Count > 0)
+        {
+            var counts = store.CommitExternalPull(settings, pull, token);
+            result.Pulled = counts.Added;
+            result.Matched = counts.Matched;
+            result.RemoteCursor = pull.Cursor;
+        }
+        if (pull.More) { result.HasMore = true; return result; }
+
+        var identity = store.Sync(new QsoSyncRequest { Limit = 1 }).DatabaseId;
+        var page = store.Sync(new QsoSyncRequest { DatabaseId = identity, AfterRevision = result.LocalRevision, Limit = 20 });
+        foreach (var entry in page.Entries)
+        {
+            token.ThrowIfCancellationRequested();
+            bool eligible = entry.Record.StationCall == settings.Call;
+            if (eligible && !store.ExternalDelivered(peer, entry.Record.Id))
+            {
+                if (await protocol.PushAsync(entry.Record, token)) result.Pushed++;
+                else result.Skipped++;
+            }
+            else result.Skipped++;
+            store.CommitExternalPush(peer, entry, eligible);
+            result.LocalRevision = entry.Revision;
+        }
+        result.HasMore = page.HasMore;
+        return result;
+    }
+}
