@@ -11,11 +11,15 @@ internal sealed class RemoteDockWorkspace : UserControl
     private readonly MenuStrip menu = new() { Dock = DockStyle.Top };
     private readonly List<RemoteDockPane> panes = [];
     private bool opened;
+    private readonly UiSettings presentation = new();
+    private readonly string? layoutFile;
+    private readonly Dictionary<RemoteDockPane, UniformControlScale> scalers = new();
 
     internal IReadOnlyList<RemoteDockPane> Panes => panes;
 
-    internal RemoteDockWorkspace(IEnumerable<TabPage> pages)
+    internal RemoteDockWorkspace(IEnumerable<TabPage> pages, string? layoutFile = null)
     {
+        this.layoutFile = layoutFile;
         Dock = DockStyle.Fill;
         host.Theme = Theme.Mode switch
         {
@@ -34,6 +38,20 @@ internal sealed class RemoteDockWorkspace : UserControl
             item.Click += (_, _) => pane.Show(host, DockState.Document);
             view.DropDownItems.Add(item);
         }
+        var layout = new ToolStripMenuItem("LAYOUT");
+        var save = new ToolStripMenuItem("SAVE LAYOUT");
+        save.Click += (_, _) => SaveLayout();
+        layout.DropDownItems.Add(save);
+        var all = new ToolStripMenuItem("SHOW ALL PANELS");
+        all.Click += (_, _) => ShowAllPanels();
+        layout.DropDownItems.Add(all);
+        foreach (int percent in new[] { 75, 85, 100, 110, 125 })
+        {
+            var item = new ToolStripMenuItem($"{percent}%");
+            item.Click += (_, _) => ApplyScale(percent);
+            layout.DropDownItems.Add(item);
+        }
+        menu.Items.Add(layout);
         Controls.Add(host);
         Controls.Add(menu);
     }
@@ -49,21 +67,87 @@ internal sealed class RemoteDockWorkspace : UserControl
     {
         if (opened) return;
         opened = true;
-        foreach (var pane in panes) pane.Show(host, DockState.Document);
+        if (layoutFile is not null && File.Exists(layoutFile))
+        {
+            try
+            {
+                var saved = System.Text.Json.JsonSerializer.Deserialize<UiSettings>(File.ReadAllText(layoutFile));
+                if (saved is not null)
+                {
+                    presentation.DockingLayoutString = saved.DockingLayoutString;
+                    presentation.DockScalePercent = saved.DockScalePercent;
+                    if (presentation.RestoreDockingLayout(host, FindPane))
+                    {
+                        ApplyScale(presentation.DockScalePercent);
+                        return;
+                    }
+                }
+            }
+            catch (Exception error) when (error is IOException or System.Xml.XmlException or
+                System.Text.Json.JsonException or InvalidOperationException or ArgumentException or FormatException)
+            { Serilog.Log.Warning(error, "Remote workspace layout could not be restored"); }
+        }
+        ShowAllPanels();
         if (panes.Count > 0) panes[0].Activate();
+    }
+
+    private IDockContent? FindPane(string key) =>
+        panes.FirstOrDefault(pane => pane.LayoutKey == key);
+
+    private void ShowAllPanels()
+    {
+        foreach (var pane in panes)
+            if (pane.DockPanel is null || pane.IsHidden) pane.Show(host, DockState.Document);
+    }
+
+    private void ApplyScale(int percent)
+    {
+        presentation.DockScalePercent = Math.Clamp(percent, 75, 125);
+        foreach (var pane in panes)
+        {
+            if (!scalers.TryGetValue(pane, out var scaler))
+            {
+                if (presentation.DockScalePercent == 100) continue;
+                scaler = new UniformControlScale(pane, scaleRootBounds: false);
+                scalers.Add(pane, scaler);
+            }
+            scaler.Apply(presentation.DockScalePercent / 100f);
+        }
+    }
+
+    private void SaveLayout()
+    {
+        if (layoutFile is null) return;
+        string temporary = layoutFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            presentation.StoreDockingLayout(host);
+            Directory.CreateDirectory(Path.GetDirectoryName(layoutFile)!);
+            File.WriteAllText(temporary, System.Text.Json.JsonSerializer.Serialize(presentation));
+            File.Move(temporary, layoutFile, true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        { MessageBox.Show(this, error.Message, "Save workspace layout"); }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
             foreach (var pane in panes)
                 if (!pane.IsDisposed) pane.Dispose();
+            foreach (var scaler in scalers.Values) scaler.Dispose();
+        }
         base.Dispose(disposing);
     }
 }
 
 internal sealed class RemoteDockPane : DockContent
 {
+    internal string LayoutKey => "remote:" + Text;
+    protected override string GetPersistString() => LayoutKey;
+
     internal RemoteDockPane(TabPage page)
     {
         Text = page.Text;

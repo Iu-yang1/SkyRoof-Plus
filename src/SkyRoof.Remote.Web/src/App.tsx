@@ -24,6 +24,21 @@ const components = {
   satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel, recorder: RecorderPanel, afc: AfcPanel
 };
 
+const workspacePanels = [
+  { id: 'radio', title: 'Radio', component: 'radio' },
+  { id: 'scope', title: 'Spectrum', component: 'scope' },
+  { id: 'af-scope', title: 'AF Spectrum', component: 'afscope' },
+  { id: 'sat', title: 'Satellites', component: 'satellites' },
+  { id: 'rot', title: 'Rotator', component: 'rotator' },
+  { id: 'audio', title: 'RX Audio', component: 'audio' },
+  { id: 'digital', title: 'Digital', component: 'digital' },
+  { id: 'telemetry', title: 'Telemetry', component: 'telemetry' },
+  { id: 'camera', title: 'Camera', component: 'camera' },
+  { id: 'stationdata', title: 'Station Data', component: 'stationdata' },
+  { id: 'recorder', title: 'Recorder', component: 'recorder' },
+  { id: 'afc', title: 'AFC', component: 'afc' }
+];
+
 function Workbench({ station }: { station: string }) {
   const api = useRef<DockviewApi | null>(null);
   const key = 'skyroof.layout.' + station;
@@ -51,6 +66,18 @@ function Workbench({ station }: { station: string }) {
 
   return <div className="workspace">
     <div className="toolbar"><span>WORKSPACE · {station}</span>
+      <label>VIEW <select aria-label="Open workspace panel" value="" onChange={e => {
+        const item = workspacePanels.find(p => p.id === e.target.value);
+        const dock = api.current;
+        if (item && dock) {
+          const existing = dock.getPanel(item.id);
+          if (existing) existing.api.setActive();
+          else dock.addPanel(item);
+        }
+      }}>
+        <option value="">Open panel…</option>
+        {workspacePanels.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+      </select></label>
       <button onClick={() => {
         if (api.current) localStorage.setItem(key, JSON.stringify(api.current.toJSON()));
       }}>SAVE LAYOUT</button>

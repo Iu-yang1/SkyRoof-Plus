@@ -2,6 +2,32 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class StationIpcForm
 {
+    private async Task ImportLegacyLogsAsync()
+    {
+        if (qsoBusy) return;
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Choose legacy SkyRoof ADIF folder",
+            InitialDirectory = Path.Combine(VE3NEA.Utils.GetUserDataFolder(), "Adif")
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        qsoBusy = true;
+        int confirmed = 0;
+        try
+        {
+            foreach (string path in Directory.EnumerateFiles(dialog.SelectedPath, "*.adi").Order(StringComparer.Ordinal))
+            {
+                string content = await File.ReadAllTextAsync(path, lifetime.Token);
+                var result = await client.ImportAdifDocumentAsync(new SkyRoof.Remote.Ipc.QsoImportRequest
+                { Content = content, FallbackStationCall = QsoField("MY CALL") }, lifetime.Token);
+                confirmed += result.Count;
+                qsoStatus.Text = $"Confirmed {confirmed} legacy records through {Path.GetFileName(path)}";
+            }
+            qsoStatus.Text = $"Legacy import confirmed {confirmed} records; original files unchanged.";
+        }
+        finally { qsoBusy = false; }
+    }
+
     private async Task ImportQsoAsync()
     {
         if (qsoBusy) return;

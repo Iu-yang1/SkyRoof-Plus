@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useContext, useRef, type FormEvent } from 'react';
+import { DeviceHubContext, type DeviceReadback } from './host';
 import { LogbookTransfer } from './LogbookTransfer';
 import { stationApi } from './stationApi';
 
-type Record = { id: string; call: string; utcMilliseconds: string; mode?: string; band?: string; sent?: string; received?: string };
+type Record = { id: string; call: string; utcMilliseconds: string; mode?: string; band?: string; sent?: string; received?: string; grid?: string; name?: string; state?: string };
 type Search = { records?: Record[]; nextBeforeId?: string };
 type Export = { content?: string; count?: number; nextBeforeId?: string };
 
@@ -11,6 +12,8 @@ function newId() {
 }
 
 export function LogbookActions() {
+  const hub = useContext(DeviceHubContext);
+  const form = useRef<HTMLFormElement>(null);
   const [call, setCall] = useState('');
   const [records, setRecords] = useState<Record[]>([]);
   const [cursor, setCursor] = useState('');
@@ -25,6 +28,30 @@ export function LogbookActions() {
   async function search(next: boolean) {
     const page = await stationApi<Search>('logbook/search', { call, beforeId: next ? cursor : '', limit: 100 });
     setRecords(page.records ?? []); setCursor(page.nextBeforeId ?? '');
+  }
+  function field(name: string) {
+    return form.current?.elements.namedItem(name) as HTMLInputElement | null;
+  }
+  async function fillCat() {
+    if (!hub) throw new Error('No Station control connection');
+    const radio = await hub.invoke<DeviceReadback>('GetCatReadback');
+    const tx = field('txHz'), rx = field('rxHz'), mode = field('mode');
+    if (tx) tx.value = String(radio.TxFrequencyHz / 1e6);
+    if (rx) rx.value = String(radio.RxFrequencyHz / 1e6);
+    if (mode) mode.value = ['USB', 'LSB'].includes(radio.TxMode) ? 'SSB' : radio.TxMode;
+    setStatus('CAT frequency and mode loaded; confirm band and satellite.');
+  }
+  async function lookup() {
+    const dx = field('call')?.value.trim().toUpperCase();
+    if (!dx) throw new Error('Enter DX callsign');
+    const result = await stationApi<Search>('logbook/search', { call: dx, limit: 100 });
+    const exact = (result.records ?? []).filter(row => row.call === dx);
+    for (const name of ['grid', 'name', 'state'] as const) {
+      const input = field(name);
+      const prior = exact.find(row => row[name])?.[name];
+      if (input && !input.value && prior) input.value = prior;
+    }
+    setStatus(exact.length ? 'Worked before · ' + exact.length + ' matching recent records' : 'No exact call in returned history');
   }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -60,11 +87,13 @@ export function LogbookActions() {
     <button disabled={busy || !cursor} onClick={() => void run(() => search(true))}>NEXT PAGE</button>
     <button disabled={busy} onClick={() => void run(exportPage)}>EXPORT ADIF</button>
     <table><thead><tr><th>UTC</th><th>Call</th><th>Mode</th><th>Band</th></tr></thead><tbody>{records.map(r => <tr key={r.id}><td>{new Date(Number(r.utcMilliseconds)).toISOString()}</td><td>{r.call}</td><td>{r.mode}</td><td>{r.band}</td></tr>)}</tbody></table>
-    <details><summary>NEW QSO</summary><form onSubmit={e => void save(e)}>
+    <details><summary>NEW QSO</summary><form ref={form} onSubmit={e => void save(e)}>
       <label>UTC <input type="datetime-local" step="1" value={new Date(utc).toISOString().slice(0, 19)} onChange={e => { const ms = Date.parse(e.target.value + 'Z'); if (Number.isFinite(ms)) setUtc(ms); }} required /></label>
       {['stationCall','myGrid','call','grid','mode','submode','band','satellite','propagation','sent','received','name','state','notes'].map(key => <label key={key}>{key}<input name={key} required={['stationCall','call','mode','band'].includes(key)}/></label>)}
       <label>TX MHz <input name="txHz" type="number" step="any" min="0" defaultValue="0"/></label>
       <label>RX MHz <input name="rxHz" type="number" step="any" min="0" defaultValue="0"/></label>
+      <button type="button" disabled={busy || !hub} onClick={() => void run(fillCat)}>USE CAT</button>
+      <button type="button" disabled={busy} onClick={() => void run(lookup)}>LOOKUP CALL</button>
       <button disabled={busy}>SAVE QSO</button>
     </form></details>
     <LogbookTransfer busy={busy} onRefresh={() => search(false)} onRun={run} onStatus={setStatus} />

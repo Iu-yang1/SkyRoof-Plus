@@ -61,7 +61,7 @@ internal sealed partial class StationIpcForm : Form
         workspace = new RemoteDockWorkspace(new[]
         {
             radioPage, CreateSignalsPage(), CreateDigitalPage(), CreateTrackingPage(), CreateAutoPage(), CreatePassesPage(), CreateEarthPage(), CreateQsoPage(), CreateRecorderPage(), CreateAfcPage()
-        });
+        }, RemoteLayoutPath(name, hostOrigin, localServer));
         workspace.AddSettingsAction(() =>
         {
             using var dialog = new DesktopStationSettingsDialog(localServer);
@@ -77,6 +77,13 @@ internal sealed partial class StationIpcForm : Form
         Deactivate += async (_, _) => await ReleasePttAsync();
         FormClosed += (_, _) => ReleaseResources();
         Disposed += (_, _) => ReleaseResources();
+    }
+
+    private static string RemoteLayoutPath(string name, string? origin, bool localServer)
+    {
+        string key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{localServer}:{name}:{origin}")));
+        return Path.Combine(VE3NEA.Utils.GetUserDataFolder(), "RemoteLayouts", key + ".json");
     }
 
     private void ReleaseResources()

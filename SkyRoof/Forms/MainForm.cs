@@ -113,6 +113,13 @@ namespace SkyRoof
       AddOrbitSourceMenuItems();
       AddLogArchiveMenuItem();
       AddEmbeddedSkyCatMenuItem();
+      var remoteSettings = new ToolStripMenuItem("SkyRoof Remote Settings…");
+      remoteSettings.Click += (_, _) =>
+      {
+        using var dialog = new RemoteDesktop.DesktopStationSettingsDialog(false);
+        dialog.ShowDialog(this);
+      };
+      toolsToolStripMenuItem.DropDownItems.Add(remoteSettings);
       EmbeddedSkyCat.ReadinessChanged += (_,_) =>
       {
         if(!IsHandleCreated || IsDisposed || Disposing)return;

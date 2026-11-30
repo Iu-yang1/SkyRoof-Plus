@@ -40,7 +40,8 @@ internal static partial class StationDataEndpoints
                 StatusCode.AlreadyExists => 409,
                 _ => 503
             };
-            return Results.Problem(title: ex.StatusCode.ToString(), statusCode: code);
+            return Results.Problem(title: ex.StatusCode.ToString(),
+                detail: code is 400 or 409 ? ex.Status.Detail : null, statusCode: code);
         }
     }
 }

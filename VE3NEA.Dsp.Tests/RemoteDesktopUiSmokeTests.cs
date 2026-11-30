@@ -34,6 +34,8 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("RESET MAP", buttons);
                 Assert.Contains("IMPORT ADIF", buttons);
                 Assert.Contains("SYNC WAVELOG", buttons);
+                Assert.Contains("IMPORT LEGACY SKYROOF LOGS", buttons);
+                Assert.Equal(10, workspace.Panes.Select(pane => pane.LayoutKey).Distinct().Count());
                 Assert.Contains("SAVE QSO", buttons);
                 Assert.Contains("RECORD WAV", buttons);
                 Assert.Contains("START AFC", buttons);
