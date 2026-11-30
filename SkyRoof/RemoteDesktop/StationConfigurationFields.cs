@@ -6,6 +6,12 @@ namespace SkyRoof.RemoteDesktop;
 // Existing user-defined keys remain editable in addition to these common fields.
 internal static class StationConfigurationFields
 {
+    internal static bool IsEditableKey(string process, string name) =>
+        (name.StartsWith("SKYROOF_", StringComparison.Ordinal) ||
+         name.StartsWith("ASPNETCORE_", StringComparison.Ordinal) ||
+         (process == "Host" && name.StartsWith("Kestrel__", StringComparison.Ordinal))) &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+
     internal static string[] ForProcess(string process) => process switch
     {
         "Device" => [

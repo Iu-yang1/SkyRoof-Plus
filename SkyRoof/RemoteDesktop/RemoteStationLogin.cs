@@ -38,7 +38,7 @@ internal static class RemoteStationLogin
             if (client is null) return;
             var identity = VerifyIdentity(client, profile);
             if (identity is null) return;
-            Application.Run(new StationIpcForm(client, identity.StationId, profile.HostOrigin, false));
+            Application.Run(new StationIpcForm(client, identity.StationId, profile.EffectiveWebOrigin, false));
         }
         catch (Exception error) when (error is Grpc.Core.RpcException or HttpRequestException or
             ArgumentException or InvalidOperationException or OperationCanceledException)

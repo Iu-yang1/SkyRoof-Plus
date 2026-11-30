@@ -9,6 +9,7 @@ internal sealed class DesktopStationSettingsDialog : Form
     private readonly TextBox station = new() { Width = 260 };
     private readonly TextBox pipe = new() { Width = 360 };
     private readonly TextBox host = new() { Width = 360 };
+    private readonly TextBox web = new() { Width = 360 };
     private readonly TextBox config = new() { Width = 420 };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(660, 0) };
     private readonly bool serverWorkspace;
@@ -28,13 +29,15 @@ internal sealed class DesktopStationSettingsDialog : Form
         station.Text = profile.StationId;
         pipe.Text = profile.StationPipe;
         host.Text = profile.HostOrigin;
+        web.Text = profile.WebOrigin;
         config.Text = profile.ConfigurationFile;
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
             WrapContents = false, AutoScroll = true, Padding = new Padding(16) };
         layout.Controls.Add(Row("Startup mode", mode));
         layout.Controls.Add(Row("Station ID", station, Button("DEFAULT PIPE", () => { pipe.Text = "skyroof-" + station.Text.Trim().ToLowerInvariant() + "-station"; return Task.CompletedTask; })));
         layout.Controls.Add(Row("Local IPC pipe", pipe));
-        layout.Controls.Add(Row("Host origin", host, Button("OPEN WEB", OpenWebAsync)));
+        layout.Controls.Add(Row("Host / native RPC origin", host));
+        layout.Controls.Add(Row("Web origin (optional)", web, Button("OPEN WEB", OpenWebAsync)));
         layout.Controls.Add(Row("Supervisor JSON", config, Button("BROWSE", BrowseAsync)));
         layout.Controls.Add(Row(Button("EDIT CONFIGURATION", EditConfigAsync), Button("TEST CONNECTION", TestAsync)));
         layout.Controls.Add(Row(Button("SERVICE STATUS", () => ServiceAsync("query")),
@@ -76,7 +79,7 @@ internal sealed class DesktopStationSettingsDialog : Form
     {
         var value = new DesktopStationSettings { Mode = (DesktopStationMode)mode.SelectedIndex,
             StationId = station.Text.Trim().ToLowerInvariant(), StationPipe = pipe.Text.Trim(),
-            HostOrigin = host.Text.Trim(), ConfigurationFile = config.Text.Trim() };
+            HostOrigin = host.Text.Trim(), WebOrigin = web.Text.Trim(), ConfigurationFile = config.Text.Trim() };
         value.Validate();
         return value;
     }
@@ -114,7 +117,7 @@ internal sealed class DesktopStationSettingsDialog : Form
 
     private Task OpenWebAsync()
     {
-        Process.Start(new ProcessStartInfo(ReadFields().HostOrigin) { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(ReadFields().EffectiveWebOrigin) { UseShellExecute = true });
         return Task.CompletedTask;
     }
 

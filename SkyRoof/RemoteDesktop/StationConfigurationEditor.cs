@@ -43,7 +43,7 @@ internal sealed partial class StationConfigurationEditor : Form
         layout.Controls.Add(Row(Button("AUTHORIZE THIS WINDOWS USER", AuthorizeDesktop), CreateIfPickerButton()));
         layout.Controls.Add(Row(Button("SAVE CONFIG", Save), Button("CANCEL", Close)));
         layout.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(650, 0),
-            Text = "Edit existing or add supported SKYROOF_* / ASPNETCORE_* configuration keys. Values are masked until explicitly revealed. Changes apply after service restart. The service account's protected configuration directory requires administrator write permission. Executable and arguments remain unchanged." });
+            Text = "Edit existing or add SKYROOF_* / ASPNETCORE_* configuration keys and Host Kestrel__* settings. Values are masked until explicitly revealed. Changes apply after service restart. The service account's protected configuration directory requires administrator write permission. Executable and arguments remain unchanged." });
         layout.Controls.Add(status);
         Controls.Add(layout);
         process.SelectedIndex = 0;
@@ -81,9 +81,8 @@ internal sealed partial class StationConfigurationEditor : Form
     private string KeyName()
     {
         string name = key.Text.Trim();
-        if (!(name.StartsWith("SKYROOF_", StringComparison.Ordinal) || name.StartsWith("ASPNETCORE_", StringComparison.Ordinal)) ||
-            !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
-            throw new InvalidDataException("Use a supported SKYROOF_ or ASPNETCORE_ environment key.");
+        if (!StationConfigurationFields.IsEditableKey(process.Text, name))
+            throw new InvalidDataException("Use a SKYROOF_, ASPNETCORE_ or Host Kestrel__ environment key.");
         return name;
     }
 

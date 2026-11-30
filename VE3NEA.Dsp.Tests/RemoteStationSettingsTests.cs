@@ -41,6 +41,30 @@ public sealed class RemoteStationSettingsTests
         Assert.Throws<InvalidDataException>(profile.Validate);
     }
 
+    [Theory]
+    [InlineData("http://127.0.0.1:8077", "", "http://127.0.0.1:8076")]
+    [InlineData("https://station.example", "", "https://station.example")]
+    [InlineData("http://127.0.0.1:9080", "http://127.0.0.1:9081", "http://127.0.0.1:9081")]
+    public void NativeAndWebOriginsRemainIndependent(string native, string web, string expected)
+    {
+        var profile = new DesktopStationSettings { Mode = DesktopStationMode.RemoteClient,
+            HostOrigin = native, WebOrigin = web };
+        profile.Validate();
+        Assert.Equal(native, profile.HostOrigin);
+        Assert.Equal(expected, profile.EffectiveWebOrigin);
+        profile.WebOrigin = "http://station.example";
+        Assert.Throws<InvalidDataException>(profile.Validate);
+    }
+
+    [Fact]
+    public void HostKestrelSettingsCanBeEdited()
+    {
+        Assert.True(StationConfigurationFields.IsEditableKey("Host", "Kestrel__Endpoints__Native__Url"));
+        Assert.False(StationConfigurationFields.IsEditableKey("Device", "Kestrel__Endpoints__Native__Url"));
+        Assert.True(StationConfigurationFields.IsEditableKey("Device", "SKYROOF_CAT_HOST"));
+        Assert.False(StationConfigurationFields.IsEditableKey("Host", "Kestrel__Endpoints__Native__Url;"));
+    }
+
     [Fact]
     public void SharedRxChannelCountIsWrittenToAllFiveProcesses()
     {

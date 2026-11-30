@@ -2,9 +2,9 @@ name: Remote V1 Multi-Process Development Package
 on:
   push:
     branches: [feature/remote-v1-multiprocess-foundation]
-    paths: ['src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Media/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Media.Integration/**','tests/SkyRoof.Remote.Dsp.Integration/**','.github/workflows/remote-development-package.yml']
+    paths: ['SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Media/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Media.Integration/**','tests/SkyRoof.Remote.Dsp.Integration/**','.github/workflows/remote-development-package.yml']
   pull_request:
-    paths: ['src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','.github/workflows/remote-development-package.yml']
+    paths: ['SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','.github/workflows/remote-development-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -84,9 +84,12 @@ jobs:
         run: |
           dotnet build tests/SkyRoof.Remote.Rtc.Integration/SkyRoof.Remote.Rtc.Integration.csproj -c Release -warnaserror
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:SKYROOF_RTC_TEST_URL = 'http://127.0.0.1:8077'
-          $env:ASPNETCORE_ENVIRONMENT = 'Development'
-          $env:ASPNETCORE_URLS = $env:SKYROOF_RTC_TEST_URL
+          $env:SKYROOF_RTC_TEST_URL = 'http://127.0.0.1:8076'
+          $env:ASPNETCORE_ENVIRONMENT = 'Production'
+          $env:Kestrel__Endpoints__Web__Url = $env:SKYROOF_RTC_TEST_URL
+          $env:Kestrel__Endpoints__Web__Protocols = 'Http1'
+          $env:Kestrel__Endpoints__Native__Url = 'http://127.0.0.1:8077'
+          $env:Kestrel__Endpoints__Native__Protocols = 'Http2'
           $env:SKYROOF_AUTH_DB = Join-Path $env:RUNNER_TEMP 'rtc-browser.sqlite'
           $env:SKYROOF_BOOTSTRAP_ADMIN_USER = 'rtc-admin'
           $env:SKYROOF_BOOTSTRAP_ADMIN_PASSWORD = 'RtcFixture-Password!123'

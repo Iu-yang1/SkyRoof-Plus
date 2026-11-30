@@ -2,14 +2,28 @@ import { test, expect } from '@playwright/test';
 
 const base = process.env.SKYROOF_RTC_TEST_URL;
 
+test('installed production Host accepts browser login on loopback Web and retains session', async ({ page }) => {
+  test.skip(!base, 'Requires Windows packaged Host fixture');
+  await page.goto(base ?? '');
+  await page.getByLabel('USER').fill('rtc-admin');
+  await page.getByLabel('PASSWORD').fill('RtcFixture-Password!123');
+  await page.getByRole('button', { name: 'SIGN IN' }).click();
+  await expect(page.getByText('SignalR/MessagePack connected')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('SignalR/MessagePack connected')).toBeVisible();
+  const status = await page.evaluate(async () => (await fetch('/api/v1/station')).status);
+  expect(status).toBe(200);
+});
+
 test('packaged native RTC receives real SAP/1 PCM in Chromium', async ({ page }) => {
   test.skip(!base, 'Requires Windows packaged RTC/SignalBus fixture');
   const url = base ?? '';
   await page.goto(url);
-  const login = await page.request.post(url + '/api/v1/auth/login', {
-    data: { userName: 'rtc-admin', password: 'RtcFixture-Password!123' }
-  });
-  expect(login.ok()).toBe(true);
+  const login = await page.evaluate(async () => (await fetch('/api/v1/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userName: 'rtc-admin', password: 'RtcFixture-Password!123' })
+  })).status);
+  expect(login).toBe(200);
   const result = await page.evaluate(async () => {
     const peer = new RTCPeerConnection();
     const channel = peer.createDataChannel('skyroof-rx-pcm', { ordered: false, maxRetransmits: 0 });
@@ -58,10 +72,11 @@ test('packaged native RTC sends Opus RTP to a Chromium receive-only track', asyn
   test.skip(!base, 'Requires Windows packaged RTC/SignalBus fixture');
   const url = base ?? '';
   await page.goto(url);
-  const login = await page.request.post(url + '/api/v1/auth/login', {
-    data: { userName: 'rtc-admin', password: 'RtcFixture-Password!123' }
-  });
-  expect(login.ok()).toBe(true);
+  const login = await page.evaluate(async () => (await fetch('/api/v1/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userName: 'rtc-admin', password: 'RtcFixture-Password!123' })
+  })).status);
+  expect(login).toBe(200);
   const result = await page.evaluate(async () => {
     const peer = new RTCPeerConnection();
     peer.addTransceiver('audio', { direction: 'recvonly' });

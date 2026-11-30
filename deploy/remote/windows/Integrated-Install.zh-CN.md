@@ -21,7 +21,7 @@
 
 安装器默认注册两个仅绑定回环的 Host 监听端口：8076 HTTP/1 Web 与 8077 HTTP/2 gRPC。按 configuration-examples 中的 FRP/Caddy/Nginx 示例接入 HTTPS，原生 RPC 路径转发到 HTTP/2，其他 HTTP/WSS 请求转发到 Web。不要直接对公网开放 h2c。
 
-浏览器登录后创建 Station access token；远程电脑设置 Remote client 和对应 Station ID、HTTPS Origin，保存后重新打开 SkyRoof，输入令牌。测试本机原生 gRPC 时可使用 http://127.0.0.1:8077；浏览器仍使用 8076。令牌不写入桌面配置文件。
+浏览器登录后创建 Station access token；远程电脑设置 Remote client 和对应 Station ID、HTTPS Origin，保存后重新打开 SkyRoof，输入令牌。测试本机原生 gRPC 时可使用 http://127.0.0.1:8077；Web origin 留空将自动使用 8076，也可显式指定自定义 Web origin。公网 HTTPS 共用 origin 时无需填写 Web origin。配置编辑器支持修改 Host 的 Kestrel__Endpoints__*。令牌不写入桌面配置文件。
 
 升级前备份站端 SQLite 与配置，使用版本切换脚本，不覆盖正在运行的服务目录。卸载服务保留台站状态。当前仍为开发候选，不声明公网、射频、机械实机或全部旧 MainForm 功能已经验收。
 
