@@ -5,10 +5,9 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
 
-internal sealed class WavelogProtocol(HttpClient http, WavelogSettings settings)
+internal sealed class WavelogProtocol(HttpClient http, WavelogSettings settings) : IExternalLogProvider
 {
-    internal sealed record PullPage(long Cursor, IReadOnlyList<QsoRecord> Records, bool More);
-    internal async Task<PullPage> PullAsync(long cursor, CancellationToken token)
+    public async Task<ExternalLogPage> PullAsync(long cursor, CancellationToken token)
     {
         var uri = new UriBuilder(settings.Endpoint)
         { Query = FormattableString.Invariant($"format=adif&station_id={settings.Profile}&since_id={cursor}&per_page=100") }.Uri;
@@ -26,7 +25,7 @@ internal sealed class WavelogProtocol(HttpClient http, WavelogSettings settings)
         return new(next, records, document.RootElement.GetProperty("meta").GetProperty("has_more").GetBoolean());
     }
 
-    internal async Task<bool> PushAsync(QsoRecord record, CancellationToken token)
+    public async Task<bool> PushAsync(QsoRecord record, CancellationToken token)
     {
         using var request = Request(HttpMethod.Post, settings.Endpoint);
         request.Content = JsonContent.Create(new

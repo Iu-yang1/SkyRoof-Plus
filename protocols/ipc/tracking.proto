@@ -358,6 +358,15 @@ message ExternalLogSyncResult {
   int64 remote_cursor = 5;
   int64 local_revision = 6;
   bool has_more = 7;
+  repeated ExternalProfileSyncResult profiles = 8;
+}
+message ExternalProfileSyncResult {
+  int32 profile_id = 1;
+  string station_call = 2;
+  string grid = 3;
+  int64 remote_cursor = 4;
+  int64 local_revision = 5;
+  bool has_more = 6;
 }
 
 service StationAfc {

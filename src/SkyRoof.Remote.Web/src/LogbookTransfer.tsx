@@ -18,11 +18,12 @@ export function LogbookTransfer({ busy, onRefresh, onRun, onStatus }: Props) {
     onStatus('Imported / confirmed ' + (result.count ?? 0) + ' QSOs');
   }
   async function sync() {
-    const result = await stationApi<{ pulled?: number; matched?: number; pushed?: number; skipped?: number; hasMore?: boolean }>('logbook/external-sync', {});
+    const result = await stationApi<{ pulled?: number; matched?: number; pushed?: number; skipped?: number; hasMore?: boolean; profiles?: { profileId: number; stationCall: string; grid?: string; hasMore?: boolean }[] }>('logbook/external-sync', {});
     await onRefresh();
     onStatus('Wavelog: ' + (result.pulled ?? 0) + ' pulled, ' + (result.matched ?? 0) +
       ' matched, ' + (result.pushed ?? 0) + ' pushed, ' + (result.skipped ?? 0) + ' skipped. ' +
-      (result.hasMore ? 'More pending; sync again.' : 'Up to date.'));
+      (result.hasMore ? 'More pending; sync again.' : 'Up to date.') + ' Profiles: ' +
+      (result.profiles ?? []).map(p => p.profileId + ' ' + p.stationCall + ' ' + (p.grid ?? '')).join(', '));
   }
   return <section>
     <h4>ADIF / EXTERNAL SYNC</h4>

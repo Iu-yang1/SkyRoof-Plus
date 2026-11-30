@@ -26,7 +26,7 @@ internal sealed partial class StationLogbookStore
         cmd.ExecuteNonQuery();
     }
 
-    internal (int Added, int Matched) CommitExternalPull(WavelogSettings settings, WavelogProtocol.PullPage page, CancellationToken token)
+    internal (int Added, int Matched) CommitExternalPull(WavelogSettings settings, ExternalLogPage page, CancellationToken token)
     {
         using var db = Open();
         using var tx = db.BeginTransaction();
@@ -35,9 +35,10 @@ internal sealed partial class StationLogbookStore
         {
             token.ThrowIfCancellationRequested();
             var record = StationLogbookService.Normalize(input);
-            if (record.StationCall != settings.Call)
-                throw new InvalidDataException("Wavelog station callsign differs from configured profile.");
-            var prior = FindExternalMatch(db, tx, record);
+            if (record.MyGrid.Length == 0 && settings.Grid.Length > 0) record.MyGrid = settings.Grid;
+            if (!settings.Matches(record))
+                throw new InvalidDataException("Wavelog station callsign/grid differs from configured profile.");
+            var prior = FindExternalMatch(db, tx, record, settings);
             if (prior is null) { prior = Insert(db, tx, record); added++; }
             else matched++;
             MarkDelivered(db, tx, settings.Peer, prior.Id);
@@ -47,7 +48,7 @@ internal sealed partial class StationLogbookStore
         return (added, matched);
     }
 
-    private static QsoRecord? FindExternalMatch(SqliteConnection db, SqliteTransaction tx, QsoRecord record)
+    private static QsoRecord? FindExternalMatch(SqliteConnection db, SqliteTransaction tx, QsoRecord record, WavelogSettings settings)
     {
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
@@ -62,7 +63,7 @@ internal sealed partial class StationLogbookStore
         while (reader.Read())
         {
             var prior = QsoRecord.Parser.ParseFrom((byte[])reader.GetValue(0));
-            if (!SameContact(prior, record))
+            if (!settings.Matches(prior) || !SameContact(prior, record))
             {
                 if (prior.Id == record.Id) throw new InvalidDataException("Wavelog QSO ID conflicts with Station contact.");
                 continue;

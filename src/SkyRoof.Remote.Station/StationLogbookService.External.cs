@@ -12,7 +12,7 @@ public sealed partial class StationLogbookService
 
     internal async Task<ExternalLogSyncResult> RunExternalAsync(CancellationToken token)
     {
-        var settings = WavelogSettings.Load();
+        var profiles = WavelogSettings.LoadAll();
         await externalGate.WaitAsync(token);
         try
         {
@@ -20,7 +20,24 @@ public sealed partial class StationLogbookService
             lock (gate) current = Store;
             using var handler = new HttpClientHandler { AllowAutoRedirect = false };
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
-            return await SyncWavelogAsync(current, settings, new WavelogProtocol(http, settings), token);
+            var aggregate = new ExternalLogSyncResult();
+            foreach (var settings in profiles)
+            {
+                var result = await SyncWavelogAsync(current, settings, new WavelogProtocol(http, settings), token);
+                aggregate.Pulled += result.Pulled;
+                aggregate.Pushed += result.Pushed;
+                aggregate.Matched += result.Matched;
+                aggregate.Skipped += result.Skipped;
+                aggregate.HasMore |= result.HasMore;
+                aggregate.Profiles.Add(new ExternalProfileSyncResult
+                {
+                    ProfileId = settings.Profile, StationCall = settings.Call, Grid = settings.Grid,
+                    RemoteCursor = result.RemoteCursor, LocalRevision = result.LocalRevision, HasMore = result.HasMore
+                });
+                if (profiles.Count == 1)
+                { aggregate.RemoteCursor = result.RemoteCursor; aggregate.LocalRevision = result.LocalRevision; }
+            }
+            return aggregate;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { throw new RpcException(new Status(StatusCode.Unavailable, "Wavelog request timed out; retry from saved cursors.")); }
@@ -34,7 +51,7 @@ public sealed partial class StationLogbookService
     }
 
     private static async Task<ExternalLogSyncResult> SyncWavelogAsync(StationLogbookStore store,
-        WavelogSettings settings, WavelogProtocol protocol, CancellationToken token)
+        WavelogSettings settings, IExternalLogProvider protocol, CancellationToken token)
     {
         string peer = settings.Peer;
         var result = new ExternalLogSyncResult
@@ -57,7 +74,7 @@ public sealed partial class StationLogbookService
         foreach (var entry in page.Entries)
         {
             token.ThrowIfCancellationRequested();
-            bool eligible = entry.Record.StationCall == settings.Call;
+            bool eligible = settings.Matches(entry.Record);
             if (eligible && !store.ExternalDelivered(peer, entry.Record.Id))
             {
                 if (await protocol.PushAsync(entry.Record, token)) result.Pushed++;
