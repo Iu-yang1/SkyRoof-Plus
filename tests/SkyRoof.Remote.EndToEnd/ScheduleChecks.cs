@@ -1,0 +1,54 @@
+using SkyRoof.Remote.Ipc;
+using SkyRoof.RemoteDesktop;
+using SkyRoof.Remote.Host.Realtime;
+
+internal static class ScheduleChecks
+{
+    internal static async Task RunAsync(string pipe, RemoteTrackingRequest source)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var ct = timeout.Token;
+        var request = new TrackingRequest
+        {
+            TleLine1 = source.TleLine1, TleLine2 = source.TleLine2,
+            LatitudeDegrees = source.LatitudeDegrees, LongitudeDegrees = source.LongitudeDegrees,
+            HeightMetres = source.HeightMetres, DownlinkHz = 145900000, UplinkHz = 435650000,
+            CorrectDownlink = true, CorrectUplink = true, ElevationMaskDegrees = 0
+        };
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var plan = new PassSchedulePlan { FinishCurrent = true };
+        plan.Passes.Add(new ScheduledPass { Id = "a", StartUtcMs = now, EndUtcMs = now + 5000, Tracking = request, Priority = 1 });
+        plan.Passes.Add(new ScheduledPass { Id = "b", StartUtcMs = now + 2000, EndUtcMs = now + 12000, Tracking = request, Priority = 2 });
+        if (PassScheduleSelection.Choose(plan, now + 3000, "a")?.Id != "a" ||
+            PassScheduleSelection.Choose(plan, now + 5000, "a")?.Id != "b")
+            throw new InvalidDataException("Finish-current overlap selection failed.");
+        plan.FinishCurrent = false;
+        if (PassScheduleSelection.Choose(plan, now + 3000, "a")?.Id != "b")
+            throw new InvalidDataException("Priority overlap selection failed.");
+        plan.FinishCurrent = true;
+        PassScheduleStatus first;
+        using (var client = new StationIpcClient(pipe))
+        {
+            first = await client.StartScheduleAsync(plan, ct);
+            await WaitAsync(client, x => x.ActivePassId == "a", ct);
+        }
+        using var observer = new StationIpcClient(pipe);
+        await WaitAsync(observer, x => x.ActivePassId == "b", ct);
+        if (!(await observer.StopScheduleAsync("stale", ct)).Running)
+            throw new InvalidDataException("Stale STOP affected current schedule.");
+        var stopped = await observer.StopScheduleAsync(first.Id, ct);
+        if (stopped.Running || (await observer.TrackingAsync(ct)).Running)
+            throw new InvalidDataException("Schedule stop left tracking active.");
+        Console.WriteLine("PASS: multi-pass Station scheduling, overlap policy, disconnect continuation and stale STOP.");
+    }
+
+    private static async Task WaitAsync(StationIpcClient client, Func<PassScheduleStatus,bool> predicate, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            if (predicate(await client.GetScheduleAsync(ct))) return;
+            await Task.Delay(100, ct);
+        }
+        throw new TimeoutException("Schedule transition missing.");
+    }
+}

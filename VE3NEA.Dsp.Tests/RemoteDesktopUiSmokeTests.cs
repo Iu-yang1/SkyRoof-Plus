@@ -30,6 +30,8 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("HOLD PTT", buttons);
                 Assert.Contains("PLAY RX", buttons);
                 Assert.Contains("FIND PASSES", buttons);
+                Assert.Contains("START SCHEDULE", buttons);
+                Assert.Contains("QUEUE PASS", buttons);
                 Assert.Contains("GROUND TRACK", buttons);
                 Assert.Contains("RESET MAP", buttons);
                 Assert.Contains("IMPORT ADIF", buttons);

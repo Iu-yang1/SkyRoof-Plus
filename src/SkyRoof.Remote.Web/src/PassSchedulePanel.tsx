@@ -1,0 +1,69 @@
+import { useEffect, useState } from 'react';
+import type { PassWindow } from './OrbitAnalysisView';
+import { stationApi } from './stationApi';
+
+export type PlannedPasses = { tracking: object; label: string; passes: PassWindow[] };
+type Entry = { id: string; label: string; startUtcMs: string; endUtcMs: string; priority: number; recordAudio: boolean; tracking: object };
+type Status = { id?: string; running?: boolean; phase?: string; detail?: string; activePassId?: string; passes?: Entry[] };
+const utc = (ms: string) => new Date(Number(ms)).toISOString().slice(0, 19).replace('T', ' ');
+
+export function PassSchedulePanel({ available, planned }: { available: boolean; planned: PlannedPasses | null }) {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [priority, setPriority] = useState(0);
+  const [record, setRecord] = useState(false);
+  const [finish, setFinish] = useState(true);
+  const [status, setStatus] = useState<Status>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!available) return;
+    let disposed = false, pending = false;
+    async function poll() {
+      if (disposed || pending) return;
+      pending = true;
+      try {
+        const value = await stationApi<Status>('schedule');
+        if (!disposed) setStatus(value);
+      } catch (e) { if (!disposed) setError(String(e)); }
+      finally { pending = false; }
+    }
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2500);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [available]);
+  function queue(pass: PassWindow) {
+    if (!planned) return;
+    const id = crypto.randomUUID().replaceAll('-', '');
+    setEntries(old => [...old, { id, label: planned.label, tracking: planned.tracking,
+      startUtcMs: pass.aosUtcMilliseconds, endUtcMs: pass.losUtcMilliseconds, priority, recordAudio: record }]);
+  }
+  async function command(start: boolean) {
+    setBusy(true); setError('');
+    try {
+      setStatus(await stationApi<Status>('schedule/' + (start ? 'start' : 'stop'),
+        start ? { passes: entries, finishCurrent: finish } : { jobId: status.id }));
+    } catch (e) { setError(String(e)); }
+    finally { setBusy(false); }
+  }
+  return <section aria-label="Station pass schedule">
+    <h4>MULTI-TARGET PASS SCHEDULE · UTC</h4>
+    <label>Priority <input type="number" value={priority} onChange={e => setPriority(Number(e.target.value))}/></label>
+    <label><input type="checkbox" checked={record} onChange={e => setRecord(e.target.checked)}/>Record AF</label>
+    <label><input type="checkbox" checked={finish} onChange={e => setFinish(e.target.checked)}/>Finish current pass</label>
+    {planned?.passes.map(p => <div key={p.aosUtcMilliseconds}>
+      {planned.label} · {utc(p.aosUtcMilliseconds)} – {utc(p.losUtcMilliseconds)}
+      <button onClick={() => queue(p)}>QUEUE PASS</button>
+    </div>)}
+    <h5>Draft timeline</h5>
+    {entries.slice().sort((a,b) => Number(a.startUtcMs)-Number(b.startUtcMs)).map(e => <div key={e.id}>
+      {e.label} · {utc(e.startUtcMs)} – {utc(e.endUtcMs)} · priority {e.priority} {e.recordAudio ? '· AF REC' : ''}
+      <button onClick={() => setEntries(old => old.filter(p => p.id !== e.id))}>REMOVE</button>
+    </div>)}
+    <button disabled={!available || busy || !entries.length} onClick={() => void command(true)}>START SCHEDULE</button>
+    <button disabled={!available || busy || !status.running} onClick={() => void command(false)}>STOP SCHEDULE</button>
+    <p role="status">{status.phase ?? 'idle'} · {status.detail}</p>
+    {(status.passes ?? []).map(e => <div key={e.id}>{e.id === status.activePassId ? 'ACTIVE · ' : ''}{e.label} · {utc(e.startUtcMs)} – {utc(e.endUtcMs)}</div>)}
+    {error && <p role="alert">{error}</p>}
+    <small>Runs in Station after client disconnect; a Station restart requires rearming the schedule.</small>
+  </section>;
+}

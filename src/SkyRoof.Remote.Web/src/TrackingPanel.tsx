@@ -5,6 +5,7 @@ import { OrbitAnalysisView, type PassResult, type GroundResult } from './OrbitAn
 import { SatelliteCatalogPicker, type CatalogSelection } from './SatelliteCatalogPicker';
 import { LiveRadioLinkTune, type ActiveOffsets } from './LiveRadioLinkTune';
 import { RadioLinkOptions, readRadioLink } from './RadioLinkOptions';
+import { PassSchedulePanel, type PlannedPasses } from './PassSchedulePanel';
 
 type TrackingStatus = {
   NoradNumber: number; OrbitBackend: string; DataQuality: string;
@@ -60,6 +61,7 @@ export function TrackingPanel() {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [passes, setPasses] = useState<PassResult | null>(null);
+  const [planned, setPlanned] = useState<PlannedPasses | null>(null);
   const [ground, setGround] = useState<GroundResult | null>(null);
   const [selection, setSelection] = useState<CatalogSelection | null>(null);
   const [tle1, setTle1] = useState('');
@@ -130,7 +132,11 @@ export function TrackingPanel() {
           return value;
         }));
         const window = { tracking, startUtcMilliseconds: String(start), endUtcMilliseconds: String(start + hours * 3600000) };
-        if (operation === 'passes') setPasses(await stationApi<PassResult>('passes', { ...window, commonMoonVisibility: moon && form.has('commonMoon') }));
+        if (operation === 'passes') {
+          const result = await stationApi<PassResult>('passes', { ...window, commonMoonVisibility: moon && form.has('commonMoon') });
+          setPasses(result);
+          setPlanned({ tracking, label: moon ? 'Moon' : selection?.satellite.name ?? 'Manual TLE', passes: result.passes ?? [] });
+        }
         else setGround(await stationApi<GroundResult>('groundtrack', { ...window, stepSeconds: 60 }));
       } else if (operation === 'start') {
         const interval = numeric(form.get('interval'), 'Interval');
@@ -197,6 +203,7 @@ export function TrackingPanel() {
       </div>
     </form>
     <OrbitAnalysisView passes={passes} ground={ground} />
+    <PassSchedulePanel available={Boolean(hub)} planned={planned} />
     {job?.Running && job.ActiveRadioLink && <LiveRadioLinkTune key={job.JobId} hub={hub} jobId={job.JobId} active={job.ActiveRadioLink} available={Boolean(hub)} />}
     {job && <div className="readout">STATION TASK · {job.Phase.toUpperCase()} · {job.CompletedTicks} updates · ROT {job.PointRotator ? 'TRACK' : 'OFF'}</div>}
     {jobError && <small>{jobError}</small>}

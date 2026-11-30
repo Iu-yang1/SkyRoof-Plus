@@ -106,7 +106,8 @@ public sealed partial class TrackingJobRunner
                     var recording = await recorder.BeginAsync(StationSignalKind.StationSignalRxAudio, false, ct);
                     scheduleStatus.RecordingId = recording.Id;
                 }
-                catch (RpcException error) { scheduleStatus.Detail = "Recording: " + error.Status.Detail; }
+                catch (Exception error) when (!ct.IsCancellationRequested)
+                { scheduleStatus.Detail = "Recording: " + error.Message; }
             }
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
