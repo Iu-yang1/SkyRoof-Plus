@@ -20,6 +20,8 @@ public sealed partial class StationLogbookService
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
             return await SyncWavelogAsync(current, settings, new WavelogProtocol(http, settings), token);
         }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        { throw new RpcException(new Status(StatusCode.Unavailable, "Wavelog request timed out; retry from saved cursors.")); }
         catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or
             KeyNotFoundException or InvalidDataException or InvalidOperationException)
         {

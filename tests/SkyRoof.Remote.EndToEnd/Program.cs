@@ -37,6 +37,7 @@ var nativeUrl = new Uri($"http://127.0.0.1:{nativePort}");
 
 await using var radio = new FakeRigctld();
 await using var rotator = new FakeRigctld();
+await using var wavelog = new WavelogFixture();
 ProcessStartInfo Setup(string dll)
 {
     var info = new ProcessStartInfo("dotnet") { UseShellExecute = false };
@@ -62,6 +63,10 @@ stationInfo.Environment["SKYROOF_DEVICE_PIPE"] = devicePipe;
 stationInfo.Environment["SKYROOF_STATION_PIPE"] = stationPipe;
 stationInfo.Environment["SKYROOF_TRACKING_JOB_FILE"] = trackingFile;
 stationInfo.Environment["SKYROOF_LOGBOOK_DIRECTORY"] = trackingFile + "-logbook";
+stationInfo.Environment["SKYROOF_WAVELOG_QSO_URL"] = wavelog.Endpoint;
+stationInfo.Environment["SKYROOF_WAVELOG_TOKEN"] = WavelogFixture.Token;
+stationInfo.Environment["SKYROOF_WAVELOG_PROFILE_ID"] = "1";
+stationInfo.Environment["SKYROOF_WAVELOG_STATION_CALL"] = "K1ABC";
 stationInfo.Environment["SKYROOF_RECORDING_DIRECTORY"] = trackingFile + "-recordings";
 stationInfo.Environment["SKYROOF_AUTO_QSO_DIRECTORY"] = trackingFile + "-auto-qso";
 stationInfo.Environment["SKYROOF_SATELLITE_CATALOG"] = catalogFile;
@@ -115,6 +120,7 @@ try
     (await admin.PostAsJsonAsync("/api/v1/auth/login",
         new { userName = "remote-admin", password = "SimulatedStationP@ssw0rd2026" }))
         .EnsureSuccessStatusCode();
+    await WavelogChecks.RunAsync(stationPipe, anonymous, admin, wavelog);
     await SdrHttpChecks.RunAsync(anonymous, admin);
     await CatalogChecks.RunAsync(anonymous, admin);
     await CatalogOnlineFixture.VerifyStationAsync(admin);
@@ -239,6 +245,7 @@ try
     await DesktopPttChecks.RunAsync(stationPipe, radio);
     await DesktopCwChecks.RunAsync(stationPipe, radio);
     await NativeWanChecks.RunAsync(nativeUrl, stationPipe, admin, operatorToken);
+    await WavelogChecks.VerifyRestartAsync(stationPipe, wavelog);
     Console.WriteLine("PASS: authenticated Host -> Station Core -> real CAT Device; two operators, disconnect and token revocation.");
 }
 finally

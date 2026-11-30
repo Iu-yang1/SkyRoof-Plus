@@ -33,6 +33,7 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("GROUND TRACK", buttons);
                 Assert.Contains("RESET MAP", buttons);
                 Assert.Contains("IMPORT ADIF", buttons);
+                Assert.Contains("SYNC WAVELOG", buttons);
                 Assert.Contains("SAVE QSO", buttons);
                 Assert.Contains("RECORD WAV", buttons);
                 Assert.Contains("START AFC", buttons);

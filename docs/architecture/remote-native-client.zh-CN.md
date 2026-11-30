@@ -71,3 +71,9 @@
 ## Web 独立数字任务
 
 FT4/Q65/FT8/MSK144/WSPR 的现有自动面板增加 START DETACHED JOB，复用输入参数。显式输入当前台站的访问令牌后启动；令牌仅在页面内存中使用，启动后清空。Station 独立执行，关闭浏览器不会取消。Digital 工作台的 STATION JOBS 可按当前登录账户查找活动任务、按 Job ID 查询持久化事件和明确停止。所有接口检查实际 Operator/Administrator 权限与任务归属；无令牌的 Cookie 登录不能启动独立任务。Web 不直接持有发射租约，原 Station 授权期限、发射事务及重启中断规则不变。新测试覆盖实际 Host/Station HTTP 启动与跨客户端查询、停止和权限；最新 CI 尚待验收。
+
+## 外部日志增量同步（Wavelog API v2）
+
+Station SQLite 是本站追加式日志主库，Web 与原生客户端通过同一 RPC 执行同步。配置 Station 的 `SKYROOF_WAVELOG_QSO_URL`（完整 HTTPS API v2 QSO 地址）、`SKYROOF_WAVELOG_TOKEN`（qso:read、qso:write）、`SKYROOF_WAVELOG_PROFILE_ID`、`SKYROOF_WAVELOG_STATION_CALL`，重新启动服务。登录凭据仅存在于站端配置，不发送给浏览器。点击 SYNC WAVELOG 后先按远端 since_id 拉取 ADIF，再按本站 SQLite revision 推送。每次最多拉取 100 条、推送 20 条；hasMore 表示还有待同步记录，重复执行直至完成。游标与入库/送达记录同 SQLite 事务提交，失败后从上次确认的位置继续。已从远端拉入的记录不会回传；同一 UTC 秒、台站呼号、DX 呼号、波段、模式/子模式、卫星的匹配保留本站原记录。不同记录同 ID 或匹配歧义停止并报告，不覆盖历史记录。只上传所配置呼号的记录；多个 Wavelog station location 共用同一呼号时须先选择与本日志实际对应的 profile，目前没有按 MY_GRIDSQUARE 分流。当前为新增 QSO 双向增量，不同步历史修改、删除、QSL 状态变更；Wavelog since_id 只提供新增记录游标。请求中断后依赖 Wavelog 的重复导入判定与本地游标恢复，尚未在真实用户 Wavelog 验证。
+
+协议参考：https://docs.wavelog.org/developer/api-v2/qso/ 。Web ADIF 导入与桌面共用 StationAdif 解析器，站端原子提交；与原桌面备份同步相互独立。

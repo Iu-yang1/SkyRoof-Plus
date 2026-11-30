@@ -12,18 +12,17 @@ internal sealed partial class StationIpcForm
         try
         {
             string text = await File.ReadAllTextAsync(dialog.FileName, lifetime.Token);
-            var records = StationIpcClient.ParseAdif(text, QsoField("MY CALL"));
-            qsoStatus.Text = $"Importing {records.Count} QSO records…";
-            await client.ImportAdifAsync(records, count =>
+            qsoStatus.Text = "Importing ADIF into Station…";
+            var result = await client.ImportAdifDocumentAsync(new SkyRoof.Remote.Ipc.QsoImportRequest
             {
-                committed = count;
-                qsoStatus.Text = $"Import confirmed {count}/{records.Count}";
+                Content = text, FallbackStationCall = QsoField("MY CALL")
             }, lifetime.Token);
-            qsoStatus.Text = $"Import confirmed {committed}/{records.Count} (including existing identical records).";
+            committed = result.Count;
+            qsoStatus.Text = $"Import confirmed {committed} records (including existing identical records).";
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or Grpc.Core.RpcException or OperationCanceledException)
         {
-            qsoStatus.Text = $"Import interrupted after {committed} confirmed records. Retrying the same file is idempotent. {error.Message}";
+            qsoStatus.Text = $"Import receipt not confirmed ({committed} acknowledged). Retrying the same file is idempotent. {error.Message}";
             throw;
         }
         finally { qsoBusy = false; }

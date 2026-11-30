@@ -28,3 +28,7 @@
 ### Windows 远程客户端令牌
 
 登录目标台站 Web 工作台，在标题栏点击 `DESKTOP ACCESS`，输入名称并创建令牌。将一次性显示的令牌复制到 Windows Remote Client 登录界面。令牌有效期 30 天；可以在同一面板撤销，撤销后客户端的后续认证请求将被拒绝。令牌原文不会出现在查询列表中。
+
+### 外部日志（Wavelog）
+
+在 Station 进程配置 `SKYROOF_WAVELOG_QSO_URL`、`SKYROOF_WAVELOG_TOKEN`、`SKYROOF_WAVELOG_PROFILE_ID` 和 `SKYROOF_WAVELOG_STATION_CALL`。例如 URL 为 `https://your-wavelog.example/index.php/api/v2/qso`，令牌具有 qso:read 和 qso:write 权限。重启服务后，在桌面 QSO LOG 或 Web 日志面板点击 SYNC WAVELOG；如果提示还有待同步记录，继续执行。支持双向新增记录和增量游标恢复，不自动覆盖、删除既有通联或同步 QSL 更新。请先在测试 station location 验证，不要将不同位置的同呼号日志混入同一个 profile。
