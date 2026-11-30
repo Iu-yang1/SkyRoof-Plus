@@ -114,6 +114,7 @@ app.MapLiveRfScope();
 app.MapFt4Results();
 app.MapQ65();
 app.MapNativeDigital();
+app.MapOfflineDigital();
 app.MapAutoQ65();
 app.MapTelemetry();
 app.MapRuntimeIdentity();

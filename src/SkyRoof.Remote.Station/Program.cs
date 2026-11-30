@@ -28,6 +28,7 @@ builder.Services.AddSingleton<StationCatalogCache>();
 builder.Services.AddSingleton<TrackingJobStore>();
 builder.Services.AddSingleton<StationRuntimeService>();
 builder.Services.AddSingleton<StationLogbookService>();
+builder.Services.AddHostedService<WavelogSyncWorker>();
 builder.Services.AddSingleton<StationAutoQsoWorker>();
 builder.Services.AddHostedService(p => p.GetRequiredService<StationAutoQsoWorker>());
 builder.Services.AddSingleton<StationRecordingWorker>();

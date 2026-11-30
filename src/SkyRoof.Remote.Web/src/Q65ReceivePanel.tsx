@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Q65AdvancedConfig } from './Q65AdvancedConfig';
 import { Q65TransmitPanel } from './Q65TransmitPanel';
 import { Q65AutoPanel } from './Q65AutoPanel';
+import { OfflineDigitalPanel } from './OfflineDigitalPanel';
 
 const modes = ['15A', '30A', '60A', '60B', '60C', '60D', '60E', '120D', '120E', '300A'];
 export type Config = { enabled: boolean; submode: string; rxHz: number; toleranceHz: number; averaging: boolean; emeDelay: boolean; myCall: string; hisCall: string; hisGrid: string; apMode: number; qsoProgress: number; maxDrift: number; pileup: boolean; fadingB90Ts: number; lorentzian: boolean };
@@ -69,6 +70,7 @@ export function Q65ReceivePanel({ available }: { available: boolean }) {
           <td>{row.dtSeconds.toFixed(2)}</td><td>{row.frequencyHz.toFixed(1)}</td><td>{row.apType || '—'}</td><td>{row.text}</td></tr>))}</tbody></table>
     <Q65TransmitPanel available={available && !automatic} submode={draft.submode} rxHz={draft.rxHz} />
     <Q65AutoPanel available={available && !busy} config={draft} onRunning={setAutomatic} />
+    <OfflineDigitalPanel available={available} q65={draft} />
     <small>Station UTC slots · native decoder · estimated input timing. Requires mfsk.dll ABI v3.</small>
   </section>;
 }

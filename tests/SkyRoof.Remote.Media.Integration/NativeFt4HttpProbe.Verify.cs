@@ -23,6 +23,7 @@ internal static partial class NativeFt4HttpProbe
             new { userName = User, password = Password }, ct);
         login.EnsureSuccessStatusCode();
         byte[] expected = await ReadWaveformAsync(dspPipe, ct);
+        await VerifyWebOfflineAsync(anonymous, admin, expected, ct);
         fake.BeginWaveformCapture();
         using var response = await admin.PostAsJsonAsync("/api/v1/dsp/ft4/transmit", request, ct);
         string body = await response.Content.ReadAsStringAsync(ct);

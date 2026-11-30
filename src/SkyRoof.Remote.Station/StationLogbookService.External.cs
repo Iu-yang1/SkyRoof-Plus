@@ -7,10 +7,12 @@ public sealed partial class StationLogbookService
 {
     private readonly SemaphoreSlim externalGate = new(1, 1);
 
-    public override async Task<ExternalLogSyncResult> SyncExternal(ExternalLogSyncRequest request, ServerCallContext context)
+    public override Task<ExternalLogSyncResult> SyncExternal(ExternalLogSyncRequest request, ServerCallContext context) =>
+        RunExternalAsync(context.CancellationToken);
+
+    internal async Task<ExternalLogSyncResult> RunExternalAsync(CancellationToken token)
     {
         var settings = WavelogSettings.Load();
-        var token = context.CancellationToken;
         await externalGate.WaitAsync(token);
         try
         {
