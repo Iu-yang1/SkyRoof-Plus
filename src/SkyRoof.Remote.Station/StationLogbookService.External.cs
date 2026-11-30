@@ -70,7 +70,7 @@ public sealed partial class StationLogbookService
         if (pull.More) { result.HasMore = true; return result; }
 
         var identity = store.Sync(new QsoSyncRequest { Limit = 1 }).DatabaseId;
-        var page = store.Sync(new QsoSyncRequest { DatabaseId = identity, AfterRevision = result.LocalRevision, Limit = 20 });
+        var page = store.Sync(new QsoSyncRequest { DatabaseId = identity, AfterRevision = result.LocalRevision, Limit = 20 }, additionsOnly: true);
         foreach (var entry in page.Entries)
         {
             token.ThrowIfCancellationRequested();

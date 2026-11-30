@@ -5,6 +5,8 @@ namespace SkyRoof.RemoteDesktop;
 internal sealed partial class StationIpcClient
 {
     private StationLogbook.StationLogbookClient Logbook => new(channel);
+    public Task<QsoMutationResult> MutateQsoAsync(QsoMutationRequest request, CancellationToken token) =>
+        Logbook.MutateAsync(request, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
     public Task<QsoRecord> SaveQsoAsync(QsoRecord record, CancellationToken token) =>
         Logbook.SaveAsync(record, deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: token).ResponseAsync;
     public Task<QsoSearchResult> SearchQsoAsync(QsoSearch request, CancellationToken token) =>

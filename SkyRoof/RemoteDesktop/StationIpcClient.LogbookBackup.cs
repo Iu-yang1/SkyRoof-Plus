@@ -109,7 +109,17 @@ internal sealed partial class LogbookBackup
     {
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "INSERT INTO records(revision,id,utc,call,payload) VALUES($revision,$id,$utc,$call,$payload)";
+        if (entry.Deleted)
+        {
+            cmd.CommandText = "DELETE FROM records WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", entry.Record.Id);
+            cmd.ExecuteNonQuery();
+            return;
+        }
+        cmd.CommandText = """
+            INSERT INTO records(revision,id,utc,call,payload) VALUES($revision,$id,$utc,$call,$payload)
+            ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,utc=excluded.utc,call=excluded.call,payload=excluded.payload
+            """;
         cmd.Parameters.AddWithValue("$revision", entry.Revision);
         cmd.Parameters.AddWithValue("$id", entry.Record.Id);
         cmd.Parameters.AddWithValue("$utc", entry.Record.UtcMilliseconds);

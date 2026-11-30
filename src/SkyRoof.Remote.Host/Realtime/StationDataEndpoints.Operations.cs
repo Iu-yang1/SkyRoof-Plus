@@ -34,6 +34,10 @@ internal static partial class StationDataEndpoints
             PostAsync<QsoSearch>(c, false, async (r, t) =>
                 await new StationLogbook.StationLogbookClient(b.NativeChannel).ExportAsync(r,
                     deadline: DateTime.UtcNow.AddSeconds(30), cancellationToken: t)));
+        group.MapPost("/logbook/mutate", (HttpContext c, StationDeviceBridge b) =>
+            PostAsync<QsoMutationRequest>(c, true, async (r, t) =>
+                await new StationLogbook.StationLogbookClient(b.NativeChannel).MutateAsync(r,
+                    deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: t)));
         group.MapPost("/logbook/save", (HttpContext c, StationDeviceBridge b) =>
             PostAsync<QsoRecord>(c, true, async (r, t) =>
                 await new StationLogbook.StationLogbookClient(b.NativeChannel).SaveAsync(r,

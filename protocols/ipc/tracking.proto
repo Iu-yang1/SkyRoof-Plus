@@ -304,6 +304,7 @@ message GroundTrackPoint {
 
 service StationLogbook {
   rpc Save(QsoRecord) returns (QsoRecord);
+  rpc Mutate(QsoMutationRequest) returns (QsoMutationResult);
   rpc Search(QsoSearch) returns (QsoSearchResult);
   rpc Export(QsoSearch) returns (QsoAdif);
   rpc Sync(QsoSyncRequest) returns (QsoSyncResult);
@@ -344,7 +345,9 @@ message QsoSearchResult {
   string next_before_id = 2;
 }
 message QsoSyncRequest { int64 after_revision = 1; int32 limit = 2; string database_id = 3; }
-message QsoSyncEntry { int64 revision = 1; QsoRecord record = 2; }
+message QsoSyncEntry { int64 revision = 1; QsoRecord record = 2; bool deleted = 3; }
+message QsoMutationRequest { QsoRecord expected = 1; QsoRecord replacement = 2; bool delete = 3; }
+message QsoMutationResult { QsoRecord record = 1; bool deleted = 2; }
 message QsoSyncResult { repeated QsoSyncEntry entries = 1; int64 next_revision = 2; bool has_more = 3; string database_id = 4; }
 message QsoAdif { string content = 1; int32 count = 2; string next_before_id = 3; }
 message QsoImportRequest { string content = 1; string fallback_station_call = 2; }

@@ -8,6 +8,9 @@ public sealed class NativeStationLogbook(StationDeviceBridge bridge) : StationLo
 {
     private StationLogbook.StationLogbookClient Client => new(bridge.NativeChannel);
     [Authorize(Roles = "Operator,Administrator")]
+    public override Task<QsoMutationResult> Mutate(QsoMutationRequest request, ServerCallContext context) =>
+        Client.MutateAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+    [Authorize(Roles = "Operator,Administrator")]
     public override async Task<QsoRecord> Save(QsoRecord request, ServerCallContext context)
     {
         using var call = Client.SaveAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken);

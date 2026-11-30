@@ -246,6 +246,7 @@ try
     await DesktopCwChecks.RunAsync(stationPipe, radio);
     await NativeWanChecks.RunAsync(nativeUrl, stationPipe, admin, operatorToken);
     await WavelogChecks.VerifyRestartAsync(stationPipe, wavelog);
+    await LogbookMutationChecks.RunAsync(stationPipe, admin);
     Console.WriteLine("PASS: authenticated Host -> Station Core -> real CAT Device; two operators, disconnect and token revocation.");
 }
 finally

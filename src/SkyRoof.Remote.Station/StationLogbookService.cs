@@ -15,6 +15,18 @@ public sealed partial class StationLogbookService : StationLogbook.StationLogboo
     private StationLogbookStore? store;
     private StationLogbookStore Store => store ??= new StationLogbookStore(directory);
 
+    public override Task<QsoMutationResult> Mutate(QsoMutationRequest request, ServerCallContext context)
+    {
+        if (request.Expected is null || (!request.Delete && request.Replacement is null) ||
+            (request.Delete && request.Replacement is not null))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Expected QSO and either replacement or delete required."));
+        var expected = Normalize(request.Expected);
+        var replacement = request.Delete ? null : Normalize(request.Replacement);
+        if (replacement is not null && replacement.Id != expected.Id)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "QSO ID cannot change."));
+        lock (gate) return Task.FromResult(Store.Mutate(expected, replacement));
+    }
+
     public override Task<QsoRecord> Save(QsoRecord request, ServerCallContext context)
     {
         var qso = Normalize(request);

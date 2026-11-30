@@ -26,6 +26,7 @@ internal interface IStationClient : IDisposable
     Task<CwRadioStatus> ReadCwAsync(CancellationToken token);
     Task<CwRadioStatus> SetCwSpeedAsync(double wpm, CancellationToken token);
     Task<CwSendReceipt> SendCwAsync(string text, CancellationToken token);
+    Task<QsoMutationResult> MutateQsoAsync(QsoMutationRequest request, CancellationToken token);
     Task<QsoRecord> SaveQsoAsync(QsoRecord record, CancellationToken token);
     Task<QsoSearchResult> SearchQsoAsync(QsoSearch request, CancellationToken token);
     Task<QsoAdif> ExportQsoAsync(QsoSearch request, CancellationToken token);

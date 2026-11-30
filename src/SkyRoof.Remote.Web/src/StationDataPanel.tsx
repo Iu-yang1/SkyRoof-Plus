@@ -4,7 +4,7 @@ import { LogbookActions } from './LogbookActions';
 type Component = { name: string; state: string; pid?: number; failureCount?: number; detail?: string; exitCode?: number };
 type Diagnostics = { stationId: string; supervisorState: string; components: Component[] };
 type Qso = { id: string; call: string; utcMilliseconds: string; mode: string; submode?: string; band?: string; sent?: string; received?: string };
-type SyncPage = { databaseId: string; nextRevision: string; hasMore?: boolean; entries?: { revision: string; record: Qso }[] };
+type SyncPage = { databaseId: string; nextRevision: string; hasMore?: boolean; entries?: { revision: string; record: Qso; deleted?: boolean }[] };
 
 async function get<T>(path: string): Promise<T> {
   const response = await fetch(path, { credentials: 'include', cache: 'no-store' });
@@ -31,8 +31,14 @@ export function StationDataPanel() {
   async function sync(reset: boolean) {
     const params = new URLSearchParams({ afterRevision: reset ? '0' : revision, databaseId: reset ? '' : database, limit: '100' });
     const page = await get<SyncPage>('/api/v1/station/logbook/sync?' + params);
-    const next = (page.entries ?? []).map(entry => entry.record);
-    setRows(previous => reset ? next : [...previous, ...next]);
+    setRows(previous => {
+      const next = new Map((reset ? [] : previous).map(row => [row.id, row]));
+      for (const entry of page.entries ?? []) {
+        if (entry.deleted) next.delete(entry.record.id);
+        else next.set(entry.record.id, entry.record);
+      }
+      return [...next.values()];
+    });
     setDatabase(page.databaseId);
     setRevision(page.nextRevision ?? '0');
     setHasMore(Boolean(page.hasMore));
@@ -54,7 +60,7 @@ export function StationDataPanel() {
         </tr>)}</tbody></table>
     </>}
     <p><button disabled={busy} onClick={() => void run(() => sync(true))}>LOAD LOGBOOK</button>{' '}
-      <button disabled={busy || !database} onClick={() => void run(() => sync(false))}>{hasMore ? 'NEXT PAGE' : 'SYNC NEW QSOs'}</button></p>
+      <button disabled={busy || !database} onClick={() => void run(() => sync(false))}>{hasMore ? 'NEXT PAGE' : 'SYNC QSO CHANGES'}</button></p>
     <table><thead><tr><th>UTC</th><th>Call</th><th>Mode</th><th>Band</th><th>RST S/R</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}><td>{new Date(Number(row.utcMilliseconds)).toISOString()}</td>
         <td>{row.call}</td><td>{row.submode || row.mode}</td><td>{row.band}</td><td>{row.sent}/{row.received}</td></tr>)}</tbody></table>

@@ -33,6 +33,7 @@ internal sealed partial class StationLogbookStore
             );
             """;
         schema.ExecuteNonQuery();
+        InitializeChanges(db);
         ImportLegacy(db, directory);
     }
 
@@ -67,6 +68,8 @@ internal sealed partial class StationLogbookStore
         lookup.Parameters.AddWithValue("$id", record.Id);
         if (lookup.ExecuteScalar() is byte[] payload)
         {
+            if (IsDeleted(db, transaction, record.Id))
+                throw new RpcException(new Status(StatusCode.AlreadyExists, "QSO ID was deleted; use a new ID for a new contact."));
             var prior = QsoRecord.Parser.ParseFrom(payload);
             if (!prior.Equals(record))
                 throw new RpcException(new Status(StatusCode.AlreadyExists, "QSO ID already contains different data."));
