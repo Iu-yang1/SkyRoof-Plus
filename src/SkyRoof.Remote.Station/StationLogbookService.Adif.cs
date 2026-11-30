@@ -6,7 +6,7 @@ namespace SkyRoof.Remote.Station;
 
 public sealed partial class StationLogbookService
 {
-    private static string FormatAdif(QsoRecord qso)
+    internal static string FormatAdif(QsoRecord qso)
     {
         var utc = DateTimeOffset.FromUnixTimeMilliseconds(qso.UtcMilliseconds);
         var entry = new AdifEntry

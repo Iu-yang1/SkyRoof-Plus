@@ -29,6 +29,10 @@ public sealed class NativeStationLogbook(StationDeviceBridge bridge) : StationLo
         return result;
     }
 
+    [Authorize(Roles = "Operator,Administrator")]
+    public override Task<QsoImportResult> ImportAdif(QsoImportRequest request, ServerCallContext context) =>
+        Client.ImportAdifAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
     public override Task<QsoSyncResult> Sync(QsoSyncRequest request, ServerCallContext context) =>
         Client.SyncAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
 }

@@ -282,6 +282,7 @@ service StationLogbook {
   rpc Search(QsoSearch) returns (QsoSearchResult);
   rpc Export(QsoSearch) returns (QsoAdif);
   rpc Sync(QsoSyncRequest) returns (QsoSyncResult);
+  rpc ImportAdif(QsoImportRequest) returns (QsoImportResult);
 }
 message QsoRecord {
   string id = 1;
@@ -320,6 +321,8 @@ message QsoSyncRequest { int64 after_revision = 1; int32 limit = 2; string datab
 message QsoSyncEntry { int64 revision = 1; QsoRecord record = 2; }
 message QsoSyncResult { repeated QsoSyncEntry entries = 1; int64 next_revision = 2; bool has_more = 3; string database_id = 4; }
 message QsoAdif { string content = 1; int32 count = 2; string next_before_id = 3; }
+message QsoImportRequest { string content = 1; string fallback_station_call = 2; }
+message QsoImportResult { int32 count = 1; }
 
 service StationAfc {
   rpc Open(AfcOpenRequest) returns (AfcSessionStatus);

@@ -9,6 +9,10 @@ internal static partial class StationDataEndpoints
     {
         MapRecorder(group);
         MapAfc(group);
+        group.MapPost("/logbook/import", (HttpContext c, StationDeviceBridge b) =>
+            PostAsync<QsoImportRequest>(c, true, async (r, t) =>
+                await new StationLogbook.StationLogbookClient(b.NativeChannel).ImportAdifAsync(r,
+                    deadline: DateTime.UtcNow.AddSeconds(60), cancellationToken: t)));
         group.MapPost("/passes", (HttpContext c, StationDeviceBridge b) =>
             PostAsync<PassSearchRequest>(c, false, async (r, t) =>
                 await new StationTracking.StationTrackingClient(b.NativeChannel).PlanPassesAsync(r,

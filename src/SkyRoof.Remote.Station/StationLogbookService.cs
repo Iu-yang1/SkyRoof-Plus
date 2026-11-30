@@ -21,6 +21,18 @@ public sealed partial class StationLogbookService : StationLogbook.StationLogboo
         lock (gate) return Task.FromResult(Store.Save(qso));
     }
 
+    public override Task<QsoImportResult> ImportAdif(QsoImportRequest request, ServerCallContext context)
+    {
+        try
+        {
+            var records = StationAdif.Parse(request.Content, request.FallbackStationCall).Select(Normalize).ToArray();
+            lock (gate) Store.Import(records, context.CancellationToken);
+            return Task.FromResult(new QsoImportResult { Count = records.Length });
+        }
+        catch (InvalidDataException error)
+        { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
+    }
+
     public override Task<QsoSyncResult> Sync(QsoSyncRequest request, ServerCallContext context)
     {
         lock (gate) return Task.FromResult(Store.Sync(request));
@@ -57,7 +69,7 @@ public sealed partial class StationLogbookService : StationLogbook.StationLogboo
     private List<QsoRecord> ReadPage(QsoSearch query, CancellationToken ct) =>
         Store.Search(query, PageSize(query), ct);
 
-    private static QsoRecord Normalize(QsoRecord request)
+    internal static QsoRecord Normalize(QsoRecord request)
     {
         var qso = request.Clone();
         if (!Guid.TryParseExact(qso.Id, "N", out _))
