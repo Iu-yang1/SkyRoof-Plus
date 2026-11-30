@@ -122,7 +122,8 @@ internal sealed class RemoteDockWorkspace : UserControl
         try
         {
             presentation.StoreDockingLayout(host);
-            Directory.CreateDirectory(Path.GetDirectoryName(layoutFile)!);
+            string? directory = Path.GetDirectoryName(layoutFile);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             File.WriteAllText(temporary, System.Text.Json.JsonSerializer.Serialize(presentation));
             File.Move(temporary, layoutFile, true);
         }

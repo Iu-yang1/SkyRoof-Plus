@@ -11,6 +11,7 @@ internal sealed partial class WavelogFixture : IAsyncDisposable
     private int posts;
     private int accepted;
     private int failNext = 1;
+    private int stopping;
     internal string Endpoint { get; }
     internal int Posts => Volatile.Read(ref posts);
     internal int Accepted => Volatile.Read(ref accepted);
@@ -33,7 +34,7 @@ internal sealed partial class WavelogFixture : IAsyncDisposable
         {
             HttpListenerContext context;
             try { context = await listener.GetContextAsync(); }
-            catch (HttpListenerException) when (!listener.IsListening) { return; }
+            catch (HttpListenerException) when (Volatile.Read(ref stopping) != 0 || !listener.IsListening) { return; }
             catch (ObjectDisposedException) { return; }
             try { await RespondAsync(context); }
             finally { context.Response.Close(); }
@@ -91,7 +92,9 @@ internal sealed partial class WavelogFixture : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        Interlocked.Exchange(ref stopping, 1);
         listener.Close();
-        await worker;
+        try { await worker; }
+        catch (HttpListenerException) when (Volatile.Read(ref stopping) != 0) { }
     }
 }

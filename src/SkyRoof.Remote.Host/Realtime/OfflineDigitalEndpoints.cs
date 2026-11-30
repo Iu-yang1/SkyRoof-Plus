@@ -25,7 +25,7 @@ internal static class OfflineDigitalEndpoints
             "FT4" => 290304,
             "FT8" or "MSK144" => 720000,
             "WSPR" => 5760000,
-            "Q65" => Q65Samples(config!),
+            "Q65" when config is not null => Q65Samples(config),
             _ => throw new InvalidDataException("Unknown offline digital mode.")
         };
         ConfigureBody(context, samples * 2L);
