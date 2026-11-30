@@ -31,6 +31,6 @@ export function LogbookTransfer({ busy, onRefresh, onRun, onStatus }: Props) {
     <label>Fallback station call <input value={fallback} onChange={e => setFallback(e.target.value.toUpperCase())} /></label>
     <button disabled={busy || !file} onClick={() => void onRun(importAdif)}>IMPORT ADIF</button>
     <button disabled={busy} onClick={() => void onRun(sync)}>SYNC WAVELOG</button>
-    <small>Uses Station configuration. New contacts only; existing contacts are not overwritten.</small>
+    <small>Uses Station configuration. Incremental additions only; use reconciliation for existing contacts and deletions.</small>
   </section>;
 }

@@ -14,6 +14,7 @@ internal sealed partial class StationIpcForm
     private void AddExternalLogControls(FlowLayoutPanel fields)
     {
         fields.Controls.Add(Row(ActionButton("SYNC WAVELOG", SynchronizeExternalAsync)));
+        AddReconcileControls(fields);
         fields.Controls.Add(Row(ActionButton("LOOKUP EXTERNAL LOGGER", ExternalLookupAsync),
             ActionButton("SEND SELECTED QSO TO LOGGER", ExternalSendAsync)));
         fields.Controls.Add(Row("TQSL", tqslExecutable, ActionButton("BROWSE TQSL", BrowseTqslAsync),

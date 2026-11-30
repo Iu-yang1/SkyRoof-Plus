@@ -3,7 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
-internal sealed class WavelogFixture : IAsyncDisposable
+internal sealed partial class WavelogFixture : IAsyncDisposable
 {
     internal const string Token = "wl2_fixture_only";
     private readonly HttpListener listener = new();
@@ -43,8 +43,14 @@ internal sealed class WavelogFixture : IAsyncDisposable
     private async Task RespondAsync(HttpListenerContext context)
     {
         var req = context.Request;
-        if (req.Headers["Authorization"] != "Bearer " + Token || req.Url?.AbsolutePath != "/index.php/api/v2/qso")
+        if (req.Headers["Authorization"] != "Bearer " + Token)
         { context.Response.StatusCode = 401; return; }
+        if (req.Url?.AbsolutePath == "/index.php/api/v2/qso/2")
+        { await RespondContactAsync(context); return; }
+        if (req.Url?.AbsolutePath != "/index.php/api/v2/qso")
+        { context.Response.StatusCode = 404; return; }
+        if (req.HttpMethod == "GET" && req.QueryString["format"] is null)
+        { await RespondSearchAsync(context); return; }
         object body;
         if (req.HttpMethod == "GET")
         {

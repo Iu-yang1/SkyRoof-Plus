@@ -35,8 +35,8 @@ internal sealed partial class StationIpcForm
             ["NAME"] = q.Name, ["STATE"] = q.State, ["NOTES"] = q.Notes
         };
         foreach (var field in fields) qsoFields[field.Key].Text = field.Value;
-        qslSent.Text = q.ExtraAdifFields.GetValueOrDefault("QSL_SENT") ?? "";
-        qslReceived.Text = q.ExtraAdifFields.GetValueOrDefault("QSL_RCVD") ?? "";
+        qslSent.Text = q.ExtraAdifFields.TryGetValue("QSL_SENT", out var sent) ? sent : "";
+        qslReceived.Text = q.ExtraAdifFields.TryGetValue("QSL_RCVD", out var received) ? received : "";
         qsoEditLabel.Text = "Editing " + q.Call + " · SAVE QSO commits changes";
         return Task.CompletedTask;
     }
@@ -77,6 +77,7 @@ internal sealed partial class StationIpcForm
         try
         {
             await client.MutateQsoAsync(new QsoMutationRequest { Expected = original, Delete = true }, lifetime.Token);
+            reconcileLocal.Text = original.Id;
             await NewQsoAsync();
         }
         finally { qsoBusy = false; }

@@ -1,6 +1,7 @@
 import { useState, useContext, useRef, type FormEvent } from 'react';
 import { DeviceHubContext, type DeviceReadback } from './host';
 import { LogbookTransfer } from './LogbookTransfer';
+import { WavelogReconcilePanel } from './WavelogReconcilePanel';
 import { LogbookEditor, type QsoRecordDto } from './LogbookEditor';
 import { stationApi } from './stationApi';
 
@@ -19,6 +20,7 @@ export function LogbookActions() {
   const [records, setRecords] = useState<Record[]>([]);
   const [cursor, setCursor] = useState('');
   const [editing, setEditing] = useState<Record | null>(null);
+  const [reconcileId, setReconcileId] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [id, setId] = useState(newId);
@@ -88,7 +90,7 @@ export function LogbookActions() {
     <button disabled={busy} onClick={() => void run(() => search(false))}>SEARCH</button>
     <button disabled={busy || !cursor} onClick={() => void run(() => search(true))}>NEXT PAGE</button>
     <button disabled={busy} onClick={() => void run(exportPage)}>EXPORT ADIF</button>
-    <table><thead><tr><th>UTC</th><th>Call</th><th>Mode</th><th>Band</th></tr></thead><tbody>{records.map(r => <tr key={r.id}><td>{new Date(Number(r.utcMilliseconds)).toISOString()}</td><td>{r.call}</td><td>{r.mode}</td><td>{r.band}</td><td><button disabled={busy} onClick={() => setEditing(r)}>EDIT</button></td></tr>)}</tbody></table>
+    <table><thead><tr><th>UTC</th><th>Call</th><th>Mode</th><th>Band</th></tr></thead><tbody>{records.map(r => <tr key={r.id}><td>{new Date(Number(r.utcMilliseconds)).toISOString()}</td><td>{r.call}</td><td>{r.mode}</td><td>{r.band}</td><td><button disabled={busy} onClick={() => setEditing(r)}>EDIT</button> <button disabled={busy} onClick={() => setReconcileId(r.id)}>RECONCILE</button></td></tr>)}</tbody></table>
     <details><summary>NEW QSO</summary><form ref={form} onSubmit={e => void save(e)}>
       <label>UTC <input type="datetime-local" step="1" value={new Date(utc).toISOString().slice(0, 19)} onChange={e => { const ms = Date.parse(e.target.value + 'Z'); if (Number.isFinite(ms)) setUtc(ms); }} required /></label>
       {['stationCall','myGrid','call','grid','mode','submode','band','satellite','propagation','sent','received','name','state','notes'].map(key => <label key={key}>{key}<input name={key} required={['stationCall','call','mode','band'].includes(key)}/></label>)}
@@ -101,8 +103,9 @@ export function LogbookActions() {
     {editing && <LogbookEditor key={editing.id} original={editing} busy={busy} onClose={() => setEditing(null)}
       onCommit={(replacement, remove) => run(async () => {
         await stationApi('logbook/mutate', { expected: editing, ...(remove ? { delete: true } : { replacement }) });
-        setEditing(null); await search(false); setStatus(remove ? 'QSO deleted' : 'QSO updated');
+        setReconcileId(editing.id); setEditing(null); await search(false); setStatus(remove ? 'QSO deleted' : 'QSO updated');
       })} />}
+    <WavelogReconcilePanel key={reconcileId} selectedId={reconcileId} busy={busy} onRun={run} onRefresh={() => search(false)} />
     <LogbookTransfer busy={busy} onRefresh={() => search(false)} onRun={run} onStatus={setStatus} />
     <p role="status">{status}</p>
   </section>;

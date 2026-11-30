@@ -42,8 +42,12 @@ internal sealed partial class WavelogReconciler
             fields = actual;
         }
         if (!replacement.Equals(local)) store.Mutate(local, replacement);
-        else if (!store.ReadSnapshot(local.Id).Record.Equals(local) || store.ReadSnapshot(local.Id).Deleted)
-            throw new InvalidDataException("Station changed during remote reconciliation; reload.");
+        else
+        {
+            var latest = store.ReadSnapshot(local.Id);
+            if (!latest.Record.Equals(local) || latest.Deleted)
+                throw new InvalidDataException("Station changed during remote reconciliation; reload.");
+        }
         store.WriteLink(settings.Peer, local.Id, result.RemoteId, fields);
         result.State = "synchronized";
         result.Detail = "Common baseline committed; non-exposed fields remain unchanged.";

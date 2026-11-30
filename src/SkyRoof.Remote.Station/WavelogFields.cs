@@ -61,7 +61,7 @@ internal static partial class WavelogFields
         {
             string name = key.ToUpperInvariant();
             string field = record.ExtraAdifFields.TryGetValue(name, out string? value) ? value : "";
-            if (key is "qslsdate" or "qslrdate" && DateTime.TryParseExact(field, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            if ((key is "qslsdate" or "qslrdate") && DateTime.TryParseExact(field, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
                 field = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             fields[key] = field;
         }
