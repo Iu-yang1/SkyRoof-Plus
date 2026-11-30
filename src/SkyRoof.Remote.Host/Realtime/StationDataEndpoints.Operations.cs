@@ -9,6 +9,7 @@ internal static partial class StationDataEndpoints
     {
         MapRecorder(group);
         MapAfc(group);
+        MapSchedule(group);
         group.MapPost("/logbook/external-sync", (HttpContext c, StationDeviceBridge b) =>
             PostAsync<ExternalLogSyncRequest>(c, true, async (r, t) =>
                 await new StationLogbook.StationLogbookClient(b.NativeChannel).SyncExternalAsync(r,

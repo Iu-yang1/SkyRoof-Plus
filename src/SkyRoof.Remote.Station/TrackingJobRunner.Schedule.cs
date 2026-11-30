@@ -1,0 +1,119 @@
+using Grpc.Core;
+using SkyRoof.Remote.Ipc;
+
+namespace SkyRoof.Remote.Station;
+
+public sealed partial class TrackingJobRunner
+{
+    private PassSchedulePlan? schedule;
+    private PassScheduleStatus scheduleStatus = new() { Phase = "idle" };
+
+    public async Task<PassScheduleStatus> StartScheduleAsync(PassSchedulePlan plan, CancellationToken ct)
+    {
+        if (plan.Passes.Count == 0 || plan.Passes.Select(p => p.Id).Distinct().Count() != plan.Passes.Count)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Schedule requires unique pass IDs."));
+        foreach (var pass in plan.Passes)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (pass.Id.Length == 0 || pass.Tracking is null || pass.EndUtcMs <= pass.StartUtcMs ||
+                pass.StartUtcMs < 0 || pass.EndUtcMs > 253402300799999)
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid scheduled pass."));
+            Validate(new TrackingJobStart { Tracking = pass.Tracking, IntervalMilliseconds = 1000 });
+        }
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EndScheduleLockedAsync(ct);
+            await ClearTrackingLockedAsync(ct);
+            store.Clear();
+            schedule = plan.Clone();
+            scheduleStatus = new PassScheduleStatus { Id = Guid.NewGuid().ToString("N"), Running = true, Phase = "waiting" };
+            scheduleStatus.Passes.AddRange(schedule.Passes);
+            return scheduleStatus.Clone();
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<PassScheduleStatus> GetScheduleAsync(CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try { return scheduleStatus.Clone(); }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<PassScheduleStatus> StopScheduleAsync(string id, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            if (id == scheduleStatus.Id) await EndScheduleLockedAsync(ct);
+            return scheduleStatus.Clone();
+        }
+        finally { _gate.Release(); }
+    }
+
+    private async Task EndScheduleLockedAsync(CancellationToken ct)
+    {
+        if (schedule is null) return;
+        await ClearTrackingLockedAsync(ct);
+        schedule = null;
+        scheduleStatus.Running = false;
+        scheduleStatus.Phase = "stopped";
+        scheduleStatus.ActivePassId = "";
+    }
+
+    private async Task ClearTrackingLockedAsync(CancellationToken ct)
+    {
+        if (scheduleStatus.RecordingId.Length > 0)
+        {
+            await recorder.EndAsync(ct, expectedId: scheduleStatus.RecordingId);
+            scheduleStatus.RecordingId = "";
+        }
+        _request = null;
+        _afc = null;
+        _pointingJob = null;
+        _status.Running = false;
+        _status.Phase = "stopped";
+        if (_rotatorNeedsStop) await StopRotatorAsync(ct);
+    }
+
+    private async Task TickScheduleAsync(CancellationToken ct)
+    {
+        if (schedule is null) return;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var active = schedule.Passes.FirstOrDefault(p => p.Id == scheduleStatus.ActivePassId);
+        var target = PassScheduleSelection.Choose(schedule, now, active?.Id ?? "");
+        if (target?.Id == active?.Id && target is not null) return;
+        try
+        {
+            if (active is not null) await ClearTrackingLockedAsync(ct);
+            scheduleStatus.ActivePassId = "";
+            if (target is null)
+            {
+                scheduleStatus.Phase = schedule.Passes.Any(p => p.EndUtcMs > now) ? "waiting" : "completed";
+                if (scheduleStatus.Phase == "completed") { schedule = null; scheduleStatus.Running = false; }
+                return;
+            }
+            Activate(Guid.NewGuid().ToString("N"), new TrackingJobStart
+            { Tracking = target.Tracking, IntervalMilliseconds = 1000 });
+            scheduleStatus.ActivePassId = target.Id;
+            scheduleStatus.Phase = "tracking";
+            scheduleStatus.Detail = "";
+            if (target.RecordAudio)
+            {
+                try
+                {
+                    var recording = await recorder.BeginAsync(StationSignalKind.StationSignalRxAudio, false, ct);
+                    scheduleStatus.RecordingId = recording.Id;
+                }
+                catch (RpcException error) { scheduleStatus.Detail = "Recording: " + error.Status.Detail; }
+            }
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested)
+        {
+            scheduleStatus.Phase = "device-error";
+            scheduleStatus.Detail = error.Message;
+            logger.LogWarning(error, "Scheduled pass transition failed");
+        }
+    }
+}

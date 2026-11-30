@@ -8,6 +8,14 @@ public sealed class NativeStationTrackingJobs(StationDeviceBridge bridge) : Stat
 {
     private StationTrackingJobs.StationTrackingJobsClient Client => new(bridge.NativeChannel);
     [Authorize(Roles = "Operator,Administrator")]
+    public override Task<PassScheduleStatus> StartSchedule(PassSchedulePlan request, ServerCallContext context) =>
+        Client.StartScheduleAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+    public override Task<PassScheduleStatus> GetSchedule(TrackingJobQuery request, ServerCallContext context) =>
+        Client.GetScheduleAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+    [Authorize(Roles = "Operator,Administrator")]
+    public override Task<PassScheduleStatus> StopSchedule(TrackingJobStop request, ServerCallContext context) =>
+        Client.StopScheduleAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+    [Authorize(Roles = "Operator,Administrator")]
     public override async Task<TrackingJobStatus> Start(TrackingJobStart request, ServerCallContext context)
     {
         using var call = Client.StartAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken);

@@ -87,6 +87,9 @@ service StationTrackingJobs {
   rpc Stop(TrackingJobStop) returns (TrackingJobStatus);
   rpc PredictAt(TrackingJobPredictionRequest) returns (TrackingSnapshot);
   rpc Tune(TrackingJobTune) returns (TrackingJobStatus);
+  rpc StartSchedule(PassSchedulePlan) returns (PassScheduleStatus);
+  rpc GetSchedule(TrackingJobQuery) returns (PassScheduleStatus);
+  rpc StopSchedule(TrackingJobStop) returns (PassScheduleStatus);
 }
 message TrackingJobStart {
   TrackingRequest tracking = 1;
@@ -94,6 +97,28 @@ message TrackingJobStart {
   bool resume_after_restart = 3;
 }
 message TrackingJobQuery {}
+message ScheduledPass {
+  string id = 1;
+  string label = 2;
+  int64 start_utc_ms = 3;
+  int64 end_utc_ms = 4;
+  int32 priority = 5;
+  TrackingRequest tracking = 6;
+  bool record_audio = 7;
+}
+message PassSchedulePlan {
+  repeated ScheduledPass passes = 1;
+  bool finish_current = 2;
+}
+message PassScheduleStatus {
+  string id = 1;
+  bool running = 2;
+  string active_pass_id = 3;
+  string phase = 4;
+  string detail = 5;
+  repeated ScheduledPass passes = 6;
+  string recording_id = 7;
+}
 message TrackingJobTune {
   string job_id = 1;
   optional double transponder_offset_hz = 2;

@@ -149,6 +149,7 @@ internal sealed partial class StationIpcForm : Form
             {
                 var job = await client.TrackingAsync(lifetime.Token);
                 if (!IsDisposed) ShowTrackingJob(job);
+                await RefreshScheduleAsync();
             });
         }
         finally { refreshing = false; }

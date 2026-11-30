@@ -35,7 +35,11 @@ public sealed partial class TrackingJobRunner
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 await _gate.WaitAsync(stoppingToken);
-                try { await TickAsync(stoppingToken); }
+                try
+                {
+                    await TickScheduleAsync(stoppingToken);
+                    await TickAsync(stoppingToken);
+                }
                 finally { _gate.Release(); }
             }
         }

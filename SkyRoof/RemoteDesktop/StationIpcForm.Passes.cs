@@ -18,6 +18,7 @@ internal sealed partial class StationIpcForm
         var toolbar = Row("START UTC", passStart, "Hours", passHours,
             ActionButton("NOW", PassNowAsync), ActionButton("FIND PASSES", FindPassesAsync),
             ActionButton("CANCEL", () => StopStream(passSearch)), commonMoon);
+        AddScheduleControls(toolbar);
         toolbar.Dock = DockStyle.Top;
         toolbar.WrapContents = true;
         foreach (var column in new[] { "AOS UTC", "LOS UTC", "Peak UTC", "Max EL°", "Backend" })
@@ -59,7 +60,7 @@ internal sealed partial class StationIpcForm
                 EndUtcMilliseconds = utc.AddHours((double)passHours.Value).ToUnixTimeMilliseconds(),
                 CommonMoonVisibility = commonMoon.Checked
             }, source.Token);
-            if (!IsDisposed) ShowPasses(result);
+            if (!IsDisposed) { plannedTracking = request.Clone(); ShowPasses(result); }
         }
         finally { passSearch = null; }
     }

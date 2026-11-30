@@ -5,7 +5,7 @@ using SkyRoof.Remote.Ipc;
 namespace SkyRoof.Remote.Station;
 
 public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceControlForwarder device,
-    TrackingJobStore store, ILogger<TrackingJobRunner> logger) : BackgroundService
+    TrackingJobStore store, ILogger<TrackingJobRunner> logger, StationRecordingWorker recorder) : BackgroundService
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private TrackingJobStart? _request;
@@ -21,6 +21,7 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
         await _gate.WaitAsync(ct);
         try
         {
+            await EndScheduleLockedAsync(ct);
             if (_rotatorNeedsStop) await StopRotatorAsync(ct);
             var id = Guid.NewGuid().ToString("N");
             if (request.ResumeAfterRestart) store.Save(id, request);
@@ -44,6 +45,7 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
         try
         {
             if (jobId != _status.JobId) return Snapshot();
+            await EndScheduleLockedAsync(ct);
             store.Clear();
             _request = null;
             _afc = null;

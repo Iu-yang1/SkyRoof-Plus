@@ -55,6 +55,9 @@ internal interface IStationClient : IDisposable
     Task<GroundTrackResult> GroundTrackAsync(GroundTrackRequest request, CancellationToken token);
     Task<PassSearchResult> PlanPassesAsync(PassSearchRequest request, CancellationToken token);
     Task<TrackingSnapshot> PredictAsync(TrackingRequest request, CancellationToken token);
+    Task<PassScheduleStatus> StartScheduleAsync(PassSchedulePlan request, CancellationToken token);
+    Task<PassScheduleStatus> GetScheduleAsync(CancellationToken token);
+    Task<PassScheduleStatus> StopScheduleAsync(string id, CancellationToken token);
     Task<TrackingJobStatus> StartTrackingAsync(TrackingRequest request, bool resume, CancellationToken token);
     Task<TrackingJobStatus> TuneTrackingAsync(TrackingJobTune request, CancellationToken token);
     Task<TrackingJobStatus> StopTrackingAsync(string jobId, CancellationToken token);

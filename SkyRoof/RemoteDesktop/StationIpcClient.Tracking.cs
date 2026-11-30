@@ -16,6 +16,13 @@ internal sealed partial class StationIpcClient
     public Task<TrackingSnapshot> PredictAsync(TrackingRequest request, CancellationToken token) =>
         predictor.PredictAsync(request, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token).ResponseAsync;
 
+    public Task<PassScheduleStatus> StartScheduleAsync(PassSchedulePlan request, CancellationToken token) =>
+        tracking.StartScheduleAsync(request, deadline: DateTime.UtcNow.AddMinutes(2), cancellationToken: token).ResponseAsync;
+    public Task<PassScheduleStatus> GetScheduleAsync(CancellationToken token) =>
+        tracking.GetScheduleAsync(new(), deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: token).ResponseAsync;
+    public Task<PassScheduleStatus> StopScheduleAsync(string id, CancellationToken token) =>
+        tracking.StopScheduleAsync(new TrackingJobStop { JobId = id }, deadline: DateTime.UtcNow.AddSeconds(30), cancellationToken: token).ResponseAsync;
+
     public Task<TrackingJobStatus> StartTrackingAsync(TrackingRequest request, bool resume, CancellationToken token) =>
         tracking.StartAsync(new TrackingJobStart { Tracking = request, IntervalMilliseconds = 1000, ResumeAfterRestart = resume },
             deadline: DateTime.UtcNow.AddSeconds(12), cancellationToken: token).ResponseAsync;
