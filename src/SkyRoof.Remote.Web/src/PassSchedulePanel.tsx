@@ -14,6 +14,8 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
   const [record, setRecord] = useState('off');
   const [policy, setPolicy] = useState('finish');
   const [hysteresis, setHysteresis] = useState(2);
+  const [preselect, setPreselect] = useState(false);
+  const [preposition, setPreposition] = useState(false);
   const [resume, setResume] = useState(false);
   const [status, setStatus] = useState<Status>({});
   const [error, setError] = useState('');
@@ -44,7 +46,7 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
     setBusy(true); setError('');
     try {
       setStatus(await stationApi<Status>('schedule/' + (start ? 'start' : 'stop'),
-        start ? { passes: entries, finishCurrent: policy === 'finish', highestElevation: policy === 'elevation', elevationHysteresisDegrees: hysteresis, resumeAfterRestart: resume } : { jobId: status.id }));
+        start ? { passes: entries, finishCurrent: policy === 'finish', highestElevation: policy === 'elevation', elevationHysteresisDegrees: hysteresis, resumeAfterRestart: resume, preselectRadio: preselect, prepositionRotator: preposition } : { jobId: status.id }));
     } catch (e) { setError(String(e)); }
     finally { setBusy(false); }
   }
@@ -57,6 +59,8 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
       <option value="elevation">Highest elevation</option></select></label>
     <label>Hysteresis ° <input type="number" min="0" step="0.1" value={hysteresis} onChange={e => setHysteresis(Number(e.target.value))}/></label>
     <label><input type="checkbox" checked={resume} onChange={e => setResume(e.target.checked)}/>Resume after Station restart</label>
+    <label><input type="checkbox" checked={preselect} onChange={e => setPreselect(e.target.checked)}/>Preselect radio</label>
+    <label><input type="checkbox" checked={preposition} onChange={e => setPreposition(e.target.checked)}/>Preposition 60 s</label>
     {planned?.passes.map(p => <div key={p.aosUtcMilliseconds}>
       {planned.label} · {utc(p.aosUtcMilliseconds)} – {utc(p.losUtcMilliseconds)}
       <button onClick={() => queue(p)}>QUEUE PASS</button>

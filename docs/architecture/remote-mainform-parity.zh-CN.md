@@ -56,3 +56,5 @@ DIGITAL / TELEMETRY → TELEMETRY MEDIA HISTORY 使用 AUTO QSO 页已认证、�
 RemoteClient 的启动登录不再要求在 AUTO QSO 重复填写同一 token；Web Host 认证失败不会使已验证的 gRPC 工作台退出，仍可手动连接。凭据不写入 profile。不同 Web origin 仅使用已选配置，实际实例不匹配时不启用 HTTP 业务。
 
 过境队列及卫星组支持 Off/AF/通道化 CF32 IQ 三种录音策略，沿用站端录音任务 ID 与 LOS 停止机制。旧 `record_audio` 字段保持兼容；`record_iq` 为增量字段，互斥校验避免同一任务歧义。E2E 验证选中 IQ 过境后启动正确录音类型并在停止调度后释放录音任务。
+
+调度新增可独立启用的空闲期预选、60 秒 AOS 预定位（仅目标已启用旋转器跟踪时），与旧计划默认关闭的协议行为兼容。预选在刚开启调度时立即进行，过境结束后等待 30 秒；Device 在命令锁内遇到 TX 时延后预选，不改变正在发射的频率。预定位使用 AOS 预测方位仰角，STOP 在站端撤销本队列后续自动旋转；不提前启动录音。尚需模拟/实机验证机械动作及实际设备时序。

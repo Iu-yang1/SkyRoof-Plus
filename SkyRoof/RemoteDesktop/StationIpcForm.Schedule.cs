@@ -12,6 +12,8 @@ internal sealed partial class StationIpcForm
     private readonly ComboBox schedulePolicy = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     private readonly NumericUpDown elevationHysteresis = new() { DecimalPlaces = 1, Maximum = 180, Value = 2, Width = 65 };
     private readonly CheckBox scheduleResume = new() { Text = "Resume after restart", AutoSize = true };
+    private readonly CheckBox schedulePreselect = new() { Text = "Preselect radio", AutoSize = true };
+    private readonly CheckBox schedulePreposition = new() { Text = "Preposition 60 s", AutoSize = true };
     private string scheduleId = "";
 
     private void AddScheduleControls(FlowLayoutPanel toolbar)
@@ -23,6 +25,7 @@ internal sealed partial class StationIpcForm
         toolbar.Controls.Add(Row("Priority", schedulePriority, scheduleRecord, schedulePolicy, "Hysteresis °", elevationHysteresis, scheduleResume,
             ActionButton("QUEUE PASS", QueuePassAsync), ActionButton("CLEAR QUEUE", ClearScheduleAsync),
             ActionButton("START SCHEDULE", StartScheduleAsync), ActionButton("STOP SCHEDULE", StopScheduleAsync)));
+        toolbar.Controls.Add(Row(schedulePreselect, schedulePreposition));
         toolbar.Controls.Add(scheduleStatusLabel);
     }
 
@@ -57,6 +60,8 @@ internal sealed partial class StationIpcForm
         draftSchedule.HighestElevation = schedulePolicy.SelectedIndex == 2;
         draftSchedule.ElevationHysteresisDegrees = (double)elevationHysteresis.Value;
         draftSchedule.ResumeAfterRestart = scheduleResume.Checked;
+        draftSchedule.PreselectRadio = schedulePreselect.Checked;
+        draftSchedule.PrepositionRotator = schedulePreposition.Checked;
         ShowSchedule(await client.StartScheduleAsync(draftSchedule, lifetime.Token));
     }
 

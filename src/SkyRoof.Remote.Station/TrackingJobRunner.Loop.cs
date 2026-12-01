@@ -57,7 +57,7 @@ public sealed partial class TrackingJobRunner
     {
         if (_request is null)
         {
-            if (_rotatorNeedsStop)
+            if (_rotatorNeedsStop && scheduleStatus.PrepositionedPassId.Length == 0)
             {
                 try { await StopRotatorAsync(ct); _status.Error = ""; }
                 catch (RpcException ex) { _status.Error = ex.Status.Detail; }

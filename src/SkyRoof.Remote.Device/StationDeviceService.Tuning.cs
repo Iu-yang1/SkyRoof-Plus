@@ -44,6 +44,8 @@ public sealed partial class StationDeviceService
         if (command.FrequencyHz < 0 || command.TxFrequencyHz < 0 ||
             (command.FrequencyHz == 0 && command.TxFrequencyHz == 0))
             throw new ArgumentException("Invalid tracking frequencies.");
+        if (command.RequireRx && (_owner is not null || _cwActive is not null || await cat.ReadPttAsync(ct)))
+            return ("preselection-deferred-tx", false);
         if (cat is NativeIcomCatBackend native) await native.RefreshDuplexAsync(ct);
         if (!cat.SupportsDuplexFrequencies && command.FrequencyHz > 0 && command.TxFrequencyHz > 0 &&
             command.TxFrequencyHz != command.FrequencyHz)

@@ -22,6 +22,8 @@ public sealed partial class TrackingJobRunner
         await _gate.WaitAsync(CancellationToken.None);
         try
         {
+            if (schedule is not null && (jobId == scheduleStatus.Id || scheduleStatus.Running && jobId == _status.JobId))
+                return await CommitPointingStopAsync();
             if (_request is null || _status.JobId != jobId || !_request.Tracking.PointRotator)
                 return immediate ?? await SendStopAsync(CancellationToken.None);
             return await CommitPointingStopAsync();
@@ -31,9 +33,12 @@ public sealed partial class TrackingJobRunner
 
     private async Task<RotatorPosition> CommitPointingStopAsync()
     {
-        var updated = _request?.Clone() ?? throw new InvalidOperationException("Tracking job unavailable.");
-        updated.Tracking.PointRotator = false;
-        _request = updated;
+        var updated = _request?.Clone();
+        if (updated is not null)
+        {
+            updated.Tracking.PointRotator = false;
+            _request = updated;
+        }
         _pointingJob = null;
         _rotatorNeedsStop = true;
         RotatorPosition final;
@@ -43,11 +48,13 @@ public sealed partial class TrackingJobRunner
             {
                 // An urgent STOP must not be undone by a subsequent scheduled pass.
                 foreach (var pass in schedule.Passes) pass.Tracking.PointRotator = false;
+                schedule.PrepositionRotator = false;
+                scheduleStatus.PrepositionedPassId = "";
                 scheduleStatus.Passes.Clear();
                 scheduleStatus.Passes.AddRange(schedule.Passes);
                 if (schedule.ResumeAfterRestart) store.SaveSchedule(scheduleStatus.Id, schedule);
             }
-            else if (updated.ResumeAfterRestart) store.Save(_status.JobId, updated);
+            else if (updated?.ResumeAfterRestart == true) store.Save(_status.JobId, updated);
         }
         finally
         {

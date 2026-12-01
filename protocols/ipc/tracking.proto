@@ -117,6 +117,8 @@ message PassSchedulePlan {
   bool resume_after_restart = 3;
   bool highest_elevation = 4;
   optional double elevation_hysteresis_degrees = 5;
+  bool preselect_radio = 6;
+  bool preposition_rotator = 7;
 }
 message PassScheduleStatus {
   string id = 1;
@@ -127,6 +129,8 @@ message PassScheduleStatus {
   repeated ScheduledPass passes = 6;
   string recording_id = 7;
   bool resume_after_restart = 8;
+  string preselected_pass_id = 9;
+  string prepositioned_pass_id = 10;
 }
 message TrackingJobTune {
   string job_id = 1;

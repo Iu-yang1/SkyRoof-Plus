@@ -47,6 +47,8 @@ public sealed partial class TrackingJobRunner
     {
         schedule = plan.Clone();
         nextElevationSelection = 0;
+        lastScheduleLos = null;
+        nextPreparationAttempt = 0;
         scheduleStatus = new PassScheduleStatus { Id = id, Running = true, Phase = "waiting",
             ResumeAfterRestart = plan.ResumeAfterRestart };
         scheduleStatus.Passes.AddRange(schedule.Passes);
@@ -78,6 +80,8 @@ public sealed partial class TrackingJobRunner
         scheduleStatus.Running = false;
         scheduleStatus.Phase = "stopped";
         scheduleStatus.ActivePassId = "";
+        scheduleStatus.PreselectedPassId = "";
+        scheduleStatus.PrepositionedPassId = "";
         try { await ClearTrackingLockedAsync(ct); }
         catch (RpcException error) { scheduleStatus.Detail = error.Status.Detail; }
     }
@@ -115,14 +119,32 @@ public sealed partial class TrackingJobRunner
                 return tracking.Calculate(request).ElevationDegrees;
             });
             if (target?.Id == active?.Id && target is not null) return;
-            if (active is not null || _rotatorNeedsStop) await ClearTrackingLockedAsync(ct);
+            if (active is not null)
+            {
+                lastScheduleLos = active.EndUtcMs;
+                await ClearTrackingLockedAsync(ct);
+                scheduleStatus.PreselectedPassId = "";
+                scheduleStatus.PrepositionedPassId = "";
+            }
+            else if (_rotatorNeedsStop && scheduleStatus.PrepositionedPassId.Length == 0)
+                await ClearTrackingLockedAsync(ct);
             scheduleStatus.ActivePassId = "";
             if (target is null)
             {
                 scheduleStatus.Phase = schedule.Passes.Any(p => p.EndUtcMs > now) ? "waiting" : "completed";
-                if (scheduleStatus.Phase == "completed") { store.Clear(); schedule = null; scheduleStatus.Running = false; }
+                if (scheduleStatus.Phase == "completed")
+                {
+                    await ClearTrackingLockedAsync(ct);
+                    store.Clear(); schedule = null; scheduleStatus.Running = false;
+                    scheduleStatus.PreselectedPassId = ""; scheduleStatus.PrepositionedPassId = "";
+                }
+                else await PrepareNextPassAsync(now, ct);
                 return;
             }
+            if (_rotatorNeedsStop && scheduleStatus.PrepositionedPassId != target.Id)
+                await ClearTrackingLockedAsync(ct);
+            scheduleStatus.PreselectedPassId = "";
+            scheduleStatus.PrepositionedPassId = "";
             Activate(Guid.NewGuid().ToString("N"), new TrackingJobStart
             { Tracking = target.Tracking, IntervalMilliseconds = 1000 });
             scheduleStatus.ActivePassId = target.Id;

@@ -43,6 +43,7 @@ message DeviceCommand {
   int64 afc_rx_correction_hz = 8;
   int64 afc_hold_correction_hz = 9;
   bool dualwatch_enabled = 10;
+  bool require_rx = 11; // idle pass preselection must not retune an active TX
 }
 
 message DeviceReadbackRequest {}
