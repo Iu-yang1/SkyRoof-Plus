@@ -14,7 +14,7 @@ namespace SkyRoof
 {
   public partial class MainForm : Form
   {
-    internal Context ctx = new();
+    internal readonly Context ctx;
     private RotatorControlCard? RotatorControlCard;
     private ToolStripControlHost? RotatorControlHost;
     private ToolStripDropDown? RotatorControlPopup;
@@ -104,7 +104,9 @@ namespace SkyRoof
 
     public MainForm()
     {
-      legacyRuntime = new(ctx.Runtime, CreateRuntimeBindings());
+      var runtime = new StationRuntimeState();
+      ctx = new Context(runtime);
+      legacyRuntime = new(runtime, CreateRuntimeBindings());
       InitializeComponent();
       ConfigureCwConsoleMenuItem();
       ConfigureSstvConsoleMenuItem();

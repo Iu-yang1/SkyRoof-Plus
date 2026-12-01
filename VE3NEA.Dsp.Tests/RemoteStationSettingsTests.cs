@@ -80,6 +80,28 @@ public sealed class RemoteStationSettingsTests
     }
 
     [Fact]
+    public void PersistentConfigurationRejectsStaleDesktopOrWebEdits()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "skyroof-config-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string path = Path.Combine(root, "supervisor.json");
+            const string original = """{"Processes":[{"Name":"Device","Executable":"dotnet","Environment":{"SKYROOF_CAT_PORT":"4532"}}]}""";
+            File.WriteAllText(path, original);
+            string revision = StationConfigurationFile.Revision(original);
+            var document = StationConfigurationFile.Parse(original);
+            StationConfigurationFields.SetEnvironment(document, "Device", "SKYROOF_CAT_PORT", "4533");
+            StationConfigurationFile.Save(path, revision, document);
+            var saved = StationConfigurationFile.Parse(File.ReadAllText(path));
+            Assert.Equal("4533", StationConfigurationFields.ReadEnvironment(saved, "Device")["SKYROOF_CAT_PORT"]?.GetValue<string>());
+            Assert.Equal("dotnet", saved["Processes"]?[0]?["Executable"]?.GetValue<string>());
+            Assert.Throws<StationConfigurationConflictException>(() => StationConfigurationFile.Save(path, revision, document));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void HostKestrelSettingsCanBeEdited()
     {
         Assert.True(StationConfigurationFields.IsEditableKey("Host", "Kestrel__Endpoints__Native__Url"));

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace SkyRoof.RemoteDesktop;
@@ -21,7 +20,7 @@ internal sealed partial class StationConfigurationEditor : Form
         this.stationPipe = stationPipe;
         path = Path.GetFullPath(file);
         original = File.ReadAllText(path);
-        document = JsonNode.Parse(original)?.AsObject() ?? throw new InvalidDataException("Invalid supervisor JSON.");
+        document = StationConfigurationFile.Parse(original);
         var processes = document["Processes"]?.AsArray() ?? throw new InvalidDataException("Missing Processes.");
         var names = processes.Select(p => p?["Name"]?.GetValue<string>() ?? "").ToArray();
         if (names.Length != 5 || !names.ToHashSet().SetEquals(new[] { "Device", "Station", "Media", "Dsp", "Host" }))
@@ -105,21 +104,9 @@ internal sealed partial class StationConfigurationEditor : Form
 
     private void Save()
     {
-        if (!string.Equals(File.ReadAllText(path), original, StringComparison.Ordinal))
-            throw new IOException("Configuration changed on disk. Reopen to avoid overwriting another edit.");
-        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(file, document, new JsonSerializerOptions { WriteIndented = true });
-                file.Flush(true);
-            }
-            File.Replace(temporary, path, null);
-            DialogResult = DialogResult.OK;
-            Close();
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        StationConfigurationFile.Save(path, StationConfigurationFile.Revision(original), document);
+        DialogResult = DialogResult.OK;
+        Close();
     }
 
     private static FlowLayoutPanel Row(params object[] items)

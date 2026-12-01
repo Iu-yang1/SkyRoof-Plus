@@ -12,7 +12,11 @@ namespace SkyRoof
     internal readonly Font AwesomeFont14 = FontAwesomeFactory.Create(14);
     internal readonly PaletteManager PaletteManager = new PaletteManager();
 
-    internal StationRuntimeState Runtime { get; } = new();
+    internal StationRuntimeState Runtime { get; }
+
+    public Context() : this(new StationRuntimeState()) { }
+
+    internal Context(StationRuntimeState runtime) => Runtime = runtime;
 
     // main form
     public MainForm MainForm;

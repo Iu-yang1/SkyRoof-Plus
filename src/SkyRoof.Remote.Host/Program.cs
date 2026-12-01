@@ -108,6 +108,7 @@ app.MapGet("/api/v1/station", (System.Security.Claims.ClaimsPrincipal principal)
     .RequireAuthorization();
 app.MapStationAuth();
 app.MapStationAdministration();
+app.MapHardwareConfiguration();
 app.MapLiveAudioStream();
 app.MapLiveRtcRx();
 app.MapMediaStatus();

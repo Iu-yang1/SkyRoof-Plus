@@ -25,6 +25,17 @@ public sealed class StationRuntimeBoundaryTests
     }
 
     [Fact]
+    public void PresentationCanBindExistingRuntimeWithoutCreatingAnotherDeviceOwner()
+    {
+        var runtime = new StationRuntimeState();
+        var presentation = new Context(runtime);
+        Assert.Same(runtime, presentation.Runtime);
+        Assert.Same(runtime.CatControl, presentation.CatControl);
+        Assert.Same(runtime.Settings, presentation.Settings);
+        Assert.Same(runtime.AutoSelector, presentation.AutoSelector);
+    }
+
+    [Fact]
     public void RecordingMetadataUsesValueSnapshotWithoutDesktop()
     {
         var events = new RecordingEvents();

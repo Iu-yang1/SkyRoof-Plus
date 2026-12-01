@@ -82,7 +82,7 @@ public sealed partial class ManagedProcessSupervisor(
         }
     }
 
-    private static Process Launch(ManagedProcessSpec spec)
+    private Process Launch(ManagedProcessSpec spec)
     {
         if (string.IsNullOrWhiteSpace(spec.Name) || string.IsNullOrWhiteSpace(spec.Executable))
             throw new InvalidOperationException("Managed process must have a name and executable.");
@@ -95,6 +95,8 @@ public sealed partial class ManagedProcessSupervisor(
             start.ArgumentList.Add(arg);
         foreach (var (name, value) in spec.Environment)
             start.Environment[name] = value;
+        if (spec.Name == "Host" && configuration["ManagedConfigurationPath"] is { Length: > 0 } path)
+            start.Environment["SKYROOF_MANAGED_CONFIG_PATH"] = path;
         return Process.Start(start)
             ?? throw new InvalidOperationException("Cannot start managed process " + spec.Name);
     }

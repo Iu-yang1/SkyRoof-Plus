@@ -4,7 +4,11 @@ var builder = Host.CreateApplicationBuilder(args);
 var path = builder.Configuration["config"] ??
     Environment.GetEnvironmentVariable("SKYROOF_SUPERVISOR_CONFIG");
 if (!string.IsNullOrWhiteSpace(path))
-    builder.Configuration.AddJsonFile(Path.GetFullPath(path), optional: false, reloadOnChange: false);
+{
+    path = Path.GetFullPath(path);
+    builder.Configuration.AddJsonFile(path, optional: false, reloadOnChange: false);
+    builder.Configuration["ManagedConfigurationPath"] = path;
+}
 var serviceName = builder.Configuration["service-name"] ?? "SkyRoofRemote";
 builder.Services.AddWindowsService(options => options.ServiceName = serviceName);
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(60));
