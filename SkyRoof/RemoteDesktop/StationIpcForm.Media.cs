@@ -13,6 +13,7 @@ internal sealed partial class StationIpcForm
     private readonly ComboBox resultKind = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180 };
     private readonly RemoteSpectrumView spectrumView = new() { Dock = DockStyle.Fill };
     private readonly TextBox decoderText = new() { Dock = DockStyle.Fill, Multiline = true, ScrollBars = ScrollBars.Vertical, ReadOnly = true };
+    private readonly CheckBox rawDecoder = new() { Text = "Raw JSON", AutoSize = true };
     private readonly Label streamStatus = new() { AutoSize = true };
     private CancellationTokenSource? rxStream, spectrumStream, decoderStream;
     private DesktopMicrophone? microphone;
@@ -28,7 +29,7 @@ internal sealed partial class StationIpcForm
         resultKind.SelectedIndex = 0;
         var top = Row(ActionButton("PLAY RX", PlayRxAsync), ActionButton("STOP RX", () => StopStream(rxStream)),
             spectrumKind, ActionButton("SCOPE", ShowSpectrumAsync), resultKind,
-            ActionButton("RESULTS", ShowDecoderAsync), ActionButton("STOP STREAMS", () => { StopSignalStreams(); return Task.CompletedTask; }));
+            ActionButton("RESULTS", ShowDecoderAsync), rawDecoder, ActionButton("STOP STREAMS", () => { StopSignalStreams(); return Task.CompletedTask; }));
         top.Dock = DockStyle.Top;
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Size = new Size(900, 600), SplitterDistance = 260 };
         split.Panel1.Controls.Add(spectrumView);
@@ -83,14 +84,21 @@ internal sealed partial class StationIpcForm
         using var source = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         decoderStream = source;
         decoderText.Clear();
-        try { await ConsumeAsync(kind, ShowDecoderFrame, source.Token); }
+        try { await ConsumeAsync(kind, frame => ShowDecoderFrame(kind, frame), source.Token); }
         finally { if (ReferenceEquals(decoderStream, source)) decoderStream = null; }
     }
 
-    private void ShowDecoderFrame(StationSignalFrame frame)
+    private void ShowDecoderFrame(StationSignalKind kind, StationSignalFrame frame)
     {
+        string raw = Encoding.UTF8.GetString(frame.Payload.Span);
+        string text = rawDecoder.Checked ? raw : RemoteDecoderPresentation.Format(kind, raw);
+        if (kind == StationSignalKind.StationSignalCw && !rawDecoder.Checked)
+        {
+            if (decoderText.Text != text) decoderText.Text = text;
+            return;
+        }
         if (decoderText.TextLength > 120000) decoderText.Clear();
-        decoderText.AppendText(Encoding.UTF8.GetString(frame.Payload.Span) + Environment.NewLine);
+        decoderText.AppendText(text + Environment.NewLine);
     }
 
     private async Task ConsumeAsync(StationSignalKind kind, Action<StationSignalFrame> accept, CancellationToken token)

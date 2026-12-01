@@ -16,6 +16,7 @@ internal sealed partial class StationIpcForm
     private readonly TextBox q65Config = new() { Multiline = true, Width = 560, Height = 100, ScrollBars = ScrollBars.Vertical };
     private readonly TextBox telemetryConfig = new() { Multiline = true, Width = 560, Height = 140, ScrollBars = ScrollBars.Vertical };
     private readonly Label digitalStatus = new() { AutoSize = true };
+    private readonly ComboBox cwDecoderMode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100 };
     private readonly TextBox cwHistory = new() { Multiline = true, Width = 560, Height = 100, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
     private CancellationTokenSource? digitalCancellation;
 
@@ -30,7 +31,9 @@ internal sealed partial class StationIpcForm
             ActionButton("CANCEL TX", () => StopStream(digitalCancellation)), ActionButton("RESUME DIGITAL", ResumeDigitalAsync)));
         layout.Controls.Add(digitalStatus);
         AddNativeDigitalControls(layout);
-        layout.Controls.Add(Row("CW decoder", ActionButton("START NEW CW", () => ConfigureCwRxAsync(true)),
+        cwDecoderMode.Items.AddRange(new object[] { "NewCW", "DeepCW" });
+        cwDecoderMode.SelectedIndex = 0;
+        layout.Controls.Add(Row("CW decoder", cwDecoderMode, ActionButton("START / APPLY CW", () => ConfigureCwRxAsync(true)),
             ActionButton("STOP CW RX", () => ConfigureCwRxAsync(false)), ActionButton("CW HISTORY", LoadCwHistoryAsync)));
         layout.Controls.Add(cwHistory);
         q65Config.Text = JsonFormatter.Default.Format(new Q65RxConfiguration { Enabled = false, Submode = q65Submode.Text, RxHz = 1500, ToleranceHz = 100 });
@@ -90,7 +93,7 @@ internal sealed partial class StationIpcForm
 
     private async Task ConfigureCwRxAsync(bool enabled)
     {
-        var result = await client.ConfigureCwAsync(new CwRxConfiguration { Enabled = enabled, Mode = "NewCW" }, lifetime.Token);
+        var result = await client.ConfigureCwAsync(new CwRxConfiguration { Enabled = enabled, Mode = cwDecoderMode.Text }, lifetime.Token);
         digitalStatus.Text = $"CW RX · {result.Enabled} · {result.Mode}";
     }
 
