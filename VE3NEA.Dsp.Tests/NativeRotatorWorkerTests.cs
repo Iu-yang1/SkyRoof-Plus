@@ -350,9 +350,17 @@ public sealed class NativeRotatorWorkerTests
     await using var server=new FakeGs232Bridge();
     var settings=CreateSettings(server.Port);
     using var engine=new NativeRotatorControlEngine(settings);
-    await UntilAsync(()=>engine.IsRunning && server.Count("C2")>0);
-    await Task.Delay(1300);
-    int count=server.Count("C2");
+    await UntilAsync(()=>engine.HasLiveConnection && engine.LastReadBearing!=null);
+    long ready=System.Diagnostics.Stopwatch.GetTimestamp();
+    await UntilAsync(()=>server.C2Timestamps.Any(t=>t>=ready));
+    long first=server.C2Timestamps.First(t=>t>=ready);
+    var window=TimeSpan.FromMilliseconds(1300);
+    // Count wire arrivals within the original fixed observation window,
+    // not startup polls or continuation scheduling delays on a busy runner.
+    await UntilAsync(()=>server.C2Timestamps.Any(t=>t>=first &&
+      System.Diagnostics.Stopwatch.GetElapsedTime(first,t)>=window));
+    int count=server.C2Timestamps.Count(t=>t>=first &&
+      System.Diagnostics.Stopwatch.GetElapsedTime(first,t)<window);
     Assert.InRange(count,1,7);
     Assert.Equal(0,server.Commands.Count(x=>x.StartsWith("W",StringComparison.Ordinal)));
     Assert.NotNull(engine.LastReadBearing);
@@ -815,6 +823,7 @@ public sealed class NativeRotatorWorkerTests
     private readonly CancellationTokenSource cancel=new();
     private readonly Task worker;
     internal ConcurrentQueue<string> Commands {get;}=new();
+    internal ConcurrentQueue<long> C2Timestamps {get;}=new();
     private readonly Func<string,byte[]>? response;
     private readonly bool dropFirstMove;
     private readonly bool simulateSlowFeedback;
@@ -887,6 +896,7 @@ public sealed class NativeRotatorWorkerTests
                 }
                 if(line=="C2")
                 {
+                  C2Timestamps.Enqueue(System.Diagnostics.Stopwatch.GetTimestamp());
                   byte[] reply;
                   if(simulateSlowFeedback)
                   {
