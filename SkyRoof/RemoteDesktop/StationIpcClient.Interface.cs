@@ -54,6 +54,9 @@ internal interface IStationClient : IDisposable
     Task<TelemetryIqReceipt> ReplayIqAsync(Stream source, CancellationToken token, int inputRate = 48000, double offsetHz = 0);
     Task<CatalogSearchResult> SearchCatalogAsync(string query, CancellationToken token);
     Task<GroundTrackResult> GroundTrackAsync(GroundTrackRequest request, CancellationToken token);
+    Task<StationTargetGroups> ListGroupsAsync(CancellationToken token);
+    Task<StationTargetGroups> SaveGroupAsync(StationGroupMutation request, CancellationToken token);
+    Task<PassSchedulePlan> PlanGroupAsync(StationGroupSearch request, CancellationToken token);
     Task<PassSearchResult> PlanPassesAsync(PassSearchRequest request, CancellationToken token);
     Task<TrackingSnapshot> PredictAsync(TrackingRequest request, CancellationToken token);
     Task<PassScheduleStatus> StartScheduleAsync(PassSchedulePlan request, CancellationToken token);

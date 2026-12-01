@@ -10,6 +10,7 @@ internal static partial class StationDataEndpoints
         MapRecorder(group);
         MapAfc(group);
         MapSchedule(group);
+        MapGroups(group);
         group.MapPost("/logbook/reconcile", (HttpContext c, StationDeviceBridge b) =>
             PostAsync<ExternalReconcileRequest>(c, true, async (r, t) =>
                 await new StationLogbook.StationLogbookClient(b.NativeChannel).ReconcileExternalAsync(r,

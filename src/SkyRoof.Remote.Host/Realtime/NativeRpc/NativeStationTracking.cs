@@ -7,6 +7,13 @@ namespace SkyRoof.Remote.Host.Realtime;
 public sealed class NativeStationTracking(StationDeviceBridge bridge) : StationTracking.StationTrackingBase
 {
     private StationTracking.StationTrackingClient Client => new(bridge.NativeChannel);
+    public override Task<StationTargetGroups> ListGroups(TrackingJobQuery request, ServerCallContext context) =>
+        Client.ListGroupsAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+    [Authorize(Roles = "Operator,Administrator")]
+    public override Task<StationTargetGroups> SaveGroup(StationGroupMutation request, ServerCallContext context) =>
+        Client.SaveGroupAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+    public override Task<PassSchedulePlan> PlanGroup(StationGroupSearch request, ServerCallContext context) =>
+        Client.PlanGroupAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
     public override async Task<TrackingSnapshot> Predict(TrackingRequest request, ServerCallContext context)
     {
         using var call = Client.PredictAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken);

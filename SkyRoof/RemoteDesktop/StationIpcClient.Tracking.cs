@@ -10,6 +10,13 @@ internal sealed partial class StationIpcClient
     public Task<GroundTrackResult> GroundTrackAsync(GroundTrackRequest request, CancellationToken token) =>
         predictor.GroundTrackAsync(request, deadline: DateTime.UtcNow.AddSeconds(30), cancellationToken: token).ResponseAsync;
 
+    public Task<StationTargetGroups> ListGroupsAsync(CancellationToken token) =>
+        predictor.ListGroupsAsync(new(), deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: token).ResponseAsync;
+    public Task<StationTargetGroups> SaveGroupAsync(StationGroupMutation request, CancellationToken token) =>
+        predictor.SaveGroupAsync(request, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
+    public Task<PassSchedulePlan> PlanGroupAsync(StationGroupSearch request, CancellationToken token) =>
+        predictor.PlanGroupAsync(request, deadline: DateTime.UtcNow.AddMinutes(5), cancellationToken: token).ResponseAsync;
+
     public Task<PassSearchResult> PlanPassesAsync(PassSearchRequest request, CancellationToken token) =>
         predictor.PlanPassesAsync(request, deadline: DateTime.UtcNow.AddMinutes(2), cancellationToken: token).ResponseAsync;
 

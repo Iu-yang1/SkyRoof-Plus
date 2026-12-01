@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { PassWindow } from './OrbitAnalysisView';
 import { stationApi } from './stationApi';
+import { TargetGroupsPanel } from './TargetGroupsPanel';
 
 export type PlannedPasses = { tracking: object; label: string; passes: PassWindow[] };
-type Entry = { id: string; label: string; startUtcMs: string; endUtcMs: string; priority: number; recordAudio: boolean; tracking: object };
+export type Entry = { id: string; label: string; startUtcMs: string; endUtcMs: string; priority: number; recordAudio: boolean; tracking: object };
 type Status = { id?: string; running?: boolean; phase?: string; detail?: string; activePassId?: string; passes?: Entry[] };
 const utc = (ms: string) => new Date(Number(ms)).toISOString().slice(0, 19).replace('T', ' ');
 
@@ -56,6 +57,7 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
       {planned.label} · {utc(p.aosUtcMilliseconds)} – {utc(p.losUtcMilliseconds)}
       <button onClick={() => queue(p)}>QUEUE PASS</button>
     </div>)}
+    <TargetGroupsPanel available={available} planned={planned} priority={priority} record={record} onPlan={passes => setEntries(old => [...old, ...passes])} />
     <h5>Draft timeline</h5>
     {entries.slice().sort((a,b) => Number(a.startUtcMs)-Number(b.startUtcMs)).map(e => <div key={e.id}>
       {e.label} · {utc(e.startUtcMs)} – {utc(e.endUtcMs)} · priority {e.priority} {e.recordAudio ? '· AF REC' : ''}

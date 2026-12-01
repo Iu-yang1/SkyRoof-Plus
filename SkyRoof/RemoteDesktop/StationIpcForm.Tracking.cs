@@ -29,6 +29,7 @@ internal sealed partial class StationIpcForm
         layout.Controls.Add(Row(ActionButton("PREDICT", PredictAsync), ActionButton("START TRACK", StartTrackingAsync),
             ActionButton("STOP TRACK", StopTrackingAsync), resumeTrack));
         layout.Controls.Add(trackingResult);
+        layout.Controls.Add(Row(ActionButton("SATELLITE GROUPS / TIMELINE", OpenGroupsAsync)));
         parkConfig.Text = JsonFormatter.Default.Format(new RotatorParkRequest { ToleranceDegrees = 1, SegmentTimeoutSeconds = 60 });
         layout.Controls.Add(Row("Park waypoints (protobuf JSON)", ActionButton("PARK", ParkAsync)));
         layout.Controls.Add(parkConfig);

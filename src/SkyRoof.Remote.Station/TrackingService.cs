@@ -3,7 +3,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
 
-public sealed class TrackingService(DeviceControlForwarder device, OrbitTrackingCalculator calculator) :
+public sealed partial class TrackingService(DeviceControlForwarder device, OrbitTrackingCalculator calculator) :
     StationTracking.StationTrackingBase
 {
     private readonly SemaphoreSlim _apply = new(1, 1);

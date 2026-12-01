@@ -29,6 +29,9 @@ message RotatorPosition {
 service StationTracking {
   rpc Predict(TrackingRequest) returns (TrackingSnapshot);
   rpc PlanPasses(PassSearchRequest) returns (PassSearchResult);
+  rpc ListGroups(TrackingJobQuery) returns (StationTargetGroups);
+  rpc SaveGroup(StationGroupMutation) returns (StationTargetGroups);
+  rpc PlanGroup(StationGroupSearch) returns (PassSchedulePlan);
   rpc GroundTrack(GroundTrackRequest) returns (GroundTrackResult);
   rpc Apply(TrackingRequest) returns (TrackingSnapshot);
 }
@@ -105,6 +108,7 @@ message ScheduledPass {
   int32 priority = 5;
   TrackingRequest tracking = 6;
   bool record_audio = 7;
+  double maximum_elevation_degrees = 8;
 }
 message PassSchedulePlan {
   repeated ScheduledPass passes = 1;
@@ -254,6 +258,35 @@ message StationRuntimeIdentity {
   string instance_id = 2;
 }
 
+message StationTargetPreset {
+  string id = 1;
+  string label = 2;
+  TrackingRequest tracking = 3;
+  int32 priority = 4;
+  bool record_audio = 5;
+  double minimum_peak_degrees = 6;
+}
+message StationTargetGroup {
+  string id = 1;
+  string name = 2;
+  repeated StationTargetPreset targets = 3;
+}
+message StationTargetGroups {
+  int64 revision = 1;
+  repeated StationTargetGroup groups = 2;
+}
+message StationGroupMutation {
+  int64 expected_revision = 1;
+  StationTargetGroup group = 2;
+  bool delete = 3;
+}
+message StationGroupSearch {
+  string group_id = 1;
+  int64 start_utc_milliseconds = 2;
+  int64 end_utc_milliseconds = 3;
+  bool finish_current = 4;
+  bool resume_after_restart = 5;
+}
 message PassSearchRequest {
   TrackingRequest tracking = 1;
   int64 start_utc_milliseconds = 2;

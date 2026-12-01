@@ -1,0 +1,33 @@
+using System.Net.Http.Json;
+using Grpc.Core;
+using SkyRoof.Remote.Ipc;
+using SkyRoof.RemoteDesktop;
+
+internal static class TargetGroupChecks
+{
+    internal static async Task RunAsync(string pipe, HttpClient admin)
+    {
+        using var client = new StationIpcClient(pipe);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        var initial = await client.ListGroupsAsync(ct);
+        var group = new StationTargetGroup { Id = Guid.NewGuid().ToString("N"), Name = "Integration group" };
+        group.Targets.Add(new StationTargetPreset { Id = Guid.NewGuid().ToString("N"), Label = "Moon",
+            Tracking = new TrackingRequest { CelestialTarget = "MOON", DownlinkHz = 432080000, LatitudeDegrees = 30, LongitudeDegrees = 115 } });
+        var request = new StationGroupMutation { Group = group, ExpectedRevision = initial.Revision };
+        var saved = await client.SaveGroupAsync(request, ct);
+        if (saved.Revision != initial.Revision + 1) throw new InvalidDataException("Group revision was not advanced.");
+        using var response = await admin.GetAsync("/api/v1/station/groups", ct);
+        response.EnsureSuccessStatusCode();
+        if (!(await response.Content.ReadAsStringAsync(ct)).Contains(group.Id, StringComparison.Ordinal))
+            throw new InvalidDataException("Native group not visible to Web.");
+        try { await client.SaveGroupAsync(request, ct); throw new InvalidDataException("Stale group write accepted."); }
+        catch (RpcException e) when (e.StatusCode == StatusCode.FailedPrecondition) { }
+        using var deleted = await admin.PostAsJsonAsync("/api/v1/station/groups/save",
+            new { expectedRevision = saved.Revision.ToString(), group = new { id = group.Id }, delete = true }, ct);
+        deleted.EnsureSuccessStatusCode();
+        if ((await client.ListGroupsAsync(ct)).Groups.Any(g => g.Id == group.Id))
+            throw new InvalidDataException("Web delete not reflected on native client.");
+        Console.WriteLine("PASS: Station group persistence, shared native/Web CRUD and stale-write rejection.");
+    }
+}
