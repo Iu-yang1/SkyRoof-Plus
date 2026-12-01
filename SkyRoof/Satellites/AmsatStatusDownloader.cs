@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -40,7 +40,9 @@ namespace SkyRoof
     public readonly Dictionary<int, List<AmsatTxStatus>> Statuses = [];
     public DateTime? LastSuccessTime;
     public string? LastError;
-    public Context ctx;
+    public StationRuntimeState ctx;
+    internal Func<bool> GroupViewOpen { get; set; } = () => false;
+    internal Action RefreshPresentation { get; set; } = () => { };
 
     // API names of all transmitter entries, e.g. ISS_[SSTV]
     private List<string>? Catalog;
@@ -87,7 +89,7 @@ namespace SkyRoof
       // force: ignore the 15-minute schedule and re-download the satellite list
     public async Task<bool> GetStatusesAsync(bool force = false)
     {
-      if (!ctx.Settings.Amsat.Enabled || ctx.GroupViewPanel == null) return true;
+      if (!ctx.Settings.Amsat.Enabled || !GroupViewOpen()) return true;
       if (!force && DateTime.UtcNow < NextAttemptTime) return true;
 
       // guard against overlapping runs (startup + timer tick + menu) interleaving their
@@ -139,8 +141,7 @@ namespace SkyRoof
       finally
       {
         busy = false;
-        ctx.GroupViewPanel?.ShowAmsatStatuses();
-        ctx.MainForm.ShowSatDataStatus();
+        RefreshPresentation();
       }
     }
 
@@ -150,8 +151,7 @@ namespace SkyRoof
       if (Statuses.Count > 0 && Expired)
       {
         Statuses.Clear();
-        ctx.GroupViewPanel?.ShowAmsatStatuses();
-        ctx.MainForm.ShowSatDataStatus();
+        RefreshPresentation();
       }
 
       GetStatusesAsync().DoNotAwait();

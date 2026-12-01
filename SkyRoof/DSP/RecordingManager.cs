@@ -276,7 +276,7 @@ namespace SkyRoof
         recordingStartTime = DateTime.UtcNow;
         lastNonSilentAudioUtc = DateTime.MinValue;
         System.Threading.Interlocked.Exchange(ref nonSilentAudioSamples, 0);
-        recordingEvents.Start(ctx);
+        recordingEvents.Start(ctx.RecordingSelectionProvider());
         recordingEvents.StartUtc = recordingStartTime;
         IsRecording = true;
         recordingSourceStatus = isAudio ? activeAudioSource.ToString() : activeIqSource + " I/Q";
@@ -552,7 +552,7 @@ namespace SkyRoof
 
     public bool RememberRecordingEvents()
     {
-      bool changed = IsRecording && recordingEvents.RememberChanges(ctx);
+      bool changed = IsRecording && recordingEvents.RememberChanges(ctx.RecordingSelectionProvider());
       if (changed) Changed?.Invoke(this, EventArgs.Empty);
       return changed;
     }

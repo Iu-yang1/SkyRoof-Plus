@@ -37,6 +37,7 @@ public sealed class StationRuntimeState
     public UdpStreamSender UdpStreamSender = new();
     public readonly KissServer KissServer = new();
 
+    internal Func<RecordingSelection> RecordingSelectionProvider = () => new(null, null, null, "", null);
     internal Action<float[], int, int>? PlaybackAudio;
     internal Action<Complex32[], int, int>? PlaybackIq;
 }

@@ -9,7 +9,8 @@ namespace SkyRoof
   /// </summary>
   internal sealed class IcomDirectLanMediaOwner : IDisposable
   {
-    private readonly Context ctx;
+    private readonly StationRuntimeState ctx;
+    private readonly Func<bool> recentExternalMeterReadback;
     private IcomLanSpectrumCapture? capture;
     private IcomDirectLanAudioDevices? devices;
     private IcomDirectLanSettings? appliedOptions;
@@ -18,7 +19,14 @@ namespace SkyRoof
     private IcomMeterSnapshot meters = new();
     private readonly object meterSync = new();
 
-    internal IcomDirectLanMediaOwner(Context ctx) => this.ctx = ctx;
+    internal IcomDirectLanMediaOwner(Context ctx) : this(ctx.Runtime,
+      () => ctx.IcomLanSpectrumPanel?.HasRecentExternalMeterReadback == true) { }
+
+    internal IcomDirectLanMediaOwner(StationRuntimeState ctx, Func<bool> recentExternalMeterReadback)
+    {
+      this.ctx = ctx;
+      this.recentExternalMeterReadback = recentExternalMeterReadback;
+    }
     internal IcomLanSpectrumCapture? Capture => capture;
     internal bool IsActive => capture != null;
     internal IcomDirectLanTxAudioStatus TxAudioStatus =>
@@ -54,8 +62,7 @@ namespace SkyRoof
         directLanPttActive: () =>
           ctx.CatControl.Tx?.Ptt == true || ctx.CatControl.Rx?.Ptt == true,
         directLanExternalMeterReadback: () =>
-          ctx.CatControl.HasIcomMeterReadbackBackend &&
-          ctx.IcomLanSpectrumPanel?.HasRecentExternalMeterReadback == true);
+          ctx.CatControl.HasIcomMeterReadbackBackend && recentExternalMeterReadback());
       var localAudio = new IcomDirectLanAudioDevices(
         audio, current,
         (rate, frame) => ForwardRawAudioFrame(rate, frame),

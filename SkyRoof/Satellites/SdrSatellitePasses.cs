@@ -10,8 +10,17 @@ namespace SkyRoof
     private CancellationTokenSource? rebuildCancellation;
     private static readonly SemaphoreSlim RangeWorkers = new(1, 1);
 
-    public SdrSatellitePasses(Context ctx) : base(ctx)
+    private readonly Func<bool> waterfallOpen;
+    private readonly Func<double> rfCenter;
+
+    public SdrSatellitePasses(Context ctx) : this(ctx.Runtime, () => ctx.SatelliteSelector.SelectedSatellite,
+      () => ctx.WaterfallPanel != null, () => ctx.FrequencyControl.GetSdrRfCenter()) { }
+
+    public SdrSatellitePasses(StationRuntimeState state, Func<SatnogsDbSatellite?> selected,
+      Func<bool> waterfallOpen, Func<double> rfCenter) : base(state, selected)
     {
+      this.waterfallOpen = waterfallOpen;
+      this.rfCenter = rfCenter;
       PredictionTimeSpan = TimeSpan.FromMinutes(6);
       UpdateFrequencyRange();
     }
@@ -21,10 +30,10 @@ namespace SkyRoof
       double startFrequency = 0;
       double endFrequency = 0;
 
-      if (ctx.WaterfallPanel != null && ctx.Sdr != null &&
-        !SatnogsDbTransmitter.IsHamFrequency(ctx.FrequencyControl.GetSdrRfCenter()))
+      if (waterfallOpen() && ctx.Sdr != null &&
+        !SatnogsDbTransmitter.IsHamFrequency(rfCenter()))
       {
-        double centerFrequency = ctx.FrequencyControl.GetSdrRfCenter();
+        double centerFrequency = rfCenter();
         double wing = ctx.Sdr.Info.MaxBandwidth / 2;
         startFrequency = centerFrequency - wing;
         endFrequency = centerFrequency + wing;

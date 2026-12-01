@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using Serilog;
 using VE3NEA;
 
@@ -74,11 +74,22 @@ namespace SkyRoof
   {
     private bool DllAvailable;
     private AdifLogger? AdifLogger;
-    private readonly Context ctx;
+    private readonly StationRuntimeState ctx;
+    private readonly Action<string> rememberQso;
+    private readonly Action<string> showError;
+    private readonly Action<Action> post;
+    private readonly Func<SatnogsDbSatellite?> selectedSatellite;
+    private readonly Action<SatnogsDbSatellite> reportAmsat;
 
-    public LoggerInterface(Context ctx)
+    internal LoggerInterface(StationRuntimeState ctx, Action<string> rememberQso, Action<string> showError,
+      Action<Action> post, Func<SatnogsDbSatellite?> selectedSatellite, Action<SatnogsDbSatellite> reportAmsat)
     {
       this.ctx = ctx;
+      this.rememberQso = rememberQso;
+      this.showError = showError;
+      this.post = post;
+      this.selectedSatellite = selectedSatellite;
+      this.reportAmsat = reportAmsat;
 
       try
       {
@@ -104,12 +115,12 @@ namespace SkyRoof
       if (string.IsNullOrEmpty(result))
       {
         Log.Information("QSO Saved.");
-        ctx.RecorderPanel?.RememberQsoSaved(qso.Call);
+        rememberQso(qso.Call);
       }
       else
-        MessageBox.Show("Save QSO failed: " + result, "Save QSO", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        showError(result);
 
-        ctx.MainForm.BeginInvoke(() => { CheckSendAmsatStatus(qso.Utc); });
+        post(() => CheckSendAmsatStatus(qso.Utc));
     }
 
     public QsoInfo Augment(QsoInfo qso)
@@ -190,7 +201,7 @@ namespace SkyRoof
       if (minutesAgo < 0 || minutesAgo > 30) return;
 
       // get info
-      var sat = ctx.SatelliteSelector.SelectedSatellite;
+      var sat = selectedSatellite();
       if (sat == null || sat.AmsatEntries.Count == 0) return;
 
       // a qso is usually entered in the last seconds of the pass or just after LOS, so the pass that just
@@ -200,7 +211,7 @@ namespace SkyRoof
 
       // ask only once
       var info = (sat.AmsatEntries[0], pass.OrbitNumber);
-      if (info != LastSentInfo) AmsatReportDialog.SendReport(ctx, sat);
+      if (info != LastSentInfo) reportAmsat(sat);
       LastSentInfo = info;
     }
   }
