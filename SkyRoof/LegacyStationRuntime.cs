@@ -8,8 +8,10 @@ namespace SkyRoof;
 
 // Owns the standalone device lifetime, independently of the form's docking
 // and window lifetime. Remote workspaces use IStationClient instead.
-internal sealed class LegacyStationRuntime(Context ctx)
+internal sealed partial class LegacyStationRuntime
 {
+    private readonly Context ctx;
+    internal LegacyStationRuntime(Context ctx) => this.ctx = ctx;
     internal EmbeddedSkyCatHost EmbeddedSkyCat { get; } = new();
 
     internal void Start(Action applyAudio, Action applyOutput, Action applyIfAf,
@@ -64,7 +66,7 @@ internal sealed class LegacyStationRuntime(Context ctx)
         ctx.CwAudio = null;
         ctx.IfAf?.Dispose();
         ctx.IfAf = null;
-        ctx.Sdr?.Dispose();
+        StopSdr();
         ctx.Slicer?.Dispose();
         ctx.SpeakerSoundcard.Dispose();
         ctx.AudioVacSoundcard?.Dispose();

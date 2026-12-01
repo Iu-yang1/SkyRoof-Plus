@@ -13,6 +13,8 @@ public sealed partial class SstvConsolePanel
     private CancellationTokenSource? stationRx;
     private DeviceSnapshot? stationRadio;
     private readonly TextBox stationGrid = new() { Width = 72, PlaceholderText = "My grid" };
+    private readonly Label stationQsoStatus = new() { Dock = DockStyle.Bottom, Height = 36, AutoEllipsis = true };
+    private readonly Label stationRadioStatus = new() { AutoSize = true };
     private readonly TextBox stationSatellite = new() { Width = 100, PlaceholderText = "Satellite" };
 
     private async Task RefreshStationRadioAsync(CancellationToken token)
@@ -21,8 +23,8 @@ public sealed partial class SstvConsolePanel
         stationRadio = await transport.ReadRadioAsync(token);
         if (!closed)
         {
+            stationRadioStatus.Text = $"TX {stationRadio.TxFrequencyHz:N0} / RX {stationRadio.RxFrequencyHz:N0} Hz · {(stationRadio.ActualPtt ? "PTT" : "RX")}";
             RefreshTxPreview();
-            UpdateTxAvailability();
         }
     }
 
@@ -31,10 +33,11 @@ public sealed partial class SstvConsolePanel
         try
         {
             await RefreshStationRadioAsync(stationLifetime.Token);
-            if (!closed) SetTxStatus("Sstv.StatusTxIdle");
+            if (!closed && !transmitSession.RequiresPttVerification && !transmitSession.IsSending)
+                SetTxStatus("Sstv.StatusTxIdle");
         }
         catch (Exception error) when (error is RpcException or IOException or OperationCanceledException)
-        { if (!closed) txStatus.Text = error.Message; }
+        { if (!closed) { txStatus.Text = error.Message; stationQsoStatus.Text = error.Message; } }
         if (!closed) await ReloadStationQsoAsync();
     }
 
@@ -89,15 +92,21 @@ public sealed partial class SstvConsolePanel
         }
     }
 
-    private void AddStationQsoControls(FlowLayoutPanel actions)
+    private Control CreateStationQsoControls()
     {
+        var actions = Toolbar();
+        actions.Height = 72;
+        actions.WrapContents = true;
         actions.AutoScroll = true;
         actions.Controls.Add(stationGrid);
         actions.Controls.Add(stationSatellite);
+        actions.Controls.Add(stationBand);
         var refresh = new Button { Text = "CAT / RX", AutoSize = true };
         refresh.Click += async (_, _) => await RefreshStationWorkspaceAsync();
         actions.Controls.Add(refresh);
+        actions.Controls.Add(stationRadioStatus);
         stationGrid.TextChanged += (_, _) => RefreshTxPreview();
         stationSatellite.TextChanged += (_, _) => RefreshTxPreview();
+        return actions;
     }
 }

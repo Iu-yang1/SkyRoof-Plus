@@ -1,7 +1,6 @@
 using Grpc.Core;
 using SkyRoof.Remote.Ipc;
 using SkyRoof.SSTV;
-using System.Globalization;
 
 namespace SkyRoof;
 
@@ -18,6 +17,7 @@ public sealed partial class SstvConsolePanel
         try
         {
             var radio = stationRadio ?? await client.ReadRadioAsync(stationLifetime.Token);
+            stationRadio = radio;
             if (closed) return;
             string satellite = stationSatellite.Text.Trim();
             string band = stationBand.Text.Trim();
@@ -50,11 +50,11 @@ public sealed partial class SstvConsolePanel
             {
                 qsoCall.Clear();
                 qsoNotes.Clear();
-                txStatus.Text = "Station QSO saved";
+                stationQsoStatus.Text = "Station QSO saved";
             }
         }
         catch (Exception error) when (error is RpcException or IOException or OperationCanceledException or ArgumentException)
-        { if (!closed) txStatus.Text = error.Message; }
+        { if (!closed) stationQsoStatus.Text = error.Message; }
         finally { stationLogBusy = false; }
         if (!closed) await ReloadStationQsoAsync();
     }
@@ -77,7 +77,7 @@ public sealed partial class SstvConsolePanel
             finally { qsoList.EndUpdate(); }
         }
         catch (Exception error) when (error is RpcException or IOException or OperationCanceledException)
-        { if (!closed) txStatus.Text = error.Message; }
+        { if (!closed) stationQsoStatus.Text = error.Message; }
         finally { stationLogBusy = false; }
     }
 
@@ -105,10 +105,10 @@ public sealed partial class SstvConsolePanel
             var rows = await ReadStationSstvAsync(100000, stationLifetime.Token);
             await File.WriteAllTextAsync(save.FileName, RemoteDesktop.RemoteSstvQso.ExportAdif(rows),
                 new System.Text.UTF8Encoding(false), stationLifetime.Token);
-            if (!closed) txStatus.Text = $"Exported {rows.Count} Station SSTV QSOs";
+            if (!closed) stationQsoStatus.Text = $"Exported {rows.Count} Station SSTV QSOs";
         }
         catch (Exception error) when (error is RpcException or IOException or OperationCanceledException or UnauthorizedAccessException)
-        { if (!closed) txStatus.Text = error.Message; }
+        { if (!closed) stationQsoStatus.Text = error.Message; }
         finally { stationLogBusy = false; }
     }
 }

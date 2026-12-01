@@ -526,7 +526,7 @@ namespace SkyRoof
       Translate(tabs);
       txSendButton.Text = UiLocalizationService.Get("Sstv.Transmit");
       txStopButton.Text = UiLocalizationService.Get("Sstv.StopTransmit");
-      rxToggleButton.Text = UiLocalizationService.Get(receiveSession.IsRunning
+      rxToggleButton.Text = UiLocalizationService.Get(receiveSession.IsRunning || stationRx is not null
         ? "Sstv.StopReceive" : "Sstv.StartReceive");
       autoVisCorrection.Text = UiLocalizationService.Get("Sstv.AutoVis");
       textColorButton.Text = UiLocalizationService.Get("Sstv.TextColor");
@@ -1118,8 +1118,12 @@ namespace SkyRoof
       var actions = Toolbar();
       actions.Controls.Add(Btn("Sstv.SaveQso", SaveQsoRecord, 96));
       actions.Controls.Add(Btn("Sstv.ExportAdif", ExportQsoAdif, 106));
-      if (station is not null) AddStationQsoControls(actions);
       page.Controls.Add(qsoList);
+      if (station is not null)
+      {
+        page.Controls.Add(stationQsoStatus);
+        page.Controls.Add(CreateStationQsoControls());
+      }
       page.Controls.Add(actions);
       page.Controls.Add(bar);
       tabs.TabPages.Add(page);
@@ -2479,7 +2483,7 @@ namespace SkyRoof
       receiveSession.SpectrumAvailable -= OnSpectrumAvailable;
       receiveSession.FskStationIdentified -= OnLiveFskStationIdentified;
       receiveSession.Dispose();
-      if (ctx?.SstvConsolePanel == this) ctx.SstvConsolePanel = null;
+      if (ctx is not null && ctx.SstvConsolePanel == this) ctx.SstvConsolePanel = null;
       stationLifetime.Dispose();
       var oldRx = rxPicture.Image;
       rxPicture.Image = null;
