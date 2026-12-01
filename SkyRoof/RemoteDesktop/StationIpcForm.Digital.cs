@@ -42,6 +42,7 @@ internal sealed partial class StationIpcForm
         telemetryConfig.Text = JsonFormatter.Default.Format(new TelemetryRxConfiguration { Enabled = false, SaveFrames = true });
         layout.Controls.Add(Row("Telemetry configuration (protobuf JSON)", ActionButton("APPLY TELEMETRY", ApplyTelemetryAsync)));
         layout.Controls.Add(telemetryConfig);
+        layout.Controls.Add(Row(ActionButton("TELEMETRY MEDIA HISTORY", OpenTelemetryMediaAsync)));
         page.Controls.Add(layout);
         return page;
     }
@@ -109,6 +110,15 @@ internal sealed partial class StationIpcForm
         var request = JsonParser.Default.Parse<Q65RxConfiguration>(q65Config.Text);
         var result = await client.ConfigureQ65Async(request, lifetime.Token);
         q65Config.Text = JsonFormatter.Default.Format(result);
+    }
+
+    private Task OpenTelemetryMediaAsync()
+    {
+        var connection = autoConnection ?? throw new InvalidOperationException("Connect to the selected Station Host in AUTO QSO first.");
+        var config = JsonParser.Default.Parse<TelemetryRxConfiguration>(telemetryConfig.Text);
+        using var dialog = new RemoteTelemetryMediaDialog(connection.TelemetryMedia, config.NoradId);
+        dialog.ShowDialog(this);
+        return Task.CompletedTask;
     }
 
     private async Task ApplyTelemetryAsync()

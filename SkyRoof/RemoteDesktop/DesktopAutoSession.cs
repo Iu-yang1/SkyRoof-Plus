@@ -24,6 +24,8 @@ internal sealed class DesktopAutoSession : IDisposable
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
+    internal DesktopTelemetryMediaClient TelemetryMedia => new(http);
+
     internal async Task<string> StationAsync(CancellationToken token)
     {
         using var reply = await http.GetAsync("/api/v1/station", token);
