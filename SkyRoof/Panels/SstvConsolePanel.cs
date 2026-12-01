@@ -214,7 +214,7 @@ namespace SkyRoof
       initialCall = ctx?.Settings.User.Call ?? call;
       if (ctx != null) ctx.SstvConsolePanel = this;
       transmitSession = station is null
-        ? new SstvTransmitSession(ctx!)
+        ? new SstvTransmitSession(ctx ?? throw new ArgumentNullException(nameof(ctx)))
         : new RemoteSstvTransmitSession(station);
       Text = "SSTV";
       TabText = "SSTV";
@@ -238,6 +238,16 @@ namespace SkyRoof
       BuildQsoTab();
       SetRxStatus("Sstv.StatusRxIdle");
       SetTxStatus("Sstv.StatusTxIdle");
+      InitializeModeChoices();
+      InitializeTextLayerControls();
+      BindTextAndPictureEvents();
+      InitializeReceiveControls();
+      InitializeTemplateAndGallery();
+    }
+
+
+    private void InitializeModeChoices()
+    {
       foreach (SstvTxModeProfile mode in SstvTxModeProfile.All)
         modeBox.Items.Add(mode);
       modeBox.DisplayMember = nameof(SstvTxModeProfile.Name);
@@ -256,6 +266,10 @@ namespace SkyRoof
             modeBox.SelectedIndex != txQuickModes.SelectedIndex)
           modeBox.SelectedIndex = txQuickModes.SelectedIndex;
       };
+    }
+
+    private void InitializeTextLayerControls()
+    {
       myCallInput.Text = initialCall;
       overlayText.Text = "";
       textLayerBox.Items.AddRange(new object[]
@@ -294,6 +308,10 @@ namespace SkyRoof
         RefreshTxPreview();
       };
       textColorButton.Click += (_, _) => PickTextColor();
+    }
+
+    private void BindTextAndPictureEvents()
+    {
       myCallInput.TextChanged += (_, _) =>
       {
         SyncActiveCaptionText();
@@ -341,6 +359,10 @@ namespace SkyRoof
       txPicture.TabStop = true;
       txPicture.Paint += (_, e) => DrawTextSelection(e.Graphics);
       UpdateTextEditorControls();
+    }
+
+    private void InitializeReceiveControls()
+    {
       rxSourceBox.Items.AddRange(station is null ? new object[]
       {
         "声卡 AF", "RS-BA1 回环 AF", "声卡 12 kHz IF", "回环 12 kHz IF"
@@ -409,6 +431,10 @@ namespace SkyRoof
       receiveSession.VisSynchronized += OnVisSynchronized;
       receiveSession.SpectrumAvailable += OnSpectrumAvailable;
       receiveSession.FskStationIdentified += OnLiveFskStationIdentified;
+    }
+
+    private void InitializeTemplateAndGallery()
+    {
       overlayText.TextChanged += (_, _) => RefreshTxPreview();
       qsoCall.TextChanged += (_, _) =>
       {
@@ -444,7 +470,6 @@ namespace SkyRoof
       if (station is null) ReloadQsoLog();
       else Shown += async (_, _) => await RefreshStationWorkspaceAsync();
     }
-
 
     private static string LocalizedChoice(object? value)
     {
@@ -1340,21 +1365,26 @@ namespace SkyRoof
       {
         if (ReferenceEquals(txOperationStop, operation)) txOperationStop = null;
         TryDeleteTemporaryWave(temporaryWave);
-        if (!closed)
+        CompleteTransmitUi(criticalPttAlertShown);
+      }
+    }
+
+    private void CompleteTransmitUi(bool criticalPttAlertShown)
+    {
+      if (!closed)
+      {
+        txStopButton.Enabled = false;
+        txOutputBox.Enabled = true;
+        UpdateTxAvailability();
+        // Cancellation is not a successful STOP acknowledgement. Preserve
+        // this alarm even if the cancellation catch said "stopped".
+        if (transmitSession.RequiresPttVerification)
         {
-          txStopButton.Enabled = false;
-          txOutputBox.Enabled = true;
-          UpdateTxAvailability();
-          // Cancellation is not a successful STOP acknowledgement. Preserve
-          // this alarm even if the cancellation catch said "stopped".
-          if (transmitSession.RequiresPttVerification)
-          {
-            txStatus.Text = SstvTxPolicy.PttReleaseUnconfirmedMessage;
-            if (!criticalPttAlertShown)
-              MessageBox.Show(this, SstvTxPolicy.PttReleaseUnconfirmedMessage,
-                "PTT 状态未确认", MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
-          }
+          txStatus.Text = SstvTxPolicy.PttReleaseUnconfirmedMessage;
+          if (!criticalPttAlertShown)
+            MessageBox.Show(this, SstvTxPolicy.PttReleaseUnconfirmedMessage,
+              "PTT 状态未确认", MessageBoxButtons.OK,
+              MessageBoxIcon.Error);
         }
       }
     }

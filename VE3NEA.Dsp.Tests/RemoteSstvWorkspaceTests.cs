@@ -32,8 +32,9 @@ public sealed class RemoteSstvWorkspaceTests
                 Assert.False(Field<Button>(panel, "txSendButton").Enabled);
                 Assert.IsType<RemoteSstvTransmitSession>(Field<ISstvTransmitSession>(panel, "transmitSession"));
                 using var image = new Bitmap(160, 120);
-                panel.GetType().GetMethod("SetTxImage", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .Invoke(panel, [new Bitmap(image)]);
+                var setImage = panel.GetType().GetMethod("SetTxImage", BindingFlags.Instance | BindingFlags.NonPublic)
+                    ?? throw new InvalidOperationException("Missing image editor.");
+                setImage.Invoke(panel, [new Bitmap(image)]);
                 Field<ComboBox>(panel, "templateBox").SelectedItem = "QSL 卡片";
                 Field<TextBox>(panel, "overlayText").Text = "{MYGRID} {SAT}";
                 Assert.NotNull(Field<PictureBox>(panel, "txPicture").Image);
@@ -68,5 +69,6 @@ public sealed class RemoteSstvWorkspaceTests
     }
 
     private static T Field<T>(SstvConsolePanel panel, string name) =>
-        (T)panel.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel)!;
+        (T)(panel.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(panel)
+            ?? throw new InvalidOperationException("Missing field " + name));
 }

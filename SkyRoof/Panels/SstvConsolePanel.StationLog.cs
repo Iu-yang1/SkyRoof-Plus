@@ -83,11 +83,12 @@ public sealed partial class SstvConsolePanel
 
     private async Task<List<QsoRecord>> ReadStationSstvAsync(int maximum, CancellationToken token)
     {
+        var client = station ?? throw new InvalidOperationException("Station logbook not connected.");
         var result = new List<QsoRecord>();
         string cursor = "";
         do
         {
-            var page = await station!.SearchQsoAsync(new QsoSearch { Limit = 256, BeforeId = cursor }, token);
+            var page = await client.SearchQsoAsync(new QsoSearch { Limit = 256, BeforeId = cursor }, token);
             result.AddRange(page.Records.Where(q => q.Mode == "SSTV").Take(maximum - result.Count));
             cursor = page.NextBeforeId;
         } while (cursor.Length > 0 && result.Count < maximum);
