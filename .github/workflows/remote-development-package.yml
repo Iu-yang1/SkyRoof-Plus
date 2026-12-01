@@ -223,15 +223,34 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+  release-request:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.request.outputs.publish }}
+      tag: ${{ steps.request.outputs.tag }}
+      sha: ${{ steps.request.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: request
+        env:
+          BEFORE: ${{ github.event.before }}
+          MANUAL_TAG: ${{ inputs.release_tag }}
+          MANUAL_SHA: ${{ inputs.expected_sha }}
+        run: python3 scripts/resolve_remote_rc_request.py
   release-quality:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: [release-request]
+    if: needs.release-request.outputs.publish == 'true'
     uses: ./.github/workflows/aislop-quality.yml
   release-browser:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: [release-request]
+    if: needs.release-request.outputs.publish == 'true'
     uses: ./.github/workflows/remote-browser-smoke.yml
   release-candidate:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
-    needs: [integrated-distribution, release-quality, release-browser]
+    if: needs.release-request.outputs.publish == 'true'
+    needs: [release-request, integrated-distribution, release-quality, release-browser]
     runs-on: windows-latest
     permissions:
       contents: write
@@ -239,8 +258,8 @@ jobs:
       group: skyroof-remote-release-candidate
       cancel-in-progress: false
     env:
-      RELEASE_TAG: ${{ inputs.release_tag }}
-      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      RELEASE_TAG: ${{ needs.release-request.outputs.tag }}
+      EXPECTED_SHA: ${{ needs.release-request.outputs.sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

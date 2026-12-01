@@ -18,6 +18,7 @@ export function SstvImageEncoder({ available, txBusy, onEncoded }: {
   const [status, setStatus] = useState('');
   const [wavUrl, setWavUrl] = useState('');
   const [busy, setBusy] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pending = useRef<AbortController | null>(null);
   const mode = modes.find(item => item.name === modeName);
@@ -41,7 +42,7 @@ export function SstvImageEncoder({ available, txBusy, onEncoded }: {
 
   async function encode() {
     const target = canvas.current;
-    if (!target || !mode || !available || pending.current) return;
+    if (!target || !mode || !available || !previewReady || pending.current) return;
     const controller = new AbortController(); pending.current = controller; setBusy(true);
     try {
       const png = await new Promise<Blob>((resolve, reject) =>
@@ -65,8 +66,8 @@ export function SstvImageEncoder({ available, txBusy, onEncoded }: {
       <label>Encode mode<select value={modeName} onChange={e => setModeName(e.target.value)}>
         {modes.map(item => <option key={item.name} value={item.name}>{item.name} · {item.width}×{item.height}</option>)}
       </select></label>
-      <label>Source picture<input type="file" accept="image/*" onChange={e => setImage(e.target.files?.[0] ?? null)} /></label>
-      <SstvImageCanvas canvas={canvas} image={image} mode={mode} layers={layers} />
+      <label>Source picture<input type="file" accept="image/*" onChange={e => { setPreviewReady(false); setImage(e.target.files?.[0] ?? null); }} /></label>
+      <SstvImageCanvas canvas={canvas} image={image} mode={mode} layers={layers} onReady={setPreviewReady} onError={setStatus} />
       <label>Text layer<select value={layer} onChange={e => setLayer(Number(e.target.value))}>
         {layers.map((_, i) => <option key={i} value={i}>Layer {i + 1}</option>)}
       </select></label>
@@ -78,7 +79,7 @@ export function SstvImageEncoder({ available, txBusy, onEncoded }: {
       <label>ID callsign<input value={call} onChange={e => setCall(e.target.value)} /></label>
       <label><input type="checkbox" checked={cw} onChange={e => setCw(e.target.checked)} />CW ID</label>
       <label><input type="checkbox" checked={fsk} onChange={e => setFsk(e.target.checked)} />FSK ID</label>
-      <button type="button" disabled={!mode || !image} onClick={() => void encode()}>ENCODE PICTURE</button>
+      <button type="button" disabled={!mode || !image || !previewReady} onClick={() => void encode()}>ENCODE PICTURE</button>
     </fieldset>
     <button type="button" disabled={!busy} onClick={() => pending.current?.abort()}>CANCEL ENCODE</button>
     <p role="status">{status}</p>
