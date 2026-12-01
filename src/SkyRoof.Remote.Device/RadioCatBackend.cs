@@ -21,6 +21,31 @@ public sealed class RadioCatBackend(RigctldLink link, CatDialect dialect) : ISta
         return actual;
     }
 
+    internal async Task<bool> SetCtcssAsync(int tenthsHz, CancellationToken ct)
+    {
+        if (tenthsHz > 0) await link.WriteAsync("C " + tenthsHz.ToString(CultureInfo.InvariantCulture), ct);
+        var command = tenthsHz == 0 ? "U TONE 0" : "U TONE 1";
+        if (dialect == CatDialect.SkyCat)
+        {
+            // Pinned SkyCAT exposes setters but no tone readback.
+            await link.WriteAsync(command, ct);
+            return false;
+        }
+        string reply = await link.ReadStringAsync(command, ct);
+        if (reply is "RPRT -4" or "RPRT -11")
+        {
+            if (tenthsHz == 0) await link.WriteAsync("C 0", ct);
+            if (await link.ReadLongAsync("c", ct) != tenthsHz)
+                throw new IOException("Hamlib CTCSS readback mismatch.");
+            return true;
+        }
+        if (reply != "RPRT 0") throw new IOException("Hamlib tone enable command rejected: " + reply);
+        if (await link.ReadLongAsync("u TONE", ct) != (tenthsHz == 0 ? 0 : 1) ||
+            (tenthsHz > 0 && await link.ReadLongAsync("c", ct) != tenthsHz))
+            throw new IOException("Hamlib CTCSS readback mismatch.");
+        return true;
+    }
+
     internal bool SupportsCwKeyer => dialect == CatDialect.SkyCat;
     public bool SupportsDuplexFrequencies => dialect == CatDialect.SkyCat;
     public Task<long> ReadRxFrequencyAsync(CancellationToken ct) => link.ReadLongAsync("f", ct);

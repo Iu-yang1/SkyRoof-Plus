@@ -20,6 +20,8 @@ public sealed partial class StationDeviceBridge
         SupportsDuplexFrequencies = result.SupportsDuplexFrequencies,
         NativeTxAvailable = result.NativeTxAvailable,
         OperatingPath = result.OperatingPath,
-        DualwatchEnabled = result.HasDualwatchEnabled ? result.DualwatchEnabled : null
+        DualwatchEnabled = result.HasDualwatchEnabled ? result.DualwatchEnabled : null,
+        ConfiguredCtcssTenthsHz = result.HasConfiguredCtcssTenthsHz ? result.ConfiguredCtcssTenthsHz : null,
+        CtcssApplyState = result.CtcssApplyState
     };
 }

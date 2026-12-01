@@ -8,7 +8,7 @@ namespace SkyRoof.Remote.Host.Realtime;
 public sealed record RemoteTxPcmReceipt(bool Accepted, string State);
 
 public sealed record RemoteCatCommand(string TransactionId, DeviceOperation Operation,
-    long FrequencyHz = 0, string Mode = "", string AudioSource = "", bool DualwatchEnabled = false);
+    long FrequencyHz = 0, string Mode = "", string AudioSource = "", bool DualwatchEnabled = false, int? CtcssTenthsHz = null);
 
 public sealed record RemoteCatStatus
 {
@@ -27,6 +27,8 @@ public sealed record RemoteCatStatus
     public bool NativeTxAvailable { get; init; }
     public string OperatingPath { get; init; } = "";
     public bool? DualwatchEnabled { get; init; }
+    public int? ConfiguredCtcssTenthsHz { get; init; }
+    public string CtcssApplyState { get; init; } = "";
 }
 
 public sealed partial class StationDeviceBridge(IConfiguration settings) : IDisposable
@@ -77,7 +79,7 @@ public sealed partial class StationDeviceBridge(IConfiguration settings) : IDisp
     {
         try
         {
-            var result = await Client.ExecuteAsync(new DeviceCommand
+            var request = new DeviceCommand
             {
                 Operation = command.Operation,
                 TransactionId = command.TransactionId,
@@ -85,7 +87,9 @@ public sealed partial class StationDeviceBridge(IConfiguration settings) : IDisp
                 FrequencyHz = command.FrequencyHz,
                 Mode = command.Mode,
                 AudioSource = command.AudioSource, DualwatchEnabled = command.DualwatchEnabled
-            }, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token);
+            };
+            if (command.CtcssTenthsHz is int tone) request.CtcssTenthsHz = tone;
+            var result = await Client.ExecuteAsync(request, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token);
             return Map(result);
         }
         catch (RpcException ex) { throw new HubException("CAT command failed: " + ex.Status.Detail); }

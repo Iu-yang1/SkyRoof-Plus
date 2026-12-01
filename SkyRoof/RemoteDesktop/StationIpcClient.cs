@@ -94,5 +94,10 @@ internal sealed partial class StationIpcClient : IStationClient
             TransactionId = Guid.NewGuid().ToString("N"), SessionId = session, DualwatchEnabled = enabled },
             deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token).ResponseAsync;
 
+    public Task<DeviceSnapshot> SetCtcssAsync(int tenthsHz, CancellationToken token) =>
+        cat.ExecuteAsync(new DeviceCommand { Operation = DeviceOperation.DeviceSetCtcss,
+            TransactionId = Guid.NewGuid().ToString("N"), SessionId = session, CtcssTenthsHz = tenthsHz },
+            deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token).ResponseAsync;
+
     public void Dispose() => channel.Dispose();
 }

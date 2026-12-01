@@ -32,6 +32,7 @@ enum DeviceOperation {
   DEVICE_DIGITAL_HEARTBEAT = 13;
   DEVICE_READ_MODES = 14;
   DEVICE_SET_DUALWATCH = 15;
+  DEVICE_SET_CTCSS = 16;
 }
 
 message DeviceCommand {
@@ -46,6 +47,7 @@ message DeviceCommand {
   int64 afc_hold_correction_hz = 9;
   bool dualwatch_enabled = 10;
   bool require_rx = 11; // idle pass preselection must not retune an active TX
+  optional int32 ctcss_tenths_hz = 12; // 0 = explicitly off
 }
 
 message DeviceReadbackRequest {}
@@ -69,6 +71,8 @@ message DeviceSnapshot {
   int64 rx_readback_utc_milliseconds = 15;
   string operating_path = 16;
   optional bool dualwatch_enabled = 17;
+  optional int32 configured_ctcss_tenths_hz = 18; // desired policy, not continuous RF measurement
+  string ctcss_apply_state = 19;
 }
 
 message TxPcmChunk {

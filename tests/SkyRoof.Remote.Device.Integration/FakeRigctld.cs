@@ -116,7 +116,7 @@ public sealed partial class FakeRigctld : IAsyncDisposable
         if (command == "m") return _rxMode + "\n2400";
         if (command == "x") return _txMode + "\n2400";
         if (command == "p") return FormattableString.Invariant($"{_azimuth:F3}\n{_elevation:F3}");
-        if (command == "S") return "RPRT 0";
+        if (command == "S" || command is "U TONE 0" or "U TONE 1" || command.StartsWith("C ", StringComparison.Ordinal)) return "RPRT 0";
         if (command.StartsWith("P ", StringComparison.Ordinal))
         {
             var angles = command.Split(' ');

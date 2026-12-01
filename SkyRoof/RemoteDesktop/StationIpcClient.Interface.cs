@@ -83,4 +83,5 @@ internal interface IStationClient : IDisposable
     Task<SdrStatus> StartSdrAsync(SdrCaptureRequest request, CancellationToken token);
     Task<SdrStatus> StopSdrAsync(CancellationToken token);
     Task<DeviceSnapshot> SetDualWatchAsync(bool enabled, CancellationToken token);
+    Task<DeviceSnapshot> SetCtcssAsync(int tenthsHz, CancellationToken token);
 }

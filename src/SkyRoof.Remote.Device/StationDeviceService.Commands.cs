@@ -31,6 +31,7 @@ public sealed partial class StationDeviceService
                 DeviceOperation.DeviceDigitalHeartbeat => RenewExternalLease(request, true),
                 DeviceOperation.DeviceReadModes => await ReadModesAsync(ct),
                 DeviceOperation.DeviceSetDualwatch => await SetDualWatchAsync(request, ct),
+                DeviceOperation.DeviceSetCtcss => await SetCtcssPolicyAsync(request, ct),
                 DeviceOperation.DeviceTrackFrequencies => await TrackFrequenciesAsync(request, ct),
                 _ => throw new ArgumentException("Invalid DeviceOperation")
             };

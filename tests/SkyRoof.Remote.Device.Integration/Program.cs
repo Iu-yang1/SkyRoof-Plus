@@ -170,6 +170,7 @@ try
     Check(digitalExpired && !File.Exists(journalFile), "External digital lease expiration failed.");
     Console.WriteLine("PASS: external digital PTT heartbeat expires and releases hardware RX.");
 
+    await CtcssProbe.RunAsync(client, rig);
     await SettledParkProbe.RunAsync(new DeviceRotator.DeviceRotatorClient(channel), rig);
     await CwKeyerProbe.RunAsync(client, rig);
     rig.RejectNext("T 1");

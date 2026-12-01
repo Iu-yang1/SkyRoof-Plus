@@ -33,6 +33,8 @@ public sealed partial class StationDeviceService
             SupportsDuplexFrequencies = cat.SupportsDuplexFrequencies,
             NativeTxAvailable = cat is NativeIcomCatBackend native && native.Tx is not null
         };
+        if (ctcssTone is int tone) result.ConfiguredCtcssTenthsHz = tone;
+        result.CtcssApplyState = ctcssApplyState;
         if (cat is NativeIcomCatBackend nativeMode)
         {
             result.OperatingPath = nativeMode.OperatingPath;

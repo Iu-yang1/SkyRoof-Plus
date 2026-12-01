@@ -17,7 +17,8 @@ export enum DeviceOperation {
   Stop = 9,
   ResumeDigital = 10,
   ManualHeartbeat = 11,
-  SetDualwatch = 15
+  SetDualwatch = 15,
+  SetCtcss = 16
 }
 
 export interface DeviceReadback {
@@ -34,6 +35,8 @@ export interface DeviceReadback {
   Outcome: string;
   OperatingPath?: string;
   DualwatchEnabled?: boolean | null;
+  ConfiguredCtcssTenthsHz?: number | null;
+  CtcssApplyState?: string;
 }
 
 export interface StationInfo { protocol: string; runtimeMode: string; stationId?: string; user: string | null }

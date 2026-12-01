@@ -45,6 +45,7 @@ internal sealed partial class StationIpcForm : Form
             ActionButton("TX MODE", () => ModeAsync(DeviceOperation.DeviceTxMode))));
         layout.Controls.Add(Row(ActionButton("DUALWATCH ON", () => SetDualWatchAsync(true)),
             ActionButton("DUALWATCH OFF", () => SetDualWatchAsync(false)), ActionButton("RADIO PARAMETERS", OpenRadioParametersAsync)));
+        layout.Controls.Add(CreateCtcssRow());
         layout.Controls.Add(CreatePttRow());
         layout.Controls.Add(rotator);
         layout.Controls.Add(Row("AZ", az, "EL", el,
@@ -189,6 +190,7 @@ internal sealed partial class StationIpcForm : Form
         if (snapshot.HasDualwatchEnabled) radio.Text += snapshot.DualwatchEnabled ? " · DUALWATCH ON" : " · DUALWATCH OFF";
         if (rx.Text.Length == 0) rx.Text = snapshot.RxFrequencyHz.ToString(CultureInfo.InvariantCulture);
         if (tx.Text.Length == 0) tx.Text = snapshot.TxFrequencyHz.ToString(CultureInfo.InvariantCulture);
+        UpdateCtcssReadback(snapshot);
         status.Text = snapshot.StatusText;
     }
 
