@@ -5,7 +5,7 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed class ScheduleTimelinePlot : Control
 {
-    private ScheduledPass[] passes = [];
+    private SkyRoof.Remote.Ipc.ScheduledPass[] passes = [];
     private string active = "", preselected = "", prepositioned = "";
     private long origin;
     private double duration = 3600000;
@@ -22,7 +22,7 @@ internal sealed class ScheduleTimelinePlot : Control
         ForeColor = Color.Gainsboro;
     }
 
-    internal void SetPasses(ScheduledPass[] value, string activeId, string preselectedId, string prepositionedId)
+    internal void SetPasses(SkyRoof.Remote.Ipc.ScheduledPass[] value, string activeId, string preselectedId, string prepositionedId)
     {
         passes = value;
         active = activeId;
@@ -69,7 +69,7 @@ internal sealed class ScheduleTimelinePlot : Control
         if (passes.Length == 0) e.Graphics.DrawString("No scheduled passes", Font, label, area.Left + 10, area.Top + 10);
     }
 
-    private void DrawPass(Graphics g, ScheduledPass pass, Rectangle area)
+    private void DrawPass(Graphics g, SkyRoof.Remote.Ipc.ScheduledPass pass, Rectangle area)
     {
         var color = pass.Id == active ? Color.LightGreen : pass.Id == prepositioned ? Color.Orange :
             pass.Id == preselected ? Color.Gold : Color.SkyBlue;

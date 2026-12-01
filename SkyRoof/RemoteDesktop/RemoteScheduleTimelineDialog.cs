@@ -49,7 +49,7 @@ internal sealed class RemoteScheduleTimelineDialog : Form
         remove.Enabled = !stationView.Checked;
     }
 
-    private sealed record ScheduleListItem(ScheduledPass Pass)
+    private sealed record ScheduleListItem(SkyRoof.Remote.Ipc.ScheduledPass Pass)
     {
         public override string ToString() =>
             $"{DateTimeOffset.FromUnixTimeMilliseconds(Pass.StartUtcMs):MM-dd HH:mm}  {Pass.Label}";

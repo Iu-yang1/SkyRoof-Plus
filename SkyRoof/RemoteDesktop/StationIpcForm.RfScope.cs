@@ -8,7 +8,7 @@ internal sealed partial class StationIpcForm
     private readonly IcomLanSpectrumView nativeRfScope = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly CheckBox gpuScope = new() { Text = "GPU scope", Checked = true, AutoSize = true };
     private ulong? scopeEpoch;
-    private ulong scopeLoss;
+    private long scopeLoss;
     private (long Hz, bool Rit)? pendingScopeTune;
     private bool scopeTuning;
 
