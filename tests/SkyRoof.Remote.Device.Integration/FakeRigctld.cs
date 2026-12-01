@@ -18,6 +18,8 @@ public sealed partial class FakeRigctld : IAsyncDisposable
     private double _azimuth, _elevation;
     private string _rxMode = "USB", _txMode = "USB";
     private string? _rejectNext;
+    private string _rfGain = "127";
+    private string _scopeSpan = "25000";
 
     public int Port { get; }
 
@@ -102,6 +104,12 @@ public sealed partial class FakeRigctld : IAsyncDisposable
 
     private string Execute(string command)
     {
+        if (command == "U RF_GAIN_READ") return _rfGain;
+        if (command.StartsWith("U RF_GAIN ", StringComparison.Ordinal))
+        { _rfGain = command["U RF_GAIN ".Length..]; return "RPRT 0"; }
+        if (command == "U SCOPE_READ_FIELD SUB.SPAN") return "SUB.SPAN=" + _scopeSpan;
+        if (command.StartsWith("U SCOPE_SPAN SUB ", StringComparison.Ordinal))
+        { _scopeSpan = command["U SCOPE_SPAN SUB ".Length..]; return "RPRT 0"; }
         if (command == "f") return _rx.ToString(CultureInfo.InvariantCulture);
         if (command == "i") return _tx.ToString(CultureInfo.InvariantCulture);
         if (command == "t") return _ptt || _cwOwner is not null ? "1" : "0";

@@ -167,6 +167,7 @@ try
     Ensure(initial.RxFrequencyHz == 145_900_000 && !initial.ActualPtt,
         "Host -> Station -> Device readback was not real");
 
+    await RadioParameterChecks.VerifyOperatorAsync(a, radio);
     var first = await a.InvokeAsync<RemoteCatStatus>("ExecuteCatCommand",
         new RemoteCatCommand("A-ptt", DeviceOperation.DeviceManualBegin,
             435_650_000, "USB", "LAN"));
@@ -221,6 +222,7 @@ try
     await viewer.StartAsync();
     var viewerRadio = await CatStartupChecks.WaitReadbackAsync(viewer);
     Ensure(!viewerRadio.ActualPtt, "Viewer did not receive authorized radio status");
+    await RadioParameterChecks.VerifyViewerAsync(viewer, radio);
     var viewerPrediction = await viewer.InvokeAsync<RemoteTrackingStatus>("PredictTracking", TrackingChecks.Request());
     Ensure(viewerPrediction.NoradNumber == 5 && !viewerPrediction.CatApplied,
         "Viewer cannot access read-only orbital predictions");

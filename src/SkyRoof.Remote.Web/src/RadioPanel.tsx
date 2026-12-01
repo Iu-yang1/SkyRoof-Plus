@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState, type FormEvent, type RefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import type { HubConnection } from '@microsoft/signalr';
+import { RadioParameterControls } from './RadioParameterControls';
 import { RadioModeControls } from './RadioModeControls';
 import { useTxMicrophone } from './useTxMicrophone';
 import { DeviceHubContext, WorkspaceActiveContext, type DeviceReadback, DeviceOperation } from './host';
@@ -222,6 +223,7 @@ export function RadioPanel() {
       </button>
       <span>{microphone.status}</span>
     </div>
+    <RadioParameterControls />
     {error && <p role="alert" className="error">{error}</p>}
     <small>TX MIC 使用原生 LAN TX grant，PTT 未确认时不会发送音频。其他 CAT 后端仍可使用独立 PTT/CAT。</small>
   </section>;

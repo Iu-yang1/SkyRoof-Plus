@@ -25,6 +25,16 @@ test('authenticated SkyRoof Remote Dockview workstation renders and saves layout
     'PARK failed or interrupted: Error: Park route must contain AZ,EL pairs separated by semicolons.'
   )).toBeVisible();
   await expect(localSlot.getByText('RADIO · LIVE CAT READBACK')).toBeVisible();
+  const parameters = localSlot.locator('.radio-parameters');
+  await parameters.locator('summary').click();
+  await parameters.getByLabel('Radio parameter').selectOption('SPAN');
+  await parameters.getByLabel('Receiver').selectOption('SUB');
+  await parameters.getByLabel('Parameter value').selectOption('50000');
+  await expect(parameters.getByRole('button', { name: 'APPLY PARAMETER' })).toBeEnabled();
+  await parameters.getByLabel('Radio parameter').selectOption('FIXED_EDGE');
+  await expect(parameters.getByLabel('Band range')).toBeVisible();
+  await expect(parameters.getByRole('button', { name: 'APPLY PARAMETER' })).toBeDisabled();
+  await parameters.locator('summary').click();
   await expect(localSlot.getByText('48,000 samples/s · PCM16 · SAP/1')).toBeVisible();
   await expect(localSlot.getByText('MEDIA · RX ACTIVE · icom-lan · Epoch 147')).toBeVisible();
   await expect(localSlot.getByText(/Source frames 22.*Missing samples 480/)).toBeVisible();
