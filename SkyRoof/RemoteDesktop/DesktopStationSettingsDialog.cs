@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed class DesktopStationSettingsDialog : Form
+internal sealed partial class DesktopStationSettingsDialog : Form
 {
     private readonly DesktopStationSettings profile;
     private readonly ComboBox mode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
@@ -33,6 +33,7 @@ internal sealed class DesktopStationSettingsDialog : Form
         config.Text = profile.ConfigurationFile;
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
             WrapContents = false, AutoScroll = true, Padding = new Padding(16) };
+        layout.Controls.Add(ProfileRow());
         layout.Controls.Add(Row("Startup mode", mode));
         layout.Controls.Add(Row("Station ID", station, Button("DEFAULT PIPE", () => { pipe.Text = "skyroof-" + station.Text.Trim().ToLowerInvariant() + "-station"; return Task.CompletedTask; })));
         layout.Controls.Add(Row("Local IPC pipe", pipe));

@@ -53,13 +53,13 @@ public sealed partial class TrackingJobRunner
         request.UtcUnixMilliseconds = pass.StartUtcMs;
         var aos = tracking.Calculate(request);
         if (!PointingAllowed()) return;
-        _rotatorNeedsStop = true;
-        scheduleStatus.PrepositionedPassId = pass.Id;
         try
         {
             aos.ElevationDegrees = Math.Max(0, aos.ElevationDegrees);
             var point = tracking.BuildTrackingPoint(request, aos, pass.SkyPath, ct);
             if (!PointingAllowed()) return;
+            _rotatorNeedsStop = true;
+            scheduleStatus.PrepositionedPassId = pass.Id;
             await device.Rotator.PointAsync(point, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: ct);
         }
         catch
