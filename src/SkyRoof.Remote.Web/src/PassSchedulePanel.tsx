@@ -12,7 +12,8 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
   const [entries, setEntries] = useState<Entry[]>([]);
   const [priority, setPriority] = useState(0);
   const [record, setRecord] = useState(false);
-  const [finish, setFinish] = useState(true);
+  const [policy, setPolicy] = useState('finish');
+  const [hysteresis, setHysteresis] = useState(2);
   const [resume, setResume] = useState(false);
   const [status, setStatus] = useState<Status>({});
   const [error, setError] = useState('');
@@ -43,7 +44,7 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
     setBusy(true); setError('');
     try {
       setStatus(await stationApi<Status>('schedule/' + (start ? 'start' : 'stop'),
-        start ? { passes: entries, finishCurrent: finish, resumeAfterRestart: resume } : { jobId: status.id }));
+        start ? { passes: entries, finishCurrent: policy === 'finish', highestElevation: policy === 'elevation', elevationHysteresisDegrees: hysteresis, resumeAfterRestart: resume } : { jobId: status.id }));
     } catch (e) { setError(String(e)); }
     finally { setBusy(false); }
   }
@@ -51,7 +52,10 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
     <h4>MULTI-TARGET PASS SCHEDULE · UTC</h4>
     <label>Priority <input type="number" value={priority} onChange={e => setPriority(Number(e.target.value))}/></label>
     <label><input type="checkbox" checked={record} onChange={e => setRecord(e.target.checked)}/>Record AF</label>
-    <label><input type="checkbox" checked={finish} onChange={e => setFinish(e.target.checked)}/>Finish current pass</label>
+    <label>Overlap <select value={policy} onChange={e => setPolicy(e.target.value)}>
+      <option value="finish">Finish current pass</option><option value="priority">Priority</option>
+      <option value="elevation">Highest elevation</option></select></label>
+    <label>Hysteresis ° <input type="number" min="0" step="0.1" value={hysteresis} onChange={e => setHysteresis(Number(e.target.value))}/></label>
     <label><input type="checkbox" checked={resume} onChange={e => setResume(e.target.checked)}/>Resume after Station restart</label>
     {planned?.passes.map(p => <div key={p.aosUtcMilliseconds}>
       {planned.label} · {utc(p.aosUtcMilliseconds)} – {utc(p.losUtcMilliseconds)}

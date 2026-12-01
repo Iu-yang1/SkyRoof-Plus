@@ -25,6 +25,8 @@ internal static class ScheduleChecks
         plan.FinishCurrent = false;
         if (PassScheduleSelection.Choose(plan, now + 3000, "a")?.Id != "b")
             throw new InvalidDataException("Priority overlap selection failed.");
+        VerifyHighestElevation(plan, now);
+        plan.HighestElevation = false;
         plan.FinishCurrent = true;
         PassScheduleStatus first;
         using (var client = new StationIpcClient(pipe))
@@ -40,6 +42,18 @@ internal static class ScheduleChecks
         if (stopped.Running || (await observer.TrackingAsync(ct)).Running)
             throw new InvalidDataException("Schedule stop left tracking active.");
         Console.WriteLine("PASS: multi-pass Station scheduling, overlap policy, disconnect continuation and stale STOP.");
+    }
+
+    private static void VerifyHighestElevation(PassSchedulePlan plan, long now)
+    {
+        plan.HighestElevation = true;
+        plan.ElevationHysteresisDegrees = 2;
+        var utc = now + 3000;
+        if (PassScheduleSelection.Choose(plan, utc, "a", p => p.Id == "a" ? 20 : 22)?.Id != "a" ||
+            PassScheduleSelection.Choose(plan, utc, "a", p => p.Id == "a" ? 20 : 22.1)?.Id != "b" ||
+            PassScheduleSelection.Choose(plan, utc, "", p => p.Id == "a" ? 40 : 20)?.Id != "a" ||
+            PassScheduleSelection.Choose(plan, now + 12000, "b", _ => 40) is not null)
+            throw new InvalidDataException("Highest elevation hysteresis or LOS selection failed.");
     }
 
     private static async Task WaitAsync(StationIpcClient client, Func<PassScheduleStatus,bool> predicate, CancellationToken ct)

@@ -6,6 +6,7 @@ namespace SkyRoof.Remote.Station;
 public sealed partial class TrackingJobRunner
 {
     private PassSchedulePlan? schedule;
+    private long nextElevationSelection;
     private PassScheduleStatus scheduleStatus = new() { Phase = "idle" };
 
     public async Task<PassScheduleStatus> StartScheduleAsync(PassSchedulePlan plan, CancellationToken ct)
@@ -29,6 +30,9 @@ public sealed partial class TrackingJobRunner
     {
         if (plan.Passes.Count == 0 || plan.Passes.Select(p => p.Id).Distinct().Count() != plan.Passes.Count)
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Schedule requires unique pass IDs."));
+        if (plan.HighestElevation && plan.HasElevationHysteresisDegrees &&
+            (!double.IsFinite(plan.ElevationHysteresisDegrees) || plan.ElevationHysteresisDegrees < 0))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid elevation hysteresis."));
         foreach (var pass in plan.Passes)
         {
             ct.ThrowIfCancellationRequested();
@@ -42,6 +46,7 @@ public sealed partial class TrackingJobRunner
     private void ActivateSchedule(string id, PassSchedulePlan plan)
     {
         schedule = plan.Clone();
+        nextElevationSelection = 0;
         scheduleStatus = new PassScheduleStatus { Id = id, Running = true, Phase = "waiting",
             ResumeAfterRestart = plan.ResumeAfterRestart };
         scheduleStatus.Passes.AddRange(schedule.Passes);
@@ -99,10 +104,17 @@ public sealed partial class TrackingJobRunner
         if (schedule is null) return;
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var active = schedule.Passes.FirstOrDefault(p => p.Id == scheduleStatus.ActivePassId);
-        var target = PassScheduleSelection.Choose(schedule, now, active?.Id ?? "");
-        if (target?.Id == active?.Id && target is not null) return;
+        if (schedule.HighestElevation && now < nextElevationSelection && active is not null && now < active.EndUtcMs) return;
+        if (schedule.HighestElevation) nextElevationSelection = now + 1000;
         try
         {
+            var target = PassScheduleSelection.Choose(schedule, now, active?.Id ?? "", pass =>
+            {
+                var request = pass.Tracking.Clone();
+                request.UtcUnixMilliseconds = now;
+                return tracking.Calculate(request).ElevationDegrees;
+            });
+            if (target?.Id == active?.Id && target is not null) return;
             if (active is not null || _rotatorNeedsStop) await ClearTrackingLockedAsync(ct);
             scheduleStatus.ActivePassId = "";
             if (target is null)

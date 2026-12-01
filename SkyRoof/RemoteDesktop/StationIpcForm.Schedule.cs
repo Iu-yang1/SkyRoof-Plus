@@ -9,13 +9,16 @@ internal sealed partial class StationIpcForm
     private readonly Label scheduleStatusLabel = new() { AutoSize = true };
     private readonly NumericUpDown schedulePriority = new() { Minimum = -1000, Maximum = 1000, Width = 65 };
     private readonly CheckBox scheduleRecord = new() { Text = "Record AF", AutoSize = true };
-    private readonly CheckBox scheduleFinish = new() { Text = "Finish current", AutoSize = true, Checked = true };
+    private readonly ComboBox schedulePolicy = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
+    private readonly NumericUpDown elevationHysteresis = new() { DecimalPlaces = 1, Maximum = 180, Value = 2, Width = 65 };
     private readonly CheckBox scheduleResume = new() { Text = "Resume after restart", AutoSize = true };
     private string scheduleId = "";
 
     private void AddScheduleControls(FlowLayoutPanel toolbar)
     {
-        toolbar.Controls.Add(Row("Priority", schedulePriority, scheduleRecord, scheduleFinish, scheduleResume,
+        schedulePolicy.Items.AddRange(["Finish current", "Priority", "Highest elevation"]);
+        schedulePolicy.SelectedIndex = 0;
+        toolbar.Controls.Add(Row("Priority", schedulePriority, scheduleRecord, schedulePolicy, "Hysteresis °", elevationHysteresis, scheduleResume,
             ActionButton("QUEUE PASS", QueuePassAsync), ActionButton("CLEAR QUEUE", ClearScheduleAsync),
             ActionButton("START SCHEDULE", StartScheduleAsync), ActionButton("STOP SCHEDULE", StopScheduleAsync)));
         toolbar.Controls.Add(scheduleStatusLabel);
@@ -46,7 +49,9 @@ internal sealed partial class StationIpcForm
 
     private async Task StartScheduleAsync()
     {
-        draftSchedule.FinishCurrent = scheduleFinish.Checked;
+        draftSchedule.FinishCurrent = schedulePolicy.SelectedIndex == 0;
+        draftSchedule.HighestElevation = schedulePolicy.SelectedIndex == 2;
+        draftSchedule.ElevationHysteresisDegrees = (double)elevationHysteresis.Value;
         draftSchedule.ResumeAfterRestart = scheduleResume.Checked;
         ShowSchedule(await client.StartScheduleAsync(draftSchedule, lifetime.Token));
     }

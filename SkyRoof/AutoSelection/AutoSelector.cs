@@ -298,12 +298,9 @@ namespace SkyRoof
           return current ?? candidates.OrderBy(p => p.StartTime).First();
 
         case OverlapMode.HighestElevation:
-          var best = candidates.OrderByDescending(p => ElevationOf(p, now)).First();
           var active = candidates.FirstOrDefault(p => IsSamePass(p, activePass));
-          if (active == null || IsSamePass(best, active)) return best;
-          // switch only if the challenger clears the active pass by the hysteresis margin
-          double advantage = ElevationOf(best, now) - ElevationOf(active, now);
-          return advantage > Settings.ElevationHysteresisDeg ? best : active;
+          return SkyRoof.Remote.Ipc.PassScheduleSelection.ChooseHighest(candidates,
+            p => ElevationOf(p, now), active, Settings.ElevationHysteresisDeg);
 
         case OverlapMode.Priority:
           // the up candidate whose satellite has the highest priority (lowest schedule index)

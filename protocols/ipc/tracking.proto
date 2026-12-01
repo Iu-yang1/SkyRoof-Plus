@@ -114,6 +114,8 @@ message PassSchedulePlan {
   repeated ScheduledPass passes = 1;
   bool finish_current = 2;
   bool resume_after_restart = 3;
+  bool highest_elevation = 4;
+  optional double elevation_hysteresis_degrees = 5;
 }
 message PassScheduleStatus {
   string id = 1;
