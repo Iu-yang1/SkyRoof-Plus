@@ -234,6 +234,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+      - name: Test release request routing
+        run: python3 -m unittest discover -s scripts -p test_resolve_remote_rc_request.py
       - id: request
         env:
           BEFORE: ${{ github.event.before }}

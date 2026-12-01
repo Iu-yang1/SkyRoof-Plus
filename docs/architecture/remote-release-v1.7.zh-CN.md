@@ -14,7 +14,7 @@ Remote V1.7 独立采用 `remote-v1.7-rc.N` 标签，不改变 SkyRoof 主程序
 ## 验收与发布
 
 1. PR #254 的当前提交必须通过 Windows Compile Check、端到端、Web 浏览器、媒体和打包检查、aislop。确认 [功能迁移验收矩阵](remote-mainform-parity.zh-CN.md) 中剩余项目与候选版本范围。
-2. 合并后确认 master 的完整 SHA。打开 Remote V1 Multi-Process Development Package workflow，选择 master，填写新的 `release_tag`（例如 `remote-v1.7-rc.1`）和 `expected_sha`。两个输入均留空时仅构建测试产物。
+2. 合并后确认 master 的完整 SHA。打开 Remote V1 Multi-Process Development Package workflow，选择 master，填写新的 `release_tag`（例如 `remote-v1.7-rc.1`）和 `expected_sha`。两个输入均留空时仅构建测试产物。也可通过显式修改 `deploy/remote/rc-request.json` 发起一次性 RC 请求：仅 master 的 push 且该文件相对 push 前版本发生变化时生效，绑定此次不可变的 GitHub SHA。普通 push、PR 和未修改请求的后续提交不会发布。两种入口使用同一资产、质量、浏览器和版本校验。
 3. 发布 job 依赖集成安装包、独立质量门与浏览器检查。核对同一次运行中两份安装器和原始服务端 ZIP 的内容与 revision；生成 SHA256SUMS.txt。
 4. 创建私有 draft，上传全部资产，逐个核对 GitHub API 返回的资产长度及 SHA-256，再将 draft 转为 prerelease。失败时保留 draft 供检查，不覆盖既有标签或已发布版本。
 

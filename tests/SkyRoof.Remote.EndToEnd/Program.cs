@@ -73,6 +73,9 @@ stationInfo.Environment["SKYROOF_QRZ_BOOK_ID"] = "123";
 stationInfo.Environment["SKYROOF_QRZ_STATION_CALL"] = "K9QRZ";
 stationInfo.Environment["SKYROOF_RECORDING_DIRECTORY"] = trackingFile + "-recordings";
 stationInfo.Environment["SKYROOF_AUTO_QSO_DIRECTORY"] = trackingFile + "-auto-qso";
+stationInfo.Environment["SKYROOF_RECORDING_RETENTION_DAYS"] = "30";
+stationInfo.Environment["SKYROOF_AUTO_QSO_RETENTION_DAYS"] = "30";
+var retention = RetentionStartupChecks.Prepare(trackingFile);
 stationInfo.Environment["SKYROOF_SATELLITE_CATALOG"] = catalogFile;
 stationInfo.Environment["SKYROOF_ORBIT_BACKEND"] = Environment.GetEnvironmentVariable("SKYROOF_TEST_ORBIT_BACKEND") ?? "orekit";
 stationInfo.Environment["SKYROOF_OREKIT_DATA"] = Path.Combine(Path.GetDirectoryName(stationDll)!, "orekit-data");
@@ -113,6 +116,7 @@ try
         await Task.Delay(150);
     }
     Ensure(alive, "Host never became ready");
+    retention.Verify();
     await DesktopIpcChecks.RunAsync(stationPipe, radio, rotator);
     await LogbookChecks.RunAsync(stationPipe);
     await DesktopSignalChecks.RunAsync(stationPipe, signalBus, trackingFile + "-recordings");
