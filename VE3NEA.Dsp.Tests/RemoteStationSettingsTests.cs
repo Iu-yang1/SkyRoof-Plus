@@ -32,20 +32,23 @@ public sealed class RemoteStationSettingsTests
     }
 
     [Theory]
-    [InlineData(DesktopStationMode.Standalone)]
-    [InlineData(DesktopStationMode.ServerWorkspace)]
-    [InlineData(DesktopStationMode.RemoteClient)]
-    public void UnifiedStartupPreservesPersistedModeAndLegacyOverrideIsTransient(DesktopStationMode mode)
+    [InlineData("Standalone")]
+    [InlineData("ServerWorkspace")]
+    [InlineData("RemoteClient")]
+    public void UnifiedStartupPreservesPersistedModeAndLegacyOverrideIsTransient(string modeName)
     {
+        var mode = Enum.Parse<DesktopStationMode>(modeName);
         string root = Path.Combine(Path.GetTempPath(), "skyroof-startup-" + Guid.NewGuid().ToString("N"));
         try
         {
             string path = Path.Combine(root, "profile.json");
+            Assert.Equal(DesktopStationMode.Standalone, DesktopStationSettings.ResolveStartup([], path).Mode);
             new DesktopStationSettings { Mode = mode }.Save(path);
             Assert.Equal(mode, DesktopStationSettings.ResolveStartup([], path).Mode);
             var legacy = DesktopStationSettings.ResolveStartup(["--remote-station", "skyroof-beta-station"], path);
             Assert.Equal(DesktopStationMode.ServerWorkspace, legacy.Mode);
             Assert.Equal("skyroof-beta-station", legacy.StationPipe);
+            Assert.Throws<InvalidDataException>(() => DesktopStationSettings.ResolveStartup(["--remote-station", "invalid/pipe"], path));
             Assert.Equal(mode, DesktopStationSettings.ResolveStartup([], path).Mode);
         }
         finally { Directory.Delete(root, true); }

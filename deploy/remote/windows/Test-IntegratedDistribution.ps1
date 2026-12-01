@@ -7,10 +7,21 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('skyroof-integrated-' + [guid]::NewGuid().ToString('N'))
 try {
+    $expected = @('client/SkyRoofSetup.exe','server/SkyRoof-Remote-Station-Setup.exe','README.zh-CN.md')
+    $expectedArchive = $expected + 'manifest.json'
+    $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Archive).Path)
+    try {
+        $files = @($zip.Entries | Where-Object { $_.Name } | ForEach-Object { $_.FullName.Replace('\','/') })
+        if ($files.Count -ne $expectedArchive.Count) { throw 'Unexpected integrated ZIP file count.' }
+        foreach ($name in $expectedArchive) {
+            if (@($files | Where-Object { $_ -ceq $name }).Count -ne 1) {
+                throw "Unexpected or duplicated ZIP entry: $name"
+            }
+        }
+    } finally { $zip.Dispose() }
     Expand-Archive -LiteralPath $Archive -DestinationPath $root
     $manifest = Get-Content (Join-Path $root 'manifest.json') -Raw | ConvertFrom-Json
     if ($manifest.revision -cne $Revision) { throw 'Integrated revision mismatch.' }
-    $expected = @('client/SkyRoofSetup.exe','server/SkyRoof-Remote-Station-Setup.exe','README.zh-CN.md')
     if (@($manifest.files).Count -ne $expected.Count) { throw 'Unexpected manifest entry count.' }
     foreach ($name in $expected) {
         $entry = @($manifest.files | Where-Object path -ceq $name)

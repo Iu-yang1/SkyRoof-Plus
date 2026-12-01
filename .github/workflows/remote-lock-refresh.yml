@@ -6,6 +6,11 @@ on:
       - 'SkyRoof/SkyRoof.csproj'
       - 'SkyRoof/packages.lock.json'
       - 'VE3NEA.Dsp.Tests/packages.lock.json'
+      - 'SkyRoof.sln'
+      - 'SkyRoof.Orbit.Contracts/*.csproj'
+      - 'SkyRoof.Orbit.Contracts/packages.lock.json'
+      - 'src/SkyRoof.Remote.Ipc.Contracts/*.csproj'
+      - 'src/SkyRoof.Remote.Ipc.Contracts/packages.lock.json'
   workflow_dispatch:
     inputs:
       refresh:

@@ -1,8 +1,8 @@
 name: Remote V1 Multi-Process Development Package
 on:
   push:
-    branches: [feature/remote-v1-multiprocess-foundation]
-    paths: ['protocols/ipc/**','SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Media/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Media.Integration/**','tests/SkyRoof.Remote.Dsp.Integration/**','.github/workflows/remote-development-package.yml']
+    branches: [master, feature/remote-v1-multiprocess-foundation]
+    paths: ['.github/workflows/compile-check.yml','SkyRoof.sln','protocols/ipc/**','SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Media/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Media.Integration/**','tests/SkyRoof.Remote.Dsp.Integration/**','.github/workflows/remote-development-package.yml']
   pull_request:
     paths: ['protocols/ipc/**','SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','.github/workflows/remote-development-package.yml']
   workflow_dispatch:
