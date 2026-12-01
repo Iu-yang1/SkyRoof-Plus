@@ -7,15 +7,20 @@ namespace VE3NEA.Dsp.Tests;
 [Collection("BilingualUiAcceptance")]
 public sealed class RemoteDesktopUiSmokeTests
 {
-    [Fact]
-    public void WorkbenchHasNativeControlsAndNoAutomaticHardwareStartupOnConstruction()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WorkbenchHasNativeControlsAndNoAutomaticHardwareStartupOnConstruction(bool remote)
     {
         Exception? failure = null;
         var thread = new Thread(() =>
         {
             try
             {
-                using var form = new StationIpcForm("skyroof-offline-ui-" + Guid.NewGuid().ToString("N"));
+                using var form = remote
+                    ? new StationIpcForm(StationIpcClient.ConnectRemote(new Uri("https://station.example"), "offline-test-token"),
+                        "remote-ui", "https://station.example", false)
+                    : new StationIpcForm("skyroof-offline-ui-" + Guid.NewGuid().ToString("N"));
                 var workspace = form.Controls.OfType<RemoteDockWorkspace>().Single();
                 Assert.Equal(10, workspace.Panes.Count);
                 Assert.Contains("AUTO QSO", workspace.Panes.Select(page => page.Text));

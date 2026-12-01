@@ -36,6 +36,14 @@ public sealed class StationRuntimeBoundaryTests
     }
 
     [Fact]
+    public void WidebandSpectrumIsOwnedByRuntimeInsteadOfForm()
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        Assert.Null(typeof(MainForm).GetField("WidebandSpectrumAnalyzer", flags));
+        Assert.NotNull(typeof(LegacyStationRuntime).GetProperty("WidebandSpectrumAnalyzer", flags));
+    }
+
+    [Fact]
     public void RecordingMetadataUsesValueSnapshotWithoutDesktop()
     {
         var events = new RecordingEvents();
