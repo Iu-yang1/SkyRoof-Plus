@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Grpc.Core;
+using Google.Protobuf;
 using SkyRoof.Remote.Ipc;
 using SkyRoof.RemoteDesktop;
 
@@ -28,6 +29,7 @@ internal static class NativeWanChecks
         if ((await first.IdentifyAsync(ct)).InstanceId != (await local.IdentifyAsync(ct)).InstanceId)
             throw new InvalidOperationException("Native WAN attached to the wrong station.");
         await NativeSdrChecks.VerifyOperatorAsync(first, local, ct);
+        await VerifyLargeWaveformAsync(first, local);
         try
         {
             var start = await first.ManualPttAsync(DeviceOperation.DeviceManualBegin, "native-transaction", ct);
@@ -44,6 +46,27 @@ internal static class NativeWanChecks
         revoked.EnsureSuccessStatusCode();
         await DeniedAsync(() => first.ReadRadioAsync(ct));
         Console.WriteLine("PASS: native HTTP/2 station identity, viewer denial, PTT ownership and token revocation.");
+    }
+
+    private static async Task VerifyLargeWaveformAsync(StationIpcClient remote, StationIpcClient local)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        // Exceed the former 32 MiB limit. Deliberately reject at Device checksum
+        // validation, before selecting an audio backend or asserting PTT.
+        var waveform = new EncodedWaveform
+        {
+            Pcm16 = ByteString.CopyFrom(new byte[33 * 1024 * 1024]),
+            SampleRate = 48000, Sha256 = new string('0', 64)
+        };
+        bool rejected = false;
+        try { await remote.PlayWaveformAsync(waveform, 145800000, "USB-D", ct); }
+        catch (RpcException e) when (e.StatusCode == StatusCode.InvalidArgument &&
+            e.Status.Detail.Contains("SHA-256 mismatch", StringComparison.Ordinal))
+        { rejected = true; }
+        if (!rejected || (await local.ReadRadioAsync(ct)).ActualPtt)
+            throw new InvalidOperationException("Large waveform checksum rejection or RX state failed.");
+        Console.WriteLine("PASS: 33 MiB native WAN upload reached Device checksum validation without PTT.");
     }
 
     private static async Task DeniedAsync(Func<Task> action)

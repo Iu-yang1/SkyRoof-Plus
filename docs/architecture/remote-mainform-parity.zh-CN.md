@@ -7,7 +7,7 @@
 | 主窗口布局 | 复用 DockPanel、UiSettings XML、稳定面板 ID、独立布局文件和缩放；原 MainForm 提供远控设置入口 | 独立模式设备启动、停止和媒体释放已迁入 LegacyStationRuntime；原 MainForm Context 和硬件调用尚未全部剥离；桌面布局保存恢复需实际 Windows 验证 |
 | 电台与频谱 | 远控工作台 CAT、频率/模式/PTT、音频、频谱和设备状态，Web 可重新打开面板 | 原窗口全部设备特定参数及原生高性能绘制逐项回归，真实硬件验收 |
 | 卫星与旋转器 | 共享 Station 轨道跟踪、方位/仰角、手动控制与停泊；站端过境任务队列、优先级、完成当前过境、最高实时仰角与可调迟滞策略、自动录音、可选重启恢复；桌面和 Web 队列入口 | 站端卫星组已支持共享 CRUD、乐观并发编辑、批量过境预测、最低峰值仰角筛选及生成队列；原 Timeline 图形布局、最高仰角选择复用 Standalone 决策函数、站端实时轨道计算；预跟踪/预选及录音模式仍需逐项对照 |
-| 数字模式 | 共享 Station 原生 FT4、FT8、Q65、MSK144、WSPR；独立任务；Web 离线 WAV 解码及 Q65 多时隙分析 | Native CW 支持 NewCW/DeepCW 选择与按关联 ID 对齐的实时通道快照；遥测字段、CRC、SNR/CFO、HEX 与媒体状态可读显示，保留原始 JSON；已接入原生遥测媒体历史浏览（使用已验证的 Host 会话）；实时渐进图像刷新已接入；Native SSTV 已接入 Station AF 流和原解码/图片 WAV 编码器，支持手动模式、AFC、图像预览与保存；原生发射及其余工作台交互仍需迁移 |
+| 数字模式 | 共享 Station 原生 FT4、FT8、Q65、MSK144、WSPR；独立任务；Web 离线 WAV 解码及 Q65 多时隙分析 | Native CW 支持 NewCW/DeepCW 选择与按关联 ID 对齐的实时通道快照；遥测字段、CRC、SNR/CFO、HEX 与媒体状态可读显示，保留原始 JSON；已接入原生遥测媒体历史浏览（使用已验证的 Host 会话）；实时渐进图像刷新已接入；Native SSTV 已接入 Station AF 流和原解码/图片 WAV 编码器，支持手动模式、AFC、图像预览与保存；原生图片发射使用封存 PCM 波形、Device 时钟启动和取消事务（当前仅 Native Icom LAN TX）；完整模板、图库、宏、QSO 交互及其他音频后端仍需迁移 |
 | 摄像头与 SDR | Web 已有摄像头和 SDR 操作入口；Native STATION SDR 接入相同 StationSdr gRPC，可查询状态、设置中心/信道频率、采样率、可选增益及启停 | Native 摄像头支持发现、profile、快照轮询、相对 PTZ、独立 STOP；连续 H.264 仍使用原 Web 工作台，完整设备配置及实机等价验收尚待完成 |
 | 日志 | 共享 Station SQLite、ADIF 解析、事务导入、桌面旧 ADIF 目录迁移；Web 查询与 CAT 填充 | 已增加 SQLite 变更日志、墓碑、乐观并发编辑与双端编辑/QSL；旧 Logger DLL 无通用同步协议；历史对账支持手动分页及可选站端自动合并；冲突、删除与远端缺失需显式处理 |
 | Wavelog | API v2 按远端 ID 拉取新增 QSO，按本地 revision 推送，持久化双向游标与去重状态 | 新增稳定 ID 绑定、三方合并、PATCH/DELETE、按呼号和网格区分 profile；实际站点、多 profile 与 QRZ 账户仍需验收 |
@@ -33,6 +33,7 @@ Web Q65 接收面板中的 OFFLINE DIGITAL WAV ANALYSIS 支持本地 48 kHz PCM1
 以对应提交的 Compile Check、Remote Authenticated Host Station Device E2E、Remote Dockview Browser Interaction Smoke、Remote Media Service PCM16 IPC Integration、Remote V1 Multi-Process Development Package 和 aislop 结果为准。开发提交已触发这些检查不代表已经通过。未完成的模块不以替换原 MainForm 或移除旧功能作为迁移手段。
 
 ## 本轮 P0–P2 增量
+- SSTV 原生接收复用现有解码器，订阅 Station AF；图片编码及 WAV 导出复用原编码器。TX 使用 `start_when_ready` 扩展，在 Device 波形校验及封存后按站端时间启动，原定时 TX 语义不变。Native gRPC 容量统一为 64 MiB，新增 33 MiB 错误哈希端到端测试（应在 Device 校验拒绝且不触发 PTT），不等同于长时间实际射频发射验收。
 
 - 调度任务在 Station 中执行，不依赖浏览器或桌面在线。UTC 时间窗由过境预测产生，队列按优先级选择，支持完成当前过境再切换。可选重启恢复只重新评估当前 UTC；不补发过去的操作。
 - 日志编辑使用 expected/replacement 比较与事务提交；删除使用 tombstone，避免旧副本复活删除记录。旧 SQLite 数据迁移至变更日志，桌面备份和 Web 增量视图消费更新及删除。
@@ -50,6 +51,6 @@ Web Q65 接收面板中的 OFFLINE DIGITAL WAV ANALYSIS 支持本地 48 kHz PCM1
 
 ## 原生遥测媒体历史
 
-DIGITAL / TELEMETRY → TELEMETRY MEDIA HISTORY 使用 AUTO QSO 页已认证、已核对 Station 实例的 Host 会话。按 NORAD 和 UTC 日期分页读取站端归档，支持 JPEG/PNG 预览、WAV 播放、文本预览及原始字节保存。手动刷新或 Live images（3 秒轮询当前 UTC 日最新页）可获取新的渐进产品版本，保留所选产品，已打开图像只在版本变化时刷新；历史分页不被轮询抢占，音频不自动重播；不启动新的 DSP 或硬件、不复制站端存储。RemoteClient 使用本次登录凭据自动连接 profile 中的 Web Host，并核对实际 Station 实例；本地 ServerWorkspace 仍可显式连接 Host。原生 gRPC 端口不保证提供 HTTP 归档，SSTV TX 尚未迁移。本次新增测试待最新 CI 结果。
+DIGITAL / TELEMETRY → TELEMETRY MEDIA HISTORY 使用 AUTO QSO 页已认证、已核对 Station 实例的 Host 会话。按 NORAD 和 UTC 日期分页读取站端归档，支持 JPEG/PNG 预览、WAV 播放、文本预览及原始字节保存。手动刷新或 Live images（3 秒轮询当前 UTC 日最新页）可获取新的渐进产品版本，保留所选产品，已打开图像只在版本变化时刷新；历史分页不被轮询抢占，音频不自动重播；不启动新的 DSP 或硬件、不复制站端存储。RemoteClient 使用本次登录凭据自动连接 profile 中的 Web Host，并核对实际 Station 实例；本地 ServerWorkspace 仍可显式连接 Host。原生 gRPC 端口不保证提供 HTTP 归档。本次新增测试待最新 CI 结果。
 
 RemoteClient 的启动登录不再要求在 AUTO QSO 重复填写同一 token；Web Host 认证失败不会使已验证的 gRPC 工作台退出，仍可手动连接。凭据不写入 profile。不同 Web origin 仅使用已选配置，实际实例不匹配时不启用 HTTP 业务。
