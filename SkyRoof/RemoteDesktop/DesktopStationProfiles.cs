@@ -2,7 +2,7 @@ namespace SkyRoof.RemoteDesktop;
 
 internal static class DesktopStationProfiles
 {
-    private static string Root(string? root) => root ?? Path.Combine(Path.GetDirectoryName(DesktopStationSettings.FileName)!, "StationProfiles");
+    private static string Root(string? root) => root ?? Path.Combine(Path.GetDirectoryName(DesktopStationSettings.FileName) ?? throw new InvalidDataException("Invalid startup profile directory."), "StationProfiles");
 
     private static string ProfilePath(string name, string? root)
     {
