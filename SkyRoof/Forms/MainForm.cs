@@ -821,52 +821,23 @@ namespace SkyRoof
     //----------------------------------------------------------------------------------------------
     //                                     soundcards
     //----------------------------------------------------------------------------------------------
-    internal void ApplyAudioSettings()
-    {
-      ctx.SpeakerSoundcard.SetDeviceId(ctx.Settings.Audio.SpeakerSoundcard);
-      GainWidget.ApplyAfGain();
-      ctx.SpeakerSoundcard.Enabled = ctx.Settings.Audio.SpeakerEnabled;
-      if (ctx.Slicer != null) ctx.Slicer.Squelch.Enabled = ctx.Settings.Audio.Squelch;
-
-      // The CW loopback endpoint may intentionally inherit the RS-BA1 render
-      // endpoint selected in Audio settings, so re-evaluate it here as well.
-      ctx.CwAudio?.ApplySettings();
-    }
+    internal void ApplyAudioSettings() => legacyRuntime.ApplyAudioSettings(GainWidget.ApplyAfGain);
 
     internal void ApplyIfAfSettings()
     {
       if (ctx.IfAf == null) return;
       try
       {
-        var route = ctx.Settings.IfAf.AudioRoute;
-        string? ifAfOutputId = IfAfSettings.ResolveRenderEndpoint(route,
-          ctx.Settings.IfAf.VacRenderDeviceId,
-          route == IfAfAudioRoute.AutoSignedCable
-            ? IfAfSignedCableDiscovery.Detect().RenderId : null);
-        if (ctx.Settings.IfAf.Enabled && ctx.Settings.OutputStream.Enabled &&
-            ctx.Settings.OutputStream.Type == DataStreamType.AudioToVac &&
-            ctx.Settings.OutputStream.Vac == ifAfOutputId)
-        {
-          // ApplyOutputStreamSettings enables the legacy stream before this
-          // preflight. Tear down the IF decoder first: a warning
-          // must never leave two active writers on one physical cable.
-          ctx.IfAf.Stop();
-          UpdateIfAfLinkBar();
-          throw new InvalidOperationException(
-            "IF-AF and SDR Output Stream cannot share one VAC render endpoint.");
-        }
-        ctx.IfAf.Apply(ctx.Settings.IfAf, CurrentIfAfMode());
+        legacyRuntime.ApplyIfAfSettings(CurrentIfAfMode());
         UpdateIfAfLinkBar();
       }
       catch (Exception ex)
       {
+        UpdateIfAfLinkBar();
         Serilog.Log.Error(ex, "IF-AF receive route failed");
         MessageBox.Show(this, ex.Message, "IF-AF Receiver",
           MessageBoxButtons.OK, MessageBoxIcon.Warning);
       }
-      // Only telemetry inputs sharing this IF-AF service need to rebind.
-      // Independent SDR IQ or soundcard capture must continue decoding
-      // uninterrupted when IF-AF settings are changed.
       if (ctx.Settings.Telemetry.InputSource is
           TelemetryReceiveSource.Shared12kIf or
           TelemetryReceiveSource.IfAfDemodulatedAf)
@@ -877,35 +848,15 @@ namespace SkyRoof
       IfAfSettings.Resolve(ctx.Settings.IfAf.Mode,
         ctx.FrequencyControl.CurrentIfAfRadioMode);
 
-    internal void ApplyKissServerSettings()
-    {
-      var sett = ctx.Settings.Telemetry.KissServer;
-
-      ctx.KissServer.Stop(); 
-      if (sett.Enabled) ctx.KissServer.Start(sett.Port);      
-    }
+    internal void ApplyKissServerSettings() => legacyRuntime.ApplyKissServerSettings();
 
     internal void ApplyOutputStreamSettings()
     {
-      var sett = ctx.Settings.OutputStream;
-
-      ctx.AudioVacSoundcard.SetDeviceId(sett.Vac);
-      ctx.IqVacSoundcard.SetDeviceId(sett.Vac);
-      EnableDisableVac();
+      legacyRuntime.ApplyOutputStreamSettings();
       if (ctx.IfAf != null) ApplyIfAfSettings();
     }
 
-    private void EnableDisableVac()
-    {
-      var sett = ctx.Settings.OutputStream;
-
-      ctx.AudioVacSoundcard.Enabled = false;
-      ctx.IqVacSoundcard.Enabled = sett.Enabled && sett.Type == DataStreamType.IqToVac;
-      ctx.AudioVacSoundcard.Enabled = sett.Enabled && sett.Type == DataStreamType.AudioToVac;
-
-      ctx.AudioVacSoundcard.Volume = 1;
-      ctx.IqVacSoundcard.Volume = 1;
-    }
+    private void EnableDisableVac() => legacyRuntime.EnableDisableVac();
 
     private void Soundcard_StateChanged(object? sender, EventArgs e)
     {

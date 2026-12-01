@@ -38,8 +38,11 @@ internal sealed class LocalWaveformPlayback : ILocalWaveformPlayback
 
     internal static ILocalWaveformPlayback Prepare(byte[] pcm)
     {
-        string id = Environment.GetEnvironmentVariable(EndpointVariable) ??
+        string? id = Environment.GetEnvironmentVariable(EndpointVariable);
+        if (string.IsNullOrWhiteSpace(id))
+        {
             throw new InvalidOperationException("Station TX audio endpoint not configured.");
+        }
         float gain = ReadGain();
         var enumerator = new MMDeviceEnumerator();
         MMDevice? endpoint = null;
