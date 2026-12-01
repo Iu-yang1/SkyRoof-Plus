@@ -42,7 +42,8 @@ internal sealed partial class StationIpcForm
         telemetryConfig.Text = JsonFormatter.Default.Format(new TelemetryRxConfiguration { Enabled = false, SaveFrames = true });
         layout.Controls.Add(Row("Telemetry configuration (protobuf JSON)", ActionButton("APPLY TELEMETRY", ApplyTelemetryAsync)));
         layout.Controls.Add(telemetryConfig);
-        layout.Controls.Add(Row(ActionButton("TELEMETRY MEDIA HISTORY", OpenTelemetryMediaAsync)));
+        layout.Controls.Add(Row(ActionButton("TELEMETRY MEDIA HISTORY", OpenTelemetryMediaAsync),
+            ActionButton("SSTV WORKSPACE", OpenSstvAsync)));
         page.Controls.Add(layout);
         return page;
     }

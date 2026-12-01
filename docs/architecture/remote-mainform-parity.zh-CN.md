@@ -7,7 +7,7 @@
 | 主窗口布局 | 复用 DockPanel、UiSettings XML、稳定面板 ID、独立布局文件和缩放；原 MainForm 提供远控设置入口 | 独立模式设备启动、停止和媒体释放已迁入 LegacyStationRuntime；原 MainForm Context 和硬件调用尚未全部剥离；桌面布局保存恢复需实际 Windows 验证 |
 | 电台与频谱 | 远控工作台 CAT、频率/模式/PTT、音频、频谱和设备状态，Web 可重新打开面板 | 原窗口全部设备特定参数及原生高性能绘制逐项回归，真实硬件验收 |
 | 卫星与旋转器 | 共享 Station 轨道跟踪、方位/仰角、手动控制与停泊；站端过境任务队列、优先级、完成当前过境策略、自动录音、可选重启恢复；桌面和 Web 队列入口 | 站端卫星组已支持共享 CRUD、乐观并发编辑、批量过境预测、最低峰值仰角筛选及生成队列；原 Timeline 图形布局、AutoSelector 全部策略、预跟踪/预选及录音模式仍需逐项对照 |
-| 数字模式 | 共享 Station 原生 FT4、FT8、Q65、MSK144、WSPR；独立任务；Web 离线 WAV 解码及 Q65 多时隙分析 | Native CW 支持 NewCW/DeepCW 选择与按关联 ID 对齐的实时通道快照；遥测字段、CRC、SNR/CFO、HEX 与媒体状态可读显示，保留原始 JSON；已接入原生遥测媒体历史浏览（使用已验证的 Host 会话）；实时渐进图像刷新已接入；SSTV 完整收发工作台和其他原交互仍需逐项迁移 |
+| 数字模式 | 共享 Station 原生 FT4、FT8、Q65、MSK144、WSPR；独立任务；Web 离线 WAV 解码及 Q65 多时隙分析 | Native CW 支持 NewCW/DeepCW 选择与按关联 ID 对齐的实时通道快照；遥测字段、CRC、SNR/CFO、HEX 与媒体状态可读显示，保留原始 JSON；已接入原生遥测媒体历史浏览（使用已验证的 Host 会话）；实时渐进图像刷新已接入；Native SSTV 已接入 Station AF 流和原解码/图片 WAV 编码器，支持手动模式、AFC、图像预览与保存；原生发射及其余工作台交互仍需迁移 |
 | 摄像头与 SDR | Web 已有摄像头和 SDR 操作入口；Native STATION SDR 接入相同 StationSdr gRPC，可查询状态、设置中心/信道频率、采样率、可选增益及启停 | Native 摄像头支持发现、profile、快照轮询、相对 PTZ、独立 STOP；连续 H.264 仍使用原 Web 工作台，完整设备配置及实机等价验收尚待完成 |
 | 日志 | 共享 Station SQLite、ADIF 解析、事务导入、桌面旧 ADIF 目录迁移；Web 查询与 CAT 填充 | 已增加 SQLite 变更日志、墓碑、乐观并发编辑与双端编辑/QSL；旧 Logger DLL 无通用同步协议；历史对账支持手动分页及可选站端自动合并；冲突、删除与远端缺失需显式处理 |
 | Wavelog | API v2 按远端 ID 拉取新增 QSO，按本地 revision 推送，持久化双向游标与去重状态 | 新增稳定 ID 绑定、三方合并、PATCH/DELETE、按呼号和网格区分 profile；实际站点、多 profile 与 QRZ 账户仍需验收 |
