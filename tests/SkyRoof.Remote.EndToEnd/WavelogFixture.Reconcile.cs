@@ -21,9 +21,9 @@ internal sealed partial class WavelogFixture
 
     private async Task RespondSearchAsync(HttpListenerContext context)
     {
-        if (context.Request.QueryString["station_id"] != "1" || context.Request.QueryString["callsign"] != "K2NEW")
+        if (context.Request.QueryString["station_id"] != "1")
             throw new InvalidDataException("Unexpected Wavelog contact search.");
-        await WriteJsonAsync(context, new { data = RemoteDeleted ? Array.Empty<object>() : new[] { ContactSnapshot() }, meta = new { has_more = false } });
+        await WriteJsonAsync(context, new { data = RemoteDeleted || context.Request.QueryString["callsign"] != "K2NEW" ? Array.Empty<object>() : new[] { ContactSnapshot() }, meta = new { has_more = false } });
     }
 
     private async Task RespondContactAsync(HttpListenerContext context)

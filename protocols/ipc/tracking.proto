@@ -389,7 +389,7 @@ message QsoSyncResult { repeated QsoSyncEntry entries = 1; int64 next_revision =
 message QsoAdif { string content = 1; int32 count = 2; string next_before_id = 3; }
 message QsoImportRequest { string content = 1; string fallback_station_call = 2; }
 message QsoImportResult { int32 count = 1; }
-message ExternalLogSyncRequest {}
+message ExternalLogSyncRequest { string provider = 1; }
 message ExternalReconcileRequest {
   int32 profile_id = 1;
   string local_id = 2;

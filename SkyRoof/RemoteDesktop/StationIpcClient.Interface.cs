@@ -73,7 +73,7 @@ internal interface IStationClient : IDisposable
     Task<QsoImportResult> ImportAdifDocumentAsync(QsoImportRequest request, CancellationToken token);
     Task<ExternalBatchResult> ReconcileBatchAsync(ExternalBatchRequest request, CancellationToken token);
     Task<ExternalReconcileResult> ReconcileExternalAsync(ExternalReconcileRequest request, CancellationToken token);
-    Task<ExternalLogSyncResult> SyncExternalLogAsync(CancellationToken token);
+    Task<ExternalLogSyncResult> SyncExternalLogAsync(CancellationToken token, string provider = "");
     Task<QsoSyncResult> SyncQsoAsync(QsoSyncRequest request, CancellationToken token);
     AsyncDuplexStreamingCall<OfflineQ65Slot, OfflineQ65SlotResult> DecodeOfflineQ65(CancellationToken token);
     Task<DeviceSnapshot> SetDualWatchAsync(bool enabled, CancellationToken token);

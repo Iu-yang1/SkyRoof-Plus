@@ -19,8 +19,8 @@ internal sealed partial class StationIpcClient
         Logbook.ReconcileBatchAsync(request, deadline: DateTime.UtcNow.AddMinutes(5), cancellationToken: token).ResponseAsync;
     public Task<ExternalReconcileResult> ReconcileExternalAsync(ExternalReconcileRequest request, CancellationToken token) =>
         Logbook.ReconcileExternalAsync(request, deadline: DateTime.UtcNow.AddMinutes(2), cancellationToken: token).ResponseAsync;
-    public Task<ExternalLogSyncResult> SyncExternalLogAsync(CancellationToken token) =>
-        Logbook.SyncExternalAsync(new(), deadline: DateTime.UtcNow.AddMinutes(3), cancellationToken: token).ResponseAsync;
+    public Task<ExternalLogSyncResult> SyncExternalLogAsync(CancellationToken token, string provider = "") =>
+        Logbook.SyncExternalAsync(new ExternalLogSyncRequest { Provider = provider }, deadline: DateTime.UtcNow.AddMinutes(3), cancellationToken: token).ResponseAsync;
     public Task<QsoSyncResult> SyncQsoAsync(QsoSyncRequest request, CancellationToken token) =>
         Logbook.SyncAsync(request, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token).ResponseAsync;
 }

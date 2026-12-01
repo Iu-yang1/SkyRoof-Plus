@@ -7,14 +7,25 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
 
-internal sealed record WavelogSettings(Uri Endpoint, string Token, int Profile, string Call, string Grid = "")
+internal sealed record WavelogSettings(Uri Endpoint, string Token, int Profile, string Call, string Grid = "", string Provider = "wavelog")
 {
     internal string Peer => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         Endpoint.AbsoluteUri + "|" + Profile.ToString(CultureInfo.InvariantCulture) + "|" + Call +
-        (Grid.Length == 0 ? "" : "|" + Grid))));
+        (Grid.Length == 0 ? "" : "|" + Grid) + (Provider == "wavelog" ? "" : "|" + Provider))));
 
     internal bool Matches(QsoRecord record) => record.StationCall == Call &&
         (Grid.Length == 0 || record.MyGrid.StartsWith(Grid, StringComparison.OrdinalIgnoreCase));
+
+    internal static IReadOnlyList<WavelogSettings> LoadQrz()
+    {
+        string token = Environment.GetEnvironmentVariable("SKYROOF_QRZ_LOGBOOK_KEY") ?? "";
+        string book = Environment.GetEnvironmentVariable("SKYROOF_QRZ_BOOK_ID") ?? "";
+        if (string.IsNullOrWhiteSpace(token) || !int.TryParse(book, out int id) || id <= 0)
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "Configure QRZ Logbook key and book ID."));
+        var endpoint = new Uri("https://logbook.qrz.com/api");
+        return Validate([new(endpoint, token, id, Normalize(Environment.GetEnvironmentVariable("SKYROOF_QRZ_STATION_CALL")),
+            Normalize(Environment.GetEnvironmentVariable("SKYROOF_QRZ_STATION_GRID")), "qrz")]);
+    }
 
     internal static IReadOnlyList<WavelogSettings> LoadAll()
     {

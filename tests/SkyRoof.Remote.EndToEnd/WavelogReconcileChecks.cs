@@ -32,6 +32,9 @@ internal static class WavelogReconcileChecks
             new { profileId = 1, localId = original.Id, remoteId = "2", resolution = "local" }, ct);
         resolved.EnsureSuccessStatusCode();
         if (remote.RemoteComment != "operator note") throw new InvalidDataException("Web conflict resolution did not update Wavelog.");
+        var page = await client.ReconcileBatchAsync(new ExternalBatchRequest { ProfileId = 1, Limit = 30, Preview = true }, ct);
+        if (!page.Entries.Any(e => e.LocalId == original.Id && e.Result?.State == "equal") || page.HasMore)
+            throw new InvalidDataException("History preview did not include linked contact.");
         await client.MutateQsoAsync(new() { Expected = await Read(), Delete = true }, ct);
         var deleted = await client.ReconcileExternalAsync(request, ct);
         if (deleted.State != "remote-deleted" || !remote.RemoteDeleted) throw new InvalidDataException("Wavelog delete was not confirmed.");

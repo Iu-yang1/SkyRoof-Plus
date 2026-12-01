@@ -13,7 +13,7 @@ internal sealed partial class StationIpcForm
 
     private void AddExternalLogControls(FlowLayoutPanel fields)
     {
-        fields.Controls.Add(Row(ActionButton("SYNC WAVELOG", SynchronizeExternalAsync)));
+        fields.Controls.Add(Row(ActionButton("SYNC WAVELOG", () => SynchronizeExternalAsync("wavelog")), ActionButton("SYNC QRZ", () => SynchronizeExternalAsync("qrz"))));
         AddReconcileControls(fields);
         fields.Controls.Add(Row(ActionButton("LOOKUP EXTERNAL LOGGER", ExternalLookupAsync),
             ActionButton("SEND SELECTED QSO TO LOGGER", ExternalSendAsync)));
@@ -21,14 +21,14 @@ internal sealed partial class StationIpcForm
             "Station location", tqslLocation, ActionButton("UPLOAD FILTERED LOG TO LOTW", UploadLotwAsync)));
     }
 
-    private async Task SynchronizeExternalAsync()
+    private async Task SynchronizeExternalAsync(string provider)
     {
         if (qsoBusy) return;
         qsoBusy = true;
         try
         {
-            var result = await client.SyncExternalLogAsync(lifetime.Token);
-            qsoStatus.Text = $"Wavelog: {result.Pulled} new RX, {result.Matched} matched, {result.Pushed} uploaded, {result.Skipped} skipped."
+            var result = await client.SyncExternalLogAsync(lifetime.Token, provider);
+            qsoStatus.Text = $"{provider.ToUpperInvariant()}: {result.Pulled} new RX, {result.Matched} matched, {result.Pushed} uploaded, {result.Skipped} skipped."
                 + (result.HasMore ? " More pending; run sync again." : " Up to date.");
         }
         finally { qsoBusy = false; }

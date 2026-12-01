@@ -12,8 +12,12 @@ internal static class TargetGroupChecks
         var ct = timeout.Token;
         var initial = await client.ListGroupsAsync(ct);
         var group = new StationTargetGroup { Id = Guid.NewGuid().ToString("N"), Name = "Integration group" };
-        group.Targets.Add(new StationTargetPreset { Id = Guid.NewGuid().ToString("N"), Label = "Moon",
-            Tracking = new TrackingRequest { CelestialTarget = "MOON", DownlinkHz = 432080000, LatitudeDegrees = 30, LongitudeDegrees = 115 } });
+        var fixture = TrackingChecks.Request();
+        var tracking = new TrackingRequest { TleLine1 = fixture.TleLine1, TleLine2 = fixture.TleLine2,
+            LatitudeDegrees = fixture.LatitudeDegrees, LongitudeDegrees = fixture.LongitudeDegrees,
+            HeightMetres = fixture.HeightMetres, DownlinkHz = fixture.DownlinkHz, UplinkHz = fixture.UplinkHz };
+        group.Targets.Add(new StationTargetPreset { Id = Guid.NewGuid().ToString("N"), Label = "Vanguard", Tracking = tracking, Priority = 4, RecordAudio = true });
+        group.Targets.Add(new StationTargetPreset { Id = Guid.NewGuid().ToString("N"), Label = "Filtered", Tracking = tracking, MinimumPeakDegrees = 90 });
         var request = new StationGroupMutation { Group = group, ExpectedRevision = initial.Revision };
         var saved = await client.SaveGroupAsync(request, ct);
         if (saved.Revision != initial.Revision + 1) throw new InvalidDataException("Group revision was not advanced.");
@@ -23,6 +27,12 @@ internal static class TargetGroupChecks
             throw new InvalidDataException("Native group not visible to Web.");
         try { await client.SaveGroupAsync(request, ct); throw new InvalidDataException("Stale group write accepted."); }
         catch (RpcException e) when (e.StatusCode == StatusCode.FailedPrecondition) { }
+        long start = fixture.UtcUnixMilliseconds - 300000;
+        var plan = await client.PlanGroupAsync(new StationGroupSearch { GroupId = group.Id, StartUtcMilliseconds = start,
+            EndUtcMilliseconds = start + 900000, FinishCurrent = true }, ct);
+        if (!plan.Passes.Any(p => p.Label == "Vanguard" && p.RecordAudio && p.Priority == 4 && p.MaximumElevationDegrees > 0) ||
+            plan.Passes.Any(p => p.Label == "Filtered"))
+            throw new InvalidDataException("Group prediction/filter did not produce expected pass.");
         using var deleted = await admin.PostAsJsonAsync("/api/v1/station/groups/save",
             new { expectedRevision = saved.Revision.ToString(), group = new { id = group.Id }, delete = true }, ct);
         deleted.EnsureSuccessStatusCode();

@@ -8,11 +8,16 @@ public sealed partial class StationLogbookService
     private readonly SemaphoreSlim externalGate = new(1, 1);
 
     public override Task<ExternalLogSyncResult> SyncExternal(ExternalLogSyncRequest request, ServerCallContext context) =>
-        RunExternalAsync(context.CancellationToken);
+        RunExternalAsync(context.CancellationToken, request.Provider);
 
-    internal async Task<ExternalLogSyncResult> RunExternalAsync(CancellationToken token)
+    internal async Task<ExternalLogSyncResult> RunExternalAsync(CancellationToken token, string provider = "")
     {
-        var profiles = WavelogSettings.LoadAll();
+        var profiles = provider switch
+        {
+            "" or "wavelog" => WavelogSettings.LoadAll(),
+            "qrz" => WavelogSettings.LoadQrz(),
+            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "Unknown external log provider."))
+        };
         await externalGate.WaitAsync(token);
         try
         {
@@ -23,7 +28,9 @@ public sealed partial class StationLogbookService
             var aggregate = new ExternalLogSyncResult();
             foreach (var settings in profiles)
             {
-                var result = await SyncWavelogAsync(current, settings, new WavelogProtocol(http, settings), token);
+                IExternalLogProvider adapter = settings.Provider == "qrz" ?
+                    new QrzLogbookProtocol(http, settings) : new WavelogProtocol(http, settings);
+                var result = await SyncProviderAsync(current, settings, adapter, token);
                 aggregate.Pulled += result.Pulled;
                 aggregate.Pushed += result.Pushed;
                 aggregate.Matched += result.Matched;
@@ -40,17 +47,17 @@ public sealed partial class StationLogbookService
             return aggregate;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        { throw new RpcException(new Status(StatusCode.Unavailable, "Wavelog request timed out; retry from saved cursors.")); }
+        { throw new RpcException(new Status(StatusCode.Unavailable, "External log request timed out; retry from saved cursors.")); }
         catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or
             KeyNotFoundException or InvalidDataException or InvalidOperationException)
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition,
-                error is InvalidDataException ? error.Message : "Wavelog response or connection failed; retry from saved cursors."));
+                error is InvalidDataException ? error.Message : "External log response or connection failed; retry from saved cursors."));
         }
         finally { externalGate.Release(); }
     }
 
-    private static async Task<ExternalLogSyncResult> SyncWavelogAsync(StationLogbookStore store,
+    private static async Task<ExternalLogSyncResult> SyncProviderAsync(StationLogbookStore store,
         WavelogSettings settings, IExternalLogProvider protocol, CancellationToken token)
     {
         string peer = settings.Peer;

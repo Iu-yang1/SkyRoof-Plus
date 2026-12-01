@@ -76,6 +76,7 @@ foreach ($process in $config.Processes) {
                 $process.Environment.SKYROOF_STATION_PIPE_CLIENT_SIDS = $sids -join ';'
             }
             $process.Environment.SKYROOF_TRACKING_JOB_FILE = Join-Path $state 'tracking.json'
+            $process.Environment.SKYROOF_TARGET_GROUP_FILE = Join-Path $state 'target-groups.pb'
             $process.Environment.SKYROOF_SUPERVISOR_DIAGNOSTICS = $config.DiagnosticsFile
             $process.Environment.SKYROOF_LOGBOOK_DIRECTORY = Join-Path $state 'logbook'
             $process.Environment.SKYROOF_RECORDING_DIRECTORY = Join-Path $state 'recordings'
