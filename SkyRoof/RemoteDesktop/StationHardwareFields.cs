@@ -12,7 +12,7 @@ internal static class StationHardwareFields
             "SKYROOF_ICOM_LAN_HOST", "SKYROOF_ICOM_LAN_PORT", "SKYROOF_ICOM_LAN_USERNAME",
             "SKYROOF_ICOM_LAN_PASSWORD", "SKYROOF_ICOM_LAN_RX_RATE", "SKYROOF_ICOM_LAN_RX_CODEC",
             "SKYROOF_ICOM_LAN_TX_RATE", "SKYROOF_ICOM_LAN_RF_SCOPE", "SKYROOF_TX_AUDIO_ENDPOINT", "SKYROOF_TX_AUDIO_GAIN",
-            "SKYROOF_ROTATOR_HOST", "SKYROOF_ROTATOR_PORT",
+            "SKYROOF_ROTATOR_HOST", "SKYROOF_ROTATOR_PORT", "SKYROOF_ROTATOR_PARK_PROFILE",
             "SKYROOF_ROTATOR_AZ_MIN", "SKYROOF_ROTATOR_AZ_MAX", "SKYROOF_ROTATOR_EL_MIN", "SKYROOF_ROTATOR_EL_MAX" ],
         ["Station"] = ["SKYROOF_SDR_DEVICE_ARGS", "SKYROOF_AFC_IF_DEVICE",
             "SKYROOF_AFC_IF_LOOPBACK", "SKYROOF_AFC_IF_CHANNEL", "SKYROOF_RECORDING_RETENTION_DAYS", "SKYROOF_AUTO_QSO_RETENTION_DAYS"],
@@ -53,6 +53,10 @@ internal static class StationHardwareFields
                 if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int days) || days < 0 ||
                     days > (DateTime.UtcNow - DateTime.MinValue).TotalDays)
                     throw new InvalidDataException("Retention days must be a non-negative integer (0 = retain all).");
+                break;
+            case "SKYROOF_ROTATOR_PARK_PROFILE":
+                if (value is not ("standard" or "rc3040s-settled"))
+                    throw new InvalidDataException("PARK profile must be standard or rc3040s-settled.");
                 break;
             case "SKYROOF_ICOM_LAN_RX_RATE":
             case "SKYROOF_ICOM_LAN_TX_RATE":

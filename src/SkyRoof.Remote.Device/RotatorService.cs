@@ -14,6 +14,8 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
     private readonly double _minAz, _maxAz, _minEl, _maxEl;
     private RotatorPosition? _lastReadback;
     private long _motionRevision;
+    private readonly bool _settledPark = string.Equals(Environment.GetEnvironmentVariable("SKYROOF_ROTATOR_PARK_PROFILE"),
+        "rc3040s-settled", StringComparison.OrdinalIgnoreCase);
 
     public RotatorService()
     {
@@ -106,7 +108,7 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
             $"P {request.AzimuthDegrees:F3} {request.ElevationDegrees:F3}");
 
     private async Task<RotatorPosition> ExecuteAsync(string? command, CancellationToken token,
-        long? revision = null)
+        long? revision = null, Action<DateTime>? pointAcknowledged = null)
     {
         var link = _link ?? throw new RpcException(
             new Status(StatusCode.FailedPrecondition, "Rotator endpoint not configured"));
@@ -115,7 +117,11 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
         {
             if (revision is not null && revision.Value != Volatile.Read(ref _motionRevision))
                 throw new RpcException(new Status(StatusCode.Aborted, "Point superseded by STOP."));
-            if (command is not null) await link.WriteAsync(command, token);
+            if (command is not null)
+            {
+                await link.WriteAsync(command, token);
+                pointAcknowledged?.Invoke(DateTime.UtcNow);
+            }
             var lines = (await link.ReadPositionAsync(token)).Split('\n');
             if (lines.Length != 2 ||
                 !double.TryParse(lines[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var az) ||

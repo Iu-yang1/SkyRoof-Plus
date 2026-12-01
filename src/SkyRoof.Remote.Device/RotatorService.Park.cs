@@ -24,6 +24,8 @@ public sealed partial class RotatorService
         long revision = Interlocked.Increment(ref _motionRevision);
         try
         {
+            if (_settledPark)
+                return await ParkSettledAsync(request, revision, timeoutSeconds, context.CancellationToken);
             RotatorPosition? latest = null;
             foreach (var target in request.Waypoints)
             {

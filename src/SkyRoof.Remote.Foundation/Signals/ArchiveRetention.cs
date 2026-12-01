@@ -32,7 +32,7 @@ public static class ArchiveRetention
             if (Cutoff(Environment.GetEnvironmentVariable(variable), DateTime.UtcNow) is { } cutoff)
                 prune(cutoff);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         { report(variable + ": " + error.Message); }
     }
 }

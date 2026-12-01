@@ -30,7 +30,7 @@ internal static partial class AutoQsoJournal
                 Directory.Delete(expired, recursive: true);
                 logger.LogInformation("Expired automatic QSO journal {JobId}", id);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Google.Protobuf.InvalidProtocolBufferException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             { logger.LogWarning(error, "Cannot prune automatic QSO journal {JobId}", id); }
         }
     }
