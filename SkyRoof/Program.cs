@@ -39,7 +39,9 @@ namespace SkyRoof
         SkyRoof.NativeRotator.IsolatedRotatorTransport.RunChild(args);
         return;
       }
-      using (new SingleInstanceEnforcer())
+      // The old explicit IPC launch allowed multiple station workspaces. Keep that
+      // compatibility while sharing the normal initialization and shutdown path.
+      using (args is ["--remote-station", _] ? null : new SingleInstanceEnforcer())
       {
         try
         {

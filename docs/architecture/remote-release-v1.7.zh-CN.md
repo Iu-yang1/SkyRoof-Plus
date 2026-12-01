@@ -7,7 +7,7 @@ Remote V1.7 独立采用 `remote-v1.7-rc.N` 标签，不改变 SkyRoof 主程序
 - 唯一桌面项目为 `SkyRoof/SkyRoof.csproj`，唯一 apphost 为 `SkyRoof.exe`，唯一桌面安装器为 `SkyRoofSetup.exe`（`install/SkyRoof.iss`）。不为 Remote 单独 fork 客户端、创建另一套版本号或维护另一份安装器。
 - 默认 Standalone：无 RemoteStation.json 时直接进入原 MainForm，不要求 Station、Host、令牌或网络连接。保留主分支全部功能、设备驱动、原设置和日志。
 - ServerWorkspace 与 RemoteClient 使用同一个 StationIpcForm 和 IStationClient；分别使用 Named Pipe 与 HTTPS/HTTP2 gRPC，均不初始化本机独立 CAT/SDR。
-- 切换模式保存配置并正常重启，只有兼容性入口 `--remote-station <pipe>` 可临时覆盖启动模式，不写入设置；不再绕过统一启动生命周期。
+- 切换模式保存配置并正常重启，只有兼容性入口 `--remote-station <pipe>` 可临时覆盖启动模式，不写入设置；复用统一初始化与关闭流程，保留旧显式 IPC 入口允许多个工作台的行为。
 - 集成 ZIP 中的客户端必须与同次构建上传的 SkyRoofSetup.exe 字节一致；服务端仍是可选独立安装器。Preview ZIP 是 CI 诊断产物，不是第二个客户端发行版。
 - Standalone 回归和 Remote 功能迁移分别验收；缺少 Remote 等价功能不能成为删除原 MainForm 功能的理由。
 
@@ -33,3 +33,7 @@ Remote V1.7 独立采用 `remote-v1.7-rc.N` 标签，不改变 SkyRoof 主程序
 ## 回滚
 
 停止当前 Station 服务，使用部署包内的版本切换/回滚脚本恢复上一已知可用版本及对应配置。升级前备份 SQLite、配置、target-groups.pb 和 tracking job；不要用较旧数据库覆盖仍需保留的通联记录。失败的 draft 经检查后可清理并使用新 RC 标签重新发布。
+
+## 历史开发分支清理
+
+在完整的 SkyRoof Git 工作区运行 `py scripts/prune-merged-branches.py` 生成清单，`py scripts/prune-merged-branches.py --apply` 才删除远端分支。需要已认证的 GitHub CLI 和 Git push 权限。仅清理 tip 已被默认分支包含、无开放 PR、非保护分支且未被默认分支或活动 PR 工作流直接引用的分支；保留默认分支与 gh-pages，使用实际 tip SHA 的 force-with-lease 删除，拒绝删除审计后已更新的 ref。已 squash 或 cherry-pick 但原提交不可达的分支不自动删除。此工具不移动 tag，不改写历史，也不删除当前 Remote PR 分支。
