@@ -32,6 +32,26 @@ public sealed class RemoteStationSettingsTests
     }
 
     [Theory]
+    [InlineData(DesktopStationMode.Standalone)]
+    [InlineData(DesktopStationMode.ServerWorkspace)]
+    [InlineData(DesktopStationMode.RemoteClient)]
+    public void UnifiedStartupPreservesPersistedModeAndLegacyOverrideIsTransient(DesktopStationMode mode)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "skyroof-startup-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string path = Path.Combine(root, "profile.json");
+            new DesktopStationSettings { Mode = mode }.Save(path);
+            Assert.Equal(mode, DesktopStationSettings.ResolveStartup([], path).Mode);
+            var legacy = DesktopStationSettings.ResolveStartup(["--remote-station", "skyroof-beta-station"], path);
+            Assert.Equal(DesktopStationMode.ServerWorkspace, legacy.Mode);
+            Assert.Equal("skyroof-beta-station", legacy.StationPipe);
+            Assert.Equal(mode, DesktopStationSettings.ResolveStartup([], path).Mode);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Theory]
     [InlineData("http://station.example")]
     [InlineData("https://user:pass@station.example")]
     [InlineData("https://station.example/foo")]

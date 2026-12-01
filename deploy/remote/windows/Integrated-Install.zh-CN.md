@@ -4,9 +4,11 @@
 
 ## 选择安装方式
 
+所有模式使用同一个 client/SkyRoofSetup.exe，标准模式无需安装服务端。默认 Standalone 直接使用原 MainForm；已有用户按原方式升级即可。通过 SkyRoof Remote Settings 保存运行模式，重启后生效。
+
 - 独立服务端：运行 server/SkyRoof-Remote-Station-Setup.exe，包含六进程服务和 Host 内置 Web。
 - 台站机集成版：先安装服务端，再运行 client/SkyRoofSetup.exe；使用开始菜单 **SkyRoof Remote Settings**，不需要先启动本地 CAT/SDR。
-- 纯远控客户端：只安装 client/SkyRoofSetup.exe，使用同一设置入口选择 Remote client (HTTPS / HTTP2)。
+- 远控模式：只安装 client/SkyRoofSetup.exe，使用同一设置入口选择 Remote client (HTTPS / HTTP2)。
 
 需要 Windows x64、.NET 10 Desktop Runtime（桌面）、.NET 10 Runtime / ASP.NET Core 10 Runtime 和 PowerShell 7（服务端）。安装器只注册尚未配置的服务，不自动启动真实电台。
 

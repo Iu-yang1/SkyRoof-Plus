@@ -39,19 +39,6 @@ namespace SkyRoof
         SkyRoof.NativeRotator.IsolatedRotatorTransport.RunChild(args);
         return;
       }
-      if(args is ["--remote-station", var stationPipe])
-      {
-        try
-        {
-          ExceptionLogger.Initialize();
-          Application.SetHighDpiMode(SelectDpiMode(args, Environment.GetEnvironmentVariable("SKYROOF_DPI_MODE")));
-          Theme.Initialize();
-          ApplicationConfiguration.Initialize();
-          Application.Run(new RemoteDesktop.StationIpcForm(stationPipe));
-        }
-        finally { Log.CloseAndFlush(); }
-        return;
-      }
       using (new SingleInstanceEnforcer())
       {
         try
@@ -62,7 +49,7 @@ namespace SkyRoof
           Theme.Initialize(); // must run before any window is created
           ApplicationConfiguration.Initialize();
           RemoteDesktop.DesktopStationSettings profile;
-          try { profile = RemoteDesktop.DesktopStationSettings.Load(); }
+          try { profile = RemoteDesktop.DesktopStationSettings.ResolveStartup(args); }
           catch (Exception error)
           {
             using var recovery = new RemoteDesktop.DesktopStationSettingsDialog(false, error.Message);

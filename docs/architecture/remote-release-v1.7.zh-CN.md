@@ -2,6 +2,15 @@
 
 Remote V1.7 独立采用 `remote-v1.7-rc.N` 标签，不改变 SkyRoof 主程序的现有版本号，也不覆盖 Latest Release。
 
+## 统一桌面客户端发布契约
+
+- 唯一桌面项目为 `SkyRoof/SkyRoof.csproj`，唯一 apphost 为 `SkyRoof.exe`，唯一桌面安装器为 `SkyRoofSetup.exe`（`install/SkyRoof.iss`）。不为 Remote 单独 fork 客户端、创建另一套版本号或维护另一份安装器。
+- 默认 Standalone：无 RemoteStation.json 时直接进入原 MainForm，不要求 Station、Host、令牌或网络连接。保留主分支全部功能、设备驱动、原设置和日志。
+- ServerWorkspace 与 RemoteClient 使用同一个 StationIpcForm 和 IStationClient；分别使用 Named Pipe 与 HTTPS/HTTP2 gRPC，均不初始化本机独立 CAT/SDR。
+- 切换模式保存配置并正常重启，只有兼容性入口 `--remote-station <pipe>` 可临时覆盖启动模式，不写入设置；不再绕过统一启动生命周期。
+- 集成 ZIP 中的客户端必须与同次构建上传的 SkyRoofSetup.exe 字节一致；服务端仍是可选独立安装器。Preview ZIP 是 CI 诊断产物，不是第二个客户端发行版。
+- Standalone 回归和 Remote 功能迁移分别验收；缺少 Remote 等价功能不能成为删除原 MainForm 功能的理由。
+
 ## 验收与发布
 
 1. PR #254 的当前提交必须通过 Windows Compile Check、端到端、Web 浏览器、媒体和打包检查、aislop。确认 [功能迁移验收矩阵](remote-mainform-parity.zh-CN.md) 中剩余项目与候选版本范围。

@@ -30,6 +30,18 @@ internal sealed class DesktopStationSettings
 
     internal static string FileName => Path.Combine(Utils.GetUserDataFolder(), "RemoteStation.json");
 
+    // Legacy command-line entry is an in-memory override, not a separate application.
+    internal static DesktopStationSettings ResolveStartup(string[] arguments, string? path = null)
+    {
+        if (arguments is ["--remote-station", var pipe])
+        {
+            var profile = new DesktopStationSettings { Mode = DesktopStationMode.ServerWorkspace, StationPipe = pipe };
+            profile.Validate();
+            return profile;
+        }
+        return Load(path);
+    }
+
     internal static DesktopStationSettings Load(string? path = null)
     {
         path ??= FileName;
