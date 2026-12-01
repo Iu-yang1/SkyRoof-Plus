@@ -52,6 +52,7 @@ public sealed partial class TrackingJobRunner
         scheduleStatus = new PassScheduleStatus { Id = id, Running = true, Phase = "waiting",
             ResumeAfterRestart = plan.ResumeAfterRestart };
         scheduleStatus.Passes.AddRange(schedule.Passes);
+        _pointingJob = ScheduledPointingOwner();
     }
 
     public async Task<PassScheduleStatus> GetScheduleAsync(CancellationToken ct)
@@ -90,7 +91,7 @@ public sealed partial class TrackingJobRunner
     {
         _request = null;
         _afc = null;
-        _pointingJob = null;
+        _pointingJob = ScheduledPointingOwner();
         _status = new TrackingJobStatus { Phase = "stopped" };
         try
         {
@@ -135,7 +136,7 @@ public sealed partial class TrackingJobRunner
                 if (scheduleStatus.Phase == "completed")
                 {
                     await ClearTrackingLockedAsync(ct);
-                    store.Clear(); schedule = null; scheduleStatus.Running = false;
+                    store.Clear(); schedule = null; scheduleStatus.Running = false; _pointingJob = null;
                     scheduleStatus.PreselectedPassId = ""; scheduleStatus.PrepositionedPassId = "";
                 }
                 else await PrepareNextPassAsync(now, ct);

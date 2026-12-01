@@ -9,7 +9,7 @@ public sealed partial class TrackingJobRunner
 
     private async Task PrepareNextPassAsync(long now, CancellationToken ct)
     {
-        var plan = schedule!;
+        if (schedule is not { } plan) return;
         if ((!plan.PreselectRadio && !plan.PrepositionRotator) || now < nextPreparationAttempt) return;
         nextPreparationAttempt = now + 1000;
         var next = plan.Passes.Where(p => p.StartUtcMs > now)
@@ -20,7 +20,7 @@ public sealed partial class TrackingJobRunner
         {
             await StopRotatorAsync(ct);
             scheduleStatus.PrepositionedPassId = "";
-            _pointingJob = null;
+
         }
         if (plan.PreselectRadio && scheduleStatus.PreselectedPassId != next.Id &&
             (lastScheduleLos is null || now - lastScheduleLos.Value >= 30000))
@@ -28,6 +28,7 @@ public sealed partial class TrackingJobRunner
         if (plan.PrepositionRotator && next.Tracking.PointRotator &&
             scheduleStatus.PrepositionedPassId != next.Id && next.StartUtcMs - now <= 60000)
             await PrepositionAsync(next, ct);
+        scheduleStatus.Detail = "";
         scheduleStatus.Phase = scheduleStatus.PrepositionedPassId.Length > 0 ? "prepositioning" :
             scheduleStatus.PreselectedPassId.Length > 0 ? "preselected" : "waiting";
     }
@@ -51,8 +52,7 @@ public sealed partial class TrackingJobRunner
         var request = pass.Tracking.Clone();
         request.UtcUnixMilliseconds = pass.StartUtcMs;
         var aos = tracking.Calculate(request);
-        _pointingJob = scheduleStatus.Id;
-        if (_suspendedPointingJob == _pointingJob) return;
+        if (!PointingAllowed()) return;
         _rotatorNeedsStop = true;
         scheduleStatus.PrepositionedPassId = pass.Id;
         try

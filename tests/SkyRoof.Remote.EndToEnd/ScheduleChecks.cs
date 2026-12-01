@@ -4,7 +4,7 @@ using SkyRoof.Remote.Host.Realtime;
 
 internal static class ScheduleChecks
 {
-    internal static async Task RunAsync(string pipe, RemoteTrackingRequest source)
+    internal static async Task RunAsync(string pipe, RemoteTrackingRequest source, FakeRigctld rotator)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var ct = timeout.Token;
@@ -45,6 +45,37 @@ internal static class ScheduleChecks
         if (stopped.Running || (await observer.TrackingAsync(ct)).Running || (await observer.StationRecordingAsync(ct)).Running)
             throw new InvalidDataException("Schedule stop left tracking active.");
         Console.WriteLine("PASS: multi-pass Station scheduling, overlap policy, disconnect continuation and stale STOP.");
+        await VerifyPreparationAsync(observer, request, rotator);
+    }
+
+    private static async Task VerifyPreparationAsync(StationIpcClient client, TrackingRequest request, FakeRigctld rotator)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        var tracking = request.Clone();
+        tracking.PointRotator = true;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var plan = new PassSchedulePlan { PreselectRadio = true, PrepositionRotator = true };
+        plan.Passes.Add(new ScheduledPass { Id = "preparation", StartUtcMs = now + 8000,
+            EndUtcMs = now + 23000, Tracking = tracking });
+        int points = rotator.CountPrefix("P ");
+        var started = await client.StartScheduleAsync(plan, ct);
+        try
+        {
+            await WaitAsync(client, x => x.PreselectedPassId == "preparation" &&
+                x.PrepositionedPassId == "preparation" && x.ActivePassId.Length == 0, ct);
+            if (rotator.CountPrefix("P ") != points + 1 || (await client.StationRecordingAsync(ct)).Running)
+                throw new InvalidDataException("Preposition failed or started recording early.");
+            if (!(await client.StopAsync(ct)).StopTransmitted)
+                throw new InvalidDataException("Preposition STOP not transmitted.");
+            int stoppedPoints = rotator.CountPrefix("P ");
+            await WaitAsync(client, x => x.ActivePassId == "preparation", ct);
+            await Task.Delay(1200, ct);
+            if ((await client.TrackingAsync(ct)).PointRotator || rotator.CountPrefix("P ") != stoppedPoints)
+                throw new InvalidDataException("Schedule restarted pointing after preposition STOP.");
+            Console.WriteLine("PASS: idle preselection, AOS preposition and STOP across pass activation.");
+        }
+        finally { await client.StopScheduleAsync(started.Id, CancellationToken.None); }
     }
 
     private static void VerifyHighestElevation(PassSchedulePlan plan, long now)

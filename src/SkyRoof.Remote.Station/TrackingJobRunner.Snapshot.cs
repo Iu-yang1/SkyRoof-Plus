@@ -11,7 +11,7 @@ public sealed partial class TrackingJobRunner
         result.CelestialTarget = current.CelestialTarget;
         result.EmeRxManualHz = current.EmeRxManualHz;
         result.EmeTxManualHz = current.EmeTxManualHz;
-        result.PointRotator = current.PointRotator && _suspendedPointingJob != _status.JobId;
+        result.PointRotator = current.PointRotator && PointingAllowed();
         if (current.CelestialTarget.Length == 0)
             result.ActiveRadioLink = current.RadioLink?.Clone() ?? new RadioLinkProfile
             {

@@ -85,7 +85,7 @@ internal static class ContinuousTrackingChecks
             Check(rotator.Count("S") >= 1 && radio.Count("T 1") == 1,
                 "Tracking stop failed to stop rotator or tracking keyed TX");
             Console.WriteLine("PASS: continuous Station UTC Doppler/AZ-EL, client disconnect, process restart, stale STOP and durable stop");
-            await ScheduleChecks.RunAsync(pipe, request);
+            await ScheduleChecks.RunAsync(pipe, request, rotator);
             return replacement;
         }
         catch

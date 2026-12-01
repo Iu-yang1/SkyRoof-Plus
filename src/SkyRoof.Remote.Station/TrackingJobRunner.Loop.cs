@@ -70,7 +70,7 @@ public sealed partial class TrackingJobRunner
         _nextTick = now + (long)(_request.IntervalMilliseconds / 1000.0 * Stopwatch.Frequency);
         var request = _request.Tracking.Clone();
         request.UtcUnixMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        request.PointRotator = request.PointRotator && _suspendedPointingJob != _status.JobId;
+        request.PointRotator = request.PointRotator && PointingAllowed();
         try
         {
             // A failed rotator reply does not prove no movement occurred.
@@ -79,7 +79,7 @@ public sealed partial class TrackingJobRunner
             if (request.PointRotator && prediction.ElevationDegrees >= request.ElevationMaskDegrees)
                 _rotatorNeedsStop = true;
             var result = await tracking.ApplyPredictionAsync(request, prediction, ct,
-                () => _suspendedPointingJob != _status.JobId);
+                PointingAllowed);
             _afc?.Readback(result);
             _status.Latest = result;
             _status.CompletedTicks++;

@@ -66,7 +66,7 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
     {
         _request = request.Clone();
         _afc = null;
-        _pointingJob = request.Tracking.PointRotator ? id : null;
+        _pointingJob = schedule is not null ? ScheduledPointingOwner() : request.Tracking.PointRotator ? id : null;
         _status = new TrackingJobStatus
         {
             JobId = id, Running = true, Phase = "starting",
@@ -74,6 +74,11 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
         };
         _nextTick = 0;
     }
+
+    private string? ScheduledPointingOwner() =>
+        schedule?.Passes.Any(p => p.Tracking.PointRotator) == true ? scheduleStatus.Id : null;
+
+    private bool PointingAllowed() => _pointingJob is { } owner && _suspendedPointingJob != owner;
 
     private void Validate(TrackingJobStart request)
     {

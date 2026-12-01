@@ -22,7 +22,7 @@ public sealed partial class TrackingJobRunner
         await _gate.WaitAsync(CancellationToken.None);
         try
         {
-            if (schedule is not null && (jobId == scheduleStatus.Id || scheduleStatus.Running && jobId == _status.JobId))
+            if (schedule is not null && jobId == scheduleStatus.Id)
                 return await CommitPointingStopAsync();
             if (_request is null || _status.JobId != jobId || !_request.Tracking.PointRotator)
                 return immediate ?? await SendStopAsync(CancellationToken.None);
