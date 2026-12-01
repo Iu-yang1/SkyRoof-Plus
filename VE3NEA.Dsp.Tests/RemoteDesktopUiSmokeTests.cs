@@ -30,6 +30,7 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("HOLD PTT", buttons);
                 Assert.Contains("PLAY RX", buttons);
                 Assert.Contains("STATION SDR", buttons);
+                Assert.Contains("STATION CAMERA", buttons);
                 Assert.Contains("START / APPLY CW", buttons);
                 Assert.Contains("TELEMETRY MEDIA HISTORY", buttons);
                 Assert.Contains("Raw JSON", workspace.Panes.SelectMany(Descendants<CheckBox>).Select(box => box.Text));

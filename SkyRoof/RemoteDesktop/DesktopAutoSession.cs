@@ -25,6 +25,7 @@ internal sealed class DesktopAutoSession : IDisposable
     }
 
     internal DesktopTelemetryMediaClient TelemetryMedia => new(http);
+    internal DesktopCameraClient Camera => new(http);
 
     internal async Task<string> StationAsync(CancellationToken token)
     {

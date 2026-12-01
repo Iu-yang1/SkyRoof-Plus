@@ -13,6 +13,7 @@
     <ProjectReference Include="../../src/SkyRoof.Remote.SignalBus/SkyRoof.Remote.SignalBus.csproj" />
     <Compile Include="../../SkyRoof/RemoteDesktop/DesktopAutoSession.cs" Link="DesktopAutoSession.cs" />
     <Compile Include="../../SkyRoof/RemoteDesktop/DesktopTelemetryMediaClient.cs" Link="DesktopTelemetryMediaClient.cs" />
+    <Compile Include="../../SkyRoof/RemoteDesktop/DesktopCameraClient.cs" Link="DesktopCameraClient.cs" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
   </ItemGroup>
 </Project>
