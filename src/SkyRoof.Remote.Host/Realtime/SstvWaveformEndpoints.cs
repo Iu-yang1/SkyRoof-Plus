@@ -10,9 +10,14 @@ internal static class SstvWaveformEndpoints
 {
     private const int MaximumBytes = 540 * 48000 * 2;
 
-    internal static void MapSstvWaveform(this WebApplication app) =>
-        app.MapPost("/api/v1/dsp/sstv/transmit", TransmitAsync)
+    internal static void MapSstvWaveform(this WebApplication app)
+    {
+        var group = app.MapGroup("/api/v1/dsp/sstv")
             .RequireAuthorization(policy => policy.RequireRole("Operator", "Administrator"));
+        group.MapPost("/transmit", TransmitAsync);
+        group.MapGet("/modes", SstvEncodingEndpoints.ModesAsync);
+        group.MapPost("/encode", SstvEncodingEndpoints.EncodeAsync);
+    }
 
     private static async Task<IResult> TransmitAsync(HttpContext context, StationDeviceBridge station)
     {

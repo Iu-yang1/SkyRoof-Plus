@@ -41,7 +41,7 @@ namespace SkyRoof.SSTV
       var image = RgbImage.FromBitmap(rgbBitmap);
 
       string fullPath = Path.GetFullPath(outputPath);
-      Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+      Directory.CreateDirectory(Path.GetDirectoryName(fullPath) ?? throw new IOException("Invalid WAV directory."));
       using var stream = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.None);
       using var wave = new WaveFileWriter(stream, new WaveFormat(SampleRate, 16, 1));
       using var oscillator = new WaveOscillator(wave, cancellationToken);

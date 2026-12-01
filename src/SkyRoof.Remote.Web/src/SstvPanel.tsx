@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { DeviceHubContext, WorkspaceActiveContext } from './host';
 import { inspectWav, wavSlot } from './wavSlot';
+import { SstvImageEncoder } from './SstvImageEncoder';
 
 export function SstvPanel() {
   const hub = useContext(DeviceHubContext);
@@ -38,13 +39,15 @@ export function SstvPanel() {
 
   return <section className="panel">
     <header>SSTV · STATION WAVEFORM TX</header>
+    <SstvImageEncoder available={!!hub && active} txBusy={busy} onEncoded={setFile} />
     <label>Encoded SSTV WAV<input type="file" accept=".wav,audio/wav" disabled={busy}
       onChange={event => setFile(event.target.files?.[0] ?? null)} /></label>
+    <p>Selected TX waveform: {file?.name ?? 'None'}</p>
     <div className="audio-buttons">
       <button type="button" disabled={!file || !active || !hub || busy} onClick={() => void transmit()}>TRANSMIT WAV</button>
       <button type="button" disabled={!busy} onClick={() => cancellation.current?.abort()}>CANCEL TX</button>
     </div>
     <p>{status}</p>
-    <small>Use the desktop SSTV encoder to create a 48 kHz mono PCM16 WAV. Receive and decoded images are available in Telemetry. TX uses the Station Device transaction; no browser CAT connection.</small>
+    <small>Encode a picture above or select an existing 48 kHz mono PCM16 WAV. Receive and decoded images are available in Telemetry. TX uses the Station Device transaction; no browser CAT connection.</small>
   </section>;
 }

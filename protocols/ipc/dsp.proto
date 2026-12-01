@@ -10,11 +10,28 @@ service DspWaveform {
   rpc GetCwHistory(CwHistoryRequest) returns (CwHistoryReply);
   rpc ConfigureCw(CwRxConfiguration) returns (CwRxConfiguration);
   rpc EncodeFt4(Ft4EncodeRequest) returns (EncodedWaveform);
+  rpc ListSstvModes(SstvModeQuery) returns (SstvModeList);
+  rpc EncodeSstv(SstvEncodeRequest) returns (SstvEncodedWav);
   rpc EncodeNativeDigital(NativeDigitalEncodeRequest) returns (NativeDigitalWaveform);
   rpc ConfigureNativeDigital(NativeDigitalRxConfiguration) returns (NativeDigitalRxConfiguration);
   rpc DecodeOfflineAf(OfflineAfDecodeRequest) returns (OfflineAfDecodeResult);
   rpc DecodeOfflineQ65(stream OfflineQ65Slot) returns (stream OfflineQ65SlotResult);
 }
+message SstvModeQuery {}
+message SstvModeInfo {
+  string name = 1;
+  int32 width = 2;
+  int32 height = 3;
+}
+message SstvModeList { repeated SstvModeInfo modes = 1; }
+message SstvEncodeRequest {
+  string mode = 1;
+  bytes png = 2;
+  string callsign = 3;
+  bool include_cw = 4;
+  bool include_fsk = 5;
+}
+message SstvEncodedWav { bytes wav = 1; }
 message NativeDigitalRxConfiguration {
   bool enabled = 1;
   string mode = 2;

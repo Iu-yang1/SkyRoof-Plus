@@ -17,7 +17,7 @@ public sealed class DspWaveformBridge : IDisposable
                 catch { await stream.DisposeAsync(); throw; }
             }
         };
-        return GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = handler, MaxReceiveMessageSize = 32 * 1024 * 1024 });
+        return GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = handler, MaxReceiveMessageSize = StationRpcLimits.MessageBytes });
     });
 
     public async Task<EncodedWaveform> EncodeFt4Async(Ft4EncodeRequest request, CancellationToken ct) =>
@@ -43,6 +43,14 @@ public sealed class DspWaveformBridge : IDisposable
     public async Task<TelemetryRxConfiguration> ConfigureTelemetryAsync(TelemetryRxConfiguration request, CancellationToken ct) =>
         await new DspWaveform.DspWaveformClient(_channel.Value).ConfigureTelemetryAsync(request,
             deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: ct);
+
+    public async Task<SstvModeList> ListSstvModesAsync(CancellationToken ct) =>
+        await new DspWaveform.DspWaveformClient(_channel.Value).ListSstvModesAsync(new SstvModeQuery(),
+            deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: ct);
+
+    public async Task<SstvEncodedWav> EncodeSstvAsync(SstvEncodeRequest request, CancellationToken ct) =>
+        await new DspWaveform.DspWaveformClient(_channel.Value).EncodeSstvAsync(request,
+            deadline: DateTime.UtcNow.AddMinutes(2), cancellationToken: ct);
 
     public void Dispose()
     {

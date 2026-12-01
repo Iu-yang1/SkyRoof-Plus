@@ -82,6 +82,14 @@ try
     await hardware.VerifyAsync(anon, user);
     Ensure((await anon.PostAsync("/api/v1/dsp/sstv/transmit", new ByteArrayContent([0, 0]))).StatusCode ==
         HttpStatusCode.Unauthorized, "Anonymous SSTV TX was not rejected.");
+    Ensure((await anon.GetAsync("/api/v1/dsp/sstv/modes")).StatusCode == HttpStatusCode.Unauthorized,
+        "Anonymous SSTV encoder catalogue was not rejected.");
+    using (var invalidImage = new ByteArrayContent([0]))
+    {
+        invalidImage.Headers.ContentType = new("application/octet-stream");
+        Ensure((await user.PostAsync("/api/v1/dsp/sstv/encode?mode=Robot%20BW%208", invalidImage)).StatusCode ==
+            HttpStatusCode.BadRequest, "Malformed SSTV image was not rejected.");
+    }
     using (var invalidSstv = new ByteArrayContent([0]))
     {
         invalidSstv.Headers.ContentType = new("application/octet-stream");
