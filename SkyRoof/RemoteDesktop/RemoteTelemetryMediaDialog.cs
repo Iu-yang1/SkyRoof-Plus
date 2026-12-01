@@ -12,6 +12,10 @@ internal sealed partial class RemoteTelemetryMediaDialog : Form
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(700, 0) };
     private readonly PictureBox picture = new() { Width = 700, Height = 310, SizeMode = PictureBoxSizeMode.Zoom };
     private readonly TextBox text = new() { Width = 700, Height = 120, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Visible = false };
+    private readonly CheckBox live = new() { Text = "Live images", AutoSize = true };
+    private readonly System.Windows.Forms.Timer refresh = new() { Interval = 3000 };
+    private bool latestPage = true;
+    private bool updatingCatalog;
     private string? next;
     private bool busy;
     private DesktopTelemetryProduct? loaded;
@@ -30,7 +34,7 @@ internal sealed partial class RemoteTelemetryMediaDialog : Form
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
         var filters = new FlowLayoutPanel { AutoSize = true };
         filters.Controls.AddRange([new Label { Text = "NORAD", AutoSize = true }, norad, new Label { Text = "UTC DATE", AutoSize = true }, day,
-            ButtonFor("LOAD MEDIA", () => LoadAsync(false)), ButtonFor("OLDER MEDIA", () => LoadAsync(true))]);
+            ButtonFor("LOAD MEDIA", () => LoadAsync(false)), ButtonFor("OLDER MEDIA", () => LoadAsync(true)), live]);
         layout.Controls.Add(filters);
         layout.Controls.Add(products);
         var actions = new FlowLayoutPanel { AutoSize = true };
@@ -42,14 +46,20 @@ internal sealed partial class RemoteTelemetryMediaDialog : Form
         Controls.Add(layout);
         norad.ValueChanged += (_, _) => ResetCatalog();
         day.ValueChanged += (_, _) => ResetCatalog();
-        products.SelectedIndexChanged += (_, _) => ClearPreview();
-        FormClosing += (_, _) => lifetime.Cancel();
+        products.SelectedIndexChanged += (_, _) => { if (!updatingCatalog) ClearPreview(); };
+        live.CheckedChanged += (_, _) => refresh.Enabled = live.Checked;
+        refresh.Tick += async (_, _) =>
+        {
+            if (latestPage && day.Value.Date == DateTime.UtcNow.Date) await RunAsync(RefreshLatestAsync);
+        };
+        FormClosing += (_, _) => { refresh.Stop(); lifetime.Cancel(); };
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing && !IsDisposed)
         {
+            refresh.Dispose();
             lifetime.Cancel();
             ClearPreview();
             lifetime.Dispose();
@@ -83,6 +93,7 @@ internal sealed partial class RemoteTelemetryMediaDialog : Form
     private void ResetCatalog()
     {
         next = null;
+        latestPage = true;
         products.Items.Clear();
         ClearPreview();
         status.Text = "Load media for the selected satellite and date.";
@@ -95,11 +106,8 @@ internal sealed partial class RemoteTelemetryMediaDialog : Form
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var page = await media.ListAsync((int)norad.Value, day.Value.Date, older ? next : null, timeout.Token);
         if (IsDisposed) return;
-        products.Items.Clear();
-        products.Items.AddRange(page.Items.Cast<object>().ToArray());
-        next = page.Next;
-        if (products.Items.Count > 0) products.SelectedIndex = 0;
-        status.Text = $"{products.Items.Count} products · {(next is null ? "last page" : "older products available")}";
+        latestPage = !older;
+        ApplyCatalog(page, preserveSelection: !older);
     }
 
     private DesktopTelemetryProduct Selected() => products.SelectedItem as DesktopTelemetryProduct

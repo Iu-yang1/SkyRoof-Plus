@@ -7,7 +7,7 @@
 | 主窗口布局 | 复用 DockPanel、UiSettings XML、稳定面板 ID、独立布局文件和缩放；原 MainForm 提供远控设置入口 | 独立模式设备启动、停止和媒体释放已迁入 LegacyStationRuntime；原 MainForm Context 和硬件调用尚未全部剥离；桌面布局保存恢复需实际 Windows 验证 |
 | 电台与频谱 | 远控工作台 CAT、频率/模式/PTT、音频、频谱和设备状态，Web 可重新打开面板 | 原窗口全部设备特定参数及原生高性能绘制逐项回归，真实硬件验收 |
 | 卫星与旋转器 | 共享 Station 轨道跟踪、方位/仰角、手动控制与停泊；站端过境任务队列、优先级、完成当前过境策略、自动录音、可选重启恢复；桌面和 Web 队列入口 | 站端卫星组已支持共享 CRUD、乐观并发编辑、批量过境预测、最低峰值仰角筛选及生成队列；原 Timeline 图形布局、AutoSelector 全部策略、预跟踪/预选及录音模式仍需逐项对照 |
-| 数字模式 | 共享 Station 原生 FT4、FT8、Q65、MSK144、WSPR；独立任务；Web 离线 WAV 解码及 Q65 多时隙分析 | Native CW 支持 NewCW/DeepCW 选择与按关联 ID 对齐的实时通道快照；遥测字段、CRC、SNR/CFO、HEX 与媒体状态可读显示，保留原始 JSON；已接入原生遥测媒体历史浏览（使用已验证的 Host 会话）；SSTV 完整收发工作台、实时渐进刷新与所有原交互仍需逐项迁移 |
+| 数字模式 | 共享 Station 原生 FT4、FT8、Q65、MSK144、WSPR；独立任务；Web 离线 WAV 解码及 Q65 多时隙分析 | Native CW 支持 NewCW/DeepCW 选择与按关联 ID 对齐的实时通道快照；遥测字段、CRC、SNR/CFO、HEX 与媒体状态可读显示，保留原始 JSON；已接入原生遥测媒体历史浏览（使用已验证的 Host 会话）；SSTV 完整收发工作台、实时渐进图像刷新已接入；其他原交互仍需逐项迁移 |
 | 摄像头与 SDR | Web 已有摄像头和 SDR 操作入口 | 双端设备配置及全部操作等价验收 |
 | 日志 | 共享 Station SQLite、ADIF 解析、事务导入、桌面旧 ADIF 目录迁移；Web 查询与 CAT 填充 | 已增加 SQLite 变更日志、墓碑、乐观并发编辑与双端编辑/QSL；旧 Logger DLL 无通用同步协议；历史对账支持手动分页及可选站端自动合并；冲突、删除与远端缺失需显式处理 |
 | Wavelog | API v2 按远端 ID 拉取新增 QSO，按本地 revision 推送，持久化双向游标与去重状态 | 新增稳定 ID 绑定、三方合并、PATCH/DELETE、按呼号和网格区分 profile；实际站点、多 profile 与 QRZ 账户仍需验收 |
@@ -50,6 +50,6 @@ Web Q65 接收面板中的 OFFLINE DIGITAL WAV ANALYSIS 支持本地 48 kHz PCM1
 
 ## 原生遥测媒体历史
 
-DIGITAL / TELEMETRY → TELEMETRY MEDIA HISTORY 使用 AUTO QSO 页已认证、已核对 Station 实例的 Host 会话。按 NORAD 和 UTC 日期分页读取站端归档，支持 JPEG/PNG 预览、WAV 播放、文本预览及原始字节保存。手动刷新可获取新的渐进产品版本；不启动新的 DSP 或硬件、不复制站端存储。RemoteClient 使用本次登录凭据自动连接 profile 中的 Web Host，并核对实际 Station 实例；本地 ServerWorkspace 仍可显式连接 Host。原生 gRPC 端口不保证提供 HTTP 归档，实时自动更新与 SSTV TX 尚未迁移。本次新增测试待最新 CI 结果。
+DIGITAL / TELEMETRY → TELEMETRY MEDIA HISTORY 使用 AUTO QSO 页已认证、已核对 Station 实例的 Host 会话。按 NORAD 和 UTC 日期分页读取站端归档，支持 JPEG/PNG 预览、WAV 播放、文本预览及原始字节保存。手动刷新或 Live images（3 秒轮询当前 UTC 日最新页）可获取新的渐进产品版本，保留所选产品，已打开图像只在版本变化时刷新；历史分页不被轮询抢占，音频不自动重播；不启动新的 DSP 或硬件、不复制站端存储。RemoteClient 使用本次登录凭据自动连接 profile 中的 Web Host，并核对实际 Station 实例；本地 ServerWorkspace 仍可显式连接 Host。原生 gRPC 端口不保证提供 HTTP 归档，SSTV TX 尚未迁移。本次新增测试待最新 CI 结果。
 
 RemoteClient 的启动登录不再要求在 AUTO QSO 重复填写同一 token；Web Host 认证失败不会使已验证的 gRPC 工作台退出，仍可手动连接。凭据不写入 profile。不同 Web origin 仅使用已选配置，实际实例不匹配时不启用 HTTP 业务。
