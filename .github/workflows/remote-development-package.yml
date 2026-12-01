@@ -281,6 +281,25 @@ jobs:
           $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } |
             Set-Content (Join-Path $root 'SHA256SUMS.txt') -Encoding utf8NoBOM
           $notes = "SkyRoof Remote V1.7 release candidate. Source: $env:GITHUB_SHA. Passed Windows desktop tests, packaged Station/Host/Media/DSP integration, Chromium and pinned aislop. Unsigned installers; real RF, mechanical rotator and Internet deployment require operator acceptance."
-          $assets = @(Get-ChildItem $root -File | ForEach-Object FullName)
-          gh release create $env:RELEASE_TAG --target $env:GITHUB_SHA --prerelease --latest=false --title "SkyRoof Remote V1.7 $env:RELEASE_TAG" --notes $notes @assets
-          if ($LASTEXITCODE -ne 0) { throw 'GitHub prerelease creation failed.' }
+          $assets = @(Get-ChildItem $root -File | Sort-Object Name)
+          # Keep a failed upload private. Never expose a partially populated release.
+          gh release create $env:RELEASE_TAG --target $env:GITHUB_SHA --draft --prerelease --latest=false --title "SkyRoof Remote V1.7 $env:RELEASE_TAG" --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub draft creation failed.' }
+          $paths = @($assets | ForEach-Object FullName)
+          gh release upload $env:RELEASE_TAG @paths
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed; draft retained for inspection.' }
+          $id = gh release view $env:RELEASE_TAG --json databaseId --jq .databaseId
+          if ($LASTEXITCODE -ne 0 -or $id -notmatch '^[0-9]+
+) { throw 'Cannot identify uploaded draft.' }
+          $remote = gh api "repos/$env:GITHUB_REPOSITORY/releases/$id" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $remote.draft -or $remote.target_commitish -cne $env:GITHUB_SHA) { throw 'Draft identity mismatch.' }
+          if (@($remote.assets).Count -ne $assets.Count) { throw 'Uploaded asset count mismatch.' }
+          foreach ($asset in $assets) {
+            $uploaded = @($remote.assets | Where-Object name -CEQ $asset.Name)
+            $digest = 'sha256:' + (Get-FileHash $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($uploaded.Count -ne 1 -or $uploaded[0].state -ne 'uploaded' -or $uploaded[0].size -ne $asset.Length -or $uploaded[0].digest -cne $digest) {
+              throw "Uploaded asset verification failed: $($asset.Name)"
+            }
+          }
+          gh release edit $env:RELEASE_TAG --draft=false --prerelease --latest=false
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the verified draft failed.' }

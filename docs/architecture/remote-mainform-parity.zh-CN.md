@@ -6,11 +6,11 @@
 | --- | --- | --- |
 | 主窗口布局 | 复用 DockPanel、UiSettings XML、稳定面板 ID、独立布局文件和缩放；原 MainForm 提供远控设置入口 | 独立模式设备启动、停止和媒体释放已迁入 LegacyStationRuntime；原 MainForm Context 和硬件调用尚未全部剥离；桌面布局保存恢复需实际 Windows 验证 |
 | 电台与频谱 | 远控工作台 CAT、频率/模式/PTT、音频、频谱和设备状态，Web 可重新打开面板 | 原窗口全部设备特定参数及原生高性能绘制逐项回归，真实硬件验收 |
-| 卫星与旋转器 | 共享 Station 轨道跟踪、方位/仰角、手动控制与停泊；站端过境任务队列、优先级、完成当前过境策略、自动录音、可选重启恢复；桌面和 Web 队列入口 | 原 SatelliteGroups、Timeline、QsoScheduler、AutoSelector 的所有操作等价性、重启与录音端到端测试 |
+| 卫星与旋转器 | 共享 Station 轨道跟踪、方位/仰角、手动控制与停泊；站端过境任务队列、优先级、完成当前过境策略、自动录音、可选重启恢复；桌面和 Web 队列入口 | 站端卫星组已支持共享 CRUD、乐观并发编辑、批量过境预测、最低峰值仰角筛选及生成队列；原 Timeline 图形布局、AutoSelector 全部策略、预跟踪/预选及录音模式仍需逐项对照 |
 | 数字模式 | 共享 Station 原生 FT4、FT8、Q65、MSK144、WSPR；独立任务；Web 离线 WAV 解码及 Q65 多时隙分析 | 原 CW、SSTV、遥测的全部交互和参数逐项比较；离线分析真实样本回归 |
 | 摄像头与 SDR | Web 已有摄像头和 SDR 操作入口 | 双端设备配置及全部操作等价验收 |
-| 日志 | 共享 Station SQLite、ADIF 解析、事务导入、桌面旧 ADIF 目录迁移；Web 查询与 CAT 填充 | 已增加 SQLite 变更日志、墓碑、乐观并发编辑与双端编辑/QSL；旧 Logger DLL 无通用同步协议；历史对账仍需操作员触发 |
-| Wavelog | API v2 按远端 ID 拉取新增 QSO，按本地 revision 推送，持久化双向游标与去重状态 | 新增稳定 ID 绑定、三方合并、PATCH/DELETE、按呼号和网格区分 profile；实际站点、多 profile 与其他提供商仍需验收 |
+| 日志 | 共享 Station SQLite、ADIF 解析、事务导入、桌面旧 ADIF 目录迁移；Web 查询与 CAT 填充 | 已增加 SQLite 变更日志、墓碑、乐观并发编辑与双端编辑/QSL；旧 Logger DLL 无通用同步协议；历史对账支持手动分页及可选站端自动合并；冲突、删除与远端缺失需显式处理 |
+| Wavelog | API v2 按远端 ID 拉取新增 QSO，按本地 revision 推送，持久化双向游标与去重状态 | 新增稳定 ID 绑定、三方合并、PATCH/DELETE、按呼号和网格区分 profile；实际站点、多 profile 与 QRZ 账户仍需验收 |
 
 ## 离线分析
 
@@ -38,5 +38,12 @@ Web Q65 接收面板中的 OFFLINE DIGITAL WAV ANALYSIS 支持本地 48 kHz PCM1
 - 日志编辑使用 expected/replacement 比较与事务提交；删除使用 tombstone，避免旧副本复活删除记录。旧 SQLite 数据迁移至变更日志，桌面备份和 Web 增量视图消费更新及删除。
 - 多 profile 配置使用 SKYROOF_WAVELOG_PROFILES（JSON 数组，例如 [{"id":1,"call":"K1ABC","grid":"FN42"},{"id":2,"call":"K1ABC","grid":"FN31"}]），或沿用单 profile 环境变量并设置可选 SKYROOF_WAVELOG_STATION_GRID。匹配区间不得重叠；各 profile 独立游标。
 - Wavelog reconciliation：选择本站 QSO ID、profile ID，远端 ID 可省略（需唯一匹配）。PREVIEW 只读，MERGE 使用已记录的共同基线判断单边修改与冲突；PREFER STATION/WAVELOG 显式解决差异。远端 404 不自动删除本站记录；已删除的本站 ID 可继续用于对账。远端 API 未暴露的字段保留；不伪造 LoTW/eQSL 确认。远端未提供原子 CAS，因此写后读回检查不等于跨系统事务。
-- Provider 接口已抽象，但当前仅有 Wavelog 实际双向同步实现；旧 Logger DLL、TQSL 仍按各自协议使用，不计为等价同步后端。
-- 测试新增 ScheduleChecks、LogbookMutationChecks、WavelogReconcileChecks；实际通过状态以对应 CI 为准。完整原 MainForm 迁移、全部 CW/SSTV/遥测交互等价、历史批量自动对账、第二日志提供商及实机/实际 Wavelog 验收尚未完成。
+- Provider 接口支持 Wavelog 与 QRZ；QRZ 通过 FETCH/INSERT 同步新增记录，不使用 REPLACE，不承诺历史修改/删除对账。旧 Logger DLL、TQSL 仍按各自协议使用，不计为等价同步后端。
+- 测试新增 ScheduleChecks、LogbookMutationChecks、WavelogReconcileChecks；实际通过状态以对应 CI 为准。新增 TargetGroupChecks、QRZ fixture 和历史分页测试。完整原 MainForm 迁移、全部 CW/SSTV/遥测交互等价以及实机/真实外部日志账户验收尚未完成。
+
+## 共享卫星组、外部同步与发布
+
+- Station 保存卫星组数据；`SKYROOF_TARGET_GROUP_FILE` 可覆盖文件位置，现有安装默认沿用 tracking job 所在状态目录。Native 与 Web 共享 revision，修改冲突时重新加载。
+- 设置 `SKYROOF_WAVELOG_RECONCILE=1` 且配置 `SKYROOF_WAVELOG_SYNC_SECONDS` 可启用历史扫描。批次预览与合并具有独立游标；只合并非冲突字段，不自动传播删除。
+- QRZ 配置：`SKYROOF_QRZ_LOGBOOK_KEY`、`SKYROOF_QRZ_BOOK_ID`、`SKYROOF_QRZ_STATION_CALL`，可选 `SKYROOF_QRZ_STATION_GRID`。使用桌面/Web 的 SYNC QRZ，按 provider 独立保存游标。真实 API 权限、返回值及重复记录行为仍需账户验证。
+- 发布候选流程见 [Remote V1.7 发布说明](remote-release-v1.7.zh-CN.md)。

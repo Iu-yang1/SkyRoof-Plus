@@ -31,4 +31,10 @@
 
 ### 外部日志（Wavelog）
 
-在 Station 进程配置 `SKYROOF_WAVELOG_QSO_URL`、`SKYROOF_WAVELOG_TOKEN`、`SKYROOF_WAVELOG_PROFILE_ID` 和 `SKYROOF_WAVELOG_STATION_CALL`。例如 URL 为 `https://your-wavelog.example/index.php/api/v2/qso`，令牌具有 qso:read 和 qso:write 权限。重启服务后，在桌面 QSO LOG 或 Web 日志面板点击 SYNC WAVELOG；如果提示还有待同步记录，继续执行。支持双向新增记录和增量游标恢复，不自动覆盖、删除既有通联或同步 QSL 更新。请先在测试 station location 验证，不要将不同位置的同呼号日志混入同一个 profile。
+在 Station 进程配置 `SKYROOF_WAVELOG_QSO_URL`、`SKYROOF_WAVELOG_TOKEN`、`SKYROOF_WAVELOG_PROFILE_ID` 和 `SKYROOF_WAVELOG_STATION_CALL`。例如 URL 为 `https://your-wavelog.example/index.php/api/v2/qso`，令牌具有 qso:read 和 qso:write 权限。重启服务后，在桌面 QSO LOG 或 Web 日志面板点击 SYNC WAVELOG；如果提示还有待同步记录，继续执行。支持双向新增记录、增量游标恢复及历史对账。启用 SKYROOF_WAVELOG_RECONCILE=1 和同步周期后可自动合并非冲突的历史字段；冲突和删除需显式处理。请先在测试 station location 验证，不要将不同位置的同呼号日志混入同一个 profile。
+
+### QRZ Logbook 与卫星组
+
+在 Station 环境配置 `SKYROOF_QRZ_LOGBOOK_KEY`、`SKYROOF_QRZ_BOOK_ID`、`SKYROOF_QRZ_STATION_CALL`，需要限定位置时设置 `SKYROOF_QRZ_STATION_GRID`。在日志面板点击 SYNC QRZ。仅同步新增通联，遇到服务端拒绝时保留游标，不覆盖远端记录。先用测试日志本验收。
+
+在 TRACKING/SATELLITE GROUPS（Web）或 SCHEDULE（桌面）创建目标组并保存到 Station；设置最低峰值仰角和优先级后预测过境，生成待执行队列。站端组文件位于 `target-groups.pb`，升级、迁移时应与 tracking job、SQLite、配置一同备份。
