@@ -85,5 +85,11 @@ public sealed class DeviceControlForwarder : StationDevice.StationDeviceBase, ID
     public override async Task<CwSendReceipt> SendCw(CwSendRequest request, ServerCallContext context) =>
         await _device.SendCwAsync(request, deadline: context.Deadline, cancellationToken: context.CancellationToken);
 
+    public override async Task<RadioParameterReply> ReadParameter(RadioParameterRequest request, ServerCallContext context) =>
+        await _device.ReadParameterAsync(request, deadline: context.Deadline, cancellationToken: context.CancellationToken);
+
+    public override async Task<RadioParameterReply> WriteParameter(RadioParameterRequest request, ServerCallContext context) =>
+        await _device.WriteParameterAsync(request, deadline: context.Deadline, cancellationToken: context.CancellationToken);
+
     public void Dispose() => _channel.Dispose();
 }

@@ -44,7 +44,7 @@ internal sealed partial class StationIpcForm : Form
             ActionButton("RX MODE", () => ModeAsync(DeviceOperation.DeviceRxMode)),
             ActionButton("TX MODE", () => ModeAsync(DeviceOperation.DeviceTxMode))));
         layout.Controls.Add(Row(ActionButton("DUALWATCH ON", () => SetDualWatchAsync(true)),
-            ActionButton("DUALWATCH OFF", () => SetDualWatchAsync(false))));
+            ActionButton("DUALWATCH OFF", () => SetDualWatchAsync(false)), ActionButton("RADIO PARAMETERS", OpenRadioParametersAsync)));
         layout.Controls.Add(CreatePttRow());
         layout.Controls.Add(rotator);
         layout.Controls.Add(Row("AZ", az, "EL", el,
@@ -163,6 +163,13 @@ internal sealed partial class StationIpcForm : Form
 
     private async Task ModeAsync(DeviceOperation operation) =>
         ShowRadio(await client.SetRadioAsync(operation, 0, mode.Text.Trim(), lifetime.Token));
+
+    private Task OpenRadioParametersAsync()
+    {
+        using var dialog = new RemoteRadioParametersDialog(client);
+        dialog.ShowDialog(this);
+        return Task.CompletedTask;
+    }
 
     private async Task SetDualWatchAsync(bool enabled) =>
         ShowRadio(await client.SetDualWatchAsync(enabled, lifetime.Token));

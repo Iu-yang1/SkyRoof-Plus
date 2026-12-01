@@ -9,6 +9,8 @@ internal interface IStationClient : IDisposable
     Task<StationRuntimeIdentity> IdentifyAsync(CancellationToken token);
     Task<StationDiagnostics> DiagnoseAsync(CancellationToken token);
     Task<DeviceSnapshot> ReadRadioAsync(CancellationToken token);
+    Task<RadioParameterReply> ReadParameterAsync(RadioParameterRequest request, CancellationToken token);
+    Task<RadioParameterReply> WriteParameterAsync(RadioParameterRequest request, CancellationToken token);
     Task<DeviceSnapshot> SetRadioAsync(DeviceOperation operation, long frequency, string mode, CancellationToken token);
     Task<RotatorPosition> ReadRotatorAsync(CancellationToken token);
     Task<RotatorPosition> PointAsync(double az, double el, CancellationToken token);

@@ -2,6 +2,8 @@ namespace SkyRoof.Remote.Device;
 
 internal sealed class NativeIcomCatBackend(NativeIcomCatSession session) : IStationRadioCat
 {
+    internal Task<string> ParameterAsync(string parameter, bool sub, string? value, int range, int edge, CancellationToken ct) =>
+        session.Current.ParameterAsync(parameter, sub, value, range, edge, ct);
     internal NativeCwKeyer CreateCwKeyer() => new(session.Current);
     internal NativeIcomTxAudio? Tx => session.Tx;
     internal string OperatingPath => session.Current.OperatingPath;

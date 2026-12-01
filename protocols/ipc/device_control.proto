@@ -5,6 +5,8 @@ option csharp_namespace = "SkyRoof.Remote.Ipc";
 service StationDevice {
   rpc Execute(DeviceCommand) returns (DeviceSnapshot);
   rpc Readback(DeviceReadbackRequest) returns (DeviceSnapshot);
+  rpc ReadParameter(RadioParameterRequest) returns (RadioParameterReply);
+  rpc WriteParameter(RadioParameterRequest) returns (RadioParameterReply);
   rpc RunTimedTx(TimedTxRequest) returns (TimedTxReceipt);
   rpc PushTxPcm(TxPcmChunk) returns (TxPcmReceipt);
   rpc GetCwStatus(CwStatusRequest) returns (CwRadioStatus);
@@ -112,3 +114,16 @@ message CwRadioStatus {
 }
 message CwSendRequest { string text = 1; string session_id = 2; }
 message CwSendReceipt { string state = 1; string text = 2; }
+
+message RadioParameterRequest {
+  string parameter = 1;
+  bool sub = 2;
+  string value = 3;
+  int32 range = 4;
+  int32 edge = 5;
+}
+message RadioParameterReply {
+  string parameter = 1;
+  bool sub = 2;
+  string value = 3;
+}

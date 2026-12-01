@@ -39,7 +39,7 @@ internal sealed partial class StationIpcForm
             await RunAsync(DrainScopeTuneAsync);
         };
         return Row(gpuScope, peak, hold, waterfall, "Zoom", zoom,
-            ActionButton("RESET RF SCOPE", () => { nativeRfScope.Clear(); nativeRfScope.ResetZoom(); return Task.CompletedTask; }));
+            ActionButton("RADIO PARAMETERS", OpenRadioParametersAsync), ActionButton("RESET RF SCOPE", () => { nativeRfScope.Clear(); nativeRfScope.ResetZoom(); return Task.CompletedTask; }));
     }
 
     private void SelectScope(StationSignalKind kind)

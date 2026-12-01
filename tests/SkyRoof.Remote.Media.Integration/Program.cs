@@ -30,8 +30,9 @@ HostMediaStatusProbe? hostProbe = null;
 try
 {
     NamedSignalRing? signal = null;
-    for (var attempt = 0; attempt < 60; attempt++)
+    for (var attempt = 0; attempt < 300; attempt++)
     {
+        if (process.HasExited) throw new InvalidOperationException($"Media exited before SignalBus initialization: {process.ExitCode}");
         try
         {
             signal = new NamedSignalRing(bus, slots: 64, payloadCapacity: 4096);
@@ -39,7 +40,7 @@ try
         }
         catch (InvalidDataException) { await Task.Delay(100); }
     }
-    using var ring = signal ?? throw new TimeoutException("Media SignalBus did not initialize.");
+    using var ring = signal ?? throw new TimeoutException("Media SignalBus did not initialize within 30 seconds.");
     using var handler = new SocketsHttpHandler
     {
         ConnectCallback = async (_, ct) =>

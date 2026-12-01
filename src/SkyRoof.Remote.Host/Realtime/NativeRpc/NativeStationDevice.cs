@@ -27,6 +27,13 @@ public sealed class NativeStationDevice : StationDevice.StationDeviceBase
         return NativeRpcContext.Project(result, context);
     }
 
+    public override async Task<RadioParameterReply> ReadParameter(RadioParameterRequest request, ServerCallContext context) =>
+        await Client.ReadParameterAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken);
+
+    [Authorize(Roles = "Operator,Administrator")]
+    public override async Task<RadioParameterReply> WriteParameter(RadioParameterRequest request, ServerCallContext context) =>
+        await Client.WriteParameterAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken);
+
     [Authorize(Roles = "Operator,Administrator")]
     public override Task<TimedTxReceipt> RunTimedTx(TimedTxRequest request, ServerCallContext context) =>
         NativeRpcContext.WithLeaseAsync(context, async token =>

@@ -21,6 +21,7 @@ void Reject(Action work)
     throw new InvalidOperationException("Expected invalid operation.");
 }
 
+Test("IC-9700 radio parameters and scope readback", RadioParameterTests.Run);
 Test("SDR rational complex channelizer anti-aliasing", IqChannelizerProbe.Run);
 
 Test("FT4 automatic exchange locks peer, rejects unrelated and stale progression, completes after TX", () =>

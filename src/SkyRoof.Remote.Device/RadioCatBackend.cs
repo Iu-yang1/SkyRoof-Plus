@@ -1,3 +1,4 @@
+using SkyRoof.Remote.Foundation.IcomLan;
 using System.Globalization;
 
 namespace SkyRoof.Remote.Device;
@@ -6,6 +7,20 @@ public enum CatDialect { SkyCat, Rigctld, IcomLanSatellite }
 
 public sealed class RadioCatBackend(RigctldLink link, CatDialect dialect) : IStationRadioCat
 {
+    internal async Task<string> ParameterAsync(IcomRadioParameter parameter, bool sub, string? value, CancellationToken ct)
+    {
+        if (dialect != CatDialect.SkyCat)
+            throw new InvalidOperationException("Radio-specific parameter requires IC-9700 SkyCAT or native LAN.");
+        if (parameter.Key == "RF_GAIN" && sub)
+            throw new InvalidOperationException("SkyCAT RF_GAIN targets the selected receiver; explicit SUB gain requires native LAN.");
+        if (value is not null)
+            await link.WriteAsync(parameter.SkyCatWritePrefix + " " + value, ct);
+        string actual = parameter.ParseSkyCatReadback(await link.ReadStringAsync(parameter.SkyCatRead, ct));
+        if (value is not null && actual != value)
+            throw new IOException("SkyCAT parameter readback differs from request.");
+        return actual;
+    }
+
     internal bool SupportsCwKeyer => dialect == CatDialect.SkyCat;
     public bool SupportsDuplexFrequencies => dialect == CatDialect.SkyCat;
     public Task<long> ReadRxFrequencyAsync(CancellationToken ct) => link.ReadLongAsync("f", ct);
