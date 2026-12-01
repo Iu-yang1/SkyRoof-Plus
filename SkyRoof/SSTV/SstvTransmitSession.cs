@@ -14,7 +14,7 @@ namespace SkyRoof.SSTV
   /// cancellation and every fault path request an ownership-aware PTT release.
   /// Integrates with the existing CAT worker; no second PTT polling thread.
   /// </summary>
-  public sealed class SstvTransmitSession : IDisposable
+  public sealed class SstvTransmitSession : ISstvTransmitSession
   {
     private readonly Context ctx;
     private CancellationTokenSource? stop;

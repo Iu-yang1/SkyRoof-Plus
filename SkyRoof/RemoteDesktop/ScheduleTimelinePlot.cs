@@ -12,6 +12,7 @@ internal sealed class ScheduleTimelinePlot : Control
     private double viewStart, viewSpan = 3600000;
     private int? dragX;
 
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal string SelectedId { get; set; } = "";
 
     public ScheduleTimelinePlot()
