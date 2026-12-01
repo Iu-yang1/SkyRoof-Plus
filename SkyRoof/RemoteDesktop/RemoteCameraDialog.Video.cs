@@ -18,7 +18,7 @@ internal sealed partial class RemoteCameraDialog
         {
             Interlocked.Exchange(ref failure, reason);
             try { source.Cancel(); }
-            catch (ObjectDisposedException) { }
+            catch (ObjectDisposedException) { return; }
         };
         try
         {
@@ -44,7 +44,7 @@ internal sealed partial class RemoteCameraDialog
                 if (!source.IsCancellationRequested) throw new EndOfStreamException("Station video ended.");
             }
         }
-        catch (OperationCanceledException) when (source.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (source.IsCancellationRequested) { return; }
         finally
         {
             player.Stop();
