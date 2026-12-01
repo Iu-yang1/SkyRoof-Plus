@@ -7,7 +7,7 @@ type Props = { hub: HubConnection | null; radio: DeviceReadback | null; mode: st
 export function RadioModeControls({ hub, radio, mode, setMode, queue, setRadio }: Props) {
   return <>
     <label className="mode-select">TX MODE <select value={mode} onChange={event => setMode(event.target.value)}>
-      <option>USB</option><option>LSB</option><option>FM</option><option>AM</option><option>CW</option><option>PKTUSB</option>
+      {['USB','LSB','FM','AM','CW','CWR','RTTY','RTTYR','DV','DD','USB-D','LSB-D','FM-D','AM-D','PKTUSB','PKTLSB','PKTFM','PKTAM'].map(value => <option key={value}>{value}</option>)}
     </select></label>
     <div className="audio-buttons">{(['RX', 'TX'] as const).map(side => <button key={side} disabled={!hub} onClick={() => {
       if (!hub) return;

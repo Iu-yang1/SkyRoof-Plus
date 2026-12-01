@@ -71,6 +71,9 @@ jobs:
           ./scripts/download-orekit-de430.ps1 -DataDirectory artifacts/remote-v1/Station/orekit-data
           if (-not (Test-Path artifacts/remote-v1/Host/wwwroot/index.html)) { throw 'React assets missing' }
           Copy-Item deploy/remote artifacts/remote-v1/configuration-examples -Recurse -Force
+          Copy-Item LICENSE artifacts/remote-v1/LICENSE -Force
+          Copy-Item licenses artifacts/remote-v1/licenses -Recurse -Force
+          if (-not (Test-Path artifacts/remote-v1/licenses/README.txt)) { throw 'Third-party notice inventory missing' }
       - name: Install tested native RTC runtime into Host package
         uses: actions/download-artifact@v4
         with:

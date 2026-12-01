@@ -95,3 +95,7 @@ Station Device 可设置 `SKYROOF_TX_AUDIO_ENDPOINT` 为实际 Windows 发射声
 - Standalone 保留本地运行时和原生 MainForm；ServerWorkspace 与 RemoteClient 复用同一 StationIpcForm。此处不以删除旧 UI 功能实现表面统一。验收仍依赖对应提交的 Windows Compile Check、实际 IPC/Host 回归与完整打包产物。
 
 统一客户端传输回归使用生产 `StationIpcClient`，在真实 Station/Device/Host 模拟进程间通过 IPC 与 HTTP/2 双向核对 CAT 调谐、旋转器指向/STOP、跟踪任务身份及共享日志。完整打包的 SCM 升级测试新增 Web 硬件配置保存、实际 Supervisor 文件读回和服务重启后的持久化断言；不将模拟读回当成真实机械/RF 验收。
+
+## 2026-12-01 收敛增量
+
+参阅 [最终收敛与验收边界](remote-v1-final-convergence.zh-CN.md)。该文档更新当前实现与尚待验证项，不将开发提交、模拟设备反馈或产物上传等同正式 RC 发布。
