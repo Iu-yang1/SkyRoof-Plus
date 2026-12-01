@@ -93,3 +93,5 @@ Station Device 可设置 `SKYROOF_TX_AUDIO_ENDPOINT` 为实际 Windows 发射声
 - `PassRebuildCoordinator` 独立持有业余/分组过境计算任务、取消代数、两分钟缓存及已发布组身份；MainForm 仅提交选组快照和响应发布事件。保留同一组刷新期间旧快照、跨组清空以及位置/TLE 更新失效逻辑，后台计算不访问 WinForms 控件。
 - `Context.Presentation` 使用 `DesktopPresentationBindings` 表达 18 个菜单状态、通用 Form owner、设备设置应用、状态更新及浮动窗口入口。原面板不再通过 Context 直接持有 MainForm；FT4 使用已有 FrequencyControl，不创建新的 CAT/PTT 所有者。实际 Standalone UI 与原布局、原设备流程保持兼容。
 - Standalone 保留本地运行时和原生 MainForm；ServerWorkspace 与 RemoteClient 复用同一 StationIpcForm。此处不以删除旧 UI 功能实现表面统一。验收仍依赖对应提交的 Windows Compile Check、实际 IPC/Host 回归与完整打包产物。
+
+统一客户端传输回归使用生产 `StationIpcClient`，在真实 Station/Device/Host 模拟进程间通过 IPC 与 HTTP/2 双向核对 CAT 调谐、旋转器指向/STOP、跟踪任务身份及共享日志。完整打包的 SCM 升级测试新增 Web 硬件配置保存、实际 Supervisor 文件读回和服务重启后的持久化断言；不将模拟读回当成真实机械/RF 验收。

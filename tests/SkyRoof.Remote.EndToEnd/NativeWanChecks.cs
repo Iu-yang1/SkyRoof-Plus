@@ -9,7 +9,7 @@ internal static class NativeWanChecks
 {
     internal static async Task RunAsync(Uri origin, string pipe, HttpClient admin, string viewerToken)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var ct = timeout.Token;
         using var invalid = StationIpcClient.ConnectRemote(origin, "invalid-token-for-test-only");
         await DeniedAsync(() => invalid.IdentifyAsync(ct));
@@ -28,6 +28,7 @@ internal static class NativeWanChecks
         using var second = StationIpcClient.ConnectRemote(origin, raw);
         if ((await first.IdentifyAsync(ct)).InstanceId != (await local.IdentifyAsync(ct)).InstanceId)
             throw new InvalidOperationException("Native WAN attached to the wrong station.");
+        await UnifiedDesktopTransportChecks.RunAsync(local, first);
         await NativeSdrChecks.VerifyOperatorAsync(first, local, ct);
         await VerifyLargeWaveformAsync(first, local);
         try

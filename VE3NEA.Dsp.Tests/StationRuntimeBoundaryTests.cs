@@ -43,7 +43,7 @@ public sealed class StationRuntimeBoundaryTests
             typeof(MainForm).IsAssignableFrom(field.FieldType));
         Assert.DoesNotContain(typeof(DesktopPresentationBindings).GetFields(flags), field =>
             typeof(MainForm).IsAssignableFrom(field.FieldType));
-        Assert.Equal(typeof(Form), typeof(DesktopPresentationBindings).GetProperty("Owner", flags)?.PropertyType);
+        Assert.Equal(typeof(System.Windows.Forms.Form), typeof(DesktopPresentationBindings).GetProperty("Owner", flags)?.PropertyType);
     }
 
     [Fact]

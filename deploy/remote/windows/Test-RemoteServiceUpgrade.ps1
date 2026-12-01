@@ -38,6 +38,23 @@ function Assert-Session([string]$Url, $Session) {
     $station = Invoke-RestMethod -Uri "$Url/api/v1/station" -WebSession $Session -TimeoutSec 5
     if ($station.stationId -ne 'upgrade-fixture') { throw 'Station identity/session was not retained.' }
 }
+function Assert-HardwarePersistence([string]$Url, $Session, [string]$Configuration, [string]$ServiceName) {
+    $endpoint = "$Url/api/v1/admin/hardware/"
+    $initial = Invoke-RestMethod -Uri $endpoint -WebSession $Session -TimeoutSec 10
+    $edit = @{ revision = $initial.revision; process = 'Device'; key = 'SKYROOF_ROTATOR_AZ_MAX'; value = '440' } | ConvertTo-Json
+    $saved = Invoke-RestMethod -Uri $endpoint -Method Post -WebSession $Session -ContentType 'application/json' -Body $edit -TimeoutSec 10
+    if ($saved.revision -eq $initial.revision -or -not $saved.restartRequired) { throw 'Managed hardware save did not change revision.' }
+    $spec = Get-Content -LiteralPath $Configuration -Raw | ConvertFrom-Json
+    $device = ($spec.Processes | Where-Object Name -eq Device).Environment
+    if ($device.SKYROOF_ROTATOR_AZ_MAX -ne '440') { throw 'Managed Host wrote the wrong supervisor file.' }
+    Restart-Service -Name $ServiceName
+    Wait-Live $Url
+    Assert-Session $Url $Session
+    $after = Invoke-RestMethod -Uri $endpoint -WebSession $Session -TimeoutSec 10
+    $field = $after.fields | Where-Object { $_.process -eq 'Device' -and $_.key -eq 'SKYROOF_ROTATOR_AZ_MAX' }
+    if ($after.revision -ne $saved.revision -or $field.value -ne '440') { throw 'Hardware configuration was lost on actual SCM restart.' }
+    Write-Host 'PASS: packaged Host received the Supervisor configuration path and retained authenticated hardware edits across actual SCM restart.'
+}
 try {
     New-Item -ItemType Directory -Path $root | Out-Null
     $old = Join-Path $root 'old'
@@ -68,6 +85,7 @@ try {
     Assert-Session $url $browser
     $newCommand = (Get-CimInstance Win32_Service -Filter "Name='$svc'").PathName
     if ($newCommand -notlike "*$newCfg*") { throw 'New SCM configuration not installed.' }
+    Assert-HardwarePersistence $url $browser $newCfg $svc
     $failed = $false
     try {
         & "$PSScriptRoot/Switch-RemoteServiceVersion.ps1" -ServiceName $svc -PackageRoot $old -Configuration $badCfg -HealthUrl "$url/health/live" -ReadyTimeoutSeconds 10
