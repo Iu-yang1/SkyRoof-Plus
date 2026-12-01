@@ -76,5 +76,8 @@ internal interface IStationClient : IDisposable
     Task<ExternalLogSyncResult> SyncExternalLogAsync(CancellationToken token, string provider = "");
     Task<QsoSyncResult> SyncQsoAsync(QsoSyncRequest request, CancellationToken token);
     AsyncDuplexStreamingCall<OfflineQ65Slot, OfflineQ65SlotResult> DecodeOfflineQ65(CancellationToken token);
+    Task<SdrStatus> ReadSdrAsync(CancellationToken token);
+    Task<SdrStatus> StartSdrAsync(SdrCaptureRequest request, CancellationToken token);
+    Task<SdrStatus> StopSdrAsync(CancellationToken token);
     Task<DeviceSnapshot> SetDualWatchAsync(bool enabled, CancellationToken token);
 }

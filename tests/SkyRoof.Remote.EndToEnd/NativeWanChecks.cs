@@ -16,6 +16,7 @@ internal static class NativeWanChecks
         if ((await viewer.ReadRadioAsync(ct)).ActualPtt)
             throw new InvalidOperationException("Unexpected RF before native WAN test.");
         await DeniedAsync(() => viewer.ManualPttAsync(DeviceOperation.DeviceManualBegin, "viewer", ct));
+        await NativeSdrChecks.VerifyViewerAsync(viewer, ct);
         using var reply = await admin.PostAsJsonAsync("/api/v1/auth/tokens", new { name = "native-e2e" }, ct);
         reply.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await reply.Content.ReadAsStringAsync(ct));
@@ -26,6 +27,7 @@ internal static class NativeWanChecks
         using var second = StationIpcClient.ConnectRemote(origin, raw);
         if ((await first.IdentifyAsync(ct)).InstanceId != (await local.IdentifyAsync(ct)).InstanceId)
             throw new InvalidOperationException("Native WAN attached to the wrong station.");
+        await NativeSdrChecks.VerifyOperatorAsync(first, local, ct);
         try
         {
             var start = await first.ManualPttAsync(DeviceOperation.DeviceManualBegin, "native-transaction", ct);
