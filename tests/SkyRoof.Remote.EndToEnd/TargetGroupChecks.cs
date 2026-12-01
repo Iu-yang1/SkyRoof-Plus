@@ -30,7 +30,8 @@ internal static class TargetGroupChecks
         long start = fixture.UtcUnixMilliseconds - 300000;
         var plan = await client.PlanGroupAsync(new StationGroupSearch { GroupId = group.Id, StartUtcMilliseconds = start,
             EndUtcMilliseconds = start + 900000, FinishCurrent = true }, ct);
-        if (!plan.Passes.Any(p => p.Label == "Vanguard" && p.RecordAudio && p.Priority == 4 && p.MaximumElevationDegrees > 0) ||
+        if (!plan.Passes.Any(p => p.Label == "Vanguard" && p.RecordAudio && p.Priority == 4 && p.MaximumElevationDegrees > 0 &&
+            p.SkyPath.Count > 1 && p.CulminationUtcMs >= p.StartUtcMs && p.CulminationUtcMs <= p.EndUtcMs) ||
             plan.Passes.Any(p => p.Label == "Filtered"))
             throw new InvalidDataException("Group prediction/filter did not produce expected pass.");
         using var deleted = await admin.PostAsJsonAsync("/api/v1/station/groups/save",

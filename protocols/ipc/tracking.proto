@@ -110,6 +110,8 @@ message ScheduledPass {
   bool record_audio = 7;
   double maximum_elevation_degrees = 8;
   bool record_iq = 9;
+  repeated PassSkyPoint sky_path = 10;
+  int64 culmination_utc_ms = 11;
 }
 message PassSchedulePlan {
   repeated ScheduledPass passes = 1;

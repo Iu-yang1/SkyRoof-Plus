@@ -30,12 +30,17 @@ public sealed partial class TrackingService
                     EndUtcMilliseconds = request.EndUtcMilliseconds
                 }, context.CancellationToken);
                 foreach (var window in prediction.Passes.Where(p => p.MaximumElevationDegrees >= target.MinimumPeakDegrees))
-                    passes.Add(new ScheduledPass
+                {
+                    var pass = new ScheduledPass
                     {
                         Id = Guid.NewGuid().ToString("N"), Label = target.Label, Tracking = target.Tracking.Clone(),
                         StartUtcMs = window.AosUtcMilliseconds, EndUtcMs = window.LosUtcMilliseconds,
-                        Priority = target.Priority, RecordAudio = target.RecordAudio, RecordIq = target.RecordIq, MaximumElevationDegrees = window.MaximumElevationDegrees
-                    });
+                        Priority = target.Priority, RecordAudio = target.RecordAudio, RecordIq = target.RecordIq, MaximumElevationDegrees = window.MaximumElevationDegrees,
+                        CulminationUtcMs = window.CulminationUtcMilliseconds
+                    };
+                    pass.SkyPath.AddRange(window.SkyPath);
+                    passes.Add(pass);
+                }
             }
             catch (Exception error) when (error is ArgumentException or FormatException or OverflowException or IOException or
                 Newtonsoft.Json.JsonException or System.Text.Json.JsonException or org.orekit.errors.OrekitException)

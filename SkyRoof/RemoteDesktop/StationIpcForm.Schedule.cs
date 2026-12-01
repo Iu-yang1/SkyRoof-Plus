@@ -23,7 +23,7 @@ internal sealed partial class StationIpcForm
         schedulePolicy.Items.AddRange(["Finish current", "Priority", "Highest elevation"]);
         schedulePolicy.SelectedIndex = 0;
         toolbar.Controls.Add(Row("Priority", schedulePriority, scheduleRecord, schedulePolicy, "Hysteresis °", elevationHysteresis, scheduleResume,
-            ActionButton("QUEUE PASS", QueuePassAsync), ActionButton("CLEAR QUEUE", ClearScheduleAsync),
+            ActionButton("QUEUE PASS", QueuePassAsync), ActionButton("CLEAR QUEUE", ClearScheduleAsync), ActionButton("DRAFT TIMELINE", OpenTimelineAsync),
             ActionButton("START SCHEDULE", StartScheduleAsync), ActionButton("STOP SCHEDULE", StopScheduleAsync)));
         toolbar.Controls.Add(Row(schedulePreselect, schedulePreposition));
         toolbar.Controls.Add(scheduleStatusLabel);
@@ -34,17 +34,27 @@ internal sealed partial class StationIpcForm
         if (plannedTracking is null || passList.SelectedItems.Count != 1 ||
             passList.SelectedItems[0].Tag is not PassWindow pass)
             throw new InvalidOperationException("Plan and select a pass first.");
-        draftSchedule.Passes.Add(new SkyRoof.Remote.Ipc.ScheduledPass
+        var entry = new SkyRoof.Remote.Ipc.ScheduledPass
         {
             Id = Guid.NewGuid().ToString("N"), Label = plannedTracking.CatalogSatelliteId.Length > 0 ?
                 plannedTracking.CatalogSatelliteId : plannedTracking.CelestialTarget,
             StartUtcMs = pass.AosUtcMilliseconds, EndUtcMs = pass.LosUtcMilliseconds,
             Priority = (int)schedulePriority.Value, RecordAudio = scheduleRecord.SelectedIndex == 1,
             RecordIq = scheduleRecord.SelectedIndex == 2, MaximumElevationDegrees = pass.MaximumElevationDegrees,
-            Tracking = plannedTracking.Clone()
-        });
+            Tracking = plannedTracking.Clone(), CulminationUtcMs = pass.CulminationUtcMilliseconds
+        };
+        entry.SkyPath.AddRange(pass.SkyPath);
+        draftSchedule.Passes.Add(entry);
         scheduleStatusLabel.Text = $"Draft: {draftSchedule.Passes.Count} passes";
         return Task.CompletedTask;
+    }
+
+    private async Task OpenTimelineAsync()
+    {
+        var status = await client.GetScheduleAsync(lifetime.Token);
+        using var dialog = new RemoteScheduleTimelineDialog(draftSchedule, status);
+        dialog.ShowDialog(this);
+        scheduleStatusLabel.Text = $"Draft: {draftSchedule.Passes.Count} passes";
     }
 
     private Task ClearScheduleAsync()
