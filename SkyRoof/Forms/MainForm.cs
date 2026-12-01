@@ -146,7 +146,7 @@ namespace SkyRoof
       };
 
       Text = Utils.GetVersionString();
-      ctx.Presentation = CreatePresentationBindings();
+      ctx.BindPresentation(CreatePresentationBindings());
       Shown += (_, _) => InitializeStartupAsync().DoNotAwait();
 
       GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;

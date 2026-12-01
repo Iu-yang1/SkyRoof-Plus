@@ -41,7 +41,7 @@ namespace VE3NEA.Clock
       ShowTime();
 
       // the designer assigns UtcMode before MainForm hands the widget its context
-      ctx?.Presentation?.RefreshTimeDisplay();
+      ctx?.PresentationOrNull?.RefreshTimeDisplay();
     }
 
     public void ShowTime()

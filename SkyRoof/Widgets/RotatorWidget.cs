@@ -647,7 +647,7 @@ namespace SkyRoof
       if (e.Button != MouseButtons.Right)
         return;
 
-      ctx?.Presentation?.ShowRotatorManualControl(
+      ctx?.PresentationOrNull?.ShowRotatorManualControl(
         Cursor.Position);
     }
 

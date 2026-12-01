@@ -33,6 +33,7 @@ public sealed class StationRuntimeBoundaryTests
         Assert.Same(runtime.CatControl, presentation.CatControl);
         Assert.Same(runtime.Settings, presentation.Settings);
         Assert.Same(runtime.AutoSelector, presentation.AutoSelector);
+        Assert.Null(presentation.PresentationOrNull);
     }
 
     [Fact]

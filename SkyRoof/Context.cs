@@ -19,7 +19,11 @@ namespace SkyRoof
     internal Context(StationRuntimeState runtime) => Runtime = runtime;
 
     // presentation host; no concrete MainForm dependency
-    internal DesktopPresentationBindings Presentation { get; set; } = null!;
+    private DesktopPresentationBindings? presentation;
+    internal DesktopPresentationBindings? PresentationOrNull => presentation;
+    internal DesktopPresentationBindings Presentation =>
+      presentation ?? throw new InvalidOperationException("Desktop presentation has not been bound.");
+    internal void BindPresentation(DesktopPresentationBindings bindings) => presentation = bindings;
     public SatelliteSelectorWidget SatelliteSelector;
     public FrequencyWidget FrequencyControl;
     public RotatorWidget RotatorControl;
