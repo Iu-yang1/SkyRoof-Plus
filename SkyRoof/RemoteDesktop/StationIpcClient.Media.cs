@@ -41,10 +41,17 @@ internal sealed partial class StationIpcClient
         dsp.EncodeQ65Async(request, deadline: DateTime.UtcNow.AddSeconds(35), cancellationToken: token).ResponseAsync;
 
     public Task<TimedTxReceipt> TimedTxAsync(EncodedWaveform waveform, long hz, long target, CancellationToken token) =>
+        SendWaveformAsync(waveform, hz, "USB-D", target, false, token);
+
+    public Task<TimedTxReceipt> PlayWaveformAsync(EncodedWaveform waveform, long hz, string mode, CancellationToken token) =>
+        SendWaveformAsync(waveform, hz, mode, 0, true, token);
+
+    private Task<TimedTxReceipt> SendWaveformAsync(EncodedWaveform waveform, long hz, string mode,
+        long target, bool immediate, CancellationToken token) =>
         cat.RunTimedTxAsync(new TimedTxRequest
         {
             JobId = Guid.NewGuid().ToString("N"), SessionId = session, AuthorizedPrincipal = session,
-            FrequencyHz = hz, Mode = "USB-D", TargetUtcNanoseconds = target,
+            FrequencyHz = hz, Mode = mode, TargetUtcNanoseconds = target, StartWhenReady = immediate,
             Pcm16 = waveform.Pcm16, Sha256 = waveform.Sha256
         }, deadline: DateTime.UtcNow.AddMinutes(16), cancellationToken: token).ResponseAsync;
 }

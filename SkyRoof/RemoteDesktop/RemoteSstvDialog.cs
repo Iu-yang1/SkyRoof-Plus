@@ -32,7 +32,7 @@ internal sealed partial class RemoteSstvDialog : Form
         bar.Controls.AddRange([ButtonFor("START RX", ReceiveAsync), ButtonFor("STOP RX", StopRxAsync),
             modes, ButtonFor("MANUAL MODE", ManualAsync), afc, pitch,
             ButtonFor("SAVE IMAGE", SaveAsync), ButtonFor("LOAD TX IMAGE", LoadTxAsync),
-            ButtonFor("EXPORT WAV", ExportAsync)]);
+            ButtonFor("EXPORT WAV", ExportAsync), ButtonFor("SEND IMAGE", SendAsync), ButtonFor("STOP TX", StopTxAsync)]);
         Controls.Add(image);
         Controls.Add(status);
         Controls.Add(bar);

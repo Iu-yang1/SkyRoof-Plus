@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using Grpc.Net.Client;
+using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.RemoteDesktop;
 
@@ -25,7 +26,7 @@ internal sealed partial class StationIpcClient
             var channel = GrpcChannel.ForAddress(origin, new GrpcChannelOptions
             {
                 HttpClient = http, DisposeHttpClient = true,
-                MaxReceiveMessageSize = 32 * 1024 * 1024, MaxSendMessageSize = 32 * 1024 * 1024
+                MaxReceiveMessageSize = StationRpcLimits.MessageBytes, MaxSendMessageSize = StationRpcLimits.MessageBytes
             });
             return new StationIpcClient(channel, id);
         }

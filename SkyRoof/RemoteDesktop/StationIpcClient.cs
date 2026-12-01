@@ -38,7 +38,7 @@ internal sealed partial class StationIpcClient : IStationClient
                 }
             }
         };
-        return GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = handler, MaxReceiveMessageSize = 32 * 1024 * 1024, MaxSendMessageSize = 32 * 1024 * 1024 });
+        return GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = handler, MaxReceiveMessageSize = StationRpcLimits.MessageBytes, MaxSendMessageSize = StationRpcLimits.MessageBytes });
     }
 
     private StationIpcClient(GrpcChannel channel, string session)

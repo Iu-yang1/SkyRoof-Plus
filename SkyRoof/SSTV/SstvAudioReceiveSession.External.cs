@@ -28,6 +28,7 @@ public sealed partial class SstvAudioReceiveSession
             Interlocked.Exchange(ref autoVisCorrectionHz, 0);
             worker = Task.Run(() => RunAsync(queue.Reader, source.Token,
                 SstvReceiveSource.CaptureAf, version, SstvIfModulation.Ssb));
+            _ = worker.ContinueWith(task => queue.Writer.TryComplete(task.Exception), TaskScheduler.Default);
         }
     }
 
