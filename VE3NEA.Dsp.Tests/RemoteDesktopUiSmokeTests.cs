@@ -29,6 +29,7 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("PARK", buttons);
                 Assert.Contains("HOLD PTT", buttons);
                 Assert.Contains("PLAY RX", buttons);
+                Assert.Contains(workspace.Panes.SelectMany(Descendants<SkyRoof.IcomLanSpectrumView>), view => view is not null);
                 Assert.Contains("STATION SDR", buttons);
                 Assert.Contains("STATION CAMERA", buttons);
                 Assert.Contains("START / APPLY CW", buttons);

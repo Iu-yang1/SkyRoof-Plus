@@ -60,3 +60,5 @@ RemoteClient 的启动登录不再要求在 AUTO QSO 重复填写同一 token；
 调度新增可独立启用的空闲期预选、60 秒 AOS 预定位（仅目标已启用旋转器跟踪时），与旧计划默认关闭的协议行为兼容。预选在刚开启调度时立即进行，过境结束后等待 30 秒；Device 在命令锁内遇到 TX 时延后预选，不改变正在发射的频率。预定位使用 AOS 预测方位仰角，STOP 在站端撤销本队列后续自动旋转；不提前启动录音。尚需模拟/实机验证机械动作及实际设备时序。
 
 Native ONVIF 连续视频沿用 Standalone 的 mpv/D3D11VA 播放器；客户端经已认证的 Host HTTP 流读取 fMP4 并通过 stdin 传递媒体字节，RTSP 密码保留在站端、Bearer 不进入 mpv。保留快照/PTZ，选择 profile 或关闭工作台取消视频任务；需要客户端 mpv.exe 与可用 GPU 解码器，站端 FFmpeg 仅 remux。真实相机/GPU 连续播放仍需设备验证。
+
+Native RF scope 使用 Standalone 的 `IcomLanSpectrumView`、有界处理线程和 OpenGL 瀑布/GDI 回退；SRF1 已归一化上下边界还原 center/span 或 fixed 边界，保留 MAIN/SUB、原始幅值和失锁状态。AF 仍走独立 dB 绘图。频谱点击调谐经 Station 事务，RIT 依赖当前卫星 RadioLink；实际 CAT 频率覆盖层不虚构 RF 校准或转频器偏移。远控完整硬件 scope 速度/跨度控制尚未迁移。

@@ -30,9 +30,12 @@ internal sealed partial class StationIpcForm
         var top = Row(ActionButton("PLAY RX", PlayRxAsync), ActionButton("STOP RX", () => StopStream(rxStream)),
             spectrumKind, ActionButton("SCOPE", ShowSpectrumAsync), resultKind,
             ActionButton("RESULTS", ShowDecoderAsync), rawDecoder, ActionButton("STOP STREAMS", () => { StopSignalStreams(); return Task.CompletedTask; }));
+        top.Controls.Add(CreateScopeControls());
         top.Dock = DockStyle.Top;
+        top.WrapContents = true;
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Size = new Size(900, 600), SplitterDistance = 260 };
         split.Panel1.Controls.Add(spectrumView);
+        split.Panel1.Controls.Add(nativeRfScope);
         split.Panel2.Controls.Add(decoderText);
         streamStatus.Dock = DockStyle.Bottom;
         page.Controls.Add(split);
@@ -73,7 +76,8 @@ internal sealed partial class StationIpcForm
         spectrumStream?.Cancel();
         using var source = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         spectrumStream = source;
-        try { await ConsumeAsync(kind, frame => spectrumView.Accept(kind, frame), source.Token); }
+        SelectScope(kind);
+        try { await ConsumeAsync(kind, frame => AcceptScope(kind, frame), source.Token); }
         finally { if (ReferenceEquals(spectrumStream, source)) spectrumStream = null; }
     }
 

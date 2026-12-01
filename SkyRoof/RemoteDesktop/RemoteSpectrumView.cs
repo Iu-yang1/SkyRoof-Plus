@@ -19,22 +19,11 @@ internal sealed class RemoteSpectrumView : Control
     internal void Accept(StationSignalKind kind, StationSignalFrame frame)
     {
         var data = frame.Payload.Span;
-        if (kind == StationSignalKind.StationSignalAfSpectrum)
-        {
-            if (data.Length != 475 * 4 || frame.SampleCount != 475) return;
-            values = new float[475];
-            for (int i = 0; i < values.Length; i++)
-                values[i] = BinaryPrimitives.ReadSingleLittleEndian(data.Slice(i * 4, 4));
-            low = -120; high = 0; caption = "AF spectrum · dB (not calibrated RF dBm)";
-        }
-        else
-        {
-            if (data.Length != 499 || BinaryPrimitives.ReadUInt32LittleEndian(data) != 0x31465253) return;
-            values = data[24..].ToArray().Select(x => (float)x).ToArray();
-            low = 0; high = 160;
-            caption = $"RF scope · {BinaryPrimitives.ReadInt64LittleEndian(data[8..]):N0} – {BinaryPrimitives.ReadInt64LittleEndian(data[16..]):N0} Hz";
-            if (data[6] != 0) caption += " · OUT OF RANGE";
-        }
+        if (kind != StationSignalKind.StationSignalAfSpectrum || data.Length != 475 * 4 || frame.SampleCount != 475) return;
+        values = new float[475];
+        for (int i = 0; i < values.Length; i++)
+            values[i] = BinaryPrimitives.ReadSingleLittleEndian(data.Slice(i * 4, 4));
+        low = -120; high = 0; caption = "AF spectrum · dB (not calibrated RF dBm)";
         Invalidate();
     }
 

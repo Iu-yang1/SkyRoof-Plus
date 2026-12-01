@@ -176,6 +176,7 @@ internal sealed partial class StationIpcForm : Form
     private void ShowRadio(DeviceSnapshot snapshot)
     {
         if (IsDisposed) return;
+        UpdateScopeOverlay(snapshot);
         radio.Text = $"RX {snapshot.RxFrequencyHz:N0} Hz {snapshot.RxMode} · TX {snapshot.TxFrequencyHz:N0} Hz {snapshot.TxMode} · {(snapshot.ActualPtt ? "PTT" : "RX")}";
         if (snapshot.OperatingPath.Length > 0) radio.Text += " · " + snapshot.OperatingPath;
         if (snapshot.HasDualwatchEnabled) radio.Text += snapshot.DualwatchEnabled ? " · DUALWATCH ON" : " · DUALWATCH OFF";
