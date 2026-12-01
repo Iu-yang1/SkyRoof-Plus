@@ -11,9 +11,9 @@ internal sealed class WavelogSyncWorker(StationLogbookService logbook, ILogger<W
         {
             var result = await logbook.RunReconcileBatchAsync(new SkyRoof.Remote.Ipc.ExternalBatchRequest
             { ProfileId = profile.Profile, Limit = 10 }, token);
-            foreach (var row in result.Entries.Where(r => r.Error.Length > 0 || r.Result?.State is "conflict" or "remote-missing"))
+            foreach (var row in result.Entries.Where(r => r.Error.Length > 0 || r.Reconciliation?.State is "conflict" or "remote-missing"))
                 logger.LogWarning("Wavelog reconciliation requires review: {Id}, {State}, {Error}",
-                    row.LocalId, row.Result?.State, row.Error);
+                    row.LocalId, row.Reconciliation?.State, row.Error);
         }
     }
 

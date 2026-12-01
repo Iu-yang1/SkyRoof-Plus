@@ -16,7 +16,7 @@ internal sealed class StationTargetGroupStore
         // Existing station configurations already isolate their tracking state.
         var trackingPath = Environment.GetEnvironmentVariable("SKYROOF_TRACKING_JOB_FILE");
         if (!string.IsNullOrWhiteSpace(trackingPath))
-            return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(trackingPath))!, "target-groups.pb");
+            return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(trackingPath)) ?? throw new InvalidDataException("Tracking job path must have a parent."), "target-groups.pb");
         return Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyRoof", "Remote",
             "groups-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
                 Environment.GetEnvironmentVariable("SKYROOF_STATION_PIPE") ?? "skyroof-station-core")))[..16] + ".pb"));

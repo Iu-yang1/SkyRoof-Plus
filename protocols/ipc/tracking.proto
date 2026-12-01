@@ -403,7 +403,7 @@ message ExternalBatchRequest {
 }
 message ExternalBatchEntry {
   string local_id = 1;
-  ExternalReconcileResult result = 2;
+  ExternalReconcileResult reconciliation = 2;
   string error = 3;
 }
 message ExternalBatchResult {

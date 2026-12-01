@@ -35,7 +35,7 @@ public sealed partial class StationLogbookService
                     // Never send a deletion from automatic/history merge. A
                     // single-record operator action may resolve a tombstone.
                     string resolution = request.Preview || snapshot.Deleted ? "preview" : "merge";
-                    item.Result = await reconciler.RunAsync(new ExternalReconcileRequest
+                    item.Reconciliation = await reconciler.RunAsync(new ExternalReconcileRequest
                     { ProfileId = settings.Profile, LocalId = row.Id }, resolution, token);
                 }
                 catch (Exception e) when (!token.IsCancellationRequested && e is RpcException or InvalidDataException or HttpRequestException or System.Text.Json.JsonException or FormatException or KeyNotFoundException or InvalidOperationException or OperationCanceledException)

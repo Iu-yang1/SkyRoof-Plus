@@ -27,7 +27,7 @@ internal sealed partial class StationIpcForm
         try
         {
             var reply = await client.ReconcileBatchAsync(new ExternalBatchRequest { ProfileId = (int)reconcileProfile.Value, Limit = 10, Preview = preview }, lifetime.Token);
-            string rows = string.Join(Environment.NewLine, reply.Entries.Select(e => $"{e.LocalId} · {e.Result?.State} · {e.Error}"));
+            string rows = string.Join(Environment.NewLine, reply.Entries.Select(e => $"{e.LocalId} · {e.Reconciliation?.State} · {e.Error}"));
             qsoStatus.Text = $"{reply.Entries.Count} reviewed · {(reply.HasMore ? "more" : "cycle complete")}";
             if (!IsDisposed) MessageBox.Show(this, qsoStatus.Text + Environment.NewLine + rows, "Wavelog history");
         }

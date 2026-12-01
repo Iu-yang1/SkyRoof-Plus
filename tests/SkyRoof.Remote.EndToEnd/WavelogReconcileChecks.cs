@@ -33,7 +33,7 @@ internal static class WavelogReconcileChecks
         resolved.EnsureSuccessStatusCode();
         if (remote.RemoteComment != "operator note") throw new InvalidDataException("Web conflict resolution did not update Wavelog.");
         var page = await client.ReconcileBatchAsync(new ExternalBatchRequest { ProfileId = 1, Limit = 30, Preview = true }, ct);
-        if (!page.Entries.Any(e => e.LocalId == original.Id && e.Result?.State == "equal") || page.HasMore)
+        if (!page.Entries.Any(e => e.LocalId == original.Id && e.Reconciliation?.State == "equal") || page.HasMore)
             throw new InvalidDataException("History preview did not include linked contact.");
         await client.MutateQsoAsync(new() { Expected = await Read(), Delete = true }, ct);
         var deleted = await client.ReconcileExternalAsync(request, ct);
