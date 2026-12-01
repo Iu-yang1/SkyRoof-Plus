@@ -5,7 +5,18 @@ namespace SkyRoof
   public class CatControl
   {
     public StationRuntimeState ctx;
-    internal CatRuntimeBindings Bindings { get; set; } = null!;
+    private CatRuntimeBindings? bindings;
+
+    internal void Bind(CatRuntimeBindings value) => bindings = value;
+
+    private CatRuntimeBindings Bindings
+    {
+      get
+      {
+        if (bindings is null) throw new InvalidOperationException("CAT runtime bindings are not initialized.");
+        return bindings;
+      }
+    }
     public CatControlEngine? Rx, Tx;
     private bool rxEngineIncludesTx;
     private bool rxEngineCrossband;

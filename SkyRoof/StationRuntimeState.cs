@@ -33,9 +33,17 @@ public sealed class StationRuntimeState
     public readonly OutputSoundcard<float> AudioVacSoundcard = new();
     public readonly OutputSoundcard<Complex32> IqVacSoundcard = new();
     public readonly Announcer Announcer = new();
-    public readonly AutoSelector AutoSelector = new();
+    public readonly AutoSelector AutoSelector;
     public UdpStreamSender UdpStreamSender = new();
     public readonly KissServer KissServer = new();
+
+    public StationRuntimeState()
+    {
+        AutoSelector = new(this);
+        CatControl.ctx = this;
+        Announcer.ctx = this;
+        UdpStreamSender.ctx = this;
+    }
 
     internal Func<RecordingSelection> RecordingSelectionProvider = () => new(null, null, null, "", null);
     internal Action<float[], int, int>? PlaybackAudio;

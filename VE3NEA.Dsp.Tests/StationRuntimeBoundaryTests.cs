@@ -11,7 +11,9 @@ public sealed class StationRuntimeBoundaryTests
     public void StationStateAndRuntimeDoNotStoreDesktopFormsOrPanels()
     {
         foreach (var type in new[] { typeof(StationRuntimeState), typeof(LegacyStationRuntime),
-            typeof(CatControl), typeof(AutoSelector), typeof(RecordingManager) })
+            typeof(CatControl), typeof(AutoSelector), typeof(RecordingManager),
+            typeof(SkyRoof.SSTV.SstvTransmitSession), typeof(SatellitePasses), typeof(LoggerInterface),
+            typeof(IcomDirectLanMediaOwner), typeof(AmsatStatusLoader) })
         {
             foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
             {

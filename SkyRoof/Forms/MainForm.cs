@@ -162,12 +162,9 @@ namespace SkyRoof
       FrequencyWidget.AttachTransmitButton(PttHostPanel);
       GainWidget.ctx = ctx;
       Clock.ctx = ctx;
-      ctx.Announcer.ctx = ctx.Runtime;
       ctx.Runtime.RecordingSelectionProvider = ReadRecordingSelection;
-      ctx.AutoSelector.ctx = ctx.Runtime;
       ctx.AutoSelector.Initialize(CreateAutoSelectionBindings());
-      ctx.CatControl.ctx = ctx.Runtime;
-      ctx.CatControl.Bindings = CreateCatBindings();
+      ctx.CatControl.Bind(CreateCatBindings());
       ctx.CatControl.IcomRfGainReadbackReceived +=
         GainWidget.ApplyRadioRfGainReadback;
       ctx.RotatorControl.ctx = ctx;
@@ -175,7 +172,6 @@ namespace SkyRoof
       ctx.AmsatStatusLoader.ctx = ctx.Runtime;
       ctx.AmsatStatusLoader.GroupViewOpen = () => ctx.GroupViewPanel != null;
       ctx.AmsatStatusLoader.RefreshPresentation = RefreshAmsatPresentation;
-      ctx.UdpStreamSender.ctx = ctx.Runtime;
 
       var settingsLoadResult = ctx.Settings.LoadFromFile();
       UiLocalizationService.Apply(ctx.Settings.Ui.Language);

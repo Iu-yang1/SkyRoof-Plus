@@ -116,7 +116,7 @@ namespace SkyRoof
         lastSatelliteValue = satelliteValue;
         lastTransmitterValue = transmitterValue;
         lastModeValue = modeValue;
-        Add(utc, "satellite", satelliteValue!, selection.NoradId, transmitterValue ?? string.Empty, selection.TransmitterId, modeValue ?? string.Empty, string.Empty);
+        Add(utc, "satellite", satelliteValue ?? string.Empty, selection.NoradId, transmitterValue ?? string.Empty, selection.TransmitterId, modeValue ?? string.Empty, string.Empty);
         return true;
       }
 
@@ -124,7 +124,7 @@ namespace SkyRoof
       {
         lastTransmitterValue = transmitterValue;
         if (modeChanged) lastModeValue = modeValue;
-        Add(utc, "transmitter", string.Empty, null, transmitterValue!, selection.TransmitterId, modeValue ?? string.Empty, string.Empty);
+        Add(utc, "transmitter", string.Empty, null, transmitterValue ?? string.Empty, selection.TransmitterId, modeValue ?? string.Empty, string.Empty);
         return true;
       }
 
