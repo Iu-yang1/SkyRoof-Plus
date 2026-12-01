@@ -20,6 +20,7 @@ namespace SkyRoof
 
     // main form
     public MainForm MainForm;
+    internal DesktopPresentationBindings Presentation { get; set; } = null!;
     public SatelliteSelectorWidget SatelliteSelector;
     public FrequencyWidget FrequencyControl;
     public RotatorWidget RotatorControl;

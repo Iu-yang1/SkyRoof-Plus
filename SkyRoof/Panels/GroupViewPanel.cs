@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using Serilog;
 using VE3NEA;
 using WeifenLuo.WinFormsUI.Docking;
@@ -55,7 +55,7 @@ namespace SkyRoof
       listView1.MouseLeave += listView1_MouseLeave;
 
       this.ctx.GroupViewPanel = this;
-      this.ctx.MainForm.GroupViewMNU.Checked = true;
+      this.ctx.Presentation.SetPanelOpen(DesktopPanel.GroupView, true);
       ctx.Settings.Ui.RestoreColumnWidths("GroupViewPanel", listView1);
       LoadGroup();
     }
@@ -64,7 +64,7 @@ namespace SkyRoof
     {
       Log.Information("Closing GroupViewPanel");
       ctx.GroupViewPanel = null;
-      ctx.MainForm.GroupViewMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.GroupView, false);
       ctx.Settings.Ui.SaveColumnWidths("GroupViewPanel", listView1);
     }
 
@@ -309,7 +309,7 @@ namespace SkyRoof
       // use the sat captured when the menu opened: a timer-driven list rebuild
       // (UpdatePassTimes -> SortItems) can clear SelectedIndices while the menu is open
       if (ContextMenuSat == null) return;
-      SatelliteDetailsForm.ShowSatellite(ContextMenuSat, ctx.MainForm, ctx);
+      SatelliteDetailsForm.ShowSatellite(ContextMenuSat, ctx.Presentation.Owner, ctx);
     }
 
     private void contextMenuStrip1_Opening(object sender, System.ComponentModel.CancelEventArgs e)

@@ -32,7 +32,7 @@ namespace SkyRoof
       Log.Information("Creating AutoSelectionPanel");
 
       ctx.AutoSelectionPanel = this;
-      ctx.MainForm.AutoSelectionMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.AutoSelection, true);
 
       RefreshLocalizedUi();
     }
@@ -55,10 +55,10 @@ namespace SkyRoof
       ctx.AutoSelector.SetEnabled(false);
 
       ctx.AutoSelectionPanel = null;
-      ctx.MainForm.AutoSelectionMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.AutoSelection, false);
 
       if (wasEnabled)
-        MessageBox.Show(ctx.MainForm, UiLocalizationService.Get("AutoSelection.StoppedOnClose"),
+        MessageBox.Show(ctx.Presentation.Owner, UiLocalizationService.Get("AutoSelection.StoppedOnClose"),
           UiLocalizationService.Get("AutoSelection.ScheduleTitle"), MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 

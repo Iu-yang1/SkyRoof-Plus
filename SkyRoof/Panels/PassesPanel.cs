@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using WeifenLuo.WinFormsUI.Docking;
 using VE3NEA;
 using VE3NEA.Clock;
@@ -33,7 +33,7 @@ namespace SkyRoof
       InitializeComponent();
 
       ctx.PassesPanel = this;
-      ctx.MainForm.SatellitePassesMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.SatellitePasses, true);
 
       BoldFont = new Font(listViewEx1.Font, FontStyle.Bold);
       flowLayoutPanel1.WrapContents = false;
@@ -71,7 +71,7 @@ namespace SkyRoof
     {
       Log.Information("Closing PassesPanel");
       ctx.PassesPanel = null;
-      ctx.MainForm.SatellitePassesMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.SatellitePasses, false);
       miniPathCancellation?.Cancel();
     }
 

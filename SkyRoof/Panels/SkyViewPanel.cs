@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Drawing.Drawing2D;
 using WeifenLuo.WinFormsUI.Docking;
 using VE3NEA;
@@ -34,7 +34,7 @@ namespace SkyRoof
       InitializeComponent();
       
       ctx.SkyViewPanel = this;
-      ctx.MainForm.SkyViewMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.SkyView, true);
 
       RegularFont = new Font(OrbitRadioBtn.Font, FontStyle.Regular);
       BoldFont = new Font(OrbitRadioBtn.Font, FontStyle.Bold);
@@ -87,7 +87,7 @@ namespace SkyRoof
     {
       Log.Information("Closing SkyViewPanel");
       ctx.SkyViewPanel = null;
-      ctx.MainForm.SkyViewMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.SkyView, false);
     }
     
     private void radioButton_CheckedChanged(object sender, EventArgs e)

@@ -147,6 +147,7 @@ namespace SkyRoof
 
       Text = Utils.GetVersionString();
       ctx.MainForm = this;
+      ctx.Presentation = CreatePresentationBindings();
       Shown += (_, _) => InitializeStartupAsync().DoNotAwait();
 
       GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
@@ -2234,8 +2235,8 @@ namespace SkyRoof
       RegisterDockScale(panel);
       var rect = panel.Bounds;
       rect.Offset(
-        ctx.MainForm.Location.X + (ctx.MainForm.Width - panel.Width) / 2,
-        ctx.MainForm.Location.Y + (ctx.MainForm.Size.Height - panel.Height) / 2
+        Location.X + (Width - panel.Width) / 2,
+        Location.Y + (Size.Height - panel.Height) / 2
         );
 
       panel.Show(DockHost, rect);

@@ -54,7 +54,7 @@ namespace SkyRoof
       ClientSize = new Size(940, 600);
       MinimumSize = new Size(500, 320);
       ctx.OnvifCameraPanel = this;
-      ctx.MainForm.OnvifCameraMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.OnvifCamera, true);
 
       var header = new TableLayoutPanel
       {
@@ -172,7 +172,7 @@ namespace SkyRoof
       FormClosed += (_, _) =>
       {
         ctx.OnvifCameraPanel = null;
-        ctx.MainForm.OnvifCameraMNU.Checked = false;
+        ctx.Presentation.SetPanelOpen(DesktopPanel.OnvifCamera, false);
         retryTimer.Dispose();
         pending?.Dispose();
         player.Dispose();
