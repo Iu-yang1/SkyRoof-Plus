@@ -70,24 +70,11 @@ namespace SkyRoof
     private bool initialPassRebuildPending;
     private bool startupReady;
     private Label? startupOverlay;
-    private long hamPassGeneration;
-    private CancellationTokenSource? hamPassCancellation;
-    private static readonly SemaphoreSlim HamPassWorker = new(1, 1);
-    private CancellationTokenSource? groupPassCancellation;
-    private long groupPassGeneration;
-    private static readonly SemaphoreSlim GroupPassWorker = new(1, 1);
-    private sealed record GroupPassCacheEntry(
-      DateTime CachedUtc, SatnogsDbSatellite[] Sources,
-      SatelliteTracker[] Trackers, SatellitePasses.FullRebuildSnapshot Snapshot);
-    private readonly Dictionary<string, GroupPassCacheEntry> groupPassCache = new();
-    // The identity of the snapshot currently presented by GroupPasses.
-    // Keep that snapshot visible while refreshing the SAME group.
-    private string? displayedPassGroupId;
+    private readonly PassRebuildCoordinator passRebuild;
 
     internal static bool CanRetainGroupPassesDuringRefresh(
       string? displayedGroupId, string requestedGroupId) =>
-      displayedGroupId == null ||
-      string.Equals(displayedGroupId, requestedGroupId, StringComparison.Ordinal);
+      PassRebuildCoordinator.CanRetainGroupPassesDuringRefresh(displayedGroupId, requestedGroupId);
     private long recentIfAfClips, recentIfAfOutputSamples;
     internal void ApplyEmbeddedSkyCatSettings() =>
       legacyRuntime.ApplyEmbeddedSkyCatSettings();
@@ -107,6 +94,17 @@ namespace SkyRoof
       var runtime = new StationRuntimeState();
       ctx = new Context(runtime);
       legacyRuntime = new(runtime, CreateRuntimeBindings());
+      passRebuild = new(runtime);
+      passRebuild.HamPassesPublished += () =>
+      {
+        ctx.PassesPanel?.ShowPasses();
+        ctx.GroupViewPanel?.UpdatePassTimes();
+      };
+      passRebuild.GroupPassesPublished += recomputed =>
+      {
+        ctx.PassesPanel?.ShowPasses();
+        if (recomputed) ctx.QsoSchedulerPanel?.UpdatePredictions();
+      };
       legacyRuntime.WidebandSpectrumAvailable += Spect_SpectrumAvailable;
       InitializeComponent();
       ConfigureCwConsoleMenuItem();
@@ -480,8 +478,7 @@ namespace SkyRoof
     private async void MainForm_FormClosing(object sender, FormClosingEventArgs e)
     {
       startupDataCancellation.Cancel();
-      CancelPendingHamPassRebuild();
-      CancelPendingGroupPassRebuild();
+      passRebuild.CancelAll();
       if (!radioShutdownCompleted)
       {
         e.Cancel = true;
@@ -2389,8 +2386,7 @@ namespace SkyRoof
     //----------------------------------------------------------------------------------------------
     private void SatnogsDb_ListUpdated(object? sender, EventArgs e)
     {
-      CancelPendingGroupPassRebuild();
-      groupPassCache.Clear();
+      passRebuild.InvalidateGroupCache();
       if (sender != null)
       {
         ctx.Settings.Satellites.LastDownloadTime = DateTime.UtcNow;
@@ -2424,8 +2420,7 @@ namespace SkyRoof
     internal void SetLocation()
     {
       // update data
-      CancelPendingGroupPassRebuild();
-      groupPassCache.Clear();
+      passRebuild.InvalidateGroupCache();
       ctx.GroupPasses = new(ctx);
       QueueGroupPassRebuild();
 
@@ -2446,8 +2441,7 @@ namespace SkyRoof
 
     private void SatnogsDb_TleUpdated(object? sender, EventArgs e)
     {
-      CancelPendingGroupPassRebuild();
-      groupPassCache.Clear();
+      passRebuild.InvalidateGroupCache();
       ctx.Settings.Satellites.LastTleTime = DateTime.UtcNow;
       ShowSatDataStatus();
 
@@ -2472,146 +2466,10 @@ namespace SkyRoof
       ctx.QsoSchedulerPanel?.SetSatelliteList();
     }
 
-    private void CancelPendingHamPassRebuild()
-    {
-      ++hamPassGeneration;
-      hamPassCancellation?.Cancel();
-      hamPassCancellation = null;
-    }
+    private void QueueHamPassRebuild() => passRebuild.QueueHamPassRebuild();
 
-    private void QueueHamPassRebuild()
-    {
-      CancelPendingHamPassRebuild();
-      var service = ctx.HamPasses;
-      var selected = ctx.SatnogsDb.Satellites
-        .Where(s => s.Flags.HasFlag(SatelliteFlags.Vhf) ||
-                    s.Flags.HasFlag(SatelliteFlags.Uhf))
-        .ToArray();
-      var cancellation = new CancellationTokenSource();
-      hamPassCancellation = cancellation;
-      long generation = hamPassGeneration;
-      RebuildHamPassesAsync(service, selected, generation, cancellation).DoNotAwait();
-    }
-
-    private async Task RebuildHamPassesAsync(
-      HamSatellitePasses service, SatnogsDbSatellite[] selected,
-      long generation, CancellationTokenSource cancellation)
-    {
-      try
-      {
-        var token = cancellation.Token;
-        var snapshot = await Task.Run(async () =>
-        {
-          await HamPassWorker.WaitAsync(token).ConfigureAwait(false);
-          try { return service.ComputeFullRebuildSnapshot(selected, token); }
-          finally { HamPassWorker.Release(); }
-        }, token);
-
-        if (IsDisposed || Disposing || token.IsCancellationRequested ||
-            generation != hamPassGeneration ||
-            !ReferenceEquals(service, ctx.HamPasses))
-          return;
-
-        service.ApplyFullRebuildSnapshot(snapshot);
-        ctx.PassesPanel?.ShowPasses();
-        ctx.GroupViewPanel?.UpdatePassTimes();
-      }
-      catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-      catch (Exception ex)
-      {
-        Log.Error(ex, "Background amateur satellite pass rebuild failed.");
-      }
-      finally
-      {
-        if (ReferenceEquals(hamPassCancellation, cancellation))
-          hamPassCancellation = null;
-        cancellation.Dispose();
-      }
-    }
-
-    private void CancelPendingGroupPassRebuild()
-    {
-      ++groupPassGeneration;
-      groupPassCancellation?.Cancel();
-      groupPassCancellation = null;
-    }
-
-    private void QueueGroupPassRebuild()
-    {
-      CancelPendingGroupPassRebuild();
-      var source = ctx.SatelliteSelector.GroupSatellites.ToArray();
-      var tracks = source.Select(s => s.Tracker).ToArray();
-      string groupId = ctx.Settings.Satellites.SelectedGroupId;
-      var service = ctx.GroupPasses;
-      if (groupPassCache.TryGetValue(groupId, out var entry) &&
-          DateTime.UtcNow - entry.CachedUtc < TimeSpan.FromMinutes(2) &&
-          entry.Sources.Length == source.Length &&
-          source.Select((s, i) => ReferenceEquals(s, entry.Sources[i]) &&
-            ReferenceEquals(tracks[i], entry.Trackers[i])).All(valid => valid))
-      {
-        service.ApplySelectedGroupSnapshot(entry.Snapshot);
-        displayedPassGroupId = groupId;
-        ctx.PassesPanel?.ShowPasses();
-        return;
-      }
-
-      // A full recomputation may take seconds on an Orekit/IKVM worker.
-      // Clearing the SAME group's published list here makes the WinForms
-      // virtual list empty at every cache expiry (the reported white flash).
-      // Retain its last complete snapshot until the replacement is ready.
-      // When switching to a different group, however, never show the old
-      // group's satellites as if they belonged to the newly selected group.
-      if (!CanRetainGroupPassesDuringRefresh(displayedPassGroupId, groupId))
-      {
-        service.ClearPendingGroupPasses();
-        displayedPassGroupId = null;
-      }
-      var cancellation = new CancellationTokenSource();
-      groupPassCancellation = cancellation;
-      long generation = groupPassGeneration;
-      ComputeGroupPassesAsync(service, groupId, source, tracks,
-        generation, cancellation).DoNotAwait();
-    }
-
-    private async Task ComputeGroupPassesAsync(
-      GroupSatellitePasses service, string groupId,
-      SatnogsDbSatellite[] source, SatelliteTracker[] tracks,
-      long generation, CancellationTokenSource cancellation)
-    {
-      try
-      {
-        var token = cancellation.Token;
-        var snapshot = await Task.Run(async () =>
-        {
-          await GroupPassWorker.WaitAsync(token).ConfigureAwait(false);
-          try { return service.ComputeFullRebuildSnapshot(source, token); }
-          finally { GroupPassWorker.Release(); }
-        }, token);
-        if (IsDisposed || Disposing || token.IsCancellationRequested ||
-            generation != groupPassGeneration ||
-            !ReferenceEquals(service, ctx.GroupPasses) ||
-            ctx.Settings.Satellites.SelectedGroupId != groupId)
-          return;
-
-        service.ApplySelectedGroupSnapshot(snapshot);
-        displayedPassGroupId = groupId;
-        groupPassCache[groupId] = new GroupPassCacheEntry(
-          DateTime.UtcNow, source, tracks, snapshot);
-        ctx.PassesPanel?.ShowPasses();
-        ctx.QsoSchedulerPanel?.UpdatePredictions();
-      }
-      catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-      catch (Exception ex)
-      {
-        Log.Error(ex, "Asynchronous Orekit group pass prediction failed.");
-      }
-      finally
-      {
-        if (ReferenceEquals(groupPassCancellation, cancellation))
-          groupPassCancellation = null;
-        cancellation.Dispose();
-      }
-    }
+    private void QueueGroupPassRebuild() =>
+      passRebuild.QueueGroupPassRebuild(ctx.SatelliteSelector.GroupSatellites.ToArray());
 
     private void SatelliteSelector_SelectedSatelliteChanged(object sender, EventArgs e)
     {

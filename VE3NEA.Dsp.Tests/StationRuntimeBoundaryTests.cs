@@ -11,7 +11,7 @@ public sealed class StationRuntimeBoundaryTests
     public void StationStateAndRuntimeDoNotStoreDesktopFormsOrPanels()
     {
         foreach (var type in new[] { typeof(StationRuntimeState), typeof(LegacyStationRuntime),
-            typeof(CatControl), typeof(AutoSelector), typeof(RecordingManager),
+            typeof(CatControl), typeof(AutoSelector), typeof(RecordingManager), typeof(PassRebuildCoordinator),
             typeof(SkyRoof.SSTV.SstvTransmitSession), typeof(SatellitePasses), typeof(LoggerInterface),
             typeof(IcomDirectLanMediaOwner), typeof(AmsatStatusLoader) })
         {
@@ -33,6 +33,16 @@ public sealed class StationRuntimeBoundaryTests
         Assert.Same(runtime.CatControl, presentation.CatControl);
         Assert.Same(runtime.Settings, presentation.Settings);
         Assert.Same(runtime.AutoSelector, presentation.AutoSelector);
+    }
+
+    [Fact]
+    public void PassPredictionOwnershipIsIndependentOfMainForm()
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        Assert.Null(typeof(MainForm).GetField("groupPassCache", flags));
+        Assert.Null(typeof(MainForm).GetField("hamPassCancellation", flags));
+        Assert.True(PassRebuildCoordinator.CanRetainGroupPassesDuringRefresh("same", "same"));
+        Assert.False(PassRebuildCoordinator.CanRetainGroupPassesDuringRefresh("old", "new"));
     }
 
     [Fact]
