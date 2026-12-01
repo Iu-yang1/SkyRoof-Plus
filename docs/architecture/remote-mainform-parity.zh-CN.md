@@ -50,4 +50,6 @@ Web Q65 接收面板中的 OFFLINE DIGITAL WAV ANALYSIS 支持本地 48 kHz PCM1
 
 ## 原生遥测媒体历史
 
-DIGITAL / TELEMETRY → TELEMETRY MEDIA HISTORY 使用 AUTO QSO 页已认证、已核对 Station 实例的 Host 会话。按 NORAD 和 UTC 日期分页读取站端归档，支持 JPEG/PNG 预览、WAV 播放、文本预览及原始字节保存。手动刷新可获取新的渐进产品版本；不启动新的 DSP 或硬件、不复制站端存储。暂需单独连接 Web Host（原生 gRPC 端口不保证提供 HTTP 归档），实时自动更新与 SSTV TX 尚未迁移。本次新增测试待最新 CI 结果。
+DIGITAL / TELEMETRY → TELEMETRY MEDIA HISTORY 使用 AUTO QSO 页已认证、已核对 Station 实例的 Host 会话。按 NORAD 和 UTC 日期分页读取站端归档，支持 JPEG/PNG 预览、WAV 播放、文本预览及原始字节保存。手动刷新可获取新的渐进产品版本；不启动新的 DSP 或硬件、不复制站端存储。RemoteClient 使用本次登录凭据自动连接 profile 中的 Web Host，并核对实际 Station 实例；本地 ServerWorkspace 仍可显式连接 Host。原生 gRPC 端口不保证提供 HTTP 归档，实时自动更新与 SSTV TX 尚未迁移。本次新增测试待最新 CI 结果。
+
+RemoteClient 的启动登录不再要求在 AUTO QSO 重复填写同一 token；Web Host 认证失败不会使已验证的 gRPC 工作台退出，仍可手动连接。凭据不写入 profile。不同 Web origin 仅使用已选配置，实际实例不匹配时不启用 HTTP 业务。

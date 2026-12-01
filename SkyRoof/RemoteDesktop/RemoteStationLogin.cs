@@ -3,8 +3,12 @@ namespace SkyRoof.RemoteDesktop;
 // Tokens live only in the channel and this transient prompt, never the profile.
 internal static class RemoteStationLogin
 {
-    internal static StationIpcClient? Connect(string origin, IWin32Window? owner = null)
+    internal static StationIpcClient? Connect(string origin, IWin32Window? owner = null) =>
+        Connect(origin, out _, owner);
+
+    private static StationIpcClient? Connect(string origin, out string accessToken, IWin32Window? owner = null)
     {
+        accessToken = "";
         using var dialog = new Form
         {
             Text = "SkyRoof · Connect to Station", StartPosition = FormStartPosition.CenterScreen,
@@ -26,7 +30,13 @@ internal static class RemoteStationLogin
         dialog.AcceptButton = ok; dialog.CancelButton = cancel;
         var result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
         if (result != DialogResult.OK) return null;
-        try { return StationIpcClient.ConnectRemote(new Uri(origin), token.Text.Trim()); }
+        try
+        {
+            var entered = token.Text.Trim();
+            var client = StationIpcClient.ConnectRemote(new Uri(origin), entered);
+            accessToken = entered;
+            return client;
+        }
         finally { token.Clear(); }
     }
 
@@ -34,11 +44,16 @@ internal static class RemoteStationLogin
     {
         try
         {
-            using var client = Connect(profile.HostOrigin);
+            using var client = Connect(profile.HostOrigin, out var token);
             if (client is null) return;
             var identity = VerifyIdentity(client, profile);
             if (identity is null) return;
-            Application.Run(new StationIpcForm(client, identity.StationId, profile.EffectiveWebOrigin, false));
+            var web = new Uri(profile.EffectiveWebOrigin);
+            using var host = new DesktopAutoSession(web, token);
+            token = "";
+            using var form = new StationIpcForm(client, identity.StationId, profile.EffectiveWebOrigin, false);
+            form.AttachLoginHost(host, web);
+            Application.Run(form);
         }
         catch (Exception error) when (error is Grpc.Core.RpcException or HttpRequestException or
             ArgumentException or InvalidOperationException or OperationCanceledException)

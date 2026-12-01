@@ -58,6 +58,22 @@ internal sealed partial class StationIpcForm
         var endpoint = new Uri(autoHost.Text.Trim());
         var connection = new DesktopAutoSession(endpoint, autoToken.Text.Trim());
         autoToken.Clear();
+        await VerifyAutoConnectionAsync(connection, endpoint);
+    }
+
+    internal void AttachLoginHost(DesktopAutoSession connection, Uri endpoint)
+    {
+        Shown += async (_, _) => await RunAsync(async () =>
+        {
+            if (connectingAuto || autoConnection is not null) return;
+            connectingAuto = true;
+            try { await VerifyAutoConnectionAsync(connection, endpoint); }
+            finally { connectingAuto = false; }
+        });
+    }
+
+    private async Task VerifyAutoConnectionAsync(DesktopAutoSession connection, Uri endpoint)
+    {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -66,7 +82,7 @@ internal sealed partial class StationIpcForm
             var local = await client.IdentifyAsync(timeout.Token);
             var remote = await connection.RuntimeInstanceAsync(timeout.Token);
             if (!string.Equals(local.InstanceId, remote, StringComparison.Ordinal))
-                throw new InvalidOperationException("Host does not control the selected local IPC Station.");
+                throw new InvalidOperationException("Host does not control the selected Station instance.");
             autoStation = $"{identity} · {endpoint.GetLeftPart(UriPartial.Authority)}";
             if (pttClosing || IsDisposed) { connection.Dispose(); return; }
             autoConnection = connection;
