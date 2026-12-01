@@ -25,16 +25,52 @@ internal static class StationHardwareFields
     internal static bool Contains(string process, string key) =>
         Fields.TryGetValue(process, out var keys) && keys.Contains(key, StringComparer.Ordinal);
 
-    internal static void Validate(JsonObject document, string process, string key, string? value)
+    internal static void Validate(JsonObject document, string process, string key, string? value, bool deferLimits = false)
     {
         if (!Contains(process, key)) return;
         if (value?.Contains('\0') == true) throw new InvalidDataException("Environment values cannot contain NUL.");
         if (value is not null && key.EndsWith("_PORT", StringComparison.Ordinal) &&
             (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port is < 1 or > 65535))
             throw new InvalidDataException("Port must be between 1 and 65535.");
-        if (key.StartsWith("SKYROOF_ROTATOR_", StringComparison.Ordinal) &&
+        ValidateScalar(key, value);
+        if (!deferLimits && key.StartsWith("SKYROOF_ROTATOR_", StringComparison.Ordinal) &&
             (key.EndsWith("_MIN", StringComparison.Ordinal) || key.EndsWith("_MAX", StringComparison.Ordinal)))
             ValidateLimits(StationConfigurationFields.ReadEnvironment(document, process), key, value);
+    }
+
+    internal static void ValidateFinalLimits(JsonObject document) =>
+        ValidateLimits(StationConfigurationFields.ReadEnvironment(document, "Device"), "", null);
+
+    private static void ValidateScalar(string key, string? value)
+    {
+        if (value is null) return;
+        switch (key)
+        {
+            case "SKYROOF_ICOM_LAN_RX_RATE":
+            case "SKYROOF_ICOM_LAN_TX_RATE":
+                if (value is not ("0" or "8000" or "11025" or "12000" or "16000" or "22050" or "32000" or "44100" or "48000"))
+                    throw new InvalidDataException("Select a supported Icom preferred sample rate (0 = automatic).");
+                break;
+            case "SKYROOF_ICOM_LAN_RX_CODEC":
+                if (value is not ("1" or "2" or "4"))
+                    throw new InvalidDataException("Icom RX codec must be 1, 2 or 4.");
+                break;
+            case "SKYROOF_TX_AUDIO_GAIN":
+                if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double gain) ||
+                    !double.IsFinite(gain) || gain is < 0 or > 1)
+                    throw new InvalidDataException("TX audio gain must be between 0 and 1.");
+                break;
+            case "SKYROOF_AFC_IF_CHANNEL":
+                if (!value.Equals("left", StringComparison.OrdinalIgnoreCase) &&
+                    !value.Equals("right", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("IF channel must be left or right.");
+                break;
+            case "SKYROOF_AFC_IF_LOOPBACK":
+            case "SKYROOF_ICOM_LAN_RF_SCOPE":
+                if (!bool.TryParse(value, out _))
+                    throw new InvalidDataException("Use true or false.");
+                break;
+        }
     }
 
     private static void ValidateLimits(JsonObject environment, string key, string? value)

@@ -13,6 +13,7 @@ internal static class HardwareConfigurationEndpoints
             .RequireAuthorization(policy => policy.RequireRole("Administrator"));
         group.MapGet("/", ReadAsync);
         group.MapPost("/", SaveAsync);
+        group.MapPost("/batch", SaveBatchAsync);
     }
 
     private static async Task<bool> IsAdministratorAsync(HttpContext context, UserManager<StationUser> users)
@@ -40,6 +41,14 @@ internal static class HardwareConfigurationEndpoints
         if (!await IsAdministratorAsync(context, users)) return Results.Forbid();
         context.Response.Headers.CacheControl = "no-store";
         return Execute(() => HardwareConfigurationStore.Save(ConfigurationPath(), edit), true);
+    }
+
+    private static async Task<IResult> SaveBatchAsync(HttpContext context, UserManager<StationUser> users,
+        HardwareConfigurationBatch batch)
+    {
+        if (!await IsAdministratorAsync(context, users)) return Results.Forbid();
+        context.Response.Headers.CacheControl = "no-store";
+        return Execute(() => HardwareConfigurationStore.SaveBatch(ConfigurationPath(), batch), true);
     }
 
     private static IResult Execute(Func<HardwareConfigurationSnapshot> action, bool editing)

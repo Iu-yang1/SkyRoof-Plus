@@ -38,12 +38,30 @@ internal sealed class HardwareConfigurationHttpProbe : IDisposable
         Check((await EditAsync(administrator, current, "SKYROOF_CAT_PORT", "70000")).StatusCode == HttpStatusCode.BadRequest, "Invalid port accepted.");
         Check((await EditAsync(administrator, current, "SKYROOF_ROTATOR_AZ_MIN", "500")).StatusCode == HttpStatusCode.BadRequest, "Inverted travel accepted.");
         Check((await EditAsync(administrator, current, "SKYROOF_DEVICE_PIPE", "different")).StatusCode == HttpStatusCode.BadRequest, "IPC boundary editable.");
-        await VerifyViewerAsync(administrator, current);
+        await VerifyBatchAsync(administrator, current);
+        await VerifyViewerAsync(administrator, ReadRevision(await ReadAsync(administrator)));
         var persisted = JsonNode.Parse(File.ReadAllText(FilePath));
         Check(persisted?["Processes"]?[0]?["Executable"]?.GetValue<string>() == "device.dll", "Executable changed.");
         Check(persisted?["Processes"]?[0]?["Environment"]?["SKYROOF_CAT_PORT"]?.GetValue<string>() == "4534", "Value not persisted.");
         Check(persisted?["Processes"]?[0]?["Environment"]?["SKYROOF_ICOM_LAN_PASSWORD"]?.GetValue<string>() == "private-test-value", "Unrelated password changed.");
         Console.WriteLine("PASS: authenticated persisted hardware configuration, secret masking, stale revision and disk readback.");
+    }
+
+    private async Task VerifyBatchAsync(HttpClient admin, string revision)
+    {
+        var before = File.ReadAllText(FilePath);
+        var invalid = await admin.PostAsJsonAsync(Endpoint + "batch", new { revision, edits = new[] {
+            new { process = "Device", key = "SKYROOF_CAT_PORT", value = "4536" },
+            new { process = "Device", key = "SKYROOF_ICOM_LAN_RX_CODEC", value = "99" } } });
+        Check(invalid.StatusCode == HttpStatusCode.BadRequest && File.ReadAllText(FilePath) == before,
+            "Invalid batch partially changed configuration.");
+        var valid = await admin.PostAsJsonAsync(Endpoint + "batch", new { revision, edits = new[] {
+            new { process = "Device", key = "SKYROOF_ROTATOR_AZ_MIN", value = "500" },
+            new { process = "Device", key = "SKYROOF_ROTATOR_AZ_MAX", value = "600" } } });
+        Check(valid.IsSuccessStatusCode, "Coordinated mechanical limit batch failed.");
+        var result = await ReadAsync(admin);
+        Check(Field(result, "SKYROOF_ROTATOR_AZ_MIN")["value"]?.GetValue<string>() == "500" &&
+              Field(result, "SKYROOF_ROTATOR_AZ_MAX")["value"]?.GetValue<string>() == "600", "Batch readback mismatch.");
     }
 
     private static async Task VerifyViewerAsync(HttpClient admin, string revision)

@@ -32,11 +32,12 @@ namespace VE3NEA.Dsp.Tests
 
       for (int i = 1; i <= 4; i++)
       {
+        long skipped = worker.GetStatus().SkippedInferenceWindows;
         AppendSilence(
           ingress,
           0.12,
           T0.AddSeconds(6 + i * 0.12));
-        await Task.Delay(70);
+        await WaitUntilAsync(() => worker.GetStatus().SkippedInferenceWindows > skipped);
       }
 
       await WaitUntilAsync(() =>

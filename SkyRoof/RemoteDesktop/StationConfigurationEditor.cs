@@ -88,7 +88,7 @@ internal sealed partial class StationConfigurationEditor : Form
     private void SetValue()
     {
         string name = KeyName();
-        StationConfigurationFields.SetEnvironment(document, process.Text, name, value.Text);
+        StationConfigurationFields.SetEnvironment(document, process.Text, name, value.Text, deferLimits: true);
         ShowKeys();
         key.Text = name;
         ShowValue();
@@ -97,13 +97,14 @@ internal sealed partial class StationConfigurationEditor : Form
 
     private void RemoveKey()
     {
-        StationConfigurationFields.SetEnvironment(document, process.Text, KeyName(), null);
+        StationConfigurationFields.SetEnvironment(document, process.Text, KeyName(), null, deferLimits: true);
         ShowKeys();
         status.Text = "Key removed from staged configuration.";
     }
 
     private void Save()
     {
+        StationHardwareFields.ValidateFinalLimits(document);
         StationConfigurationFile.Save(path, StationConfigurationFile.Revision(original), document);
         DialogResult = DialogResult.OK;
         Close();

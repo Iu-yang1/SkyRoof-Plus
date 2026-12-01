@@ -12,7 +12,11 @@ internal static class StationConfigurationFields
          (process == "Host" && name.StartsWith("Kestrel__", StringComparison.Ordinal))) &&
         name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
-    internal static string[] ForProcess(string process) => process switch
+    internal static string[] ForProcess(string process) =>
+        (StationHardwareFields.Fields.TryGetValue(process, out var hardware) ? hardware : [])
+        .Concat(AdditionalFields(process)).Distinct(StringComparer.Ordinal).ToArray();
+
+    private static string[] AdditionalFields(string process) => process switch
     {
         "Device" => [
             "SKYROOF_CAT_DIALECT", "SKYROOF_CAT_HOST", "SKYROOF_CAT_PORT",
@@ -53,9 +57,9 @@ internal static class StationConfigurationFields
         return item["Environment"]?.AsObject() ?? throw new InvalidDataException("Invalid process environment.");
     }
 
-    internal static void SetEnvironment(JsonObject document, string process, string key, string? value)
+    internal static void SetEnvironment(JsonObject document, string process, string key, string? value, bool deferLimits = false)
     {
-        StationHardwareFields.Validate(document, process, key, value);
+        StationHardwareFields.Validate(document, process, key, value, deferLimits);
         if (key == "SKYROOF_SIGNALBUS_PROTOCOL")
         {
             if (value is not (null or "1" or "2")) throw new InvalidDataException("SignalBus protocol must be 1 or 2.");
