@@ -1,5 +1,5 @@
 using Google.Protobuf;
-using NAudio.Wave;
+using System.Text;
 using SkyRoof.Remote.Ipc;
 
 internal sealed record RetentionStartupChecks(string OldWav, string NewWav, string UnknownWav,
@@ -24,8 +24,22 @@ internal sealed record RetentionStartupChecks(string OldWav, string NewWav, stri
     private static string WriteWav(string root, DateTime date)
     {
         var path = Path.Combine(root, $"skyroof-{date:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.wav");
-        using (var writer = new WaveFileWriter(path, new WaveFormat(48000, 16, 1)))
-            writer.Write(new byte[480], 0, 480);
+        using (var writer = new BinaryWriter(File.Create(path), Encoding.ASCII))
+        {
+            writer.Write("RIFF"u8);
+            writer.Write(516);
+            writer.Write("WAVEfmt "u8);
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(48000);
+            writer.Write(96000);
+            writer.Write((short)2);
+            writer.Write((short)16);
+            writer.Write("data"u8);
+            writer.Write(480);
+            writer.Write(new byte[480]);
+        }
         File.SetLastWriteTimeUtc(path, date);
         return path;
     }

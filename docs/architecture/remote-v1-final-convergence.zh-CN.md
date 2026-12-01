@@ -34,3 +34,7 @@
 ## FM CTCSS
 
 Native 与 Web 共享 38 个标准音调、显式 OFF 和站端 FM 发射前重新应用。`SKYROOF_TX_CTCSS_TENTHS` 为可选持久启动策略（670 表示 67.0 Hz，0 表示 OFF，未设置则不管理）。Native Icom LAN 在已支持的工作路径上执行 CI-V 并校验读回；SkyCAT 当前仅能确认命令 ACK，不能冒充硬件读回。非 SAT 的原生 SPLIT 音调寻址尚未实现。实际电台验收与模拟测试分别记录。
+
+## 依赖声明
+
+Windows 打包在 manifest 生成前依据实际 publish 目录的 `.deps.json` 与 npm 生产依赖 lock 生成 `licenses/runtime/inventory.json`，复制可获取的 NuGet/npm 上游许可证与 NOTICE。未声明或未取得的许可不能由自动清单推断；原生运行库与额外复制的二进制仍按已有手工声明清单和上游来源核查。

@@ -144,6 +144,11 @@ jobs:
       - name: Validate staging and isolated station configuration
         shell: pwsh
         run: ./deploy/remote/windows/Test-RemoteDeploymentScripts.ps1
+      - name: Inventory actual managed and Web dependency notices
+        shell: pwsh
+        run: |
+          python scripts/new_remote_dependency_inventory.py artifacts/remote-v1 src/SkyRoof.Remote.Web
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Generate and verify complete package file manifest
         shell: pwsh
         run: |
