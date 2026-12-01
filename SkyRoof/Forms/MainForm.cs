@@ -146,7 +146,6 @@ namespace SkyRoof
       };
 
       Text = Utils.GetVersionString();
-      ctx.MainForm = this;
       ctx.Presentation = CreatePresentationBindings();
       Shown += (_, _) => InitializeStartupAsync().DoNotAwait();
 

@@ -18,8 +18,7 @@ namespace SkyRoof
 
     internal Context(StationRuntimeState runtime) => Runtime = runtime;
 
-    // main form
-    public MainForm MainForm;
+    // presentation host; no concrete MainForm dependency
     internal DesktopPresentationBindings Presentation { get; set; } = null!;
     public SatelliteSelectorWidget SatelliteSelector;
     public FrequencyWidget FrequencyControl;

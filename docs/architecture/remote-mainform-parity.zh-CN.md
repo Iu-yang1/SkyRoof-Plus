@@ -87,3 +87,9 @@ Station Device 可设置 `SKYROOF_TX_AUDIO_ENDPOINT` 为实际 Windows 发射声
 - Supervisor 将实际配置路径仅注入 Host。Web VIEW → Hardware Settings 通过管理员 API 读取及编辑当前台站设备参数，与 Windows 本地配置编辑器使用相同原子文件替换、版本冲突检测和硬件字段校验。密码只返回是否已配置，不返回原值；清除和替换均需显式提交。
 - CAT、Icom LAN、rotctld、SDR、AFC IF、声道、SignalBus、TX 声卡及 ONVIF 参数保存至 supervisor.json；保存不会立即改变正在使用的设备。使用已有服务管理入口执行正常停止、重启后生效。Host 无受管配置文件时返回 503。未提供任意命令执行或修改进程可执行文件、IPC 授权的远程入口。
 - 新增真实 Host HTTP、浏览器两台站隔离、文件版本冲突及启动运行时绑定回归。验证状态以实际提交的 CI 为准。
+
+## 原生展示层边界与过境预测
+
+- `PassRebuildCoordinator` 独立持有业余/分组过境计算任务、取消代数、两分钟缓存及已发布组身份；MainForm 仅提交选组快照和响应发布事件。保留同一组刷新期间旧快照、跨组清空以及位置/TLE 更新失效逻辑，后台计算不访问 WinForms 控件。
+- `Context.Presentation` 使用 `DesktopPresentationBindings` 表达 18 个菜单状态、通用 Form owner、设备设置应用、状态更新及浮动窗口入口。原面板不再通过 Context 直接持有 MainForm；FT4 使用已有 FrequencyControl，不创建新的 CAT/PTT 所有者。实际 Standalone UI 与原布局、原设备流程保持兼容。
+- Standalone 保留本地运行时和原生 MainForm；ServerWorkspace 与 RemoteClient 复用同一 StationIpcForm。此处不以删除旧 UI 功能实现表面统一。验收仍依赖对应提交的 Windows Compile Check、实际 IPC/Host 回归与完整打包产物。

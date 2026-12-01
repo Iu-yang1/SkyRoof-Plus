@@ -36,6 +36,17 @@ public sealed class StationRuntimeBoundaryTests
     }
 
     [Fact]
+    public void DesktopContextDoesNotStoreConcreteMainForm()
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        Assert.DoesNotContain(typeof(Context).GetFields(flags), field =>
+            typeof(MainForm).IsAssignableFrom(field.FieldType));
+        Assert.DoesNotContain(typeof(DesktopPresentationBindings).GetFields(flags), field =>
+            typeof(MainForm).IsAssignableFrom(field.FieldType));
+        Assert.Equal(typeof(Form), typeof(DesktopPresentationBindings).GetProperty("Owner", flags)?.PropertyType);
+    }
+
+    [Fact]
     public void PassPredictionOwnershipIsIndependentOfMainForm()
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
