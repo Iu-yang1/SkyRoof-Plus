@@ -16,6 +16,7 @@ public sealed partial class StationRuntimeService
             StationId = Environment.GetEnvironmentVariable("SKYROOF_STATION_ID")?.Trim() ?? "default"
         };
         ReadSupervisor(result);
+        result.Components.AddRange(StationStorageDiagnostics.Read());
         result.Components.Add(new StationComponentDiagnostic { Name = "Station RPC", State = "ready", Pid = Environment.ProcessId });
         var probes = await Task.WhenAll(
             Probe("Device CAT", async () =>

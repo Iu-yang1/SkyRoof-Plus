@@ -35,6 +35,9 @@ public sealed partial class TelemetryLiveReceiver : IAsyncDisposable
     public TelemetryLiveReceiver(int channels)
     {
         _channels = channels;
+        SkyRoof.Remote.Foundation.Signals.ArchiveRetention.TryRun("SKYROOF_TELEMETRY_RETENTION_DAYS",
+            cutoff => SkyRoof.Remote.Foundation.Signals.TelemetryArchiveRetention.Prune(ArchiveDirectory(), cutoff, Console.WriteLine),
+            Console.Error.WriteLine);
         _archive = new TelemetryFrameArchive(ArchiveDirectory());
         _results = new NamedSignalRing(Environment.GetEnvironmentVariable("SKYROOF_TELEMETRY_RESULTS_BUS")
             ?? "skyroof-telemetry-results", 64, 262144, (ulong)RandomNumberGenerator.GetInt32(1, int.MaxValue));

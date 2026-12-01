@@ -146,6 +146,8 @@ public sealed partial class StationAutoQsoWorker : BackgroundService
     public override Task StartAsync(CancellationToken cancellationToken)
     {
         AutoQsoJournal.Recover(logger);
+        SkyRoof.Remote.Foundation.Signals.ArchiveRetention.TryRun("SKYROOF_AUTO_QSO_RETENTION_DAYS",
+            cutoff => AutoQsoJournal.Prune(cutoff, logger), message => logger.LogWarning("{Retention}", message));
         return base.StartAsync(cancellationToken);
     }
 

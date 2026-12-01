@@ -15,7 +15,8 @@ internal static class StationHardwareFields
             "SKYROOF_ROTATOR_HOST", "SKYROOF_ROTATOR_PORT",
             "SKYROOF_ROTATOR_AZ_MIN", "SKYROOF_ROTATOR_AZ_MAX", "SKYROOF_ROTATOR_EL_MIN", "SKYROOF_ROTATOR_EL_MAX" ],
         ["Station"] = ["SKYROOF_SDR_DEVICE_ARGS", "SKYROOF_AFC_IF_DEVICE",
-            "SKYROOF_AFC_IF_LOOPBACK", "SKYROOF_AFC_IF_CHANNEL"],
+            "SKYROOF_AFC_IF_LOOPBACK", "SKYROOF_AFC_IF_CHANNEL", "SKYROOF_RECORDING_RETENTION_DAYS", "SKYROOF_AUTO_QSO_RETENTION_DAYS"],
+        ["Dsp"] = ["SKYROOF_TELEMETRY_RETENTION_DAYS"],
         ["Media"] = ["SKYROOF_RX_AUDIO_CHANNELS", "SKYROOF_SIGNALBUS_PROTOCOL"],
         ["Host"] = ["SKYROOF_ONVIF_ENDPOINT", "SKYROOF_ONVIF_USERNAME", "SKYROOF_ONVIF_PASSWORD"]
     };
@@ -46,6 +47,13 @@ internal static class StationHardwareFields
         if (value is null) return;
         switch (key)
         {
+            case "SKYROOF_RECORDING_RETENTION_DAYS":
+            case "SKYROOF_AUTO_QSO_RETENTION_DAYS":
+            case "SKYROOF_TELEMETRY_RETENTION_DAYS":
+                if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int days) || days < 0 ||
+                    days > (DateTime.UtcNow - DateTime.MinValue).TotalDays)
+                    throw new InvalidDataException("Retention days must be a non-negative integer (0 = retain all).");
+                break;
             case "SKYROOF_ICOM_LAN_RX_RATE":
             case "SKYROOF_ICOM_LAN_TX_RATE":
                 if (value is not ("0" or "8000" or "11025" or "12000" or "16000" or "22050" or "32000" or "44100" or "48000"))

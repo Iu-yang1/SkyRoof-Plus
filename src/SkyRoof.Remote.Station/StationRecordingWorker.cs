@@ -65,8 +65,11 @@ public sealed class StationRecordingWorker : BackgroundService
         try
         {
             StationRecordingRecovery.RepairAll(logger);
-            if (StationRecordingIntent.Load() is { } intent)
-                Launch(intent, true, true);
+            var intent = StationRecordingIntent.Load();
+            SkyRoof.Remote.Foundation.Signals.ArchiveRetention.TryRun("SKYROOF_RECORDING_RETENTION_DAYS",
+                cutoff => StationRecordingFiles.Prune(cutoff, intent?.Id, logger),
+                message => logger.LogWarning("{Retention}", message));
+            if (intent is not null) Launch(intent, true, true);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {

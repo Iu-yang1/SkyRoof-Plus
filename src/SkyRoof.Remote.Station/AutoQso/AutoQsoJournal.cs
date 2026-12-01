@@ -4,7 +4,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
 
-internal static class AutoQsoJournal
+internal static partial class AutoQsoJournal
 {
     internal static string Root => Environment.GetEnvironmentVariable("SKYROOF_AUTO_QSO_DIRECTORY") ??
         (Environment.GetEnvironmentVariable("SKYROOF_TRACKING_JOB_FILE") ??

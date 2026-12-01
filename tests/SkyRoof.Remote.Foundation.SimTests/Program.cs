@@ -21,6 +21,7 @@ void Reject(Action work)
     throw new InvalidOperationException("Expected invalid operation.");
 }
 
+Test("Opt-in archive retention preserves unfinished and foreign data", ArchiveRetentionTests.Run);
 Test("IC-9700 radio parameters and scope readback", RadioParameterTests.Run);
 Test("SDR rational complex channelizer anti-aliasing", IqChannelizerProbe.Run);
 
