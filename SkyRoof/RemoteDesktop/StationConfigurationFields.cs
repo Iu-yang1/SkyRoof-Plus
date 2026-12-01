@@ -18,7 +18,7 @@ internal static class StationConfigurationFields
             "SKYROOF_CAT_DIALECT", "SKYROOF_CAT_HOST", "SKYROOF_CAT_PORT",
             "SKYROOF_ICOM_LAN_HOST", "SKYROOF_ICOM_LAN_PORT", "SKYROOF_ICOM_LAN_USERNAME",
             "SKYROOF_ICOM_LAN_PASSWORD", "SKYROOF_ICOM_LAN_RX_RATE", "SKYROOF_ICOM_LAN_RX_CODEC",
-            "SKYROOF_ICOM_LAN_TX_RATE", "SKYROOF_ICOM_LAN_RF_SCOPE",
+            "SKYROOF_ICOM_LAN_TX_RATE", "SKYROOF_ICOM_LAN_RF_SCOPE", "SKYROOF_TX_AUDIO_ENDPOINT", "SKYROOF_TX_AUDIO_GAIN",
             "SKYROOF_ROTATOR_HOST", "SKYROOF_ROTATOR_PORT", "SKYROOF_ROTATOR_AZ_MIN", "SKYROOF_ROTATOR_AZ_MAX", "SKYROOF_ROTATOR_EL_MIN", "SKYROOF_ROTATOR_EL_MAX",
             "SKYROOF_DEVICE_PTT_JOURNAL", "SKYROOF_TIMED_TX_DIRECTORY" ],
         "Station" => [
@@ -55,6 +55,7 @@ internal static class StationConfigurationFields
 
     internal static void SetEnvironment(JsonObject document, string process, string key, string? value)
     {
+        StationHardwareFields.Validate(document, process, key, value);
         if (key == "SKYROOF_SIGNALBUS_PROTOCOL")
         {
             if (value is not (null or "1" or "2")) throw new InvalidDataException("SignalBus protocol must be 1 or 2.");

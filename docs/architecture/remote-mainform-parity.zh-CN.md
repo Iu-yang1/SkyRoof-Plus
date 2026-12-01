@@ -80,3 +80,10 @@ Station Device 可设置 `SKYROOF_TX_AUDIO_ENDPOINT` 为实际 Windows 发射声
 - `StationRuntimeState` 持有设备、配置及站端服务；`Context` 保留原有 UI accessors 以兼容面板，不复制设备或配置。`MainForm.RuntimeBindings` 提供明确的频率、选星、旋转器、媒体、日志与 UI 调度回调。录音事件使用值快照；应用关闭仍按原顺序释放 CAT/PTT、音频及录音。Audio/IF-AF/VAC/KISS 参数应用迁至运行时；SSTV 发射和遥测音频源不再保存 UI Context。
 - `RadioParameterControls` 通过 SignalR `ReadRadioParameter` / `WriteRadioParameter` 调用现有 Device gRPC，不另开 CAT。每次读写重新核对会话及角色；固定边缘选择、离开工作区后过期回读和非法参数由界面及 Device 契约分别处理。
 - 结构测试检查运行时、CAT、AutoSelector 与录音管理器不直接保存窗体/Context 引用，并验证无窗体的录音元数据；端到端测试通过 fake SkyCAT 核对增益、SUB span、非法值和 Viewer 拒绝写入。所有结论以当前提交 CI 为准。
+
+## Web 持久化硬件配置与共享运行时
+
+- MainForm 构造时先创建独立 StationRuntimeState，再注入 Context 和 LegacyStationRuntime；Context 不再是运行时所有权的唯一入口。旧面板访问器保留，未将不同呈现适配器冒充完全统一。
+- Supervisor 将实际配置路径仅注入 Host。Web VIEW → Hardware Settings 通过管理员 API 读取及编辑当前台站设备参数，与 Windows 本地配置编辑器使用相同原子文件替换、版本冲突检测和硬件字段校验。密码只返回是否已配置，不返回原值；清除和替换均需显式提交。
+- CAT、Icom LAN、rotctld、SDR、AFC IF、声道、SignalBus、TX 声卡及 ONVIF 参数保存至 supervisor.json；保存不会立即改变正在使用的设备。使用已有服务管理入口执行正常停止、重启后生效。Host 无受管配置文件时返回 503。未提供任意命令执行或修改进程可执行文件、IPC 授权的远程入口。
+- 新增真实 Host HTTP、浏览器两台站隔离、文件版本冲突及启动运行时绑定回归。验证状态以实际提交的 CI 为准。

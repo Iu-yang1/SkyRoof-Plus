@@ -63,10 +63,14 @@ jobs:
           export SKYROOF_ONVIF_ENDPOINT="$(cat /tmp/skyroof-browser-onvif.uri)"
           export SKYROOF_FFMPEG_PATH="$(command -v ffmpeg)"
           export SKYROOF_CAMERA_BROWSER_TEST=1
+          export SKYROOF_MANAGED_CONFIG_PATH=/tmp/skyroof-browser-alpha-supervisor.json
+          cp deploy/remote/windows/supervisor.json.example "$SKYROOF_MANAGED_CONFIG_PATH"
+          cp deploy/remote/windows/supervisor.json.example /tmp/skyroof-browser-beta-supervisor.json
           dotnet src/SkyRoof.Remote.Host/bin/Release/net10.0/SkyRoof.Remote.Host.dll > /tmp/skyroof-browser-host.log 2>&1 &
           pids+=("$!")
           ASPNETCORE_URLS=http://127.0.0.1:8077 \
             SKYROOF_STATION_ID=beta \
+            SKYROOF_MANAGED_CONFIG_PATH=/tmp/skyroof-browser-beta-supervisor.json \
             SKYROOF_AUTH_DB=/tmp/skyroof-browser-beta-users.db \
             SKYROOF_AUTH_KEYS_DIRECTORY=/tmp/skyroof-browser-beta-keys \
             SKYROOF_BOOTSTRAP_ADMIN_USER=remote-admin \

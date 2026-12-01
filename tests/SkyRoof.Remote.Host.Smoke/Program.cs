@@ -35,6 +35,8 @@ digital.Configure(processInfo);
 using var archive = new TelemetryArchiveHttpProbe();
 archive.Configure(processInfo);
 camera.Configure(processInfo);
+using var hardware = new HardwareConfigurationHttpProbe();
+hardware.Configure(processInfo);
 processInfo.Environment["SKYROOF_BOOTSTRAP_ADMIN_USER"] = "station-admin";
 processInfo.Environment["SKYROOF_BOOTSTRAP_ADMIN_PASSWORD"] = "ExampleStationAdminPassw0rd!";
 using var host = System.Diagnostics.Process.Start(processInfo)
@@ -77,6 +79,7 @@ try
     await digital.VerifyAsync(anon, user);
     await archive.VerifyAsync(anon, user);
     await CameraHttpFixture.VerifyAsync(anon, user);
+    await hardware.VerifyAsync(anon, user);
     var created = await user.PostAsJsonAsync("/api/v1/auth/tokens", new { name = "CI test" });
     created.EnsureSuccessStatusCode();
     using var tokenJson = JsonDocument.Parse(await created.Content.ReadAsStringAsync());

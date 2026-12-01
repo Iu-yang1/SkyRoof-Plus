@@ -36,4 +36,4 @@ internal static class StationConfigurationFile
 }
 
 internal sealed class StationConfigurationConflictException()
-    : IOException("Configuration changed on disk. Reload before saving.");
+    : IOException("Configuration changed on disk. Reload before saving.") { }

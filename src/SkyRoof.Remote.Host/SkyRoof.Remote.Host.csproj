@@ -16,6 +16,7 @@
     <PackageReference Include="Serilog" Version="4.3.0" />
     <Compile Include="../../SkyRoof/RemoteDesktop/StationConfigurationFile.cs" Link="Shared/StationConfigurationFile.cs" />
     <Compile Include="../../SkyRoof/RemoteDesktop/StationConfigurationFields.cs" Link="Shared/StationConfigurationFields.cs" />
+    <Compile Include="../../SkyRoof/RemoteDesktop/StationHardwareFields.cs" Link="Shared/StationHardwareFields.cs" />
     <Compile Include="../../SkyRoof/Onvif/OnvifProtocolClient.cs" Link="Legacy/OnvifProtocolClient.cs" />
     <Compile Include="../../SkyRoof/Onvif/OnvifProtocolClient.Ptz.cs" Link="Legacy/OnvifProtocolClient.Ptz.cs" />
     <Compile Include="../../SkyRoof/Onvif/OnvifDiscovery.cs" Link="Legacy/OnvifDiscovery.cs" />
