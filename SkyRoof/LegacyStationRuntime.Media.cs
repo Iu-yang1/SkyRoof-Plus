@@ -6,7 +6,7 @@ namespace SkyRoof;
 internal sealed partial class LegacyStationRuntime
 {
     internal void StartSdr(Action applyRfGain, Action configureWaterfall,
-        EventHandler stateChanged, Action<DataEventArgs<Complex32>> wideband)
+        EventHandler stateChanged)
     {
         var properties = ctx.Settings.Sdr.Devices.FirstOrDefault(d => d.Name == ctx.Settings.Sdr.SelectedDeviceName);
         ctx.Sdr = properties == null ? null : new(properties);
@@ -14,7 +14,7 @@ internal sealed partial class LegacyStationRuntime
         ctx.Sdr.StateChanged += stateChanged;
         ctx.Sdr.DataAvailable += (_, e) =>
         {
-            wideband(e);
+            WidebandSpectrumAnalyzer?.StartProcessing(e);
             ctx.Slicer?.StartProcessing(e);
         };
         applyRfGain();

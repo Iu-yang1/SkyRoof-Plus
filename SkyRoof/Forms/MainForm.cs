@@ -107,6 +107,7 @@ namespace SkyRoof
       var runtime = new StationRuntimeState();
       ctx = new Context(runtime);
       legacyRuntime = new(runtime, CreateRuntimeBindings());
+      legacyRuntime.WidebandSpectrumAvailable += Spect_SpectrumAvailable;
       InitializeComponent();
       ConfigureCwConsoleMenuItem();
       ConfigureSstvConsoleMenuItem();
@@ -657,24 +658,16 @@ namespace SkyRoof
     //----------------------------------------------------------------------------------------------
     //                                        sdr
     //----------------------------------------------------------------------------------------------
-    internal SpectrumAnalyzer<Complex32>? WidebandSpectrumAnalyzer;
+    internal SpectrumAnalyzer<Complex32>? WidebandSpectrumAnalyzer => legacyRuntime.WidebandSpectrumAnalyzer;
 
     public void CreateSpectrumAnalyzer()
     {
-      Fft<Complex32>.LoadWisdom(Path.Combine(Utils.GetUserDataFolder(), "wsjtx_wisdom.dat"));
-
-      // Show a wait box while the analyzer (and its FFTW plan) is built.
-      WaitBox.Run(() =>
-        WidebandSpectrumAnalyzer = new(ctx.WaterfallPanel!.WaterfallControl.SpectraWidth, 6_000_000));
-      WidebandSpectrumAnalyzer!.SpectrumAvailable += Spect_SpectrumAvailable;
+      int width = ctx.WaterfallPanel?.WaterfallControl.SpectraWidth
+        ?? throw new InvalidOperationException("Waterfall panel is not initialized.");
+      WaitBox.Run(() => legacyRuntime.CreateWidebandSpectrum(width));
     }
 
-    public void DestroySpectrumAnalyzer()
-    {
-      WidebandSpectrumAnalyzer!.SpectrumAvailable -= Spect_SpectrumAvailable;
-      WidebandSpectrumAnalyzer.Dispose();
-      WidebandSpectrumAnalyzer = null;
-    }
+    public void DestroySpectrumAnalyzer() => legacyRuntime.DestroyWidebandSpectrum();
 
     private void Spect_SpectrumAvailable(object? sender, DataEventArgs<float> e)
     {
@@ -684,7 +677,7 @@ namespace SkyRoof
     private void StartSdrIfEnabled()
     {
       legacyRuntime.StartSdr(GainWidget.ApplyRfGain, ConfigureWaterfall,
-        Sdr_StateChanged, e => WidebandSpectrumAnalyzer?.StartProcessing(e));
+        Sdr_StateChanged);
       UpdateSdrLabel();
     }
 
@@ -767,8 +760,7 @@ namespace SkyRoof
     {
       bool change = ctx.Settings.Waterfall.Speed != ctx.WaterfallPanel.WaterfallControl.ScrollSpeed;
 
-      if (ctx.Sdr != null)
-        WidebandSpectrumAnalyzer.Spectrum.Step = ctx.Sdr.Info.SampleRate / ctx.Settings.Waterfall.Speed;
+      legacyRuntime.ConfigureWidebandSpectrumSpeed();
 
       if (ctx.WaterfallPanel?.WaterfallControl != null)
       {

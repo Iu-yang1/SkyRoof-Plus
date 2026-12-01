@@ -75,6 +75,7 @@ internal sealed partial class LegacyStationRuntime
         ctx.IfAf?.Dispose();
         ctx.IfAf = null;
         StopSdr();
+        DestroyWidebandSpectrum();
         ctx.Slicer?.Dispose();
         ctx.SpeakerSoundcard.Dispose();
         ctx.AudioVacSoundcard?.Dispose();

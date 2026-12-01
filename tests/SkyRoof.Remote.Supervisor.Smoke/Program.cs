@@ -4,7 +4,7 @@ using System.Text.Json;
 if (args is ["child", var marker])
 {
     File.AppendAllText(marker, DateTime.UtcNow.Ticks + Environment.NewLine);
-    if (File.ReadAllLines(marker).Length == 1) Environment.Exit(17);
+    if (ReadStartCount(marker) == 1) Environment.Exit(17);
     await Task.Delay(TimeSpan.FromSeconds(30));
     return;
 }
@@ -46,7 +46,7 @@ try
     var restarted = false;
     for (var i = 0; i < 100; i++)
     {
-        if (File.Exists(markerPath) && File.ReadAllLines(markerPath).Length >= 2)
+        if (File.Exists(markerPath) && ReadStartCount(markerPath) >= 2)
         {
             restarted = true;
             break;
@@ -79,4 +79,11 @@ finally
 {
     if (!supervisor.HasExited) supervisor.Kill(entireProcessTree: true);
     await supervisor.WaitForExitAsync();
+}
+
+static int ReadStartCount(string path)
+{
+    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    using var reader = new StreamReader(stream);
+    return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
 }
