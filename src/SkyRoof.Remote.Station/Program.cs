@@ -16,8 +16,11 @@ builder.WebHost.UseNamedPipes(options =>
     if (security is not null) options.PipeSecurity = security;
 });
 builder.WebHost.ConfigureKestrel(k =>
-    k.ListenNamedPipe(stationPipe, options => options.Protocols = HttpProtocols.Http2));
-builder.Services.AddGrpc(options => options.MaxReceiveMessageSize = 32 * 1024 * 1024);
+{
+    k.Limits.MaxRequestBodySize = StationRpcLimits.MessageBytes + 5L;
+    k.ListenNamedPipe(stationPipe, options => options.Protocols = HttpProtocols.Http2);
+});
+builder.Services.AddGrpc(options => options.MaxReceiveMessageSize = StationRpcLimits.MessageBytes);
 builder.Services.AddSingleton<DeviceControlForwarder>();
 builder.Services.AddSingleton<DspControlForwarder>();
 builder.Services.AddSingleton<StationSdrService>();

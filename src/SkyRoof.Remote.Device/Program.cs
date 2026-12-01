@@ -26,8 +26,11 @@ builder.WebHost.UseNamedPipes(options =>
     if (security is not null) options.PipeSecurity = security;
 });
 builder.WebHost.ConfigureKestrel(server =>
-    server.ListenNamedPipe(pipe, options => options.Protocols = HttpProtocols.Http2));
-builder.Services.AddGrpc(options => options.MaxReceiveMessageSize = 32 * 1024 * 1024);
+{
+    server.Limits.MaxRequestBodySize = StationRpcLimits.MessageBytes + 5L;
+    server.ListenNamedPipe(pipe, options => options.Protocols = HttpProtocols.Http2);
+});
+builder.Services.AddGrpc(options => options.MaxReceiveMessageSize = StationRpcLimits.MessageBytes);
 builder.Services.AddSingleton(new RigctldLink(host, port));
 var journal = Environment.GetEnvironmentVariable("SKYROOF_DEVICE_PTT_JOURNAL");
 if (string.IsNullOrWhiteSpace(journal))

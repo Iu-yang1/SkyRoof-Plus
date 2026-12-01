@@ -48,25 +48,34 @@ public sealed partial class StationDeviceService
         if (!Guid.TryParse(request.JobId, out Guid id) || id == Guid.Empty ||
             string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.AuthorizedPrincipal) ||
             request.FrequencyHz <= 0 || string.IsNullOrWhiteSpace(request.Mode) ||
-            request.Pcm16.Length < 2 || request.Pcm16.Length % 2 != 0)
+            request.Pcm16.Length < 2 || request.Pcm16.Length % 2 != 0 ||
+            (request.StartWhenReady && request.TargetUtcNanoseconds != 0))
             throw new ArgumentException("Invalid timed TX metadata or PCM.");
         byte[] bytes = request.Pcm16.ToByteArray();
         string hash = Convert.ToHexString(SHA256.HashData(bytes));
         if (!hash.Equals(request.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Timed TX SHA-256 mismatch.");
-        var clock = StationMonotonicClock.Capture();
         var scheduler = new TimedTxScheduler();
-        scheduler.Seal(id, request.AuthorizedPrincipal, request.TargetUtcNanoseconds,
-            48000, bytes.Length / 2, hash);
-        var job = scheduler.Arm(id, clock, StationMonotonicClock.Now, (KeyLead + TimeSpan.FromMilliseconds(200)).Ticks * 100);
+        TimedTxJob? job = request.StartWhenReady ? null : ArmWaveform(request, scheduler, id, bytes.Length / 2, hash);
         var native = cat as NativeIcomCatBackend;
         var audio = native?.Tx ?? throw new InvalidOperationException("Timed TX requires an active native TX Audio Grant.");
         var waveform = audio.PrepareWaveform(bytes);
         await SealOnceAsync(id, bytes, ct);
+        job ??= ArmWaveform(request, scheduler, id, bytes.Length / 2, hash);
         var command = new DeviceCommand { Operation = DeviceOperation.DeviceDigitalBegin,
             TransactionId = id.ToString("N"), SessionId = request.SessionId,
             FrequencyHz = request.FrequencyHz, Mode = request.Mode, AudioSource = "LAN" };
         return new(job, scheduler, command, audio, waveform);
+    }
+
+    private static TimedTxJob ArmWaveform(TimedTxRequest request, TimedTxScheduler scheduler,
+        Guid id, int samples, string hash)
+    {
+        var clock = StationMonotonicClock.Capture();
+        long target = request.StartWhenReady ? clock.UtcNanoseconds + 3_000_000_000L : request.TargetUtcNanoseconds;
+        scheduler.Seal(id, request.AuthorizedPrincipal, target, 48000, samples, hash);
+        return scheduler.Arm(id, clock, StationMonotonicClock.Now,
+            (KeyLead + TimeSpan.FromMilliseconds(200)).Ticks * 100);
     }
 
     private async Task SealOnceAsync(Guid id, byte[] pcm, CancellationToken ct)

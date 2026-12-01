@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SkyRoof.Remote.Host.Identity;
 using SkyRoof.Remote.Host.Realtime;
+using SkyRoof.Remote.Ipc;
 
 var webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
 var webUiAvailable = File.Exists(Path.Combine(webRoot, "index.html"));
@@ -57,10 +58,11 @@ builder.Services.ConfigureApplicationCookie(options =>
         ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 });
 builder.Services.AddAuthorization();
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = StationRpcLimits.MessageBytes + 5L);
 builder.Services.AddGrpc(options =>
 {
-    options.MaxReceiveMessageSize = 32 * 1024 * 1024;
-    options.MaxSendMessageSize = 32 * 1024 * 1024;
+    options.MaxReceiveMessageSize = StationRpcLimits.MessageBytes;
+    options.MaxSendMessageSize = StationRpcLimits.MessageBytes;
 });
 // SignalR defaults to one active invocation per client: a delayed rotator
 // readback would queue an urgent STOP behind POINT on the same operator socket.

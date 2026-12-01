@@ -10,6 +10,7 @@ server {
     ssl_certificate /etc/ssl/skyroof/fullchain.pem;
     ssl_certificate_key /etc/ssl/skyroof/privkey.pem;
     location ~ ^/skyroof\.remote\.ipc\.v1\.[^/]+/ {
+        client_max_body_size 65m;
         grpc_pass grpc://127.0.0.1:18077;
         grpc_read_timeout 3600s;
         grpc_send_timeout 3600s;

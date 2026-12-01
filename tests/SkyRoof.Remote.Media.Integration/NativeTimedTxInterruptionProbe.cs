@@ -29,6 +29,8 @@ internal static class NativeTimedTxInterruptionProbe
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var request = Request();
+        request.StartWhenReady = true;
+        request.TargetUtcNanoseconds = 0;
         using var call = cat.RunTimedTxAsync(request, deadline: DateTime.UtcNow.AddSeconds(10),
             cancellationToken: cancel.Token);
         await WaitForAsync(cat, snapshot => snapshot.ActualPtt &&

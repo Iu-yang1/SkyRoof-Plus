@@ -89,6 +89,7 @@ message TimedTxRequest {
   string mode = 6;
   bytes pcm16 = 7; // mono 48 kHz LE, preloaded before arming
   string sha256 = 8;
+  bool start_when_ready = 9; // schedule on Device only after the waveform is sealed
 }
 message TimedTxReceipt {
   string job_id = 1;

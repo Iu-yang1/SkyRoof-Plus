@@ -37,7 +37,7 @@ public sealed class DeviceControlForwarder : StationDevice.StationDeviceBase, ID
             }
         };
         _channel = GrpcChannel.ForAddress("http://localhost",
-            new GrpcChannelOptions { HttpHandler = handler, MaxReceiveMessageSize = 32 * 1024 * 1024, MaxSendMessageSize = 32 * 1024 * 1024 });
+            new GrpcChannelOptions { HttpHandler = handler, MaxReceiveMessageSize = StationRpcLimits.MessageBytes, MaxSendMessageSize = StationRpcLimits.MessageBytes });
         _device = new StationDevice.StationDeviceClient(_channel);
     }
 
