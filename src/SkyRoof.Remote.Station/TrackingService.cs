@@ -34,7 +34,8 @@ public sealed partial class TrackingService(DeviceControlForwarder device, Orbit
     }
 
     internal async Task<TrackingSnapshot> ApplyPredictionAsync(TrackingRequest request,
-        TrackingSnapshot result, CancellationToken ct, Func<bool>? pointAllowed = null)
+        TrackingSnapshot result, CancellationToken ct, Func<bool>? pointAllowed = null,
+        IReadOnlyList<PassSkyPoint>? plannedSky = null)
     {
         if (result.ElevationDegrees < request.ElevationMaskDegrees) return result;
         await _apply.WaitAsync(ct);
@@ -59,11 +60,10 @@ public sealed partial class TrackingService(DeviceControlForwarder device, Orbit
             {
                 try
                 {
-                    result.RotatorReadback = await device.Rotator.PointAsync(new RotatorPoint
-                    {
-                        AzimuthDegrees = result.AzimuthDegrees,
-                        ElevationDegrees = result.ElevationDegrees
-                    }, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: ct);
+                    var point = BuildTrackingPoint(request, result, plannedSky, ct);
+                    if (!(pointAllowed?.Invoke() ?? true)) return result;
+                    result.RotatorReadback = await device.Rotator.PointAsync(point,
+                        deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: ct);
                     result.RotatorApplied = true;
                 }
                 catch (RpcException ex) when (!ct.IsCancellationRequested)

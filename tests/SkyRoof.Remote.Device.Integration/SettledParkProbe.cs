@@ -5,6 +5,17 @@ internal static class SettledParkProbe
 {
     internal static async Task RunAsync(DeviceRotator.DeviceRotatorClient client, FakeRigctld rig)
     {
+        await client.PointAsync(new RotatorPoint { AzimuthDegrees = 359, ElevationDegrees = 20 });
+        var wrapped = new RotatorPoint { AzimuthDegrees = 1, ElevationDegrees = 20, OptimizeTracking = true };
+        wrapped.FutureSky.Add(new PassSkyPoint { AzimuthDegrees = 2, ElevationDegrees = 20 });
+        wrapped.FutureSky.Add(new PassSkyPoint { AzimuthDegrees = 5, ElevationDegrees = 20 });
+        var optimized = await client.PointAsync(wrapped);
+        if (Math.Abs(optimized.AzimuthDegrees - 361) > 0.01 || Math.Abs(optimized.ElevationDegrees - 20) > 0.01)
+            throw new InvalidOperationException("Tracking path did not cross north via equivalent bearing.");
+        var manual = await client.PointAsync(new RotatorPoint { AzimuthDegrees = 1, ElevationDegrees = 20 });
+        if (Math.Abs(manual.AzimuthDegrees - 1) > 0.01)
+            throw new InvalidOperationException("Path optimization changed explicit manual POINT semantics.");
+        Console.WriteLine("PASS: shared path optimizer crosses north via 361 degrees; explicit POINT remains mechanical.");
         var initialStops = rig.Count("S");
         var initialReads = rig.Count("p");
         var clock = Stopwatch.StartNew();

@@ -57,11 +57,10 @@ public sealed partial class TrackingJobRunner
         scheduleStatus.PrepositionedPassId = pass.Id;
         try
         {
-            await device.Rotator.PointAsync(new RotatorPoint
-            {
-                AzimuthDegrees = aos.AzimuthDegrees,
-                ElevationDegrees = Math.Max(0, aos.ElevationDegrees)
-            }, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: ct);
+            aos.ElevationDegrees = Math.Max(0, aos.ElevationDegrees);
+            var point = tracking.BuildTrackingPoint(request, aos, pass.SkyPath, ct);
+            if (!PointingAllowed()) return;
+            await device.Rotator.PointAsync(point, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: ct);
         }
         catch
         {

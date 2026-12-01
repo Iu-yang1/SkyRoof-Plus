@@ -14,7 +14,7 @@ internal static class StationHardwareFields
             "SKYROOF_ICOM_LAN_TX_RATE", "SKYROOF_ICOM_LAN_RF_SCOPE", "SKYROOF_TX_AUDIO_ENDPOINT", "SKYROOF_TX_AUDIO_GAIN",
             "SKYROOF_ROTATOR_HOST", "SKYROOF_ROTATOR_PORT", "SKYROOF_ROTATOR_PARK_PROFILE",
             "SKYROOF_ROTATOR_AZ_MIN", "SKYROOF_ROTATOR_AZ_MAX", "SKYROOF_ROTATOR_EL_MIN", "SKYROOF_ROTATOR_EL_MAX" ],
-        ["Station"] = ["SKYROOF_SDR_DEVICE_ARGS", "SKYROOF_AFC_IF_DEVICE",
+        ["Station"] = ["SKYROOF_ROTATOR_OPTIMIZE_PATH", "SKYROOF_SDR_DEVICE_ARGS", "SKYROOF_AFC_IF_DEVICE",
             "SKYROOF_AFC_IF_LOOPBACK", "SKYROOF_AFC_IF_CHANNEL", "SKYROOF_RECORDING_RETENTION_DAYS", "SKYROOF_AUTO_QSO_RETENTION_DAYS"],
         ["Dsp"] = ["SKYROOF_TELEMETRY_RETENTION_DAYS"],
         ["Media"] = ["SKYROOF_RX_AUDIO_CHANNELS", "SKYROOF_SIGNALBUS_PROTOCOL"],
@@ -77,6 +77,7 @@ internal static class StationHardwareFields
                     !value.Equals("right", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("IF channel must be left or right.");
                 break;
+            case "SKYROOF_ROTATOR_OPTIMIZE_PATH":
             case "SKYROOF_AFC_IF_LOOPBACK":
             case "SKYROOF_ICOM_LAN_RF_SCOPE":
                 if (!bool.TryParse(value, out _))

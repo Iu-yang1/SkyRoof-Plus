@@ -44,7 +44,7 @@ namespace SkyRoof
         double az1 = Trig.NormalizeTwoPi(Az);
         double az2 = Trig.NormalizeTwoPi(other.Az);
         double azDiff = Math.Abs(az1 - az2);
-        if (azDiff > Math.PI) azDiff = Geo.TwoPi - azDiff;
+        if (azDiff > Math.PI) azDiff = (2 * Math.PI) - azDiff;
         return azDiff;
       }
 
@@ -68,7 +68,7 @@ namespace SkyRoof
         double az = Az;
         double el = El;
 
-        // If elevation is above 90°, flip elevation and rotate azimuth by Pi
+        // If elevation is above 90Â°, flip elevation and rotate azimuth by Pi
         if (el > Math.PI / 2)
         {
             el = Math.PI - el;
@@ -96,7 +96,7 @@ namespace SkyRoof
 
     public override string ToString()
     {
-      return $"Az: {AzDeg:F1}°, El: {ElDeg:F1}°";
+      return $"Az: {AzDeg:F1}Â°, El: {ElDeg:F1}Â°";
     }
   }
 }

@@ -11,6 +11,8 @@ service DeviceRotator {
 message RotatorPoint {
   double azimuth_degrees = 1;
   double elevation_degrees = 2;
+  bool optimize_tracking = 3; // automatic sky pointing only; manual mechanical POINT is unchanged
+  repeated PassSkyPoint future_sky = 4;
 }
 message RotatorParkRequest {
   repeated RotatorPoint waypoints = 1;

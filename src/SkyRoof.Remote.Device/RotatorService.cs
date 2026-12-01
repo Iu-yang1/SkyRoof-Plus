@@ -88,6 +88,8 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
 
     public override Task<RotatorPosition> Point(RotatorPoint request, ServerCallContext context)
     {
+        if (request.OptimizeTracking)
+            return PointOptimizedAsync(request, context.CancellationToken);
         ValidatePoint(request);
         var revision = Interlocked.Increment(ref _motionRevision);
         return ExecuteAsync(FormatPoint(request), context.CancellationToken, revision);

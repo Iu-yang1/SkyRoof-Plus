@@ -78,8 +78,9 @@ public sealed partial class TrackingJobRunner
             ComposeAfc(prediction);
             if (request.PointRotator && prediction.ElevationDegrees >= request.ElevationMaskDegrees)
                 _rotatorNeedsStop = true;
+            var plannedSky = schedule?.Passes.FirstOrDefault(p => p.Id == scheduleStatus.ActivePassId)?.SkyPath;
             var result = await tracking.ApplyPredictionAsync(request, prediction, ct,
-                PointingAllowed);
+                PointingAllowed, plannedSky);
             _afc?.Readback(result);
             _status.Latest = result;
             _status.CompletedTicks++;

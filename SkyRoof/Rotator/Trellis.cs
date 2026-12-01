@@ -8,7 +8,7 @@ namespace SkyRoof
 {
   public class Trellis
   {
-    private const double ANGLE_TOLERANCE = 0.1 * Geo.RinD;
+    private const double ANGLE_TOLERANCE = 0.1 * (Math.PI / 180.0);
 
     private readonly List<Bearing> rawPath;
     private readonly RectangleF feasibleRect;
@@ -29,7 +29,7 @@ namespace SkyRoof
 
     public List<Bearing> BuildFeasibleNodes(Bearing originalNode)
     {
-      float expand = maxErrorDeg * (float)Geo.RinD;
+      float expand = maxErrorDeg * (float)(Math.PI / 180.0);
       var toleranceRect = RectangleF.Inflate(feasibleRect, expand, expand);
 
       var allCandidates = new List<Bearing>();
@@ -41,7 +41,7 @@ namespace SkyRoof
       foreach (var node in flippedCandidates)
         foreach (var k in new[] { -2, -1, 0, 1 })
         {
-          double azu = node.Az + Geo.TwoPi * k;
+          double azu = node.Az + (2 * Math.PI) * k;
           var newNode = new Bearing(azu, node.El).Clamp(feasibleRect);
           allCandidates.Add(newNode);
 
@@ -64,7 +64,7 @@ namespace SkyRoof
 
     private void InterpolateHighElevationSegments()
     {
-      double highElevationThreshold = (90 - 2 * maxErrorDeg) * Geo.RinD;
+      double highElevationThreshold = (90 - 2 * maxErrorDeg) * (Math.PI / 180.0);
       double rotationTimeTolerance = 0.01; // Tolerance for considering rotation times as equal
 
       List<(int start, int end)> highElevationSegments = FindHighElevationSegments(highElevationThreshold);
