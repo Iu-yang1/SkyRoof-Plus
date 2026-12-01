@@ -94,6 +94,10 @@ namespace SkyRoof
       return !(b1 == b2);
     }
 
+    public override bool Equals(object? obj) => obj is Bearing other && this == other;
+
+    public override int GetHashCode() => HashCode.Combine(Az, El);
+
     public override string ToString()
     {
       return $"Az: {AzDeg:F1}°, El: {ElDeg:F1}°";
