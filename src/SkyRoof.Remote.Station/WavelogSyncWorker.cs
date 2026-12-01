@@ -5,6 +5,18 @@ namespace SkyRoof.Remote.Station;
 // Opt-in schedule; manual and scheduled synchronization share the same gate.
 internal sealed class WavelogSyncWorker(StationLogbookService logbook, ILogger<WavelogSyncWorker> logger) : BackgroundService
 {
+    private async Task ReconcileHistoryAsync(CancellationToken token)
+    {
+        foreach (var profile in WavelogSettings.LoadAll())
+        {
+            var result = await logbook.RunReconcileBatchAsync(new SkyRoof.Remote.Ipc.ExternalBatchRequest
+            { ProfileId = profile.Profile, Limit = 10 }, token);
+            foreach (var row in result.Entries.Where(r => r.Error.Length > 0 || r.Result?.State is "conflict" or "remote-missing"))
+                logger.LogWarning("Wavelog reconciliation requires review: {Id}, {State}, {Error}",
+                    row.LocalId, row.Result?.State, row.Error);
+        }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!int.TryParse(Environment.GetEnvironmentVariable("SKYROOF_WAVELOG_SYNC_SECONDS"), out int seconds) || seconds <= 0)
@@ -15,6 +27,8 @@ internal sealed class WavelogSyncWorker(StationLogbookService logbook, ILogger<W
             try
             {
                 var result = await logbook.RunExternalAsync(stoppingToken);
+                if (Environment.GetEnvironmentVariable("SKYROOF_WAVELOG_RECONCILE") == "1")
+                    await ReconcileHistoryAsync(stoppingToken);
                 logger.LogInformation("Wavelog sync: pulled {Pulled}, matched {Matched}, pushed {Pushed}, more {More}",
                     result.Pulled, result.Matched, result.Pushed, result.HasMore);
             }

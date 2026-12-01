@@ -71,6 +71,7 @@ internal interface IStationClient : IDisposable
     Task<AutoQsoEvents> AutoQsoJobEventsAsync(string jobId, long after, CancellationToken token);
     Task<AutoQsoStatus> StopAutoQsoJobAsync(string jobId, CancellationToken token);
     Task<QsoImportResult> ImportAdifDocumentAsync(QsoImportRequest request, CancellationToken token);
+    Task<ExternalBatchResult> ReconcileBatchAsync(ExternalBatchRequest request, CancellationToken token);
     Task<ExternalReconcileResult> ReconcileExternalAsync(ExternalReconcileRequest request, CancellationToken token);
     Task<ExternalLogSyncResult> SyncExternalLogAsync(CancellationToken token);
     Task<QsoSyncResult> SyncQsoAsync(QsoSyncRequest request, CancellationToken token);

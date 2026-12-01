@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { stationApi } from './stationApi';
+import { WavelogBatchPanel } from './WavelogBatchPanel';
 
 type Result = { remoteId?: string; state: string; detail?: string; localDeleted?: boolean; remoteMissing?: boolean;
   differences?: { field: string; localValue?: string; remoteValue?: string; conflict?: boolean }[] };
@@ -27,6 +28,7 @@ export function WavelogReconcilePanel({ selectedId, busy, onRun, onRefresh }: Pr
     {(['preview', 'merge', 'local', 'remote'] as const).map((resolution, i) =>
       <button key={resolution} disabled={busy || !localId.trim()} onClick={() => void onRun(() => reconcile(resolution))}>
         {['PREVIEW', 'MERGE NON-CONFLICTING', 'PREFER STATION', 'PREFER WAVELOG'][i]}</button>)}
+    <WavelogBatchPanel profile={Number(profile)} busy={busy} onRun={onRun} onRefresh={onRefresh} />
     <small>Preview does not write. Prefer actions explicitly choose a side; deletion may affect either log. Keep the Station ID to reconcile deleted records.</small>
     {result && <div role="status"><p>{result.state} · {result.detail}</p>
       <table><thead><tr><th>Field</th><th>Station</th><th>Wavelog</th><th>Conflict</th></tr></thead>

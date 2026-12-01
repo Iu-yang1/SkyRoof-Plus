@@ -12,11 +12,27 @@ internal sealed partial class StationIpcForm
     {
         fields.Controls.Add(Row("Wavelog profile", reconcileProfile, "Station QSO ID", reconcileLocal,
             ActionButton("USE SELECTED", () => { reconcileLocal.Text = SelectedQso().Id; return Task.CompletedTask; })));
+        fields.Controls.Add(Row(ActionButton("PREVIEW HISTORY PAGE", () => BatchReconcileAsync(true)), ActionButton("MERGE HISTORY PAGE", () => BatchReconcileAsync(false))));
         fields.Controls.Add(Row("Remote ID (optional)", reconcileRemote,
             ActionButton("PREVIEW", () => ReconcileAsync("preview")),
             ActionButton("MERGE", () => ReconcileAsync("merge")),
             ActionButton("PREFER STATION", () => ReconcileAsync("local")),
             ActionButton("PREFER WAVELOG", () => ReconcileAsync("remote"))));
+    }
+
+    private async Task BatchReconcileAsync(bool preview)
+    {
+        if (qsoBusy) return;
+        qsoBusy = true;
+        try
+        {
+            var reply = await client.ReconcileBatchAsync(new ExternalBatchRequest { ProfileId = (int)reconcileProfile.Value, Limit = 10, Preview = preview }, lifetime.Token);
+            string rows = string.Join(Environment.NewLine, reply.Entries.Select(e => $"{e.LocalId} · {e.Result?.State} · {e.Error}"));
+            qsoStatus.Text = $"{reply.Entries.Count} reviewed · {(reply.HasMore ? "more" : "cycle complete")}";
+            if (!IsDisposed) MessageBox.Show(this, qsoStatus.Text + Environment.NewLine + rows, "Wavelog history");
+        }
+        finally { qsoBusy = false; }
+        if (!preview) await QueryQsoAsync(true);
     }
 
     private async Task ReconcileAsync(string resolution)

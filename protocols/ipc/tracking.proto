@@ -346,6 +346,7 @@ service StationLogbook {
   rpc ImportAdif(QsoImportRequest) returns (QsoImportResult);
   rpc SyncExternal(ExternalLogSyncRequest) returns (ExternalLogSyncResult);
   rpc ReconcileExternal(ExternalReconcileRequest) returns (ExternalReconcileResult);
+  rpc ReconcileBatch(ExternalBatchRequest) returns (ExternalBatchResult);
 }
 message QsoRecord {
   string id = 1;
@@ -394,6 +395,21 @@ message ExternalReconcileRequest {
   string local_id = 2;
   int64 remote_id = 3; // zero: use persisted link or unique contact match
   string resolution = 4; // preview, merge, local, remote
+}
+message ExternalBatchRequest {
+  int32 profile_id = 1;
+  int32 limit = 2;
+  bool preview = 3;
+}
+message ExternalBatchEntry {
+  string local_id = 1;
+  ExternalReconcileResult result = 2;
+  string error = 3;
+}
+message ExternalBatchResult {
+  repeated ExternalBatchEntry entries = 1;
+  bool has_more = 2;
+  int64 cursor = 3;
 }
 message ExternalFieldDifference {
   string field = 1;

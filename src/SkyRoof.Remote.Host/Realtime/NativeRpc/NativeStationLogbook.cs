@@ -8,6 +8,9 @@ public sealed class NativeStationLogbook(StationDeviceBridge bridge) : StationLo
 {
     private StationLogbook.StationLogbookClient Client => new(bridge.NativeChannel);
     [Authorize(Roles = "Operator,Administrator")]
+    public override Task<ExternalBatchResult> ReconcileBatch(ExternalBatchRequest request, ServerCallContext context) =>
+        Client.ReconcileBatchAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+    [Authorize(Roles = "Operator,Administrator")]
     public override Task<ExternalReconcileResult> ReconcileExternal(ExternalReconcileRequest request, ServerCallContext context) =>
         Client.ReconcileExternalAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
     [Authorize(Roles = "Operator,Administrator")]

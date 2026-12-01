@@ -10,6 +10,31 @@ internal sealed record LocalQsoSnapshot(QsoRecord Record, bool Deleted);
 
 internal sealed partial class StationLogbookStore
 {
+    internal List<(long Revision, string Id)> ReconcilePage(string peer, long after, int limit)
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT q.revision,q.id FROM qso q JOIN external_delivered d ON d.qso_id=q.id
+            WHERE d.peer=$peer AND q.revision>$after ORDER BY q.revision LIMIT $limit
+            """;
+        cmd.Parameters.AddWithValue("$peer", peer);
+        cmd.Parameters.AddWithValue("$after", after);
+        cmd.Parameters.AddWithValue("$limit", limit);
+        using var reader = cmd.ExecuteReader();
+        var result = new List<(long,string)>();
+        while (reader.Read()) result.Add((reader.GetInt64(0), reader.GetString(1)));
+        return result;
+    }
+
+    internal void SaveReconcileCursor(string key, long revision)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        SetExternalCursor(db, tx, key, revision);
+        tx.Commit();
+    }
+
     internal LocalQsoSnapshot ReadSnapshot(string id)
     {
         using var db = Open();

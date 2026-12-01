@@ -15,6 +15,8 @@ internal sealed partial class StationIpcClient
         Logbook.ExportAsync(request, deadline: DateTime.UtcNow.AddSeconds(30), cancellationToken: token).ResponseAsync;
     public Task<QsoImportResult> ImportAdifDocumentAsync(QsoImportRequest request, CancellationToken token) =>
         Logbook.ImportAdifAsync(request, deadline: DateTime.UtcNow.AddSeconds(60), cancellationToken: token).ResponseAsync;
+    public Task<ExternalBatchResult> ReconcileBatchAsync(ExternalBatchRequest request, CancellationToken token) =>
+        Logbook.ReconcileBatchAsync(request, deadline: DateTime.UtcNow.AddMinutes(5), cancellationToken: token).ResponseAsync;
     public Task<ExternalReconcileResult> ReconcileExternalAsync(ExternalReconcileRequest request, CancellationToken token) =>
         Logbook.ReconcileExternalAsync(request, deadline: DateTime.UtcNow.AddMinutes(2), cancellationToken: token).ResponseAsync;
     public Task<ExternalLogSyncResult> SyncExternalLogAsync(CancellationToken token) =>

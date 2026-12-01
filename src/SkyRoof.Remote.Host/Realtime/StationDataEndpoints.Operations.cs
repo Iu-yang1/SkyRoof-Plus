@@ -11,6 +11,10 @@ internal static partial class StationDataEndpoints
         MapAfc(group);
         MapSchedule(group);
         MapGroups(group);
+        group.MapPost("/logbook/reconcile-batch", (HttpContext c, StationDeviceBridge b) =>
+            PostAsync<ExternalBatchRequest>(c, true, async (r, t) =>
+                await new StationLogbook.StationLogbookClient(b.NativeChannel).ReconcileBatchAsync(r,
+                    deadline: DateTime.UtcNow.AddMinutes(5), cancellationToken: t)));
         group.MapPost("/logbook/reconcile", (HttpContext c, StationDeviceBridge b) =>
             PostAsync<ExternalReconcileRequest>(c, true, async (r, t) =>
                 await new StationLogbook.StationLogbookClient(b.NativeChannel).ReconcileExternalAsync(r,
