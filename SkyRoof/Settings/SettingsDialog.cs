@@ -794,18 +794,18 @@ namespace SkyRoof
     {
       if (ChangedFields.Contains("SkyRoof.UserSettings.Square") ||
           ChangedFields.Contains("SkyRoof.UserSettings.Altitude"))
-        ctx.MainForm.SetLocation();
+        ctx.Presentation.SetLocation();
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.OutputStreamSettings.")))
-        ctx.MainForm.ApplyOutputStreamSettings();
+        ctx.Presentation.ApplyOutputStreamSettings();
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.IF.IfAfSettings.")))
-        ctx.MainForm.ApplyIfAfSettings();
+        ctx.Presentation.ApplyIfAfSettings();
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.KissServerSettings.")))
-        ctx.MainForm.ApplyKissServerSettings();
+        ctx.Presentation.ApplyKissServerSettings();
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.AudioSettings.")))
-        ctx.MainForm.ApplyAudioSettings();
+        ctx.Presentation.ApplyAudioSettings();
 
       if (ChangedFields.Exists(s =>
             s is "SkyRoof.TelemetrySettings.InputSource"
@@ -819,7 +819,7 @@ namespace SkyRoof
             s.StartsWith("SkyRoof.CwConsoleSettings.")))
       {
         ctx.CwAudio?.ApplySettings();
-        ctx.MainForm.UpdateCwConsoleMenuText();
+        ctx.Presentation.UpdateCwConsoleMenuText();
 
         if (ctx.CwTransmit != null)
         {
@@ -852,7 +852,7 @@ namespace SkyRoof
         ChangedFields.Exists(s => s.StartsWith("SkyRoof.EmbeddedSkyCatSettings.")))
       {
         ctx.CatControl.ApplySettings();
-        ctx.MainForm.ShowCatStatus();
+        ctx.Presentation.ShowCatStatus();
       }
 
       // HardwareModel selects an operator UI only. Do not disconnect a
@@ -862,7 +862,7 @@ namespace SkyRoof
             s != "SkyRoof.RotatorSettings.HardwareModel"))
         ctx.RotatorControl.ApplySettings(true);
       else if (ChangedFields.Contains("SkyRoof.RotatorSettings.HardwareModel"))
-        ctx.MainForm.ShowRotatorStatus();
+        ctx.Presentation.ShowRotatorStatus();
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.WaterfallSettings.")))
         ctx.WaterfallPanel?.ApplySettings();
@@ -890,7 +890,7 @@ namespace SkyRoof
         else
           ctx.DirectLanMediaOwner?.ApplyCurrentSettings(
             lanAudioChange == IcomLanSettingsAction.RestartWindowsEndpoints);
-        ctx.MainForm.UpdateIcomDirectLanMeterBar();
+        ctx.Presentation.UpdateIcomDirectLanMeterBar();
       }
 
       if (ChangedFields.Exists(
@@ -975,7 +975,7 @@ namespace SkyRoof
         else
         {
           ctx.GroupViewPanel?.ShowAmsatStatuses();
-          ctx.MainForm.ShowSatDataStatus();
+          ctx.Presentation.ShowSatDataStatus();
         }
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.QsoEntrySettings.")))

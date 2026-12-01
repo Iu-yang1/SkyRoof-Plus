@@ -304,7 +304,7 @@ namespace SkyRoof
       {
         using var dialog = new ParkPositionDialog(context,
           widget.GetManualActualBearing());
-        dialog.ShowDialog(context.MainForm);
+        dialog.ShowDialog(context.Presentation.Owner);
       }
     }
 

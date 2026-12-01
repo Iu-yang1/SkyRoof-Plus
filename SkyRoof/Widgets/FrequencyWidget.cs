@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -193,7 +193,7 @@ namespace SkyRoof
         AfcWindow = new AfcControlForm(ctx, this);
         AfcWindow.FormClosed += (_, _) => AfcWindow = null;
       }
-      if (!AfcWindow.Visible) AfcWindow.Show(ctx.MainForm);
+      if (!AfcWindow.Visible) AfcWindow.Show(ctx.Presentation.Owner);
       else AfcWindow.Activate();
     }
 
@@ -221,7 +221,7 @@ namespace SkyRoof
         if (AfcWindow == null || AfcWindow.IsDisposed)
         {
           AfcWindow = new AfcControlForm(ctx, this);
-          AfcWindow.Owner = ctx.MainForm; // Close hidden IF capture with the app.
+          AfcWindow.Owner = ctx.Presentation.Owner; // Close hidden IF capture with the app.
           AfcWindow.FormClosed += (_, _) => AfcWindow = null;
           _ = AfcWindow.Handle;
         }
@@ -703,7 +703,7 @@ namespace SkyRoof
       // refresh the LED labels so the yellow "no matching CAT band" state tracks the active RF
       var transverter = ctx.Settings.Transverter;
       if (transverter.RxCatOffsetEnabled || transverter.TxCatOffsetEnabled)
-        ctx.MainForm?.ShowCatStatus();
+        ctx.Presentation?.ShowCatStatus();
     }
 
     private long QuantizeCatHz(double frequencyHz) =>

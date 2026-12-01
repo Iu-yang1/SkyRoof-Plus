@@ -1,4 +1,4 @@
-﻿using SkyRoof;
+using SkyRoof;
 using VE3NEA;
 using Serilog;
 using System.Threading.Tasks;
@@ -78,7 +78,7 @@ namespace SkyRoof
         generation,(old as RotatorEngineSubprocess)?.WorkerPid);
       workerShutdownChain=ShutdownPreviousAsync(workerShutdownChain,old);
       _=StartAfterShutdownAsync(generation,track,workerShutdownChain);
-      ctx.MainForm.ShowRotatorStatus();
+      ctx.Presentation.ShowRotatorStatus();
     }
 
     private static async Task ShutdownPreviousAsync(Task predecessor,IRotatorEngine? old)
@@ -127,7 +127,7 @@ namespace SkyRoof
       finally
       {
         if(generation==workerGeneration && !IsDisposed)
-          ctx.MainForm.ShowRotatorStatus();
+          ctx.Presentation.ShowRotatorStatus();
       }
     }
 
@@ -157,7 +157,7 @@ namespace SkyRoof
       ResetUi();
       Advance();
       // show black LED if no satellite
-      ctx.MainForm.ShowRotatorStatus();
+      ctx.Presentation.ShowRotatorStatus();
 
       UpdatePathOptimizerForm();
       toolTip1.SetToolTip(
@@ -260,7 +260,7 @@ namespace SkyRoof
       RotateTo(Path?.GetNextAntennaBearing());
       BearingToUi();
       UpdatePathOptimizerForm();
-      ctx.MainForm.ShowRotatorStatus();
+      ctx.Presentation.ShowRotatorStatus();
       toolTip1.SetToolTip(TrackCheckbox, $"Auto track {pass.Satellite.name} orbit {pass.OrbitNumber}");
     }
 
@@ -647,7 +647,7 @@ namespace SkyRoof
       if (e.Button != MouseButtons.Right)
         return;
 
-      ctx?.MainForm?.ShowRotatorManualControl(
+      ctx?.Presentation?.ShowRotatorManualControl(
         Cursor.Position);
     }
 
@@ -693,7 +693,7 @@ namespace SkyRoof
       // update color
       BearingToUi();
 
-      ctx.MainForm.ShowRotatorStatus();
+      ctx.Presentation.ShowRotatorStatus();
     }
 
     private void StopBtn_Click(object sender, EventArgs e)
@@ -785,8 +785,8 @@ namespace SkyRoof
     {
       if (!ReferenceEquals(sender, engine) || IsDisposed) return;
       StopRotation();
-      ctx.MainForm.ShowRotatorStatus();
-      MessageBox.Show(ctx.MainForm,
+      ctx.Presentation.ShowRotatorStatus();
+      MessageBox.Show(ctx.Presentation.Owner,
         $"Rotator reported an unexpected angle jump (Az {e.AzimuthJumpDeg:F1}°, El {e.ElevationJumpDeg:F1}°).\n\n" +
         $"Previous: {e.Previous}\nReported: {e.Reported}\n\n" +
         (e.StopAcknowledged
@@ -803,7 +803,7 @@ namespace SkyRoof
       // ant bearing color
       BearingToUi();
 
-      ctx.MainForm.ShowRotatorStatus();
+      ctx.Presentation.ShowRotatorStatus();
     }
 
     private void Engine_BearingChanged(object? sender, EventArgs e)

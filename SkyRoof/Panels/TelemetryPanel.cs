@@ -626,7 +626,7 @@ namespace SkyRoof
       TelemetryRegistry = new TelemetryRegistry(path);
 
       ctx.TelemetryPanel = this;
-      ctx.MainForm.TelemetryMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Telemetry, true);
 
       SatnogsUploader = new SatnogsUploader(ctx);
 
@@ -705,7 +705,7 @@ namespace SkyRoof
       telemetryUi?.Close();
       Interlocked.Increment(ref audioConfigurationGeneration);
       ctx.TelemetryPanel = null;
-      ctx.MainForm.TelemetryMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Telemetry, false);
       ctx.Settings.Telemetry.SplitterDistance = splitContainer1.SplitterDistance;
 
       // Unsubscribe the live IF/AF/capture ingress before disposing the decoder.
