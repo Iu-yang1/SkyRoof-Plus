@@ -15,14 +15,14 @@ internal sealed partial class RemoteCameraDialog
 
     private async Task SnapshotAsync()
     {
-        if (snapshotPending || profiles.SelectedItem is not DesktopCameraProfile profile) return;
+        if (videoSource is not null || snapshotPending || profiles.SelectedItem is not DesktopCameraProfile profile) return;
         snapshotPending = true;
         int generation = profileGeneration;
         try
         {
             using var timeout = TimeoutSource();
             var bytes = await camera.SnapshotAsync(profile, timeout.Token);
-            if (IsDisposed || generation != profileGeneration) return;
+            if (IsDisposed || generation != profileGeneration || videoSource is not null) return;
             using var stream = new MemoryStream(bytes);
             using var image = Image.FromStream(stream);
             var bitmap = new Bitmap(image);

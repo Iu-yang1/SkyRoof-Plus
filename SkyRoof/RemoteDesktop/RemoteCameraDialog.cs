@@ -28,12 +28,20 @@ internal sealed partial class RemoteCameraDialog : Form
         var snapshots = new FlowLayoutPanel { AutoSize = true };
         snapshots.Controls.AddRange([ButtonFor("SNAPSHOT", SnapshotAsync), live]);
         layout.Controls.Add(snapshots);
+        var playback = new FlowLayoutPanel { AutoSize = true };
+        playback.Controls.AddRange([ButtonFor("PLAY VIDEO", PlayVideoAsync), ButtonFor("STOP VIDEO", StopVideoAsync), mpvPath]);
+        layout.Controls.Add(playback);
         layout.Controls.Add(BuildPtzRow());
         layout.Controls.Add(status);
         layout.Controls.Add(picture);
+        layout.Controls.Add(videoSurface);
         Controls.Add(layout);
-        profiles.SelectedIndexChanged += (_, _) => { profileGeneration++; ClearPicture(); };
-        live.CheckedChanged += (_, _) => refresh.Enabled = live.Checked;
+        profiles.SelectedIndexChanged += (_, _) => { profileGeneration++; videoSource?.Cancel(); ClearPicture(); };
+        live.CheckedChanged += (_, _) =>
+        {
+            if (live.Checked) videoSource?.Cancel();
+            refresh.Enabled = live.Checked;
+        };
         refresh.Tick += async (_, _) => await RunAsync(SnapshotAsync);
         FormClosing += (_, _) => { refresh.Stop(); lifetime.Cancel(); };
     }
@@ -49,7 +57,8 @@ internal sealed partial class RemoteCameraDialog : Form
     {
         try { await action(); }
         catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException or
-            System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+            System.Text.Json.JsonException or ArgumentException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or NotSupportedException)
         { if (!IsDisposed) status.Text = error.Message; }
     }
 

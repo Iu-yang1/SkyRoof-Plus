@@ -28,6 +28,20 @@ internal sealed class DesktopCameraClient(HttpClient http)
         http.GetByteArrayAsync(Root + "snapshot?profile=" + Uri.EscapeDataString(profile.Token) +
             "&media2=" + (profile.Media2 ? "true" : "false"), token);
 
+    internal async Task<HttpResponseMessage> OpenVideoAsync(DesktopCameraProfile profile, CancellationToken token)
+    {
+        var reply = await http.GetAsync(Root + "video?profile=" + Uri.EscapeDataString(profile.Token) +
+            "&media2=" + (profile.Media2 ? "true" : "false"), HttpCompletionOption.ResponseHeadersRead, token);
+        try
+        {
+            reply.EnsureSuccessStatusCode();
+            if (reply.Content.Headers.ContentType?.MediaType != "video/mp4")
+                throw new InvalidDataException("Station did not return an MP4 camera stream.");
+            return reply;
+        }
+        catch { reply.Dispose(); throw; }
+    }
+
     internal Task MoveAsync(string profile, double pan, double tilt, double zoom, CancellationToken token) =>
         CommandAsync("relative", new { profile, pan, tilt, zoom }, token);
 

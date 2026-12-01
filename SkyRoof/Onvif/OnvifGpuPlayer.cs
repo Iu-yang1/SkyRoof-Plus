@@ -19,16 +19,31 @@ namespace SkyRoof
     private StreamWriter? writer;
     private readonly SemaphoreSlim ioGate = new(1, 1);
     private CancellationTokenSource? monitorCancel;
+    private CancellationTokenSource? inputCancel;
+    internal Task? InputCompletion { get; private set; }
     private int nextRequestId;
     internal event Action<string>? PlaybackFailed;
 
     internal async Task StartAsync(string executable, IntPtr hwnd,
       Uri rtsp, string username, string password, CancellationToken cancel)
     {
-      Stop();
       if (rtsp.Scheme is not ("rtsp" or "rtsps"))
         throw new ArgumentException("Only ONVIF RTSP stream URIs are supported.");
+      Uri playUri = rtsp;
+      if (!string.IsNullOrWhiteSpace(username) && string.IsNullOrEmpty(rtsp.UserInfo))
+        playUri = new UriBuilder(rtsp) { UserName = username, Password = password }.Uri;
+      await StartCoreAsync(executable, hwnd, playUri.AbsoluteUri, null, cancel);
+    }
 
+    // The authenticated HTTP client owns the input stream. mpv sees only
+    // fragmented MP4 bytes through stdin, never the Host bearer or RTSP URL.
+    internal Task StartStreamAsync(string executable, IntPtr hwnd, Stream input,
+      CancellationToken cancel) => StartCoreAsync(executable, hwnd, "-", input, cancel);
+
+    private async Task StartCoreAsync(string executable, IntPtr hwnd, string source,
+      Stream? input, CancellationToken cancel)
+    {
+      Stop();
       string pipeName = "skyroof-onvif-" + Guid.NewGuid().ToString("N");
       uint windowHandle = unchecked((uint)hwnd.ToInt64());
       var args = BuildHardwareOnlyArguments(windowHandle, pipeName);
@@ -37,7 +52,8 @@ namespace SkyRoof
       {
         UseShellExecute = false,
         CreateNoWindow = true,
-        WindowStyle = ProcessWindowStyle.Hidden
+        WindowStyle = ProcessWindowStyle.Hidden,
+        RedirectStandardInput = input != null
       };
       foreach (string arg in args) info.ArgumentList.Add(arg);
 
@@ -52,16 +68,18 @@ namespace SkyRoof
         writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true)
         { AutoFlush = true };
 
-        // Never put credentials in process arguments, logs or user-visible errors.
-        Uri playUri = rtsp;
-        if (!string.IsNullOrWhiteSpace(username) &&
-            string.IsNullOrEmpty(rtsp.UserInfo))
+        if (input != null)
         {
-          var builder = new UriBuilder(rtsp) { UserName = username, Password = password };
-          playUri = builder.Uri;
+          inputCancel = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+          InputCompletion = PumpInputAsync(input, process.StandardInput.BaseStream, inputCancel.Token);
+          // Observe a fault even if playback initialization fails before the UI
+          // can await InputCompletion; the original task retains its exception.
+          _ = InputCompletion.ContinueWith(task => Serilog.Log.Warning(
+            "Camera media pipe failed ({Type})", task.Exception?.GetBaseException().GetType().Name),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         }
 
-        await CommandAsync(new object[] { "loadfile", playUri.AbsoluteUri, "replace" }, cancel);
+        await CommandAsync(new object[] { "loadfile", source, "replace" }, cancel);
         // mpv may choose software decoding during initial codec negotiation even
         // when --hwdec is set. Require positive live D3D11VA readback.
         bool verified = false;
@@ -91,6 +109,12 @@ namespace SkyRoof
         Stop();
         throw;
       }
+    }
+
+    private static async Task PumpInputAsync(Stream input, Stream output, CancellationToken cancel)
+    {
+      try { await input.CopyToAsync(output, 65536, cancel).ConfigureAwait(false); }
+      finally { await output.DisposeAsync().ConfigureAwait(false); }
     }
 
     internal static string[] BuildHardwareOnlyArguments(uint windowHandle, string pipeName)
@@ -192,6 +216,10 @@ namespace SkyRoof
 
     internal void Stop()
     {
+      inputCancel?.Cancel();
+      inputCancel?.Dispose();
+      inputCancel = null;
+      InputCompletion = null;
       monitorCancel?.Cancel();
       monitorCancel?.Dispose();
       monitorCancel = null;
