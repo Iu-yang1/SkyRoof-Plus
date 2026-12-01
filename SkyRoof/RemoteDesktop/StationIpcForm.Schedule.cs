@@ -26,7 +26,7 @@ internal sealed partial class StationIpcForm
         if (plannedTracking is null || passList.SelectedItems.Count != 1 ||
             passList.SelectedItems[0].Tag is not PassWindow pass)
             throw new InvalidOperationException("Plan and select a pass first.");
-        draftSchedule.Passes.Add(new ScheduledPass
+        draftSchedule.Passes.Add(new SkyRoof.Remote.Ipc.ScheduledPass
         {
             Id = Guid.NewGuid().ToString("N"), Label = plannedTracking.CatalogSatelliteId.Length > 0 ?
                 plannedTracking.CatalogSatelliteId : plannedTracking.CelestialTarget,

@@ -6,9 +6,10 @@ namespace SkyRoof.Remote.Station;
 internal sealed partial class WavelogReconciler
 {
     private async Task<ExternalReconcileResult> MergeAsync(QsoRecord local, JsonElement remote,
-        Dictionary<string,string> fields, ExternalQsoLink? link, string resolution,
+        ExternalQsoLink? link, string resolution,
         ExternalReconcileResult result, CancellationToken token)
     {
+        var fields = WavelogFields.Remote(remote);
         var own = WavelogFields.Local(local);
         var differences = ExternalFieldMerge.Differences(own, fields, link?.Baseline);
         result.Differences.AddRange(differences);

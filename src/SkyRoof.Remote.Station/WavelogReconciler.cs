@@ -25,7 +25,7 @@ internal sealed partial class WavelogReconciler(StationLogbookStore store, Wavel
             throw new InvalidDataException("Remote QSO identity/profile does not match.");
         var fields = WavelogFields.Remote(remote.Value);
         if (snapshot.Deleted) return await HandleDeletedAsync(snapshot, link, fields, resolution, result, token);
-        return await MergeAsync(local, remote.Value, fields, link, resolution, result, token);
+        return await MergeAsync(local, remote.Value, link, resolution, result, token);
     }
 
     private ExternalReconcileResult HandleMissing(LocalQsoSnapshot local, ExternalQsoLink? link,
