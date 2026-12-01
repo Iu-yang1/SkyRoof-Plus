@@ -28,7 +28,7 @@ Remote V1.7 独立采用 `remote-v1.7-rc.N` 标签，不改变 SkyRoof 主程序
 | SkyRoof-Remote-V1-development-win-x64.zip | 原始服务端部署包 |
 | SHA256SUMS.txt | 发布文件完整性校验 |
 
-安装器目前未做 Authenticode 签名。真实设备、射频、机械旋转器与公网连接需操作员实机验收。此流程只发布 RC，不等同全部原 MainForm 功能已经迁移。
+安装器目前未做 Authenticode 签名。真实设备、射频、机械旋转器的实机验证单独记录。经用户确认，本次不要求长时间运行或公网弱网专项验收；保留构建及短时功能回归。此流程只发布 RC，不等同全部原 MainForm 功能已经迁移。
 
 ## 回滚
 

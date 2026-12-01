@@ -19,7 +19,7 @@ public sealed partial class StationDeviceService
             await ReleaseTimedTxAsync(tx.Command);
             tx.Scheduler.Complete(tx.Job.Id);
             return new() { JobId = tx.Job.Id.ToString("N"), State = "completed",
-                ActualFirstPacketUtcNanoseconds = first, SourceSamples = tx.Job.SampleCount };
+                ActualFirstPacketUtcNanoseconds = first, SourceSamples = tx.Job.SampleCount, PlaybackBackend = "native-icom-lan" };
         }
         finally
         {

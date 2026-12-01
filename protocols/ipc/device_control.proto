@@ -99,6 +99,8 @@ message TimedTxReceipt {
   string state = 2;
   int64 actual_first_packet_utc_nanoseconds = 3;
   int64 source_samples = 4;
+  string playback_backend = 5;
+  int64 playback_started_utc_nanoseconds = 6; // local host Play() request, not measured RF
 }
 
 message CwStatusRequest {}

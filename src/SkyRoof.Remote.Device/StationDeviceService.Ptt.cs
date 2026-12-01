@@ -18,6 +18,13 @@ public sealed partial class StationDeviceService
             return ("duplicate", false);
         if (digital && (_digitalPaused || _owner is not null)) return ("digital-busy", false);
 
+        if (!digital && _localWaveform is not null && _owner is { } localOwner && localOwner.TransactionId == _timedTransaction)
+        {
+            var release = new DeviceCommand { TransactionId = localOwner.TransactionId, SessionId = localOwner.SessionId };
+            if ((await EndAsync(release, true, token)).Changed) ++_revision;
+            _digitalPaused = true;
+        }
+
         var requestedHz = command.FrequencyHz > 0 ? command.FrequencyHz : _txHz;
         var requestedMode = command.Mode.Length > 0 ? command.Mode : _txMode;
         var requestedSource = command.AudioSource.Length > 0 ? command.AudioSource
@@ -81,6 +88,7 @@ public sealed partial class StationDeviceService
         if (current is null || current.TransactionId != command.TransactionId ||
             current.SessionId != command.SessionId || current.Digital != digital)
             return ("stale-release-ignored", false);
+        var audioError = StopLocalWaveformLocked();
         if (await cat.ReadPttAsync(token))
         {
             await cat.SetPttAsync(false, token);
@@ -90,6 +98,7 @@ public sealed partial class StationDeviceService
         journal.Clear();
         _owner = null;
         ++_epoch;
+        if (audioError is not null) throw new IOException("Local audio stop failed; PTT released.", audioError);
         return ("ptt-released", true);
     }
 
@@ -146,6 +155,7 @@ public sealed partial class StationDeviceService
         if (_cwActive is { } cw) await StopCwLockedAsync(cw);
         if (stoppedCw && _owner is null) return ("cw-stopped", true);
         if (_owner is null) return ("no-owned-transmission", false);
+        var audioError = StopLocalWaveformLocked();
         if (await cat.ReadPttAsync(token))
         {
             await cat.SetPttAsync(false, token);
@@ -155,6 +165,7 @@ public sealed partial class StationDeviceService
         journal.Clear();
         _owner = null;
         ++_epoch;
+        if (audioError is not null) throw new IOException("Local audio stop failed; PTT released.", audioError);
         return ("owned-ptt-released", true);
     }
 }

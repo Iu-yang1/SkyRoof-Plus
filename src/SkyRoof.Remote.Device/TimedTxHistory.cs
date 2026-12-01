@@ -26,7 +26,9 @@ internal static class TimedTxHistory
                     {
                         jobId = id, state, utc = DateTimeOffset.UtcNow,
                         actualFirstPacketUtcNanoseconds = receipt?.ActualFirstPacketUtcNanoseconds,
-                        sourceSamples = receipt?.SourceSamples
+                        sourceSamples = receipt?.SourceSamples,
+                        playbackBackend = receipt?.PlaybackBackend,
+                        playbackStartedUtcNanoseconds = receipt?.PlaybackStartedUtcNanoseconds
                     });
                     stream.Flush(true);
                 }

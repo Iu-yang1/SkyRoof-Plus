@@ -26,6 +26,8 @@ public sealed partial class StationDeviceService
                 cw.Stopped.TrySetResult();
             }
             if (_owner is null && !journal.Exists) return;
+            var audioError = StopLocalWaveformLocked();
+            if (audioError is not null) logger.LogWarning(audioError, "Local waveform stop on native session loss failed.");
             _owner = null;
             _digitalPaused = true;
             ++_epoch;

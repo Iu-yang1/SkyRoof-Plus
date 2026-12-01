@@ -20,6 +20,8 @@ public sealed partial class StationDeviceService
         string final = "failed";
         try
         {
+            if (request.StartWhenReady && LocalWaveformPlayback.Configured)
+                return await RunLocalWaveformAsync(request, LocalWaveformPlayback.Prepare, ct);
             prepared = await PrepareTimedTxAsync(request, ct);
             receipt = await ExecuteTimedTxAsync(prepared, ct);
             final = receipt.State;
@@ -34,7 +36,7 @@ public sealed partial class StationDeviceService
         catch (InvalidOperationException e) { throw new RpcException(new Status(StatusCode.FailedPrecondition, e.Message)); }
         catch (TimeoutException e)
         { throw new RpcException(new Status(StatusCode.DeadlineExceeded, e.Message)); }
-        catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException)
+        catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException or NAudio.MmException or System.Runtime.InteropServices.COMException)
         { throw FailedCat(e); }
         finally
         {
@@ -45,16 +47,7 @@ public sealed partial class StationDeviceService
 
     private async Task<PreparedTimedTx> PrepareTimedTxAsync(TimedTxRequest request, CancellationToken ct)
     {
-        if (!Guid.TryParse(request.JobId, out Guid id) || id == Guid.Empty ||
-            string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.AuthorizedPrincipal) ||
-            request.FrequencyHz <= 0 || string.IsNullOrWhiteSpace(request.Mode) ||
-            request.Pcm16.Length < 2 || request.Pcm16.Length % 2 != 0 ||
-            (request.StartWhenReady && request.TargetUtcNanoseconds != 0))
-            throw new ArgumentException("Invalid timed TX metadata or PCM.");
-        byte[] bytes = request.Pcm16.ToByteArray();
-        string hash = Convert.ToHexString(SHA256.HashData(bytes));
-        if (!hash.Equals(request.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Timed TX SHA-256 mismatch.");
+        var (id, bytes, hash) = ReadTimedWaveform(request);
         var scheduler = new TimedTxScheduler();
         TimedTxJob? job = request.StartWhenReady ? null : ArmWaveform(request, scheduler, id, bytes.Length / 2, hash);
         var native = cat as NativeIcomCatBackend;
@@ -66,6 +59,21 @@ public sealed partial class StationDeviceService
             TransactionId = id.ToString("N"), SessionId = request.SessionId,
             FrequencyHz = request.FrequencyHz, Mode = request.Mode, AudioSource = "LAN" };
         return new(job, scheduler, command, audio, waveform);
+    }
+
+    private static (Guid Id, byte[] Pcm, string Hash) ReadTimedWaveform(TimedTxRequest request)
+    {
+        if (!Guid.TryParse(request.JobId, out Guid id) || id == Guid.Empty ||
+            string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.AuthorizedPrincipal) ||
+            request.FrequencyHz <= 0 || string.IsNullOrWhiteSpace(request.Mode) ||
+            request.Pcm16.Length < 2 || request.Pcm16.Length % 2 != 0 ||
+            (request.StartWhenReady && request.TargetUtcNanoseconds != 0))
+            throw new ArgumentException("Invalid timed TX metadata or PCM.");
+        byte[] bytes = request.Pcm16.ToByteArray();
+        string hash = Convert.ToHexString(SHA256.HashData(bytes));
+        if (!hash.Equals(request.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Timed TX SHA-256 mismatch.");
+        return (id, bytes, hash);
     }
 
     private static TimedTxJob ArmWaveform(TimedTxRequest request, TimedTxScheduler scheduler,

@@ -6,6 +6,7 @@ using Grpc.Net.Client;
 using SkyRoof.Remote.Ipc;
 
 if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+await LocalWaveformChecks.RunAsync();
 await using var rig = new FakeRigctld();
 var pipe = "skyroof-real-device-" + Guid.NewGuid().ToString("N");
 var commandLine = new ProcessStartInfo("dotnet") { UseShellExecute = false };

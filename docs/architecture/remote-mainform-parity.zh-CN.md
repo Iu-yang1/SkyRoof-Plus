@@ -7,7 +7,7 @@
 | 主窗口布局 | 复用 DockPanel、UiSettings XML、稳定面板 ID、独立布局文件和缩放；原 MainForm 提供远控设置入口 | 独立模式设备启动、停止和媒体释放已迁入 LegacyStationRuntime；原 MainForm Context 和硬件调用尚未全部剥离；桌面布局保存恢复需实际 Windows 验证 |
 | 电台与频谱 | 远控工作台 CAT、频率/模式/PTT、音频、频谱和设备状态，Web 可重新打开面板 | 原生高性能 RF 绘制已复用；全部设备特定参数仍需迁移并逐项回归，真实硬件验收 |
 | 卫星与旋转器 | 共享 Station 轨道跟踪、方位/仰角、手动控制与停泊；站端过境任务队列、优先级、完成当前过境、最高实时仰角与可调迟滞策略、自动录音、可选重启恢复；桌面和 Web 队列入口 | 站端卫星组已支持共享 CRUD、乐观并发编辑、批量过境预测、最低峰值仰角筛选及生成队列；原 Timeline 图形布局、最高仰角选择复用 Standalone 决策函数、站端实时轨道计算；预跟踪/预选及录音模式仍需逐项对照 |
-| 数字模式 | 共享 Station 原生 FT4、FT8、Q65、MSK144、WSPR；独立任务；Web 离线 WAV 解码及 Q65 多时隙分析 | Native CW 支持 NewCW/DeepCW 选择与按关联 ID 对齐的实时通道快照；遥测字段、CRC、SNR/CFO、HEX 与媒体状态可读显示，保留原始 JSON；已接入原生遥测媒体历史浏览（使用已验证的 Host 会话）；实时渐进图像刷新已接入；Native SSTV 已接入 Station AF 流和原解码/图片 WAV 编码器，支持手动模式、AFC、图像预览与保存；原生图片发射使用封存 PCM 波形、Device 时钟启动和取消事务（当前仅 Native Icom LAN TX）；原 SSTV 工作台已切换为共享实现；其他站端 TX 音频后端仍需迁移 |
+| 数字模式 | 共享 Station 原生 FT4、FT8、Q65、MSK144、WSPR；独立任务；Web 离线 WAV 解码及 Q65 多时隙分析 | Native CW 支持 NewCW/DeepCW 选择与按关联 ID 对齐的实时通道快照；遥测字段、CRC、SNR/CFO、HEX 与媒体状态可读显示，保留原始 JSON；已接入原生遥测媒体历史浏览（使用已验证的 Host 会话）；实时渐进图像刷新已接入；Native SSTV 已接入 Station AF 流和原解码/图片 WAV 编码器，支持手动模式、AFC、图像预览与保存；原生图片发射使用封存 PCM 波形、Device 时钟启动和取消事务（Native Icom LAN TX 或站端 WASAPI）；原 SSTV 工作台已切换为共享实现；站端 WASAPI 使用显式设备配置；真实声卡与 CAT 组合仍需验收 |
 | 摄像头与 SDR | Web 已有摄像头和 SDR 操作入口；Native STATION SDR 接入相同 StationSdr gRPC，可查询状态、设置中心/信道频率、采样率、可选增益及启停 | Native 摄像头支持发现、profile、快照轮询、相对 PTZ、独立 STOP；Native 已接入原 mpv/D3D11VA 播放器连续视频，完整设备配置及实机等价验收尚待完成 |
 | 日志 | 共享 Station SQLite、ADIF 解析、事务导入、桌面旧 ADIF 目录迁移；Web 查询与 CAT 填充 | 已增加 SQLite 变更日志、墓碑、乐观并发编辑与双端编辑/QSL；旧 Logger DLL 无通用同步协议；历史对账支持手动分页及可选站端自动合并；冲突、删除与远端缺失需显式处理 |
 | Wavelog | API v2 按远端 ID 拉取新增 QSO，按本地 revision 推送，持久化双向游标与去重状态 | 新增稳定 ID 绑定、三方合并、PATCH/DELETE、按呼号和网格区分 profile；实际站点、多 profile 与 QRZ 账户仍需验收 |
@@ -61,10 +61,16 @@ RemoteClient 的启动登录不再要求在 AUTO QSO 重复填写同一 token；
 
 Native ONVIF 连续视频沿用 Standalone 的 mpv/D3D11VA 播放器；客户端经已认证的 Host HTTP 流读取 fMP4 并通过 stdin 传递媒体字节，RTSP 密码保留在站端、Bearer 不进入 mpv。保留快照/PTZ，选择 profile 或关闭工作台取消视频任务；需要客户端 mpv.exe 与可用 GPU 解码器，站端 FFmpeg 仅 remux。真实相机/GPU 连续播放仍需设备验证。
 
-Native RF scope 使用 Standalone 的 `IcomLanSpectrumView`、有界处理线程和 OpenGL 瀑布/GDI 回退；SRF1 已归一化上下边界还原 center/span 或 fixed 边界，保留 MAIN/SUB、原始幅值和失锁状态。AF 仍走独立 dB 绘图。频谱点击调谐经 Station 事务，RIT 依赖当前卫星 RadioLink；实际 CAT 频率覆盖层不虚构 RF 校准或转频器偏移。远控完整硬件 scope 速度/跨度控制尚未迁移。
+Native RF scope 使用 Standalone 的 `IcomLanSpectrumView`、有界处理线程和 OpenGL 瀑布/GDI 回退；SRF1 已归一化上下边界还原 center/span 或 fixed 边界，保留 MAIN/SUB、原始幅值和失锁状态。AF 仍走独立 dB 绘图。频谱点击调谐经 Station 事务，RIT 依赖当前卫星 RadioLink；实际 CAT 频率覆盖层不虚构 RF 校准或转频器偏移。Native 桌面 RADIO PARAMETERS 已接入 12 个类型化参数（含 scope 速度/跨度、参考电平、固定边界、RF gain），使用 Device 串行事务及读回验证；Web 尚未加入对应编辑入口。
 
 ## SSTV 共享工作台与 Standalone 媒体生命周期
 
 Native SSTV 入口使用原 `SstvConsolePanel`（43 模式、四页、图库、八层文字、模板、宏、离线 WAV、CW/FSK ID）。接收改由 Station AF 订阅；发射通过 `ISstvTransmitSession` 适配器上传已编码的 PCM，复用 Device 所有权事务。原 Standalone WASAPI/CAT 路径不变。共享 SQLite 保存明确确认的 QSO，保留图片文件名、SSTV 模式及 QTH 的 ADIF 扩展；图库/模板保存在客户端原数据目录，图片字节不自动同步到 Station。Station QSO 历史与导出按 SSTV 模式过滤，远端写入不产生第二份本地 JSONL 记录。实际硬件及长波形发射仍需验证。
 
 Standalone SDR/Slicer 创建、释放、AF/IQ 路由、回放分发已从 MainForm 转至 `LegacyStationRuntime.Media`；窗体保留绘图、设备标签和配置入口。尚未完全消除 Context 中面板引用，不能宣称所有 MainForm 窗口已统一。
+
+## 本次 RC 验收范围
+
+按用户确认，长时间连续运行与公网弱网专项测试不作为本次发布候选的门槛。保留现有短时功能、端到端、构建和质量检查，不删除相关测试或弱网恢复功能。
+
+Station Device 可设置 `SKYROOF_TX_AUDIO_ENDPOINT` 为实际 Windows 发射声卡 endpoint ID，`SKYROOF_TX_AUDIO_GAIN` 为 0–1 线性增益（默认 0.35）。显式配置时，仅 start_when_ready 波形走本地 WASAPI，原有 UTC 定时数字模式继续使用 Native Icom LAN。声卡预初始化后才申请 PTT，取消、停止及接管使用同一 Device 所有权事务；真实声卡输出与电台输入路由由台站配置，模拟测试不代表实际射频验证。
