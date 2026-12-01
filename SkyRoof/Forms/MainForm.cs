@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime;
 using NAudio.CoreAudioApi;
 using MathNet.Numerics;
@@ -90,7 +90,7 @@ namespace SkyRoof
       string.Equals(displayedGroupId, requestedGroupId, StringComparison.Ordinal);
     private long recentIfAfClips, recentIfAfOutputSamples;
     internal void ApplyEmbeddedSkyCatSettings() =>
-      EmbeddedSkyCat.Apply(ctx.Settings.Cat.Embedded);
+      legacyRuntime.ApplyEmbeddedSkyCatSettings();
     internal bool EmbeddedSkyCatRunning => EmbeddedSkyCat.IsRunning;
     private readonly ToolStripSeparator ThemeGitHubSeparator =
       new();
@@ -104,7 +104,7 @@ namespace SkyRoof
 
     public MainForm()
     {
-      legacyRuntime = new(ctx);
+      legacyRuntime = new(ctx.Runtime, CreateRuntimeBindings());
       InitializeComponent();
       ConfigureCwConsoleMenuItem();
       ConfigureSstvConsoleMenuItem();
@@ -162,16 +162,17 @@ namespace SkyRoof
       FrequencyWidget.AttachTransmitButton(PttHostPanel);
       GainWidget.ctx = ctx;
       Clock.ctx = ctx;
-      ctx.Announcer.ctx = ctx;
-      ctx.AutoSelector.ctx = ctx;
-      ctx.AutoSelector.Initialize();
-      ctx.CatControl.ctx = ctx;
+      ctx.Announcer.ctx = ctx.Runtime;
+      ctx.AutoSelector.ctx = ctx.Runtime;
+      ctx.AutoSelector.Initialize(CreateAutoSelectionBindings());
+      ctx.CatControl.ctx = ctx.Runtime;
+      ctx.CatControl.Bindings = CreateCatBindings();
       ctx.CatControl.IcomRfGainReadbackReceived +=
         GainWidget.ApplyRadioRfGainReadback;
       ctx.RotatorControl.ctx = ctx;
       SatellitePhotoWidget.ctx = ctx;
       ctx.AmsatStatusLoader.ctx = ctx;
-      ctx.UdpStreamSender.ctx = ctx;
+      ctx.UdpStreamSender.ctx = ctx.Runtime;
 
       var settingsLoadResult = ctx.Settings.LoadFromFile();
       UiLocalizationService.Apply(ctx.Settings.Ui.Language);

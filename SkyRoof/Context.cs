@@ -1,4 +1,4 @@
-﻿using MathNet.Numerics;
+using MathNet.Numerics;
 using VE3NEA;
 using SkyRoof.CW;
 using SkyRoof.IF;
@@ -12,14 +12,7 @@ namespace SkyRoof
     internal readonly Font AwesomeFont14 = FontAwesomeFactory.Create(14);
     internal readonly PaletteManager PaletteManager = new PaletteManager();
 
-    // data
-    public Settings Settings = new();
-    public SatnogsDb SatnogsDb;
-    public GroupSatellitePasses GroupPasses;
-    public HamSatellitePasses HamPasses;
-    public SdrSatellitePasses SdrPasses;
-    public AmsatStatusLoader AmsatStatusLoader = new();
-    public LoggerInterface LoggerInterface;
+    internal StationRuntimeState Runtime { get; } = new();
 
     // main form
     public MainForm MainForm;
@@ -49,25 +42,30 @@ namespace SkyRoof
     public TelemetryPanel? TelemetryPanel;
     public AutoSelectionPanel? AutoSelectionPanel;
 
-    // devices
-    public SoapySdrDevice? Sdr;
-    public Slicer? Slicer;
-    public CatControl CatControl = new();
-    internal PttHotkeyController? PttHotkey;
-    public CwAudioSourceController? CwAudio;
-    public IfAfService? IfAf;
-    internal IcomDirectLanMediaOwner? DirectLanMediaOwner;
-    public CwReceiveWorker? CwReceiveWorker;
-    public CwTransmitController? CwTransmit;
-
-    // soundcards
-    public readonly OutputSoundcard<float> SpeakerSoundcard = new();
-    public readonly OutputSoundcard<float> AudioVacSoundcard = new();
-    public readonly OutputSoundcard<Complex32> IqVacSoundcard = new();
-    public readonly Announcer Announcer = new();
-    public readonly AutoSelector AutoSelector = new();
-    public UdpStreamSender UdpStreamSender = new();
-    public readonly KissServer KissServer = new();
+    // Presentation facade: existing panels retain their accessors.
+    public Settings Settings { get => Runtime.Settings; set => Runtime.Settings = value; }
+    public SatnogsDb SatnogsDb { get => Runtime.SatnogsDb; set => Runtime.SatnogsDb = value; }
+    public GroupSatellitePasses GroupPasses { get => Runtime.GroupPasses; set => Runtime.GroupPasses = value; }
+    public HamSatellitePasses HamPasses { get => Runtime.HamPasses; set => Runtime.HamPasses = value; }
+    public SdrSatellitePasses SdrPasses { get => Runtime.SdrPasses; set => Runtime.SdrPasses = value; }
+    public AmsatStatusLoader AmsatStatusLoader { get => Runtime.AmsatStatusLoader; set => Runtime.AmsatStatusLoader = value; }
+    public LoggerInterface LoggerInterface { get => Runtime.LoggerInterface; set => Runtime.LoggerInterface = value; }
+    public SoapySdrDevice? Sdr { get => Runtime.Sdr; set => Runtime.Sdr = value; }
+    public Slicer? Slicer { get => Runtime.Slicer; set => Runtime.Slicer = value; }
+    public CatControl CatControl { get => Runtime.CatControl; set => Runtime.CatControl = value; }
+    internal PttHotkeyController? PttHotkey { get => Runtime.PttHotkey; set => Runtime.PttHotkey = value; }
+    public CwAudioSourceController? CwAudio { get => Runtime.CwAudio; set => Runtime.CwAudio = value; }
+    public IfAfService? IfAf { get => Runtime.IfAf; set => Runtime.IfAf = value; }
+    internal IcomDirectLanMediaOwner? DirectLanMediaOwner { get => Runtime.DirectLanMediaOwner; set => Runtime.DirectLanMediaOwner = value; }
+    public CwReceiveWorker? CwReceiveWorker { get => Runtime.CwReceiveWorker; set => Runtime.CwReceiveWorker = value; }
+    public CwTransmitController? CwTransmit { get => Runtime.CwTransmit; set => Runtime.CwTransmit = value; }
+    public OutputSoundcard<float> SpeakerSoundcard { get => Runtime.SpeakerSoundcard; }
+    public OutputSoundcard<float> AudioVacSoundcard { get => Runtime.AudioVacSoundcard; }
+    public OutputSoundcard<Complex32> IqVacSoundcard { get => Runtime.IqVacSoundcard; }
+    public Announcer Announcer { get => Runtime.Announcer; }
+    public AutoSelector AutoSelector { get => Runtime.AutoSelector; }
+    public UdpStreamSender UdpStreamSender { get => Runtime.UdpStreamSender; set => Runtime.UdpStreamSender = value; }
+    public KissServer KissServer { get => Runtime.KissServer; }
 
     public void ClosePanels()
     {

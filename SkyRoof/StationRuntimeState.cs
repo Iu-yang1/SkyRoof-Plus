@@ -1,0 +1,42 @@
+using MathNet.Numerics;
+using VE3NEA;
+using SkyRoof.CW;
+using SkyRoof.IF;
+
+namespace SkyRoof;
+
+// Standalone station-owned state. No forms, panels or controls belong here.
+public sealed class StationRuntimeState
+{
+    // data
+    public Settings Settings = new();
+    public SatnogsDb SatnogsDb;
+    public GroupSatellitePasses GroupPasses;
+    public HamSatellitePasses HamPasses;
+    public SdrSatellitePasses SdrPasses;
+    public AmsatStatusLoader AmsatStatusLoader = new();
+    public LoggerInterface LoggerInterface;
+
+    // devices
+    public SoapySdrDevice? Sdr;
+    public Slicer? Slicer;
+    public CatControl CatControl = new();
+    internal PttHotkeyController? PttHotkey;
+    public CwAudioSourceController? CwAudio;
+    public IfAfService? IfAf;
+    internal IcomDirectLanMediaOwner? DirectLanMediaOwner;
+    public CwReceiveWorker? CwReceiveWorker;
+    public CwTransmitController? CwTransmit;
+
+    // soundcards
+    public readonly OutputSoundcard<float> SpeakerSoundcard = new();
+    public readonly OutputSoundcard<float> AudioVacSoundcard = new();
+    public readonly OutputSoundcard<Complex32> IqVacSoundcard = new();
+    public readonly Announcer Announcer = new();
+    public readonly AutoSelector AutoSelector = new();
+    public UdpStreamSender UdpStreamSender = new();
+    public readonly KissServer KissServer = new();
+
+    internal Action<float[], int, int>? PlaybackAudio;
+    internal Action<Complex32[], int, int>? PlaybackIq;
+}

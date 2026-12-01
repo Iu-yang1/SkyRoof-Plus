@@ -34,7 +34,7 @@ internal sealed partial class LegacyStationRuntime
       if (ctx.Slicer != null) ctx.Slicer?.Dispose();
 
       var rate = ctx.Sdr.Info.SampleRate;
-      var mode = ctx.FrequencyControl.RadioLink.DownlinkMode;
+      var mode = bindings.DownlinkMode();
       ctx.Slicer = new Slicer(rate, 0, mode);
       ctx.Slicer.AudioDataAvailable += Slicer_AudioDataAvailable;
       ctx.Slicer.IqDataAvailable += Slicer_IqDataAvailable;
@@ -46,25 +46,25 @@ internal sealed partial class LegacyStationRuntime
       // Headless pass recorder must continue receiving live IQ while the
       // user plays back an unrelated manual recording.
       ctx.AutoSelector.AddIqSamples(e);
-      if (ctx.RecorderPanel?.isPlayingBack == true) return;
+      if (bindings.IsPlayingRecording()) return;
 
       ApplyIqOutputStreamGainAndRoute(e.Data, e.Count);
-      ctx.RecorderPanel?.AddIqSamples(e);
-      ctx.TelemetryPanel?.ProcessSamples(e);
+      bindings.RecordIq(e);
+      bindings.TelemetryIq(e);
     }
 
     private void Slicer_AudioDataAvailable(object? sender, DataEventArgs<float> e)
     {
-      ctx.Ft4ConsolePanel?.AddSamplesFromSdr(e);
+      bindings.DigitalAudio(e);
       ctx.CwAudio?.AddSamplesFromSdr(e);
 
       // Always deliver *raw* Slicer PCM to headless recording, independent
       // of the playback transport and output stream volume settings.
       ctx.AutoSelector.AddAudioSamples(e);
-      if (ctx.RecorderPanel?.isPlayingBack == true) return;
+      if (bindings.IsPlayingRecording()) return;
 
       ctx.SpeakerSoundcard.AddSamples(e.Data, 0, e.Count);
-      ctx.RecorderPanel?.AddAudioSamples(e);
+      bindings.RecordAudio(e);
       ApplyAudioOutputStreamGainAndRoute(e.Data, e.Count);
     }
 
@@ -112,7 +112,7 @@ internal sealed partial class LegacyStationRuntime
 
       Complex32[] streamData = new Complex32[count];
       Array.Copy(data, offset, streamData, 0, count);
-      ctx.TelemetryPanel?.ProcessReplaySamples(new DataEventArgs<Complex32>
+      bindings.ReplayIq(new DataEventArgs<Complex32>
       {
         Data = streamData, Count = count, Utc = DateTime.UtcNow
       });

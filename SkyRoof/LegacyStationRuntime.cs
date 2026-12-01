@@ -10,8 +10,16 @@ namespace SkyRoof;
 // and window lifetime. Remote workspaces use IStationClient instead.
 internal sealed partial class LegacyStationRuntime
 {
-    private readonly Context ctx;
-    internal LegacyStationRuntime(Context ctx) => this.ctx = ctx;
+    private readonly StationRuntimeState ctx;
+    private readonly LegacyRuntimeBindings bindings;
+    internal LegacyStationRuntime(StationRuntimeState ctx, LegacyRuntimeBindings bindings)
+    {
+        this.ctx = ctx;
+        this.bindings = bindings;
+        ctx.PlaybackAudio = RoutePlaybackAudio;
+        ctx.PlaybackIq = RoutePlaybackIq;
+    }
+    internal void ApplyEmbeddedSkyCatSettings() => EmbeddedSkyCat.Apply(ctx.Settings.Cat.Embedded);
     internal EmbeddedSkyCatHost EmbeddedSkyCat { get; } = new();
 
     internal void Start(Action applyAudio, Action applyOutput, Action applyIfAf,
@@ -30,8 +38,8 @@ internal sealed partial class LegacyStationRuntime
         applyKiss();
         ctx.CatControl.ApplySettings();
         applyGain();
-        ctx.RotatorControl.ApplySettings();
-        ctx.PttHotkey = new PttHotkeyController(ctx);
+        bindings.ApplyRotatorSettings();
+        ctx.PttHotkey = new PttHotkeyController(ctx, bindings.Post, bindings.SetPtt, bindings.ReleasePtt);
     }
 
     internal async Task ShutdownRadioAsync()

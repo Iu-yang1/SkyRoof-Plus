@@ -19,7 +19,7 @@ namespace SkyRoof.CW
   /// </summary>
   public sealed class CwAudioSourceController : IDisposable
   {
-    private readonly Context ctx;
+    private readonly StationRuntimeState ctx;
     // CW waterfall targets a ~33-ms display hop. The legacy soundcard
     // 200-ms WASAPI polling buffer yielded ~100-ms PCM delivery intervals,
     // limiting both Raw and HamNoise to around 10 genuinely new frames/s.
@@ -35,9 +35,10 @@ namespace SkyRoof.CW
 
     public event EventHandler? StateChanged;
 
-    public CwAudioSourceController(
-      Context ctx,
-      CwPcmIngress? ingress = null)
+    public CwAudioSourceController(Context ctx, CwPcmIngress? ingress = null)
+      : this(ctx.Runtime, ingress) { }
+
+    public CwAudioSourceController(StationRuntimeState ctx, CwPcmIngress? ingress = null)
     {
       ArgumentNullException.ThrowIfNull(ctx);
       this.ctx = ctx;

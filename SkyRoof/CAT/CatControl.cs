@@ -1,10 +1,11 @@
-﻿using System.Globalization;
+using System.Globalization;
 
 namespace SkyRoof
 {
   public class CatControl
   {
-    public Context ctx;
+    public StationRuntimeState ctx;
+    internal CatRuntimeBindings Bindings { get; set; } = null!;
     public CatControlEngine? Rx, Tx;
     private bool rxEngineIncludesTx;
     private bool rxEngineCrossband;
@@ -24,12 +25,12 @@ namespace SkyRoof
     /// </summary>
     internal void ApplyTune()
     {
-      var link = ctx.FrequencyControl.RadioLink;
+      var link = Bindings.Link();
       bool crossband = link.IsCrossBand;
       // Refuse to connect to a different process listening on the configured
       // loopback port if the embedded serial owner failed to start.
       bool embeddedEnabled=ctx.Settings.Cat.Embedded.Enabled &&
-        ctx.MainForm.EmbeddedSkyCatRunning;
+        Bindings.EmbeddedRunning();
       bool wantRx = ctx.Settings.Cat.RxCat.Enabled &&
         (!ctx.Settings.Cat.RxCat.UseEmbeddedSkyCat || embeddedEnabled);
       bool wantTx = ctx.Settings.Cat.TxCat.Enabled && link.HasUplink &&
@@ -40,7 +41,7 @@ namespace SkyRoof
       SyncRxEngine(wantRx, rxAlsoTx, crossband);
       SyncTxEngine(wantTx, wantShare, crossband);
 
-      ctx.MainForm.ShowCatStatus();
+      Bindings.StatusChanged();
     }
 
     internal void ApplySettings()
@@ -48,7 +49,7 @@ namespace SkyRoof
       DestroyAllEngines();
       // The old CAT clients must release their own PTT leases before
       // the embedded host changes or closes the shared CI-V serial session.
-      ctx.MainForm.ApplyEmbeddedSkyCatSettings();
+      Bindings.ApplyEmbeddedSettings();
       ApplyTune();
     }
 
@@ -373,7 +374,7 @@ namespace SkyRoof
       }
       if(detached.Count==0)return;
       rxEngineIncludesTx=false;rxEngineCrossband=false;
-      ctx.MainForm.ShowCatStatus();
+      Bindings.StatusChanged();
       _=Task.Run(()=>
       {
         foreach(CatControlEngine engine in detached)
@@ -408,12 +409,12 @@ namespace SkyRoof
       var engine = new CatControlEngine(ResolveRadioSettings(ctx.Settings.Cat.RxCat), ctx.Settings.Cat);
       engine.AfcReadbackRequired = () => ctx.Settings.Afc.Enabled;
       engine.RxReadbackSampled += (hz, utc) =>
-        ctx.FrequencyControl.RecordAfcCatReadback(hz, utc);
-      engine.RxTuned += (s, e) => ctx.FrequencyControl.RxTuned();
+        Bindings.AfcReadback(hz, utc);
+      engine.RxTuned += (s, e) => Bindings.RxTuned();
       // when this engine is shared (Tx == Rx) it also drives the uplink, so wire TxTuned too;
       // an RX-only engine never fires it, so the extra subscription is harmless there
-      engine.TxTuned += (s, e) => ctx.FrequencyControl.TxTuned();
-      engine.StatusChanged += (s, e) => ctx.MainForm.ShowCatStatus();
+      engine.TxTuned += (s, e) => Bindings.TxTuned();
+      engine.StatusChanged += (s, e) => Bindings.StatusChanged();
       engine.IcomRfGainReadbackReceived +=
         value => IcomRfGainReadbackReceived?.Invoke(value);
       engine.IcomNetworkReadbackReceived +=
@@ -434,8 +435,8 @@ namespace SkyRoof
     private CatControlEngine CreateTxEngine()
     {
       var engine = new CatControlEngine(ResolveRadioSettings(ctx.Settings.Cat.TxCat), ctx.Settings.Cat);
-      engine.TxTuned += (s, e) => ctx.FrequencyControl.TxTuned();
-      engine.StatusChanged += (s, e) => ctx.MainForm.ShowCatStatus();
+      engine.TxTuned += (s, e) => Bindings.TxTuned();
+      engine.StatusChanged += (s, e) => Bindings.StatusChanged();
       engine.IcomRfGainReadbackReceived +=
         value => IcomRfGainReadbackReceived?.Invoke(value);
       engine.IcomNetworkReadbackReceived +=

@@ -12,16 +12,22 @@ namespace SkyRoof
     private const int WmSysKeyDown = 0x0104;
     private const int WmSysKeyUp = 0x0105;
 
-    private readonly Context Ctx;
+    private readonly StationRuntimeState Ctx;
+    private readonly Action<Action> Post;
+    private readonly Action<bool> SetPtt;
+    private readonly Action ReleasePtt;
     private readonly LowLevelKeyboardProc Proc;
     private IntPtr Hook;
     private bool KeyHeld;
     private bool HotkeyAssertedPtt;
     private bool Disposed;
 
-    internal PttHotkeyController(Context ctx)
+    internal PttHotkeyController(StationRuntimeState ctx, Action<Action> post, Action<bool> setPtt, Action releasePtt)
     {
       Ctx = ctx;
+      Post = post;
+      SetPtt = setPtt;
+      ReleasePtt = releasePtt;
       Proc = HookCallback;
       Install();
     }
@@ -117,24 +123,20 @@ namespace SkyRoof
 
     private void DispatchPtt(bool on)
     {
-      MainForm? form = Ctx.MainForm;
-      if (form == null || form.IsDisposed)
-        return;
-
       try
       {
-        form.BeginInvoke(() =>
+        Post(() =>
         {
           if (Disposed) return;
 
           if (on)
           {
             if (Ctx.CatControl.Tx?.CanPtt() == true)
-              Ctx.FrequencyControl.SetPtt(true);
+              SetPtt(true);
           }
           else
           {
-            Ctx.FrequencyControl.ReleaseApplicationPtt();
+            ReleasePtt();
           }
         });
       }
@@ -146,16 +148,12 @@ namespace SkyRoof
 
     private void DispatchPttRelease()
     {
-      MainForm? form = Ctx.MainForm;
-      if (form == null || form.IsDisposed)
-        return;
-
       try
       {
-        form.BeginInvoke(() =>
+        Post(() =>
         {
           if (Disposed) return;
-          Ctx.FrequencyControl.ReleaseApplicationPtt();
+          ReleasePtt();
         });
       }
       catch (InvalidOperationException)
@@ -171,7 +169,7 @@ namespace SkyRoof
 
       try
       {
-        Ctx.FrequencyControl.ReleaseApplicationPtt();
+        ReleasePtt();
       }
       catch (Exception ex)
       {
@@ -192,7 +190,7 @@ namespace SkyRoof
       {
         try
         {
-          Ctx.FrequencyControl.ReleaseApplicationPtt();
+          ReleasePtt();
         }
         catch (Exception ex)
         {
