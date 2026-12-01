@@ -20,29 +20,30 @@ def check_git(*args):
 
 
 def pages(endpoint):
-    return [
-        item
-        for page in json.loads(read("gh", "api", "--paginate", "--slurp", endpoint))
-        for item in page
-    ]
+    response = read("gh", "api", "--paginate", "--slurp", endpoint)
+    return [item for page in json.loads(response) for item in page]
+
+
+def referenced(name, revisions, git_check):
+    for revision in revisions:
+        args = ("grep", "-F", "-q", "-e", name, revision, "--", ".github/workflows")
+        if git_check(*args):
+            return True
+    return False
 
 
 def select(branches, default, active, git_check=check_git):
     retained = active | {default, "gh-pages"}
     default_sha = branches[default]["commit"]["sha"]
-    workflow_revisions = [
-        branches[name]["commit"]["sha"] for name in sorted(retained & branches.keys())
-    ]
+    names = sorted(retained & branches.keys())
+    workflow_revisions = [branches[name]["commit"]["sha"] for name in names]
     for name, branch in sorted(branches.items()):
         sha = branch["commit"]["sha"]
         if name in retained or branch["protected"]:
             continue
         if not git_check("merge-base", "--is-ancestor", sha, default_sha):
             continue
-        if any(
-            git_check("grep", "-F", "-q", "-e", name, revision, "--", ".github/workflows")
-            for revision in workflow_revisions
-        ):
+        if referenced(name, workflow_revisions, git_check):
             continue
         yield name, sha
 
@@ -62,11 +63,8 @@ def main():
         f"ssh://git@github.com/{slug}",
     }
     for options in ((), ("--push",)):
-        url = (
-            read("git", "remote", "get-url", *options, "origin")
-            .lower()
-            .removesuffix(".git")
-        )
+        remote = read("git", "remote", "get-url", *options, "origin")
+        url = remote.lower().removesuffix(".git")
         if url not in allowed:
             raise SystemExit(f"origin must be {REPO}: {url}")
     subprocess.run(
@@ -74,9 +72,8 @@ def main():
         check=True,
     )
     default = json.loads(read("gh", "api", f"repos/{REPO}"))["default_branch"]
-    branches = {
-        item["name"]: item for item in pages(f"repos/{REPO}/branches?per_page=100")
-    }
+    branch_rows = pages(f"repos/{REPO}/branches?per_page=100")
+    branches = {item["name"]: item for item in branch_rows}
     active = set()
     for pr in pages(f"repos/{REPO}/pulls?state=open&per_page=100"):
         for side in ("head", "base"):
@@ -84,13 +81,12 @@ def main():
             if (ref.get("repo") or {}).get("full_name", "").lower() == slug:
                 active.add(ref["ref"])
     candidates = list(select(branches, default, active))
-    print(
-        f"{len(branches)} remote branches; {len(candidates)} fully merged, unreferenced candidates"
-    )
+    print(f"{len(branches)} remote branches")
+    print(f"{len(candidates)} fully merged, unreferenced candidates")
     for name, sha in candidates:
         print(f"{sha}  {name}")
     if not args.apply:
-        print("Dry run only. Re-run with --apply to delete these eligible remote branches.")
+        print("Dry run only. Re-run with --apply to delete the eligible branches.")
         return
     for name, sha in candidates:
         ref = f"refs/heads/{name}"
