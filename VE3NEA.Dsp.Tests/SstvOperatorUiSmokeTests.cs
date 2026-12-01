@@ -391,9 +391,7 @@ namespace VE3NEA.Dsp.Tests
       public readonly SstvConsolePanel Panel;
       public UiFixture()
       {
-        context = (Context)System.Runtime.CompilerServices.RuntimeHelpers
-          .GetUninitializedObject(typeof(Context));
-        context.Settings = new SkyRoof.Settings();
+        context = DesktopContextFixture.Create();
         Panel = new SstvConsolePanel(context);
       }
       public void Dispose() => Panel.Close();

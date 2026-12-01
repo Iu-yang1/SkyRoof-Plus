@@ -25,7 +25,7 @@ test('authenticated SkyRoof Remote Dockview workstation renders and saves layout
     'PARK failed or interrupted: Error: Park route must contain AZ,EL pairs separated by semicolons.'
   )).toBeVisible();
   await expect(localSlot.getByText('RADIO · LIVE CAT READBACK')).toBeVisible();
-  const parameters = localSlot.locator('.radio-parameters');
+  const parameters = localSlot.locator('.radio-panel .radio-parameters');
   await parameters.locator('summary').click();
   await parameters.getByLabel('Radio parameter').selectOption('SPAN');
   await parameters.getByLabel('Receiver').selectOption('SUB');

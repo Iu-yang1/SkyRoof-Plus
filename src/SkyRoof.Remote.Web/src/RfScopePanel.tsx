@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
+import { RadioParameterControls } from './RadioParameterControls';
 import { SpectrumPanel } from './SpectrumPanel';
 import { DeviceHubContext, WorkspaceActiveContext } from './host';
 
@@ -9,6 +10,7 @@ export function RfScopePanel() {
       {simulate ? 'LIVE' : 'SIM'}
     </button></header>
     {simulate ? <SpectrumPanel /> : <NativeRfScope />}
+    <RadioParameterControls />
   </section>;
 }
 

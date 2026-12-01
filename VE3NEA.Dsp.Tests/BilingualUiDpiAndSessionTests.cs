@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Forms;
 using Control = System.Windows.Forms.Control;
@@ -30,9 +29,7 @@ public sealed class BilingualUiDpiAndSessionTests
 
   private static Context StubContext()
   {
-    var context = (Context)RuntimeHelpers.GetUninitializedObject(typeof(Context));
-    context.Settings = new Settings();
-    return context;
+    return DesktopContextFixture.Create();
   }
 
   private static void Sta(Action test)

@@ -61,7 +61,7 @@ RemoteClient 的启动登录不再要求在 AUTO QSO 重复填写同一 token；
 
 Native ONVIF 连续视频沿用 Standalone 的 mpv/D3D11VA 播放器；客户端经已认证的 Host HTTP 流读取 fMP4 并通过 stdin 传递媒体字节，RTSP 密码保留在站端、Bearer 不进入 mpv。保留快照/PTZ，选择 profile 或关闭工作台取消视频任务；需要客户端 mpv.exe 与可用 GPU 解码器，站端 FFmpeg 仅 remux。真实相机/GPU 连续播放仍需设备验证。
 
-Native RF scope 使用 Standalone 的 `IcomLanSpectrumView`、有界处理线程和 OpenGL 瀑布/GDI 回退；SRF1 已归一化上下边界还原 center/span 或 fixed 边界，保留 MAIN/SUB、原始幅值和失锁状态。AF 仍走独立 dB 绘图。频谱点击调谐经 Station 事务，RIT 依赖当前卫星 RadioLink；实际 CAT 频率覆盖层不虚构 RF 校准或转频器偏移。Native 桌面 RADIO PARAMETERS 已接入 12 个类型化参数（含 scope 速度/跨度、参考电平、固定边界、RF gain），使用 Device 串行事务及读回验证；Web RADIO PARAMETERS 已共享 Station 参数读写协议，Viewer 仅允许读回，Operator/Administrator 可写。
+Native RF scope 使用 Standalone 的 `IcomLanSpectrumView`、有界处理线程和 OpenGL 瀑布/GDI 回退；SRF1 已归一化上下边界还原 center/span 或 fixed 边界，保留 MAIN/SUB、原始幅值和失锁状态。AF 仍走独立 dB 绘图。频谱点击调谐经 Station 事务，RIT 依赖当前卫星 RadioLink；实际 CAT 频率覆盖层不虚构 RF 校准或转频器偏移。Native 桌面 RADIO PARAMETERS 已接入 12 个类型化参数（含 scope 速度/跨度、参考电平、固定边界、RF gain），使用 Device 串行事务及读回验证；Web RADIO PARAMETERS（RADIO 及 RF SPECTRUM）已共享 Station 参数读写协议，Viewer 仅允许读回，Operator/Administrator 可写。
 
 ## SSTV 共享工作台与 Standalone 媒体生命周期
 
@@ -77,6 +77,6 @@ Station Device 可设置 `SKYROOF_TX_AUDIO_ENDPOINT` 为实际 Windows 发射声
 
 ## Standalone 运行态边界与 Web 参数入口
 
-- `StationRuntimeState` 持有设备、配置及站端服务；`Context` 保留原有 UI accessors 以兼容面板，不复制设备或配置。`MainForm.RuntimeBindings` 提供明确的频率、选星、旋转器、媒体、日志与 UI 调度回调。录音事件使用值快照；应用关闭仍按原顺序释放 CAT/PTT、音频及录音。Audio/IF-AF/VAC/KISS 参数应用迁至运行时。
+- `StationRuntimeState` 持有设备、配置及站端服务；`Context` 保留原有 UI accessors 以兼容面板，不复制设备或配置。`MainForm.RuntimeBindings` 提供明确的频率、选星、旋转器、媒体、日志与 UI 调度回调。录音事件使用值快照；应用关闭仍按原顺序释放 CAT/PTT、音频及录音。Audio/IF-AF/VAC/KISS 参数应用迁至运行时；SSTV 发射和遥测音频源不再保存 UI Context。
 - `RadioParameterControls` 通过 SignalR `ReadRadioParameter` / `WriteRadioParameter` 调用现有 Device gRPC，不另开 CAT。每次读写重新核对会话及角色；固定边缘选择、离开工作区后过期回读和非法参数由界面及 Device 契约分别处理。
 - 结构测试检查运行时、CAT、AutoSelector 与录音管理器不直接保存窗体/Context 引用，并验证无窗体的录音元数据；端到端测试通过 fake SkyCAT 核对增益、SUB span、非法值和 Viewer 拒绝写入。所有结论以当前提交 CI 为准。
