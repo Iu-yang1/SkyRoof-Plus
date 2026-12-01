@@ -15,7 +15,7 @@ internal sealed class StationGroupsDialog : Form
     private readonly TextBox targetName = new() { Width = 130 };
     private readonly NumericUpDown priority = new() { Minimum = -1000, Maximum = 1000, Width = 65 };
     private readonly NumericUpDown peak = new() { Maximum = 90, Width = 60 };
-    private readonly CheckBox record = new() { Text = "AF record", AutoSize = true };
+    private readonly ComboBox record = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 90 };
     private readonly NumericUpDown hours = new() { Minimum = 1, Maximum = 72, Value = 24, Width = 60 };
     private readonly ListBox targets = new() { Width = 660, Height = 130 };
     private readonly ListBox timeline = new() { Width = 660, Height = 180 };
@@ -29,6 +29,8 @@ internal sealed class StationGroupsDialog : Form
         this.client = client; this.readTracking = readTracking; this.token = token; this.queue = queue;
         Text = "Station satellite groups and UTC timeline";
         ClientSize = new Size(720, 580);
+        record.Items.AddRange(["Off", "AF", "IQ"]);
+        record.SelectedIndex = 0;
         var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
         panel.Controls.Add(Row(groups, Button("LOAD", LoadAsync), Button("NEW", () => { SetDraft(NewGroup()); return Task.CompletedTask; }),
             Button("REFRESH", RefreshAsync)));
@@ -85,7 +87,7 @@ internal sealed class StationGroupsDialog : Form
     private void ShowTargets()
     {
         targets.Items.Clear();
-        foreach (var t in draft.Targets) targets.Items.Add($"{t.Label} · priority {t.Priority} · min peak {t.MinimumPeakDegrees}° · AF {t.RecordAudio}");
+        foreach (var t in draft.Targets) targets.Items.Add($"{t.Label} · priority {t.Priority} · min peak {t.MinimumPeakDegrees}° · REC {(t.RecordIq ? "IQ" : t.RecordAudio ? "AF" : "Off")}");
     }
     private Task AddAsync()
     {
@@ -94,7 +96,7 @@ internal sealed class StationGroupsDialog : Form
         if (label.Length == 0) label = request.CelestialTarget.Length > 0 ? request.CelestialTarget : request.CatalogSatelliteId;
         if (label.Length == 0) throw new InvalidOperationException("Enter target label.");
         draft.Targets.Add(new StationTargetPreset { Id = Guid.NewGuid().ToString("N"), Label = label, Tracking = request,
-            Priority = (int)priority.Value, MinimumPeakDegrees = (double)peak.Value, RecordAudio = record.Checked });
+            Priority = (int)priority.Value, MinimumPeakDegrees = (double)peak.Value, RecordAudio = record.SelectedIndex == 1, RecordIq = record.SelectedIndex == 2 });
         planned = null; timeline.Items.Clear(); ShowTargets();
         return Task.CompletedTask;
     }

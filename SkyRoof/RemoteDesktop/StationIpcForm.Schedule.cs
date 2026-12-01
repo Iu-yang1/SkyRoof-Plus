@@ -8,7 +8,7 @@ internal sealed partial class StationIpcForm
     private readonly PassSchedulePlan draftSchedule = new();
     private readonly Label scheduleStatusLabel = new() { AutoSize = true };
     private readonly NumericUpDown schedulePriority = new() { Minimum = -1000, Maximum = 1000, Width = 65 };
-    private readonly CheckBox scheduleRecord = new() { Text = "Record AF", AutoSize = true };
+    private readonly ComboBox scheduleRecord = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 90 };
     private readonly ComboBox schedulePolicy = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     private readonly NumericUpDown elevationHysteresis = new() { DecimalPlaces = 1, Maximum = 180, Value = 2, Width = 65 };
     private readonly CheckBox scheduleResume = new() { Text = "Resume after restart", AutoSize = true };
@@ -16,6 +16,8 @@ internal sealed partial class StationIpcForm
 
     private void AddScheduleControls(FlowLayoutPanel toolbar)
     {
+        scheduleRecord.Items.AddRange(["Off", "AF", "IQ"]);
+        scheduleRecord.SelectedIndex = 0;
         schedulePolicy.Items.AddRange(["Finish current", "Priority", "Highest elevation"]);
         schedulePolicy.SelectedIndex = 0;
         toolbar.Controls.Add(Row("Priority", schedulePriority, scheduleRecord, schedulePolicy, "Hysteresis °", elevationHysteresis, scheduleResume,
@@ -34,7 +36,9 @@ internal sealed partial class StationIpcForm
             Id = Guid.NewGuid().ToString("N"), Label = plannedTracking.CatalogSatelliteId.Length > 0 ?
                 plannedTracking.CatalogSatelliteId : plannedTracking.CelestialTarget,
             StartUtcMs = pass.AosUtcMilliseconds, EndUtcMs = pass.LosUtcMilliseconds,
-            Priority = (int)schedulePriority.Value, RecordAudio = scheduleRecord.Checked, Tracking = plannedTracking.Clone()
+            Priority = (int)schedulePriority.Value, RecordAudio = scheduleRecord.SelectedIndex == 1,
+            RecordIq = scheduleRecord.SelectedIndex == 2, MaximumElevationDegrees = pass.MaximumElevationDegrees,
+            Tracking = plannedTracking.Clone()
         });
         scheduleStatusLabel.Text = $"Draft: {draftSchedule.Passes.Count} passes";
         return Task.CompletedTask;

@@ -54,3 +54,5 @@ Web Q65 接收面板中的 OFFLINE DIGITAL WAV ANALYSIS 支持本地 48 kHz PCM1
 DIGITAL / TELEMETRY → TELEMETRY MEDIA HISTORY 使用 AUTO QSO 页已认证、已核对 Station 实例的 Host 会话。按 NORAD 和 UTC 日期分页读取站端归档，支持 JPEG/PNG 预览、WAV 播放、文本预览及原始字节保存。手动刷新或 Live images（3 秒轮询当前 UTC 日最新页）可获取新的渐进产品版本，保留所选产品，已打开图像只在版本变化时刷新；历史分页不被轮询抢占，音频不自动重播；不启动新的 DSP 或硬件、不复制站端存储。RemoteClient 使用本次登录凭据自动连接 profile 中的 Web Host，并核对实际 Station 实例；本地 ServerWorkspace 仍可显式连接 Host。原生 gRPC 端口不保证提供 HTTP 归档。本次新增测试待最新 CI 结果。
 
 RemoteClient 的启动登录不再要求在 AUTO QSO 重复填写同一 token；Web Host 认证失败不会使已验证的 gRPC 工作台退出，仍可手动连接。凭据不写入 profile。不同 Web origin 仅使用已选配置，实际实例不匹配时不启用 HTTP 业务。
+
+过境队列及卫星组支持 Off/AF/通道化 CF32 IQ 三种录音策略，沿用站端录音任务 ID 与 LOS 停止机制。旧 `record_audio` 字段保持兼容；`record_iq` 为增量字段，互斥校验避免同一任务歧义。E2E 验证选中 IQ 过境后启动正确录音类型并在停止调度后释放录音任务。

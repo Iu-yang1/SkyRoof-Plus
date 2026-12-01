@@ -18,7 +18,7 @@ internal static class ScheduleChecks
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var plan = new PassSchedulePlan { FinishCurrent = true };
         plan.Passes.Add(new ScheduledPass { Id = "a", StartUtcMs = now, EndUtcMs = now + 5000, Tracking = request, Priority = 1 });
-        plan.Passes.Add(new ScheduledPass { Id = "b", StartUtcMs = now + 2000, EndUtcMs = now + 12000, Tracking = request, Priority = 2 });
+        plan.Passes.Add(new ScheduledPass { Id = "b", StartUtcMs = now + 2000, EndUtcMs = now + 12000, Tracking = request, Priority = 2, RecordIq = true });
         if (PassScheduleSelection.Choose(plan, now + 3000, "a")?.Id != "a" ||
             PassScheduleSelection.Choose(plan, now + 5000, "a")?.Id != "b")
             throw new InvalidDataException("Finish-current overlap selection failed.");
@@ -36,10 +36,13 @@ internal static class ScheduleChecks
         }
         using var observer = new StationIpcClient(pipe);
         await WaitAsync(observer, x => x.ActivePassId == "b", ct);
+        var recording = await observer.StationRecordingAsync(ct);
+        if (!recording.Running || recording.Kind != StationSignalKind.StationSignalIqCf32)
+            throw new InvalidDataException("Scheduled IQ recording did not start.");
         if (!(await observer.StopScheduleAsync("stale", ct)).Running)
             throw new InvalidDataException("Stale STOP affected current schedule.");
         var stopped = await observer.StopScheduleAsync(first.Id, ct);
-        if (stopped.Running || (await observer.TrackingAsync(ct)).Running)
+        if (stopped.Running || (await observer.TrackingAsync(ct)).Running || (await observer.StationRecordingAsync(ct)).Running)
             throw new InvalidDataException("Schedule stop left tracking active.");
         Console.WriteLine("PASS: multi-pass Station scheduling, overlap policy, disconnect continuation and stale STOP.");
     }

@@ -109,6 +109,7 @@ message ScheduledPass {
   TrackingRequest tracking = 6;
   bool record_audio = 7;
   double maximum_elevation_degrees = 8;
+  bool record_iq = 9;
 }
 message PassSchedulePlan {
   repeated ScheduledPass passes = 1;
@@ -267,6 +268,7 @@ message StationTargetPreset {
   int32 priority = 4;
   bool record_audio = 5;
   double minimum_peak_degrees = 6;
+  bool record_iq = 7;
 }
 message StationTargetGroup {
   string id = 1;

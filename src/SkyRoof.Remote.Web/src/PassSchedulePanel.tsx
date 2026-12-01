@@ -4,14 +4,14 @@ import { stationApi } from './stationApi';
 import { TargetGroupsPanel } from './TargetGroupsPanel';
 
 export type PlannedPasses = { tracking: object; label: string; passes: PassWindow[] };
-export type Entry = { id: string; label: string; startUtcMs: string; endUtcMs: string; priority: number; recordAudio: boolean; tracking: object };
+export type Entry = { id: string; label: string; startUtcMs: string; endUtcMs: string; priority: number; recordAudio: boolean; recordIq?: boolean; tracking: object };
 type Status = { id?: string; running?: boolean; phase?: string; detail?: string; activePassId?: string; passes?: Entry[] };
 const utc = (ms: string) => new Date(Number(ms)).toISOString().slice(0, 19).replace('T', ' ');
 
 export function PassSchedulePanel({ available, planned }: { available: boolean; planned: PlannedPasses | null }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [priority, setPriority] = useState(0);
-  const [record, setRecord] = useState(false);
+  const [record, setRecord] = useState('off');
   const [policy, setPolicy] = useState('finish');
   const [hysteresis, setHysteresis] = useState(2);
   const [resume, setResume] = useState(false);
@@ -38,7 +38,7 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
     if (!planned) return;
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
     setEntries(old => [...old, { id, label: planned.label, tracking: planned.tracking,
-      startUtcMs: pass.aosUtcMilliseconds, endUtcMs: pass.losUtcMilliseconds, priority, recordAudio: record }]);
+      startUtcMs: pass.aosUtcMilliseconds, endUtcMs: pass.losUtcMilliseconds, priority, recordAudio: record === 'af', recordIq: record === 'iq' }]);
   }
   async function command(start: boolean) {
     setBusy(true); setError('');
@@ -51,7 +51,7 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
   return <section aria-label="Station pass schedule">
     <h4>MULTI-TARGET PASS SCHEDULE · UTC</h4>
     <label>Priority <input type="number" value={priority} onChange={e => setPriority(Number(e.target.value))}/></label>
-    <label><input type="checkbox" checked={record} onChange={e => setRecord(e.target.checked)}/>Record AF</label>
+    <label>Recording <select value={record} onChange={e => setRecord(e.target.value)}><option value="off">Off</option><option value="af">AF</option><option value="iq">IQ</option></select></label>
     <label>Overlap <select value={policy} onChange={e => setPolicy(e.target.value)}>
       <option value="finish">Finish current pass</option><option value="priority">Priority</option>
       <option value="elevation">Highest elevation</option></select></label>
@@ -61,10 +61,10 @@ export function PassSchedulePanel({ available, planned }: { available: boolean; 
       {planned.label} · {utc(p.aosUtcMilliseconds)} – {utc(p.losUtcMilliseconds)}
       <button onClick={() => queue(p)}>QUEUE PASS</button>
     </div>)}
-    <TargetGroupsPanel available={available} planned={planned} priority={priority} record={record} onPlan={passes => setEntries(old => [...old, ...passes])} />
+    <TargetGroupsPanel available={available} planned={planned} priority={priority} record={record === 'af'} recordIq={record === 'iq'} onPlan={passes => setEntries(old => [...old, ...passes])} />
     <h5>Draft timeline</h5>
     {entries.slice().sort((a,b) => Number(a.startUtcMs)-Number(b.startUtcMs)).map(e => <div key={e.id}>
-      {e.label} · {utc(e.startUtcMs)} – {utc(e.endUtcMs)} · priority {e.priority} {e.recordAudio ? '· AF REC' : ''}
+      {e.label} · {utc(e.startUtcMs)} – {utc(e.endUtcMs)} · priority {e.priority} {e.recordIq ? '· IQ REC' : e.recordAudio ? '· AF REC' : ''}
       <button onClick={() => setEntries(old => old.filter(p => p.id !== e.id))}>REMOVE</button>
     </div>)}
     <button disabled={!available || busy || !entries.length} onClick={() => void command(true)}>START SCHEDULE</button>

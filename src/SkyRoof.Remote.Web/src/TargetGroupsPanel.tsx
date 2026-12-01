@@ -2,14 +2,14 @@ import { useState } from 'react';
 import type { Entry, PlannedPasses } from './PassSchedulePanel';
 import { stationApi } from './stationApi';
 
-type Target = { id: string; label: string; tracking: object; priority: number; recordAudio: boolean; minimumPeakDegrees: number };
+type Target = { id: string; label: string; tracking: object; priority: number; recordAudio: boolean; recordIq?: boolean; minimumPeakDegrees: number };
 type Group = { id: string; name: string; targets?: Target[] };
 type Groups = { revision?: string; groups?: Group[] };
-type Props = { available: boolean; planned: PlannedPasses | null; priority: number; record: boolean; onPlan: (passes: Entry[]) => void };
+type Props = { available: boolean; planned: PlannedPasses | null; priority: number; record: boolean; recordIq: boolean; onPlan: (passes: Entry[]) => void };
 const id = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
 const blank = (): Group => ({ id: id(), name: '', targets: [] });
 
-export function TargetGroupsPanel({ available, planned, priority, record, onPlan }: Props) {
+export function TargetGroupsPanel({ available, planned, priority, record, recordIq, onPlan }: Props) {
   const [state, setState] = useState<Groups>({});
   const [draft, setDraft] = useState<Group>(blank);
   const [draftRevision, setDraftRevision] = useState("0");
@@ -48,9 +48,9 @@ export function TargetGroupsPanel({ available, planned, priority, record, onPlan
     <label>Minimum peak ° <input type="number" min="0" max="90" value={peak} onChange={e => setPeak(Number(e.target.value))}/></label>
     <button disabled={!planned || busy} onClick={() => {
       if (planned) setDraft({ ...draft, targets: [...(draft.targets ?? []), { id: id(), label: planned.label,
-        tracking: planned.tracking, priority, recordAudio: record, minimumPeakDegrees: peak }] });
+        tracking: planned.tracking, priority, recordAudio: record, recordIq, minimumPeakDegrees: peak }] });
     }}>ADD LAST PLANNED TARGET</button>
-    {draft.targets?.map(t => <p key={t.id}>{t.label} · priority {t.priority ?? 0} · peak {t.minimumPeakDegrees ?? 0}°
+    {draft.targets?.map(t => <p key={t.id}>{t.label} · priority {t.priority ?? 0} · peak {t.minimumPeakDegrees ?? 0}° · {t.recordIq ? 'IQ' : t.recordAudio ? 'AF' : 'Off'}
       <button onClick={() => setDraft({ ...draft, targets: draft.targets?.filter(x => x.id !== t.id) })}>REMOVE TARGET</button></p>)}
     <button disabled={!available || busy || !draft.name.trim()} onClick={() => void run(() => save(false))}>SAVE GROUP</button>
     <button disabled={!available || busy || !state.groups?.some(g => g.id === draft.id)} onClick={() => void run(() => save(true))}>DELETE GROUP</button>

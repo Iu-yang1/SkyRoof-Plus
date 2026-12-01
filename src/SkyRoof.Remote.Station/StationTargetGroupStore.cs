@@ -60,7 +60,7 @@ internal sealed class StationTargetGroupStore
     {
         if (string.IsNullOrWhiteSpace(group.Name) || group.Targets.Select(t => t.Id).Distinct().Count() != group.Targets.Count ||
             group.Targets.Any(t => !Guid.TryParseExact(t.Id, "N", out _) || string.IsNullOrWhiteSpace(t.Label) || t.Tracking is null ||
-                !double.IsFinite(t.MinimumPeakDegrees) || t.MinimumPeakDegrees is < 0 or > 90))
+                (t.RecordAudio && t.RecordIq) || !double.IsFinite(t.MinimumPeakDegrees) || t.MinimumPeakDegrees is < 0 or > 90))
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid target group or target preset."));
     }
 

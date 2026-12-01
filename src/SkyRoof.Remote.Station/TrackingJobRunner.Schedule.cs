@@ -37,7 +37,7 @@ public sealed partial class TrackingJobRunner
         {
             ct.ThrowIfCancellationRequested();
             if (pass.Id.Length == 0 || pass.Tracking is null || pass.EndUtcMs <= pass.StartUtcMs ||
-                pass.StartUtcMs < 0 || pass.EndUtcMs > 253402300799999)
+                (pass.RecordAudio && pass.RecordIq) || pass.StartUtcMs < 0 || pass.EndUtcMs > 253402300799999)
                 throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid scheduled pass."));
             Validate(new TrackingJobStart { Tracking = pass.Tracking, IntervalMilliseconds = 1000 });
         }
@@ -128,11 +128,12 @@ public sealed partial class TrackingJobRunner
             scheduleStatus.ActivePassId = target.Id;
             scheduleStatus.Phase = "tracking";
             scheduleStatus.Detail = "";
-            if (target.RecordAudio)
+            if (target.RecordAudio || target.RecordIq)
             {
                 try
                 {
-                    var recording = await recorder.BeginAsync(StationSignalKind.StationSignalRxAudio, false, ct);
+                    var recording = await recorder.BeginAsync(target.RecordIq ? StationSignalKind.StationSignalIqCf32 :
+                        StationSignalKind.StationSignalRxAudio, false, ct);
                     scheduleStatus.RecordingId = recording.Id;
                 }
                 catch (Exception error) when (!ct.IsCancellationRequested)

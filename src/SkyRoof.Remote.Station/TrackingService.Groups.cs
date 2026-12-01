@@ -34,7 +34,7 @@ public sealed partial class TrackingService
                     {
                         Id = Guid.NewGuid().ToString("N"), Label = target.Label, Tracking = target.Tracking.Clone(),
                         StartUtcMs = window.AosUtcMilliseconds, EndUtcMs = window.LosUtcMilliseconds,
-                        Priority = target.Priority, RecordAudio = target.RecordAudio, MaximumElevationDegrees = window.MaximumElevationDegrees
+                        Priority = target.Priority, RecordAudio = target.RecordAudio, RecordIq = target.RecordIq, MaximumElevationDegrees = window.MaximumElevationDegrees
                     });
             }
             catch (Exception error) when (error is ArgumentException or FormatException or OverflowException or IOException or
