@@ -1,0 +1,46 @@
+using Google.Protobuf;
+using Grpc.Core;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using SkyRoof.Remote.Ipc;
+
+namespace SkyRoof.Remote.Host.Realtime;
+
+internal static class SstvWaveformEndpoints
+{
+    private const int MaximumBytes = 540 * 48000 * 2;
+
+    internal static void MapSstvWaveform(this WebApplication app) =>
+        app.MapPost("/api/v1/dsp/sstv/transmit", TransmitAsync)
+            .RequireAuthorization(policy => policy.RequireRole("Operator", "Administrator"));
+
+    private static async Task<IResult> TransmitAsync(HttpContext context, StationDeviceBridge station)
+    {
+        if (!await TimedFt4Endpoints.IsOperatorAsync(context)) return Results.Forbid();
+        if (context.Request.ContentLength is not long length || length < 2 || length > MaximumBytes || length % 2 != 0 ||
+            context.Request.ContentType != "application/octet-stream")
+            return Results.BadRequest(new { error = "Expected mono PCM16 at 48 kHz, up to 540 seconds." });
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        try
+        {
+            var bytes = new byte[(int)length];
+            await context.Request.Body.ReadExactlyAsync(bytes.AsMemory(), lifetime.Token);
+            if (!await TimedFt4Endpoints.IsOperatorAsync(context)) return Results.Forbid();
+            var radio = await new StationDevice.StationDeviceClient(station.NativeChannel).ReadbackAsync(new DeviceReadbackRequest(),
+                deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: lifetime.Token);
+            var request = new TimedTxRequest
+            {
+                JobId = Guid.NewGuid().ToString("N"), SessionId = "sstv:" + context.TraceIdentifier,
+                AuthorizedPrincipal = context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "",
+                FrequencyHz = radio.TxFrequencyHz, Mode = radio.TxMode, StartWhenReady = true,
+                Pcm16 = ByteString.CopyFrom(bytes), Sha256 = Convert.ToHexString(SHA256.HashData(bytes))
+            };
+            var receipt = await TimedFt4Endpoints.AwaitAuthorizedAsync(context,
+                station.RunTimedTxAsync(request, lifetime.Token), lifetime);
+            return Results.Ok(new { receipt.JobId, receipt.State, receipt.SourceSamples, receipt.PlaybackBackend });
+        }
+        catch (EndOfStreamException) { return Results.BadRequest(new { error = "Truncated PCM upload." }); }
+        catch (RpcException error) { return Results.Problem(title: "SSTV waveform TX failed", detail: error.Status.Detail, statusCode: 409); }
+        finally { lifetime.Cancel(); }
+    }
+}

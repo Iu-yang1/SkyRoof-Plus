@@ -80,6 +80,14 @@ try
     await archive.VerifyAsync(anon, user);
     await CameraHttpFixture.VerifyAsync(anon, user);
     await hardware.VerifyAsync(anon, user);
+    Ensure((await anon.PostAsync("/api/v1/dsp/sstv/transmit", new ByteArrayContent([0, 0]))).StatusCode ==
+        HttpStatusCode.Unauthorized, "Anonymous SSTV TX was not rejected.");
+    using (var invalidSstv = new ByteArrayContent([0]))
+    {
+        invalidSstv.Headers.ContentType = new("application/octet-stream");
+        Ensure((await user.PostAsync("/api/v1/dsp/sstv/transmit", invalidSstv)).StatusCode ==
+            HttpStatusCode.BadRequest, "Odd-length SSTV PCM was not rejected before Device IPC.");
+    }
     var created = await user.PostAsJsonAsync("/api/v1/auth/tokens", new { name = "CI test" });
     created.EnsureSuccessStatusCode();
     using var tokenJson = JsonDocument.Parse(await created.Content.ReadAsStringAsync());

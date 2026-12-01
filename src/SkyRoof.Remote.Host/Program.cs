@@ -128,6 +128,7 @@ app.MapCwResults();
 app.MapCwKeyer();
 app.MapStationCatalog();
 app.MapTimedFt4();
+app.MapSstvWaveform();
 app.MapAutoFt4();
 app.MapDetachedAutoQso();
 app.MapHub<StationControlHub>("/hub/control");

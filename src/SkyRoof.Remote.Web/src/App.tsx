@@ -15,6 +15,7 @@ import { TelemetryPanel } from './TelemetryPanel';
 import { DigitalPanel } from './DigitalPanel';
 import { StationDataPanel } from './StationDataPanel';
 import { RecorderPanel } from './RecorderPanel';
+import { SstvPanel } from './SstvPanel';
 import { AfcPanel } from './AfcPanel';
 import { AccessTokensPanel } from './AccessTokensPanel';
 import { HardwareConfigurationPanel } from './HardwareConfigurationPanel';
@@ -22,7 +23,7 @@ function RfSpectrumPanel() { return <RfScopePanel />; }
 function AfSpectrumPanel() { return <SpectrumPanel audioFrequency />; }
 const components = {
   radio: RadioPanel, audio: AudioPanel, scope: RfSpectrumPanel, afscope: AfSpectrumPanel,
-  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel, recorder: RecorderPanel, afc: AfcPanel, hardware: HardwareConfigurationPanel
+  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel, recorder: RecorderPanel, afc: AfcPanel, hardware: HardwareConfigurationPanel, sstv: SstvPanel
 };
 
 const workspacePanels = [
@@ -38,7 +39,8 @@ const workspacePanels = [
   { id: 'stationdata', title: 'Station Data', component: 'stationdata' },
   { id: 'recorder', title: 'Recorder', component: 'recorder' },
   { id: 'afc', title: 'AFC', component: 'afc' },
-  { id: 'hardware', title: 'Hardware Settings', component: 'hardware' }
+  { id: 'hardware', title: 'Hardware Settings', component: 'hardware' },
+  { id: 'sstv', title: 'SSTV', component: 'sstv' }
 ];
 
 function Workbench({ station }: { station: string }) {
