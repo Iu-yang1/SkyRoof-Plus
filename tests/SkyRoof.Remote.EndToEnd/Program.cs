@@ -67,6 +67,10 @@ stationInfo.Environment["SKYROOF_WAVELOG_QSO_URL"] = wavelog.Endpoint;
 stationInfo.Environment["SKYROOF_WAVELOG_TOKEN"] = WavelogFixture.Token;
 stationInfo.Environment["SKYROOF_WAVELOG_PROFILE_ID"] = "1";
 stationInfo.Environment["SKYROOF_WAVELOG_STATION_CALL"] = "K1ABC";
+stationInfo.Environment["SKYROOF_QRZ_API_URL"] = wavelog.QrzEndpoint;
+stationInfo.Environment["SKYROOF_QRZ_LOGBOOK_KEY"] = WavelogFixture.QrzKey;
+stationInfo.Environment["SKYROOF_QRZ_BOOK_ID"] = "123";
+stationInfo.Environment["SKYROOF_QRZ_STATION_CALL"] = "K9QRZ";
 stationInfo.Environment["SKYROOF_RECORDING_DIRECTORY"] = trackingFile + "-recordings";
 stationInfo.Environment["SKYROOF_AUTO_QSO_DIRECTORY"] = trackingFile + "-auto-qso";
 stationInfo.Environment["SKYROOF_SATELLITE_CATALOG"] = catalogFile;
@@ -249,6 +253,7 @@ try
     await WavelogReconcileChecks.RunAsync(stationPipe, admin, wavelog);
     await LogbookMutationChecks.RunAsync(stationPipe, admin);
     await TargetGroupChecks.RunAsync(stationPipe, admin);
+    await QrzChecks.RunAsync(stationPipe, admin, wavelog);
     Console.WriteLine("PASS: authenticated Host -> Station Core -> real CAT Device; two operators, disconnect and token revocation.");
 }
 finally

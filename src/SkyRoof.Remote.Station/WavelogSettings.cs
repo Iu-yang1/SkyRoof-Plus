@@ -22,7 +22,11 @@ internal sealed record WavelogSettings(Uri Endpoint, string Token, int Profile, 
         string book = Environment.GetEnvironmentVariable("SKYROOF_QRZ_BOOK_ID") ?? "";
         if (string.IsNullOrWhiteSpace(token) || !int.TryParse(book, out int id) || id <= 0)
             throw new RpcException(new Status(StatusCode.FailedPrecondition, "Configure QRZ Logbook key and book ID."));
-        var endpoint = new Uri("https://logbook.qrz.com/api");
+        string url = Environment.GetEnvironmentVariable("SKYROOF_QRZ_API_URL") ?? "https://logbook.qrz.com/api";
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var endpoint) ||
+            (endpoint.Scheme != "https" && !(endpoint.IsLoopback && endpoint.Scheme == "http")) ||
+            endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid QRZ API URL."));
         return Validate([new(endpoint, token, id, Normalize(Environment.GetEnvironmentVariable("SKYROOF_QRZ_STATION_CALL")),
             Normalize(Environment.GetEnvironmentVariable("SKYROOF_QRZ_STATION_GRID")), "qrz")]);
     }

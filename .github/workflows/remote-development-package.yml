@@ -2,10 +2,19 @@ name: Remote V1 Multi-Process Development Package
 on:
   push:
     branches: [feature/remote-v1-multiprocess-foundation]
-    paths: ['SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Media/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Media.Integration/**','tests/SkyRoof.Remote.Dsp.Integration/**','.github/workflows/remote-development-package.yml']
+    paths: ['protocols/ipc/**','SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Media/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Media.Integration/**','tests/SkyRoof.Remote.Dsp.Integration/**','.github/workflows/remote-development-package.yml']
   pull_request:
-    paths: ['SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','.github/workflows/remote-development-package.yml']
+    paths: ['protocols/ipc/**','SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','.github/workflows/remote-development-package.yml']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional new prerelease tag, remote-v1.7-rc.N (empty: build artifacts only)'
+        type: string
+        default: ''
+      expected_sha:
+        description: 'Exact 40-character source SHA required for publishing'
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -203,9 +212,75 @@ jobs:
           }
           $manifest | ConvertTo-Json -Depth 5 | Set-Content "$root/manifest.json" -Encoding utf8
           Compress-Archive -Path "$root/*" -DestinationPath artifacts/SkyRoof-Remote-V1.7-Integrated-win-x64.zip
+          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive artifacts/SkyRoof-Remote-V1.7-Integrated-win-x64.zip -Revision $env:GITHUB_SHA
       - uses: actions/upload-artifact@v4
         with:
           name: SkyRoof-Remote-V1.7-Integrated-win-x64
           path: artifacts/SkyRoof-Remote-V1.7-Integrated-win-x64.zip
           if-no-files-found: error
           retention-days: 5
+
+  release-quality:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    uses: ./.github/workflows/aislop-quality.yml
+  release-browser:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    uses: ./.github/workflows/remote-browser-smoke.yml
+  release-candidate:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: [integrated-distribution, release-quality, release-browser]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: skyroof-remote-release-candidate
+      cancel-in-progress: false
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify requested immutable release identity
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Publish a release candidate only from the merged master revision.' }
+          if ($env:RELEASE_TAG -cnotmatch '^remote-v1\.7-rc\.[1-9][0-9]*$') { throw 'Invalid new Remote RC tag.' }
+          if ($env:EXPECTED_SHA -cnotmatch '^[a-f0-9]{40}$' -or $env:EXPECTED_SHA -cne $env:GITHUB_SHA) { throw 'Expected revision mismatch.' }
+          $existing = git ls-remote --tags origin "refs/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0 -or $existing) { throw 'Could not establish new tag identity.' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-Remote-V1.7-Integrated-win-x64
+          path: artifacts/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-Remote-Station-Setup-unsigned
+          path: artifacts/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-base-frequency-test-installer
+          path: artifacts/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-Remote-V1-development-win-x64
+          path: artifacts/release
+      - name: Verify all assets before creating a prerelease
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'artifacts/release'
+          $integrated = Join-Path $root 'SkyRoof-Remote-V1.7-Integrated-win-x64.zip'
+          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive $integrated -Revision $env:GITHUB_SHA -ExternalInstallerDirectory $root
+          $raw = Join-Path $root 'SkyRoof-Remote-V1-development-win-x64.zip'
+          $expanded = Join-Path $env:RUNNER_TEMP 'remote-release-payload'
+          Expand-Archive -Path $raw -DestinationPath $expanded
+          $revision = ./deploy/remote/windows/Test-RemotePackage.ps1 -PackageRoot $expanded
+          if ($revision -cne $env:GITHUB_SHA) { throw 'Station package revision mismatch.' }
+          $files = Get-ChildItem $root -File | Sort-Object Name
+          $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } |
+            Set-Content (Join-Path $root 'SHA256SUMS.txt') -Encoding utf8NoBOM
+          $notes = "SkyRoof Remote V1.7 release candidate. Source: $env:GITHUB_SHA. Passed Windows desktop tests, packaged Station/Host/Media/DSP integration, Chromium and pinned aislop. Unsigned installers; real RF, mechanical rotator and Internet deployment require operator acceptance."
+          $assets = @(Get-ChildItem $root -File | ForEach-Object FullName)
+          gh release create $env:RELEASE_TAG --target $env:GITHUB_SHA --prerelease --latest=false --title "SkyRoof Remote V1.7 $env:RELEASE_TAG" --notes $notes @assets
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub prerelease creation failed.' }

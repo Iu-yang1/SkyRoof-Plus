@@ -12,6 +12,7 @@ const blank = (): Group => ({ id: id(), name: '', targets: [] });
 export function TargetGroupsPanel({ available, planned, priority, record, onPlan }: Props) {
   const [state, setState] = useState<Groups>({});
   const [draft, setDraft] = useState<Group>(blank);
+  const [draftRevision, setDraftRevision] = useState("0");
   const [peak, setPeak] = useState(0);
   const [hours, setHours] = useState(24);
   const [error, setError] = useState('');
@@ -21,7 +22,8 @@ export function TargetGroupsPanel({ available, planned, priority, record, onPlan
     try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
   async function save(remove: boolean) {
-    setState(await stationApi<Groups>('groups/save', { expectedRevision: state.revision ?? '0', group: draft, delete: remove }));
+    const reply = await stationApi<Groups>('groups/save', { expectedRevision: draftRevision, group: draft, delete: remove });
+    setState(reply); setDraftRevision(reply.revision ?? '0');
     if (remove) setDraft(blank());
   }
   async function plan() {
@@ -33,10 +35,14 @@ export function TargetGroupsPanel({ available, planned, priority, record, onPlan
     onPlan(result.passes ?? []);
   }
   return <details><summary>STATION SATELLITE GROUPS</summary>
-    <button disabled={!available || busy} onClick={() => void run(async () => setState(await stationApi<Groups>('groups')))}>REFRESH GROUPS</button>
+    <button disabled={!available || busy} onClick={() => void run(async () => {
+      const reply = await stationApi<Groups>('groups'); setState(reply);
+      if (!draft.name && !draft.targets?.length) setDraftRevision(reply.revision ?? '0');
+    })}>REFRESH GROUPS</button>
     <select aria-label="Saved groups" value={state.groups?.some(g => g.id === draft.id) ? draft.id : ''} onChange={e => {
       const group = state.groups?.find(g => g.id === e.target.value);
       setDraft(group ? { ...group, targets: [...(group.targets ?? [])] } : blank());
+      setDraftRevision(state.revision ?? '0');
     }}><option value="">New group</option>{state.groups?.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
     <label>Group name <input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label>
     <label>Minimum peak ° <input type="number" min="0" max="90" value={peak} onChange={e => setPeak(Number(e.target.value))}/></label>

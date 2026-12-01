@@ -22,6 +22,7 @@ internal sealed class StationGroupsDialog : Form
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(660, 0) };
     private PassSchedulePlan? planned;
     private bool busy;
+    private long draftRevision;
 
     internal StationGroupsDialog(IStationClient client, Func<TrackingRequest> readTracking, CancellationToken token, Action<PassSchedulePlan> queue)
     {
@@ -39,7 +40,7 @@ internal sealed class StationGroupsDialog : Form
         panel.Controls.Add(timeline);
         panel.Controls.Add(status);
         Controls.Add(panel);
-        Shown += async (_, _) => await RunAsync(RefreshAsync);
+        Shown += async (_, _) => await RunAsync(async () => { await RefreshAsync(); SetDraft(NewGroup()); });
     }
 
     private static StationTargetGroup NewGroup() => new() { Id = Guid.NewGuid().ToString("N") };
@@ -79,7 +80,7 @@ internal sealed class StationGroupsDialog : Form
     }
     private void SetDraft(StationTargetGroup group)
     {
-        draft = group; name.Text = group.Name; planned = null; timeline.Items.Clear(); ShowTargets();
+        draft = group; draftRevision = state.Revision; name.Text = group.Name; planned = null; timeline.Items.Clear(); ShowTargets();
     }
     private void ShowTargets()
     {
@@ -106,7 +107,8 @@ internal sealed class StationGroupsDialog : Form
     private async Task SaveAsync(bool delete)
     {
         draft.Name = name.Text.Trim();
-        state = await client.SaveGroupAsync(new StationGroupMutation { ExpectedRevision = state.Revision, Group = draft, Delete = delete }, token);
+        state = await client.SaveGroupAsync(new StationGroupMutation { ExpectedRevision = draftRevision, Group = draft, Delete = delete }, token);
+        draftRevision = state.Revision;
         await RefreshAsync();
         if (delete) SetDraft(NewGroup());
     }

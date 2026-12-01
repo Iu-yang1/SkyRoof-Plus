@@ -6,6 +6,7 @@ on:
   pull_request:
     paths: ['src/SkyRoof.Remote.Web/**','src/SkyRoof.Remote.Host/**','.github/workflows/remote-browser-smoke.yml']
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:

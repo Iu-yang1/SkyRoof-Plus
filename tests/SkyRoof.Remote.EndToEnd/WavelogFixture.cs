@@ -44,6 +44,8 @@ internal sealed partial class WavelogFixture : IAsyncDisposable
     private async Task RespondAsync(HttpListenerContext context)
     {
         var req = context.Request;
+        if (req.Url?.AbsolutePath == "/qrz-api")
+        { await RespondQrzAsync(context); return; }
         if (req.Headers["Authorization"] != "Bearer " + Token)
         { context.Response.StatusCode = 401; return; }
         if (req.Url?.AbsolutePath == "/index.php/api/v2/qso/2")
