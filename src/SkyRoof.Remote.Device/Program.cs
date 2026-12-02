@@ -11,6 +11,7 @@ var port = int.TryParse(Environment.GetEnvironmentVariable("SKYROOF_CAT_PORT"), 
 var dialect = Environment.GetEnvironmentVariable("SKYROOF_CAT_DIALECT")?.ToLowerInvariant() switch
 {
     "rigctld" => CatDialect.Rigctld,
+    "rigctld-split" => CatDialect.RigctldSplit,
     "icom-lan-satellite" => CatDialect.IcomLanSatellite,
     _ => CatDialect.SkyCat
 };
