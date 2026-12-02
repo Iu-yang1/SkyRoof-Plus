@@ -25,10 +25,23 @@ public sealed partial class ManagedProcessSupervisor(
         public DateTimeOffset NextStart { get; set; } = DateTimeOffset.MinValue;
     }
 
+    private FileStream? AcquireConfigurationOwner()
+    {
+        var path = configuration["ManagedConfigurationPath"];
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        // Held by both service and foreground runtime: a single configuration
+        // cannot launch two independent Device owners.
+        return new FileStream(path + ".runtime.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var specs = configuration.GetSection("Processes").Get<ManagedProcessSpec[]>()
             ?? [];
+        bool foreground = configuration["foreground-parent"] is not null;
+        if (foreground)
+            specs = specs.Where(spec => spec.Name != "Host").ToArray();
+        using var owner = AcquireConfigurationOwner();
         if (specs.Length == 0)
             throw new InvalidOperationException("Supervisor configuration has no managed processes.");
         var children = specs.Select(spec => new Child(spec)).ToArray();
