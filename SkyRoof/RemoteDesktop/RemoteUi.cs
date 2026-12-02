@@ -86,7 +86,7 @@ internal static class RemoteUi
         UiLocalizationService.Apply(language);
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Preference)!);
+            Directory.CreateDirectory(VE3NEA.Utils.GetUserDataFolder());
             File.WriteAllText(Preference, language.ToString());
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -100,7 +100,7 @@ internal static class RemoteUi
         var chinese = new ToolStripMenuItem("简体中文");
         english.Click += (_, _) => Switch(UiLanguage.English);
         chinese.Click += (_, _) => Switch(UiLanguage.SimplifiedChinese);
-        menu.DropDownItems.AddRange([english, chinese]);
+        menu.DropDownItems.AddRange(new ToolStripItem[] { english, chinese });
         UiLocalizationService.Bind(owner, () =>
         {
             menu.Text = Text("Language");

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StationLauncher } from './StationLauncher';
+import { uiText } from './ui-language';
 
 const directoryKey = 'skyroof.workspace.origins';
 const readyMessage = 'skyroof-workspace-ready';
@@ -45,7 +46,7 @@ export function StationWorkspaceTabs({ workspaces }: { workspaces: ReturnType<ty
     <button className={workspaces.active === 'local' ? 'active' : ''} onClick={() => workspaces.setActive('local')}>Local Station</button>
     {workspaces.origins.map(origin => <div key={origin} className="station-tab-group">
       <button className={workspaces.active === origin ? 'active' : ''} onClick={() => workspaces.setActive(origin)}>{origin}</button>
-      <button aria-label={'Close ' + origin} onClick={() => workspaces.remove(origin)}>×</button>
+      <button aria-label={uiText('Close') + ' ' + origin} onClick={() => workspaces.remove(origin)}>×</button>
     </div>)}
     <StationLauncher onAdd={workspaces.add} />
   </nav>;
@@ -69,7 +70,7 @@ export function StationFrame({ origin, active }: { origin: string; active: boole
   }, [origin, synchronize]);
 
   return <div className="workspace-slot" style={{ display: active ? 'flex' : 'none' }}>
-    <iframe ref={frame} className="station-frame" title={'Station ' + origin}
+    <iframe ref={frame} className="station-frame" title={uiText('Station') + ' ' + origin}
       src={url.href} allow="microphone; autoplay" onLoad={synchronize} />
   </div>;
 }

@@ -615,7 +615,7 @@
     "TX · HOLD": "发射 · 按住",
     "No native TX audio grant; CAT PTT remains active.": "没有原生发射音频授权；CAT PTT 仍然有效。",
     "RC-3040S management / calibration": "RC-3040S 管理／校准",
-    "Management stops pointing. Calibration compares independent shaft angles; no firmware zero write.": "管理操作停止指向。校准比较独立轴角测量，不写入固件零点。",
+    "Management stops pointing. Calibration compares independent shaft angles; no firmware zero write.": "管理操作将停止指向。校准对比独立测量的轴角度，不写入固件零点。",
     "Resume after service restart": "服务重启后恢复",
     "RECORD WAV": "录制 WAV",
     "STOP RECORD": "停止录制",
@@ -1030,7 +1030,13 @@
     "Unable to run Windows service control.": "无法运行 Windows 服务控制。",
     "Empty remote station profile.": "远程台站配置为空。",
     "Invalid profile path.": "无效配置路径。",
-    "QSL 卡片": "QSL 卡片"
+    "QSL 卡片": "QSL 卡片",
+    "UI Scale": "界面缩放",
+    "Dock & Popup Scale": "停靠窗口与弹窗缩放",
+    "Wavelog history": "Wavelog 历史",
+    "Wavelog reconciliation": "Wavelog 对账",
+    "Delete QSO": "删除通联",
+    "TrustedQSL result": "TrustedQSL 结果"
   },
   "en": {
     "PLAY RX 使用无损 PCM；PLAY VOICE 使用 Opus，失败时回退 PCM WSS。公网 ICE/FRP 仍需验收。": "PLAY RX uses lossless PCM; PLAY VOICE uses Opus with PCM WSS fallback. Public-network ICE/FRP requires field acceptance.",

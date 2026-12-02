@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { DockviewReact, type DockviewApi, type DockviewReadyEvent } from 'dockview-react';
 import { connectControl, queryStation, signIn, DeviceHubContext, WorkspaceActiveContext, type StationInfo } from './host';
 import { UiLanguagePicker } from './UiLanguagePicker';
-import { uiText, useUiLanguage } from './ui-language';
+import { uiText, uiStatus, useUiLanguage } from './ui-language';
 import { type HubConnection } from '@microsoft/signalr';
 import { RadioPanel } from './RadioPanel';
 import { AudioPanel } from './AudioPanel';
@@ -184,7 +184,7 @@ export default function App() {
 
   return <div className="app">
     <div className="titlebar"><strong>SkyRoof</strong><span>REMOTE V1 · DEV PROTOTYPE</span>
-      <small>{station.stationId || 'default'} · {station.user} · {uiText(status)}</small><UiLanguagePicker /><AccessTokensPanel /></div>
+      <small>{station.stationId || 'default'} · {station.user} · {uiStatus(status)}</small><UiLanguagePicker /><AccessTokensPanel /></div>
     {!embedded.embedded && <StationWorkspaceTabs workspaces={workspaces} />}
     <div className="workspace-slot" style={{ display: workspaces.active === 'local' ? 'flex' : 'none' }}>
       <DeviceHubContext.Provider value={hub}>

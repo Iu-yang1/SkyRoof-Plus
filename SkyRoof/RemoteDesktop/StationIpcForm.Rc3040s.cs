@@ -6,7 +6,7 @@ internal sealed partial class StationIpcForm
 {
     private Task OpenRc3040sAsync()
     {
-        using var dialog = new Form { Text = "RC-3040S management / calibration", Width = 710, Height = 400,
+        using var dialog = new RemoteLocalizedForm { Text = "RC-3040S management / calibration", Width = 710, Height = 400,
             StartPosition = FormStartPosition.CenterParent };
         using var token = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };

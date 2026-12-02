@@ -131,7 +131,7 @@ internal sealed class RemoteDockWorkspace : UserControl
             File.Move(temporary, layoutFile, true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
-        { MessageBox.Show(this, error.Message, "Save workspace layout"); }
+        { MessageBox.Show(this, error.Message, RemoteUi.Text("Save workspace layout")); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
