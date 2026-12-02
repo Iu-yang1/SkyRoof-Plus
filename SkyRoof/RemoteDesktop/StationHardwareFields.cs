@@ -13,7 +13,8 @@ internal static class StationHardwareFields
             "SKYROOF_ICOM_LAN_PASSWORD", "SKYROOF_ICOM_SPLIT_RX_VFO", "SKYROOF_ICOM_LAN_RX_RATE", "SKYROOF_ICOM_LAN_RX_CODEC",
             "SKYROOF_ICOM_LAN_TX_RATE", "SKYROOF_ICOM_LAN_RF_SCOPE", "SKYROOF_TX_AUDIO_ENDPOINT", "SKYROOF_TX_AUDIO_GAIN",
             "SKYROOF_ROTATOR_HOST", "SKYROOF_ROTATOR_PORT", "SKYROOF_ROTATOR_DIALECT", "SKYROOF_ROTATOR_PARK_PROFILE",
-            "SKYROOF_ROTATOR_AZ_MIN", "SKYROOF_ROTATOR_AZ_MAX", "SKYROOF_ROTATOR_EL_MIN", "SKYROOF_ROTATOR_EL_MAX" ],
+            "SKYROOF_ROTATOR_AZ_MIN", "SKYROOF_ROTATOR_AZ_MAX", "SKYROOF_ROTATOR_EL_MIN", "SKYROOF_ROTATOR_EL_MAX",
+            "SKYROOF_ROTATOR_AZ_OFFSET_DEG", "SKYROOF_ROTATOR_EL_OFFSET_DEG" ],
         ["Station"] = ["SKYROOF_ROTATOR_OPTIMIZE_PATH", "SKYROOF_SDR_DEVICE_ARGS", "SKYROOF_AFC_IF_DEVICE",
             "SKYROOF_AFC_IF_LOOPBACK", "SKYROOF_AFC_IF_CHANNEL", "SKYROOF_RECORDING_RETENTION_DAYS", "SKYROOF_AUTO_QSO_RETENTION_DAYS"],
         ["Dsp"] = ["SKYROOF_TELEMETRY_RETENTION_DAYS"],
@@ -62,6 +63,17 @@ internal static class StationHardwareFields
             case "SKYROOF_ICOM_SPLIT_RX_VFO":
                 if (value.Trim().ToUpperInvariant() is not ("A" or "B" or "AUTO"))
                     throw new InvalidDataException("Split RX VFO must be Auto, A or B.");
+                break;
+            case "SKYROOF_ROTATOR_AZ_OFFSET_DEG":
+            case "SKYROOF_ROTATOR_EL_OFFSET_DEG":
+                if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double correction) ||
+                    !double.IsFinite(correction) || Math.Abs(correction) >
+                    (key == "SKYROOF_ROTATOR_AZ_OFFSET_DEG" ? 450 : 180))
+                    throw new InvalidDataException("Enter a finite signed calibration offset in degrees.");
+                break;
+            case "SKYROOF_CAT_DIALECT":
+                if (value is not ("skycat" or "rigctld" or "rigctld-split" or "icom-lan-satellite"))
+                    throw new InvalidDataException("Unknown CAT dialect.");
                 break;
             case "SKYROOF_ROTATOR_DIALECT":
                 if (value is not ("rotctld" or "rc3040s-lan"))
