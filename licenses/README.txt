@@ -241,6 +241,20 @@ pthreads-win32 2.9.0        Copyright (c) Project contributors
  (pthreadVC2)               LGPL-2.1-or-later ....................... LGPL-2.1.txt
                             https://sourceware.org/pthreads-win32/
 
+libserialport 0.1.1 (libserialport-0)
+                            Sigrok project, Martin Ling and contributors
+                            LGPL-3.0-or-later ....................... LGPL-3.0.txt,
+                                                                      GPL-3.0.txt
+                            https://github.com/sigrokproject/libserialport/tree/libserialport-0.1.1
+
+libxml2 2.9.12 (libxml2)    Copyright (C) 1998-2012 Daniel Veillard
+                            MIT and per-source-file notices ....... libxml2-2.9.12-Copyright.txt
+                            https://github.com/GNOME/libxml2/tree/v2.9.12
+
+SoapyPlutoSDR 0.2.4        Pothosware and contributors
+                            LGPL-2.1 ................................ LGPL-2.1.txt
+                            https://github.com/pothosware/SoapyPlutoSDR/tree/soapy-plutosdr-0.2.4
+
 SDRplay API (sdrplay_api)   Copyright (c) SDRplay Limited
                             Proprietary; not an open-source license. The terms are
                             those of the SDRplay API licence agreement supplied with
