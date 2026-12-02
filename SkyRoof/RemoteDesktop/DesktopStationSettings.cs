@@ -3,7 +3,7 @@ using VE3NEA;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal enum DesktopStationMode { Standalone, ServerWorkspace, RemoteClient }
+internal enum DesktopStationMode { Standalone, ServerWorkspace, RemoteClient, StandaloneIpc }
 
 internal sealed class DesktopStationSettings
 {
