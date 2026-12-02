@@ -20,6 +20,7 @@ public sealed partial class FakeRigctld : IAsyncDisposable
     private string? _rejectNext;
     private bool _splitEnabled = true;
     private string _hamlibGain = "0.5";
+    private string _hamlibPower = "0.5";
     private string _rfGain = "127";
     private string _scopeSpan = "25000";
 
@@ -118,6 +119,10 @@ public sealed partial class FakeRigctld : IAsyncDisposable
         if (command.StartsWith("U SCOPE_SPAN SUB ", StringComparison.Ordinal))
         { _scopeSpan = command["U SCOPE_SPAN SUB ".Length..]; return "RPRT 0"; }
         if (command == "s") return (_splitEnabled ? "1" : "0") + "\nVFOB";
+        if (command is "l ?" or "L ?") return "RF RFPOWER AGC";
+        if (command == "l RFPOWER") return _hamlibPower;
+        if (command.StartsWith("L RFPOWER ", StringComparison.Ordinal))
+        { _hamlibPower = command["L RFPOWER ".Length..]; return "RPRT 0"; }
         if (command == "l RF") return _hamlibGain;
         if (command.StartsWith("L RF ", StringComparison.Ordinal))
         { _hamlibGain = command[5..]; return "RPRT 0"; }
