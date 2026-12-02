@@ -4,6 +4,7 @@ import catalog from './src/ui-catalog.json';
 
 const keys = new Set([...Object.keys(catalog.zh), ...Object.keys(catalog.en)]);
 const displayAttributes = new Set(['title', 'placeholder', 'aria-label', 'alt', 'label']);
+const statusNames = new Set(['status', 'error', 'notice', 'statusText', 'feedback', 'stateText']);
 const normalize = (text: string) => text.trim().replace(/\s+/g, ' ');
 const known = (text: string) => keys.has(normalize(text));
 const attributeName = (node: ts.JsxAttribute) => ts.isIdentifier(node.name) ? node.name.text : '';
@@ -22,6 +23,10 @@ export function localizeSource(code: string, fileName: string): string {
       if (ts.isConditionalExpression(expression)) return f.updateConditionalExpression(
         expression, expression.condition, expression.questionToken, displayExpression(expression.whenTrue),
         expression.colonToken, displayExpression(expression.whenFalse));
+      if (ts.isIdentifier(expression) && statusNames.has(expression.text))
+        return f.createCallExpression(f.createIdentifier('__skyroofUiStatus'), undefined, [expression]);
+      if (ts.isPropertyAccessExpression(expression) && statusNames.has(expression.name.text))
+        return f.createCallExpression(f.createIdentifier('__skyroofUiStatus'), undefined, [expression]);
       return expression;
     }
     function preserveOption(node: ts.JsxElement): ts.JsxElement {
@@ -62,6 +67,7 @@ export function localizeSource(code: string, fileName: string): string {
       const imports = f.createImportDeclaration(undefined, f.createImportClause(false, undefined,
         f.createNamedImports([
           f.createImportSpecifier(false, f.createIdentifier('uiText'), f.createIdentifier('__skyroofUiText')),
+          f.createImportSpecifier(false, f.createIdentifier('uiStatus'), f.createIdentifier('__skyroofUiStatus')),
           f.createImportSpecifier(false, f.createIdentifier('useUiLanguage'), f.createIdentifier('__useSkyroofUiLanguage'))
         ])), f.createStringLiteral('./ui-language'));
       return f.updateSourceFile(transformed, [imports, ...transformed.statements]);
