@@ -55,6 +55,9 @@ jobs:
             $request = Get-Content -LiteralPath 'deploy/remote/rc-request.json' -Raw | ConvertFrom-Json
             if ($request.tag -cne "v.$version") { throw 'Integrated release request version mismatch.' }
             $integrated = Get-Content -LiteralPath '.github/workflows/remote-development-package.yml' -Raw
-            if (-not $integrated.Contains('--notes-file $notesPath')) { throw 'Integrated release does not use versioned notes.' }
+            $publisherPath = 'deploy/remote/windows/Publish-IntegratedRelease.ps1'
+            if (-not $integrated.Contains("./$publisherPath")) { throw 'Integrated release does not invoke the publisher.' }
+            $publisher = Get-Content -LiteralPath $publisherPath -Raw
+            if (-not $publisher.Contains('--notes-file $notesPath')) { throw 'Integrated release does not use versioned notes.' }
           }
           Write-Host "Release metadata verified for v.$version"
