@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState, type FormEvent } from 'react';
 import { DeviceHubContext } from './host';
+import { Rc3040sManagementPanel } from './Rc3040sManagementPanel';
 
 type Position = { AzimuthDegrees: number; ElevationDegrees: number;
   ReadbackFresh: boolean; StopTransmitted: boolean; HasPosition: boolean };
@@ -74,7 +75,7 @@ export function RotatorPanel() {
       const response = await hub.invoke<Position>('StopRotator');
       setPosition(response);
       setStatus(response.StopTransmitted
-        ? 'STOP command acknowledged · position not freshly verified'
+        ? 'STOP command sent · position not freshly verified'
         : 'STOP outcome unknown');
     } catch (error) { setStatus('STOP outcome unconfirmed: ' + String(error)); }
     finally { setBusy(false); }
@@ -104,6 +105,7 @@ export function RotatorPanel() {
     <div className="audio-buttons">
       <button type="button" disabled={!hub || busy} onClick={() => { void park(); }}>PARK ROUTE</button>
     </div>
-    <small>实际位置取自 rotctld p 命令。PARK 按顺序到达各路径点，每段等待真实位置反馈；STOP 可抢占 PARK。STOP 回执不代表机械制动确认。</small>
+    <Rc3040sManagementPanel />
+    <small>实际位置取自已配置的 rotctld p 或原生 C2 命令。PARK 按顺序到达各路径点，每段等待真实位置反馈；STOP 可抢占 PARK。STOP 回执不代表机械制动确认。</small>
   </section>;
 }
