@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using SkyRoof.Remote.Foundation.IcomLan;
 
-internal sealed class IcomLanCivWriteRadio(UdpClient radio)
+internal sealed partial class IcomLanCivWriteRadio(UdpClient radio)
 {
     private const uint Sid = 0xAABBCCDD;
     private uint _local;
@@ -32,6 +32,7 @@ internal sealed class IcomLanCivWriteRadio(UdpClient radio)
         await ExchangeAsync([0x1C, 0], [0x1C, 0, 0], ct);
         await ExchangeAsync([0x15, 2], [0x15, 2, 1, 0x20], ct);
         await ExchangeAsync([7, 0xD1], [0xFA], ct);
+        await RunSplitToneCasesAsync(ct);
     }
 
     private async Task ExchangeAsync(byte[] command, byte[] response, CancellationToken ct)
