@@ -33,7 +33,7 @@
 
 ## FM CTCSS
 
-Native 与 Web 共享 38 个标准音调、显式 OFF 和站端 FM 发射前重新应用。`SKYROOF_TX_CTCSS_TENTHS` 为可选持久启动策略（670 表示 67.0 Hz，0 表示 OFF，未设置则不管理）。Native Icom LAN 在已支持的工作路径上执行 CI-V 并校验读回；SkyCAT 当前仅能确认命令 ACK，不能冒充硬件读回。非 SAT 的原生 SPLIT 音调寻址尚未实现。实际电台验收与模拟测试分别记录。
+Native 与 Web 共享 38 个标准音调、显式 OFF 和站端 FM 发射前重新应用。`SKYROOF_TX_CTCSS_TENTHS` 为可选持久启动策略（670 表示 67.0 Hz，0 表示 OFF，未设置则不管理）。Native Icom LAN 在已支持的工作路径上执行 CI-V 并校验读回；SkyCAT 当前仅能确认命令 ACK，不能冒充硬件读回。非 SAT 的原生 SPLIT 音调现通过 25/26 的频率/模式对快照识别 A/B、选择 TX VFO、写入并读回 1B 00 / 16 42，最后恢复 RX VFO 并验证 SPLIT 状态与原频率/模式对。若两个 VFO 快照完全相同，可在 Device 硬件设置中显式配置 `SKYROOF_ICOM_SPLIT_RX_VFO=A` 或 `B`；AUTO 或未设置不猜测身份。事务仅在 RX 状态执行。异常时尝试恢复已知原 RX VFO；若网络失效、原身份尚未确认或恢复读回失败，则报错，不能声称恢复成功。跨会话自动恢复仍待完善。实际电台验收与模拟测试分别记录。
 
 ## 依赖声明
 
@@ -48,3 +48,9 @@ Windows 打包在 manifest 生成前依据实际 publish 目录的 `.deps.json` 
 - sdrplay_api.dll SHA256 `7264e9497080c8cbc8eec27f45139643e2d2e99c5759a802c2f1bd81806e2ddd`：未从包内确认相应厂商版本与随附 EULA；保留已有 RSP 支持，不声称已完成再分发条款验证。
 - Icom 官方 IC-9700 CI-V Reference Guide v3a 第 4、5、11、24 页：07 00/01 可选择 VFO A/B，25/26 的 00/01 仅寻址当前/未选 VFO 的频率/模式，1B 00 与 16 42 未定义同类直接寻址。不能用 MAIN/SUB 选择模拟非 SAT SPLIT TX tone。尚未建立对等频率/模式 VFO 身份及异常恢复实证，保留既有支持的 SAT/Simplex/DUP、SkyCAT 和原 Standalone 路径。
 - 保留原发布范围：Standalone IStationClient 完整适配、原生 RC-3040S 管理与校准、其他型号专有 CAT 命令仍需单独迁移；不新增实机、长时或 WAN 专项强制验收。新提交全部适用 CI、实际集成包和最终质量门未完成前不合并或宣称 RC 发布。
+
+## 2026-12-02 SPLIT 音调增量
+
+- `1f300e80` 的 Web 构建、Compile Check、aislop 与 authenticated browser smoke 均已通过；浏览器日志明确执行 `afc-manual.spec.ts` 与 `sstv-image.spec.ts`，12 项通过。整包尚待最终完成。
+- `7de56fd` 至 `16dc1d6`：实现上述 SPLIT 音调事务、持久化 RX VFO 身份选项、Foundation UDP 回归（A/B、OFF、NAK 后恢复、相同快照需明确身份）及真实 Device IPC + 模拟 Icom UDP 回归（FM 发射前重应用、RX VFO 音调保持不变、OFF）。新代码的完整编译、回归及 aislop 尚待对应 HEAD CI；不将旧 SHA 通过当作本次通过。
+- 完整 Standalone IStationClient 适配、原生 RC-3040S 管理/校准、其他型号专有 CAT、SSTV 跨客户端互操作、部分原生依赖确切来源及许可仍未关闭。不得标记全部 P1–P2 完成。未合并、未发布。
