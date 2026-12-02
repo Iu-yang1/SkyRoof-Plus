@@ -5,6 +5,8 @@ namespace SkyRoof.Remote.Device;
 
 internal sealed partial class IcomLanReceiveWorker
 {
+    private readonly IcomLanSatelliteCat.SplitSelectionRecovery _splitSelectionRecovery = new();
+
     private async Task RunAttachedSessionAsync(IcomLanCivSocket civ, IcomLanAudioSocket audio,
         IcomLanControlConnection control, IcomLanAudioCodec codec, CancellationToken ct)
     {
@@ -20,8 +22,10 @@ internal sealed partial class IcomLanReceiveWorker
                     throw new IOException("Native satellite CAT requires an authenticated IC-9700 profile.");
                 var tx = control.NegotiatedTxRate == 0 ? null : new NativeIcomTxAudio(audio,
                     checked((int)control.NegotiatedTxRate), (IcomLanAudioCodec)control.NegotiatedTxCodec);
-                catSession.Attach(new IcomLanSatelliteCat(civ, radio.CivAddress,
-                    Environment.GetEnvironmentVariable("SKYROOF_ICOM_SPLIT_RX_VFO")), tx);
+                var cat = new IcomLanSatelliteCat(civ, radio.CivAddress,
+                    Environment.GetEnvironmentVariable("SKYROOF_ICOM_SPLIT_RX_VFO"), _splitSelectionRecovery);
+                await cat.RecoverSplitSelectionAsync(ct);
+                catSession.Attach(cat, tx);
                 await device.RecoverAfterRestartAsync(ct);
             }
             if (string.Equals(Environment.GetEnvironmentVariable("SKYROOF_ICOM_LAN_RF_SCOPE"),
