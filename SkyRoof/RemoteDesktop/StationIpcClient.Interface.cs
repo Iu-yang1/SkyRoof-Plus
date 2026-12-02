@@ -13,6 +13,7 @@ internal interface IStationClient : IDisposable
     Task<RadioParameterReply> WriteParameterAsync(RadioParameterRequest request, CancellationToken token);
     Task<DeviceSnapshot> SetRadioAsync(DeviceOperation operation, long frequency, string mode, CancellationToken token);
     Task<RotatorPosition> ReadRotatorAsync(CancellationToken token);
+    Task<Rc3040sManagementReply> ManageRc3040sAsync(Rc3040sManagementRequest request, CancellationToken token);
     Task<RotatorPosition> PointAsync(double az, double el, CancellationToken token);
     Task<RotatorPosition> StopAsync(CancellationToken token);
     Task<TrackingJobStatus> TrackingAsync(CancellationToken token);
