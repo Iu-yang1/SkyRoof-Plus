@@ -1,7 +1,7 @@
 namespace SkyRoof.Remote.Foundation.IcomLan;
 
 /// <summary>IC-9700 SAT mode: MAIN downlink, SUB uplink. Never use 25/26 in SAT mode.</summary>
-public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte radioAddress, string? splitRxVfo = null, SplitSelectionRecovery? recovery = null)
+public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte radioAddress, string? splitRxVfo = null, IcomLanSatelliteCat.SplitSelectionRecovery? recovery = null)
 {
     private IcomLanCivSocket CivSocket => socket;
     private byte RadioAddress => radioAddress;
