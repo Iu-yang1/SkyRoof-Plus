@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SstvImageCanvas, type SstvMode, type Caption } from './SstvImageCanvas';
+import { SstvLibraryPanel } from './SstvLibraryPanel';
+import type { SstvTemplate } from './sstvLibrary';
 
 const initialLayers = (): Caption[] => Array.from({ length: 8 }, (_, i) =>
   ({ text: '', x: 4, y: 4 + i * 11, size: 6, color: '#ffffff' }));
@@ -40,6 +42,16 @@ export function SstvImageEncoder({ available, txBusy, onEncoded }: {
     setLayers(old => old.map((item, i) => i === layer ? { ...item, ...change } : item));
   }
 
+  function applyTemplate(template: SstvTemplate) {
+    setModeName(template.modeName);
+    setPreviewReady(false);
+    setLayers(template.layers);
+    setCall(template.call);
+    setCw(template.cw);
+    setFsk(template.fsk);
+    setLayer(0);
+  }
+
   async function encode() {
     const target = canvas.current;
     if (!target || !mode || !available || !previewReady || pending.current) return;
@@ -67,6 +79,8 @@ export function SstvImageEncoder({ available, txBusy, onEncoded }: {
         {modes.map(item => <option key={item.name} value={item.name}>{item.name} · {item.width}×{item.height}</option>)}
       </select></label>
       <label>Source picture<input type="file" accept="image/*" onChange={e => { setPreviewReady(false); setImage(e.target.files?.[0] ?? null); }} /></label>
+      <SstvLibraryPanel image={previewReady ? image : null} template={{ modeName, layers, call, cw, fsk }}
+        onPicture={file => { setPreviewReady(false); setImage(file); }} onTemplate={applyTemplate} />
       <SstvImageCanvas canvas={canvas} image={image} mode={mode} layers={layers} onReady={setPreviewReady} onError={setStatus} />
       <label>Text layer<select value={layer} onChange={e => setLayer(Number(e.target.value))}>
         {layers.map((_, i) => <option key={i} value={i}>Layer {i + 1}</option>)}
