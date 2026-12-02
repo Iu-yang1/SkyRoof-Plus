@@ -10,6 +10,7 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
     private readonly RigctldLink? _link;
     private readonly Rc3040sMotorLink? _native;
     private readonly string? _nativeHost;
+    private readonly Rc3040sCalibration _calibration;
     private readonly RigctldLink? _stopLink;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _feedbackSync = new();
@@ -44,6 +45,13 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
             {
                 if (_minAz < 0 || _maxAz > 450 || _minEl < 0 || _maxEl > 180)
                     throw new ArgumentException("RC-3040S limits must fit the native GS-232 travel.");
+                _calibration = Rc3040sCalibration.FromEnvironment();
+                _minAz = Math.Max(_minAz, _calibration.Azimuth);
+                _maxAz = Math.Min(_maxAz, 450 + _calibration.Azimuth);
+                _minEl = Math.Max(_minEl, _calibration.Elevation);
+                _maxEl = Math.Min(_maxEl, 180 + _calibration.Elevation);
+                if (!_calibration.HasReachableTravel(_minAz, _maxAz, _minEl, _maxEl))
+                    throw new ArgumentException("Calibrated RC-3040S travel has no usable interval.");
                 _nativeHost = host;
                 _native = new Rc3040sMotorLink(host, port);
                 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SKYROOF_ROTATOR_PARK_PROFILE")))
