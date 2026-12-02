@@ -86,11 +86,11 @@ def npm_inventory(web, target):
 
 def binary_files(root):
     suffixes = {".dll", ".exe", ".so", ".pyd", ".dylib"}
-    return sorted(
-        path
-        for path in root.rglob("*")
-        if path.is_file() and path.suffix.lower() in suffixes
-    )
+    files = []
+    for path in root.rglob("*"):
+        if path.is_file() and path.suffix.lower() in suffixes:
+            files.append(path)
+    return sorted(files)
 
 
 def file_digest(path):
@@ -99,11 +99,12 @@ def file_digest(path):
 
 
 def binary_inventory(package, repository):
-    """Match shipped bytes to repository Vendor artifacts, without inferring licenses."""
+    """Match shipped bytes to repository Vendor artifacts."""
     sources = {}
     for path in binary_files(repository / "Vendor"):
         digest = file_digest(path)
-        sources.setdefault(digest, []).append(path.relative_to(repository).as_posix())
+        relative = path.relative_to(repository).as_posix()
+        sources.setdefault(digest, []).append(relative)
     rows = []
     for path in binary_files(package):
         digest = file_digest(path)
