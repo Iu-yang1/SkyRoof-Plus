@@ -16,7 +16,15 @@ Desktop 和 Web 通过同一个 DeviceRotator RPC 转发原生管理命令。管
 ## 依赖
 runtime/inventory.json schema=2 增加实际分发二进制路径、长度、SHA-256 与仓库 Vendor 文件精确匹配。没有匹配的条目需要核对构建或运行时来源；匹配不等于取得再分发权。SDRplay API DLL 标记需核对对应版本的厂商条款，不擅自声明授权。
 
-## 验证和剩余
-- 新增协议模拟、跨 adapter VFO 恢复、原生 STOP/C2、Hamlib split、浏览器 SSTV 文件导入回归。未执行本地 .NET 构建；实际结果以统一 CI 为准。
-- Standalone MainForm / LegacyStationRuntime 完整实现 IStationClient 仍未完成，原工作区不替换、不引入空实现。其他型号的 Hamlib 通用功能与型号专用扩展不是同一验收项。
-- RC-3040S 校准为对照测量，不等于完整标定模型或硬件写入。原生依赖的上游源码版本和厂商许可仍须按实际文件确认。不得据此宣称所有 P1-P2 完成或发布正式版本。
+## 第二轮收敛
+
+- **Standalone (unified local IPC)**：在启动设置选择新模式，使用本地可写的 Supervisor JSON（用部署脚本 `New-StationConfiguration.ps1` 在用户数据目录生成，不使用 `-ProtectState`；配置中的 Station ID/pipe 必须和启动 profile 一致）。桌面从 Device 工作目录推导对应版本 Supervisor，启动 foreground 进程组，不启动 Host、不要求注册 Windows 服务、不连接 WAN。关闭桌面或父进程退出时走已有 Supervisor 清理流程（释放本机 PTT、STOP 及停止子进程）；配置文件所有权锁避免同一配置被新旧启动模式同时运行。启动前应停止旧版本服务及其他硬件控制者。原 MainForm 仍作为 Legacy Standalone 保留，不宣称已逐控件迁移，也不自动转换旧配置；依赖 Host 的 Web/摄像头等功能使用 Server Workspace。
+- **RC-3040S**：将校准测得的 `独立角度 - 原始 C2` 保存到 Station 硬件配置 `SKYROOF_ROTATOR_AZ_OFFSET_DEG` 和 `SKYROOF_ROTATOR_EL_OFFSET_DEG`，重启 Device 后生效。正向反馈和反向 POINT 采用同一校准模型；PARK 和路径优化使用修正后的机械坐标，且与固件可达范围相交。整数角度命令量化不得越过行程，默认偏差 0。不声称完成固件 EEPROM 写入、非线性误差或实际轴角验证。
+- **Hamlib**：`HAMLIB_LEVEL:READABLE/WRITABLE`、`HAMLIB_FUNC:READABLE/WRITABLE`、`HAMLIB_PARM:READABLE/WRITABLE` 读取驱动声明的能力集合；用 `HAMLIB_LEVEL:RFPOWER`、`HAMLIB_FUNC:NB` 或其他驱动支持的 token 读写和回读。数值采用 Hamlib 单位，功率不是直接瓦数，具体设备支持取决于驱动。没有虚构各型号专有原始 CAT 指令。
+- **SPLIT CTCSS**：保留同一 Device worker 内的 UDP 重连恢复和原 RX VFO 读回。设备进程崩溃后的恢复不在本次实现中。
+- **原生依赖**：用户明确取消独立的第三方再分发许可人工核查门槛；继续随包保留来源、哈希、许可证/NOTICE 和未核实标记，不宣称取得厂商授权。
+- **发布**：仍使用 master 的 `remote-v1.7-rc.1` 现有 RC 请求及完整构建、浏览器、aislop 质量门禁；新增对本轮两个明确被替代分支的祖先校验及带 SHA lease 的删除，仅在 master 发布候选资产全部校验通过后执行。其余开发分支不动。
+
+## 验证
+
+新增校准模型、量化边界、Hamlib 参数能力/实际读回、Standalone profile 和 foreground 生命周期模拟；保留旧协议与 UI 测试。构建、aislop、安装与发布状态必须以本轮最终提交实际 CI 为准；不以旧提交结果替代。实机、长时运行和公网条件另行注明。
