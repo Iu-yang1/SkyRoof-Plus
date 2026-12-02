@@ -87,7 +87,8 @@ def npm_inventory(web, target):
 def binary_files(root):
     suffixes = {".dll", ".exe", ".so", ".pyd", ".dylib"}
     return sorted(
-        path for path in root.rglob("*")
+        path
+        for path in root.rglob("*")
         if path.is_file() and path.suffix.lower() in suffixes
     )
 
@@ -107,12 +108,15 @@ def binary_inventory(package, repository):
     for path in binary_files(package):
         digest = file_digest(path)
         matches = sources.get(digest, [])
+        provenance = "exact-vendor-bytes"
+        if not matches:
+            provenance = "review-build-or-runtime-source"
         row = {
             "path": path.relative_to(package).as_posix(),
             "sha256": digest,
             "size": path.stat().st_size,
             "repositoryVendorMatches": matches,
-            "provenance": "exact-vendor-bytes" if matches else "review-build-or-runtime-source",
+            "provenance": provenance,
         }
         if path.name.lower() == "sdrplay_api.dll":
             row["redistributionReview"] = "vendor-version-specific-terms-required"
