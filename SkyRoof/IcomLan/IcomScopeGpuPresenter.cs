@@ -142,11 +142,7 @@ namespace SkyRoof
           VerifyCurrentContext(context, dc);
           if (frame == null)
           {
-            gl.Viewport(0, 0, size.Width, size.Height);
-            gl.ClearColor(0.02f, 0.03f, 0.055f, 1f);
-            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
-            SwapCurrentBuffers(context, dc);
-            Volatile.Write(ref lastPresented, null);
+            PresentBlank(gl, size, context, dc);
             continue;
           }
           long startTick = Stopwatch.GetTimestamp();
@@ -185,6 +181,15 @@ namespace SkyRoof
           wake.Dispose();
         }
       }
+    }
+
+    private void PresentBlank(OpenGL gl, IcomScopeGpuViewport size, IntPtr context, IntPtr dc)
+    {
+      gl.Viewport(0, 0, size.Width, size.Height);
+      gl.ClearColor(0.02f, 0.03f, 0.055f, 1f);
+      gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+      SwapCurrentBuffers(context, dc);
+      Volatile.Write(ref lastPresented, null);
     }
 
     [DllImport("opengl32.dll", EntryPoint = "wglGetCurrentContext")]
