@@ -329,5 +329,26 @@ jobs:
               throw "Uploaded asset verification failed: $($asset.Name)"
             }
           }
+          # Only the explicitly superseded development branches are eligible.
+          # Fetch their current heads, verify ancestry, and use a lease on deletion.
+          git fetch --no-tags --unshallow origin master
+          if ($LASTEXITCODE -ne 0) {
+            git fetch --no-tags origin master
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot verify master ancestry for branch cleanup.' }
+          }
+          foreach ($branch in @('feature/remote-v1-final-batch-20261202', 'feature/remote-v1-multiprocess-foundation')) {
+            $ref = "refs/heads/$branch"
+            $remoteRef = @(git ls-remote --heads origin $ref)
+            if ($LASTEXITCODE -ne 0) { throw "Cannot inspect $branch." }
+            if ($remoteRef.Count -eq 0) { continue }
+            $tip = ($remoteRef[0] -split '\s+')[0]
+            git fetch --no-tags origin $ref
+            if ($LASTEXITCODE -ne 0) { throw "Cannot fetch $branch." }
+            git merge-base --is-ancestor $tip $env:GITHUB_SHA
+            if ($LASTEXITCODE -eq 1) { Write-Warning "Retaining unmerged branch $branch."; continue }
+            if ($LASTEXITCODE -ne 0) { throw "Cannot verify ancestry of $branch." }
+            git push "--force-with-lease=${ref}:$tip" origin ":${ref}"
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Could not delete $branch; it may have changed or be protected." }
+          }
           gh release edit $env:RELEASE_TAG --draft=false --prerelease --latest=false
           if ($LASTEXITCODE -ne 0) { throw 'Publishing the verified draft failed.' }
