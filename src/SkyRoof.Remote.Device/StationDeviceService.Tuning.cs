@@ -46,10 +46,10 @@ public sealed partial class StationDeviceService
             throw new ArgumentException("Invalid tracking frequencies.");
         if (command.RequireRx && (_owner is not null || _cwActive is not null || await cat.ReadPttAsync(ct)))
             return ("preselection-deferred-tx", false);
-        if (cat is NativeIcomCatBackend native) await native.RefreshDuplexAsync(ct);
+        await RefreshDuplexAsync(ct);
         if (!cat.SupportsDuplexFrequencies && command.FrequencyHz > 0 && command.TxFrequencyHz > 0 &&
             command.TxFrequencyHz != command.FrequencyHz)
-            throw new InvalidOperationException("This CAT dialect currently supports only simplex tracking. Use an independent RX/TX SkyCAT endpoint for duplex.");
+            throw new InvalidOperationException("The radio currently reports simplex operation. Select a supported split/SAT path for independent RX/TX tracking.");
         bool timed = _owner is { } active && active.TransactionId == _timedTransaction;
         bool preserveTx = timed || _cwActive is not null;
         // A timed waveform owns its scheduled RF frequency; on a simplex
