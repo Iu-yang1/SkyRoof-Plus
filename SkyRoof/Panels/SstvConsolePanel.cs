@@ -115,6 +115,9 @@ namespace SkyRoof
     {
       Width = 110, DropDownStyle = ComboBoxStyle.DropDownList
     };
+    private readonly TextBox txIdCallInput = new() { Width = 100, MaxLength = 60 };
+    private string StationIdCallsign => string.IsNullOrWhiteSpace(txIdCallInput.Text)
+        ? myCallInput.Text.Trim() : txIdCallInput.Text.Trim();
     private readonly TextBox myCallInput = new()
     {
       Width = 116, MaxLength = 60, PlaceholderText = "己方呼号"
@@ -793,6 +796,7 @@ namespace SkyRoof
 
       Heading("Sstv.HeadingAudio");
       Field("Sstv.FieldSoundcard", txOutputBox);
+      Field("ID callsign", txIdCallInput);
       Buttons(txCwId, txFskId);
 
       // Fixed-height rows plus a fixed-width grid permit vertical scrolling
@@ -1325,7 +1329,7 @@ namespace SkyRoof
         using var snapshot = new Bitmap(txPicture.Image!);
         SetTxStatus("Sstv.StatusPreparingImage");
         SstvIdOptions? stationId = txCwId.Checked || txFskId.Checked
-          ? new SstvIdOptions(myCallInput.Text.Trim(),
+          ? new SstvIdOptions(StationIdCallsign,
             txCwId.Checked, txFskId.Checked)
           : null;
         await Task.Run(() =>
@@ -2266,7 +2270,7 @@ namespace SkyRoof
       try
       {
         SstvIdOptions? stationId = txCwId.Checked || txFskId.Checked
-          ? new SstvIdOptions(myCallInput.Text.Trim(),
+          ? new SstvIdOptions(StationIdCallsign,
             txCwId.Checked, txFskId.Checked)
           : null;
         await Task.Run(() => SstvRgbWaveExporter.Export(
