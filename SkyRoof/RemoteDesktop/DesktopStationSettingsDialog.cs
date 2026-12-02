@@ -24,7 +24,7 @@ internal sealed partial class DesktopStationSettingsDialog : Form
         ClientSize = new Size(720, 520);
         MinimumSize = new Size(650, 490);
         StartPosition = FormStartPosition.CenterParent;
-        mode.Items.AddRange(new object[] { "Standalone (local radio)", "Server workspace (local Station IPC)", "Remote client (HTTPS / HTTP2)" });
+        mode.Items.AddRange(new object[] { "Standalone (legacy local radio)", "Server workspace (local Station IPC)", "Remote client (HTTPS / HTTP2)", "Standalone (unified local IPC)" });
         mode.SelectedIndex = (int)profile.Mode;
         station.Text = profile.StationId;
         pipe.Text = profile.StationPipe;
@@ -47,7 +47,7 @@ internal sealed partial class DesktopStationSettingsDialog : Form
         layout.Controls.Add(Row(Button("OPEN STATION INSTALLER", OpenInstallerAsync)));
         layout.Controls.Add(Row(Button("SAVE", SaveAsync), Button("CLOSE", () => { Close(); return Task.CompletedTask; })));
         layout.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(660, 0),
-            Text = "Mode and connection changes apply on next SkyRoof launch. Server and remote client modes never start local CAT/SDR. Remote client requires the station's native HTTPS endpoint and access token. Install the station package first; service commands require Windows administrator permission. Stop the station service before returning to standalone hardware control." });
+            Text = "Mode and connection changes apply on next SkyRoof launch. Unified standalone uses the Station package and a writable local Supervisor configuration, without a Host or Windows service. Stop other hardware owners first. Server and remote client modes never start local CAT/SDR. Remote client requires the station's native HTTPS endpoint and access token. Install the station package first; service commands require Windows administrator permission. Stop the station service before returning to standalone hardware control." });
         layout.Controls.Add(status);
         Controls.Add(layout);
     }
