@@ -1,3 +1,8 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using VE3NEA.SkySSTV;
 using System.Drawing.Imaging;
 using SkyRoof.SSTV;
 
@@ -28,7 +33,7 @@ public sealed partial class SstvConsolePanel
             return new SstvExchangeCaption(index < TextLayerCount ? GetCaptionText(index) : "",
                 layout.X * 100, layout.Y * 100, layout.SizePercent, $"#{layout.ColorArgb & 0xffffff:x6}");
         }).ToArray();
-        return new(mode.Name, layers, myCallInput.Text, txCwId.Checked, txFskId.Checked, style);
+        return new(mode.Name, layers, StationIdCallsign, txCwId.Checked, txFskId.Checked, style);
     }
 
     private void ExportExchange()
@@ -92,6 +97,7 @@ public sealed partial class SstvConsolePanel
             OverlayStyle = ExchangeLayout(layers[2]),
             ExtraCaptions = layers.Skip(3).Select(x => new SstvAdditionalCaption(x.Text, ExchangeLayout(x))).ToArray()
         });
+        txIdCallInput.Text = value.Call;
         txCwId.Checked = value.Cw;
         txFskId.Checked = value.Fsk;
     }
