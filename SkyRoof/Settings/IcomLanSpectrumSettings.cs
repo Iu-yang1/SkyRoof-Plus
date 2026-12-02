@@ -37,7 +37,8 @@ namespace SkyRoof
     Classic = 0,
     Grayscale = 1,
     Blue = 2,
-    Heat = 3
+    Heat = 3,
+    Icom = 4
   }
 
   public sealed class IcomScopeFixedEdgePreset
@@ -254,9 +255,51 @@ namespace SkyRoof
 
     [DisplayName("Waterfall palette")]
     [Description("Color palette used by the local SkyRoof waterfall renderer.")]
-    [DefaultValue(IcomScopeWaterfallPalette.Classic)]
+    [DefaultValue(IcomScopeWaterfallPalette.Icom)]
     public IcomScopeWaterfallPalette WaterfallPalette { get; set; } =
-      IcomScopeWaterfallPalette.Classic;
+      IcomScopeWaterfallPalette.Icom;
+
+    [DisplayName("Spectrum display mode")]
+    [Description("Local 2D, 3D, hybrid or triple display. Does not change radio scope mode.")]
+    [DefaultValue(IcomScopeDisplayMode.Classic)]
+    public IcomScopeDisplayMode DisplayMode { get; set; } = IcomScopeDisplayMode.Classic;
+
+    [DisplayName("3D azimuth")]
+    [DefaultValue(-22f)]
+    public float SurfaceAzimuth { get; set; } = -22;
+
+    [DisplayName("3D elevation")]
+    [DefaultValue(34f)]
+    public float SurfaceElevation { get; set; } = 34;
+
+    [DisplayName("3D height")]
+    [DefaultValue(0.65f)]
+    public float SurfaceHeight { get; set; } = 0.65f;
+
+    [DisplayName("3D surface style")]
+    [DefaultValue(IcomScopeSurfaceStyle.Solid)]
+    public IcomScopeSurfaceStyle SurfaceStyle { get; set; } = IcomScopeSurfaceStyle.Solid;
+
+    [Browsable(false)]
+    public float SurfaceZoom { get; set; } = 1;
+    [Browsable(false)]
+    public float SurfacePanX { get; set; }
+    [Browsable(false)]
+    public float SurfacePanY { get; set; }
+
+    internal IcomScope3DCamera Camera => new IcomScope3DCamera(SurfaceAzimuth, SurfaceElevation,
+      SurfaceHeight, SurfaceZoom, SurfacePanX, SurfacePanY, SurfaceStyle).Normalize();
+
+    internal void StoreCamera(IcomScope3DCamera value)
+    {
+      SurfaceAzimuth = value.Azimuth;
+      SurfaceElevation = value.Elevation;
+      SurfaceHeight = value.Height;
+      SurfaceZoom = value.Zoom;
+      SurfacePanX = value.PanX;
+      SurfacePanY = value.PanY;
+      SurfaceStyle = value.Style;
+    }
 
     public override string ToString() => string.Empty;
   }

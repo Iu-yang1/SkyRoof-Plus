@@ -246,19 +246,24 @@ namespace SkyRoof
         float x=clamp(mix(uZoom.x,uZoom.y,p.x/max(1.0,uSize.x-1.0))*474.0,0.0,474.0);
         float binWidth=(uZoom.y-uZoom.x)*474.0/max(1.0,uSize.x-1.0);
         float a,b;
+        float fillY;
         if(binWidth>1.0) {
           vec2 peak=vec2(0);
           int lo=clamp(int(ceil(x-binWidth/2.0)),0,474);
           int hi=clamp(int(floor(x+binWidth/2.0)),lo,474);
           for(int i=lo;i<=hi;i++) peak=max(peak,sampleBin(i));
-          a=abs(p.y-yValue(peak.r)); b=abs(p.y-yValue(peak.g));
+          fillY=yValue(peak.r);
+          a=abs(p.y-fillY); b=abs(p.y-yValue(peak.g));
         } else {
-          a=traceDist(p,int(floor(x)),0);
+          int lo=int(floor(x));
+          fillY=yValue(mix(sampleBin(lo).r,sampleBin(lo+1).r,fract(x)));
+          a=traceDist(p,lo,0);
           b=uPeak!=0?traceDist(p,int(floor(x)),1):1000.0;
         }
-        c=mix(c,vec3(44,219,88)/255.0,1.0-smoothstep(0.3,1.3,a));
+        if(p.y>=fillY) c=mix(c,vec3(172,191,191)/255.0,0.39);
+        c=mix(c,vec3(172,191,191)/255.0,1.0-smoothstep(0.3,1.3,a));
         if(uPeak!=0 && mod(p.x,4.0)<2.0)
-          c=mix(c,vec3(255,203,74)/255.0,1.0-smoothstep(0.2,1.1,b));
+          c=mix(c,vec3(45,86,115)/255.0,1.0-smoothstep(0.2,1.1,b));
         if(uMarker>=0.0 && abs(p.x-uMarker*(uSize.x-1.0))<0.8) c=vec3(235,68,76)/255.0;
         if(uCursor>=0 && abs(p.x-float(uCursor))<0.6 && mod(p.y,7.0)<4.0) c=vec3(186,211,226)/255.0;
         c=label(c,uMarkerText,uMarkerBox,p);

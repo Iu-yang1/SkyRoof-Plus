@@ -1,0 +1,152 @@
+namespace SkyRoof
+{
+  internal sealed partial class IcomLanSpectrumView
+  {
+    private IcomScopeDisplayMode displayMode;
+    private IcomScope3DCamera camera3D = IcomScope3DCamera.Default;
+    private MouseButtons drag3D;
+    private Point start3D, last3D;
+    private string scope3DReadout = "";
+    internal IcomScopeDisplayMode DisplayMode => displayMode;
+    internal IcomScope3DCamera Camera3D => camera3D;
+    internal event Action<IcomScope3DCamera>? Camera3DChanged;
+
+    private IcomScopeDisplayMode EffectiveDisplayMode =>
+      gpuRequested && !gpuFailed ? displayMode : IcomScopeDisplayMode.Classic;
+
+    internal static string DisplayModeLabel(IcomScopeDisplayMode mode) => mode switch
+    {
+      IcomScopeDisplayMode.Surface3D => "3D",
+      IcomScopeDisplayMode.Hybrid => "2D + 3D",
+      IcomScopeDisplayMode.Triple => SettingsLanguage.Text("三视图", "Triple"),
+      _ => "2D"
+    };
+
+    internal void SetDisplayMode(IcomScopeDisplayMode mode)
+    {
+      displayMode = Enum.IsDefined(mode) ? mode : IcomScopeDisplayMode.Classic;
+      scope3DReadout = "";
+      drag3D = MouseButtons.None;
+      ApplyHistoryVisibility();
+      Invalidate();
+    }
+
+    internal void SetCamera3D(IcomScope3DCamera value, bool notify = false)
+    {
+      camera3D = value.Normalize();
+      if (notify) Camera3DChanged?.Invoke(camera3D);
+      Invalidate();
+    }
+
+    private void ApplyHistoryVisibility() =>
+      renderWorker.Configure(model => model.SetWaterfallVisible(WaterfallVisible ||
+        EffectiveDisplayMode != IcomScopeDisplayMode.Classic));
+
+    private Rectangle Get3DRect()
+    {
+      if (EffectiveDisplayMode == IcomScopeDisplayMode.Classic) return Rectangle.Empty;
+      GetLayout(out _, out var spectrum, out _, out var history);
+      return IcomScope3DProjection.SurfaceBounds(EffectiveDisplayMode, GetSpectrumPlotRectangle(spectrum), history);
+    }
+
+    private bool Handle3DDown(MouseEventArgs e)
+    {
+      if (!Get3DRect().Contains(e.Location)) return false;
+      if (e.Button is MouseButtons.Left or MouseButtons.Middle)
+      {
+        Focus();
+        drag3D = e.Button;
+        start3D = last3D = e.Location;
+        Capture = true;
+        Cursor = Cursors.Hand;
+      }
+      return true;
+    }
+
+    private bool Handle3DMove(MouseEventArgs e)
+    {
+      if (drag3D == MouseButtons.None)
+      {
+        if (!Get3DRect().Contains(e.Location)) return false;
+        Cursor = Cursors.Hand;
+        return true;
+      }
+      if (!Capture) return false;
+      int dx = e.X - last3D.X, dy = e.Y - last3D.Y;
+      last3D = e.Location;
+      if (drag3D == MouseButtons.Left)
+        SetCamera3D(camera3D with { Azimuth = camera3D.Azimuth + dx * 0.35f,
+          Elevation = camera3D.Elevation - dy * 0.35f });
+      else
+      {
+        var bounds = Get3DRect();
+        SetCamera3D(camera3D with { PanX = camera3D.PanX + 2f * dx / Math.Max(1, bounds.Width),
+          PanY = camera3D.PanY - 2f * dy / Math.Max(1, bounds.Height) });
+      }
+      return true;
+    }
+
+    private bool Handle3DUp(MouseEventArgs e)
+    {
+      if (drag3D == MouseButtons.None) return Get3DRect().Contains(e.Location);
+      bool inspect = drag3D == MouseButtons.Left &&
+        Math.Abs(e.X - start3D.X) + Math.Abs(e.Y - start3D.Y) < 4;
+      drag3D = MouseButtons.None;
+      Capture = false;
+      if (inspect) Inspect3D(e.Location, tune: false);
+      Camera3DChanged?.Invoke(camera3D);
+      return true;
+    }
+
+    private bool Handle3DWheel(MouseEventArgs e)
+    {
+      if (!Get3DRect().Contains(e.Location)) return false;
+      float factor = e.Delta > 0 ? 1.12f : 1 / 1.12f;
+      if (ModifierKeys.HasFlag(Keys.Control))
+        SetZoomFactor(Math.Clamp(e.Delta > 0 ? ZoomFactor * 2 : ZoomFactor / 2, 1, 16));
+      else if (ModifierKeys.HasFlag(Keys.Shift))
+        SetCamera3D(camera3D with { Height = camera3D.Height * factor }, true);
+      else SetCamera3D(camera3D with { Zoom = camera3D.Zoom * factor }, true);
+      return true;
+    }
+
+    private bool Handle3DDoubleClick(MouseEventArgs e)
+    {
+      if (!Get3DRect().Contains(e.Location)) return false;
+      if (e.Button == MouseButtons.Left) Inspect3D(e.Location, tune: true);
+      if (e.Button == MouseButtons.Middle) SetCamera3D(IcomScope3DCamera.Default, true);
+      return true;
+    }
+
+    private void Inspect3D(Point point, bool tune)
+    {
+      var snapshot = renderWorker.Latest;
+      if (snapshot?.Frame is not { } frame || snapshot.Generation != renderGeneration ||
+          !frame.Geometry.IsValid || frame.OutOfRange) return;
+      GetVisibleFractionRange(HorizontalZoomFactor, HorizontalZoomCenter, out double start, out double end);
+      if (!IcomScope3DProjection.TryPick(snapshot.Waterfall, camera3D, Get3DRect(), point,
+        (float)start, (float)end, out var hit)) return;
+      double fraction = start + (end - start) * hit.Fraction;
+      long hz = checked(frame.Geometry.FrequencyAtFraction(fraction) + GetDisplayFrequencyOffset(frame));
+      int age = Math.Clamp((int)Math.Round(hit.Age * (snapshot.Waterfall.Rows.Length - 1)), 0, snapshot.Waterfall.Rows.Length - 1);
+      var row = snapshot.Waterfall.Rows[(snapshot.Waterfall.Head + age) % snapshot.Waterfall.Rows.Length];
+      string timestamp = row.CapturedUtc?.ToString("HH:mm:ss.fff") ?? "—";
+      scope3DReadout = $"{FormatFrequency(hz)} · {timestamp} UTC · {hit.Level:F1}/160";
+      if (tune && !HoldEnabled && frame.Scope == 0)
+      {
+        TuneFrequencyRequested?.Invoke(hz, ModifierKeys.HasFlag(Keys.Control));
+        TuningCompleted?.Invoke();
+      }
+      Invalidate();
+    }
+
+    private void Draw3DAxisCaption(Graphics graphics, Rectangle spectrum, Color color)
+    {
+      var plot = GetSpectrumPlotRectangle(spectrum);
+      var axis = new Rectangle(spectrum.Left, plot.Bottom, spectrum.Width, spectrum.Bottom - plot.Bottom);
+      TextRenderer.DrawText(graphics, SettingsLanguage.Text(
+        "频率 × 历史时间 × 相对幅度 · 双击调谐", "Frequency × history × relative level · Double-click to tune"),
+        Font, axis, color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+  }
+}

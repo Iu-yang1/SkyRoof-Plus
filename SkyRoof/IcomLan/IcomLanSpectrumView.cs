@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 
 namespace SkyRoof
 {
-  internal sealed class IcomLanSpectrumView : Control
+  internal sealed partial class IcomLanSpectrumView : Control
   {
     private const int ScopePoints = 475;
     private static readonly byte[] EmptySamples = new byte[ScopePoints];
@@ -13,8 +13,8 @@ namespace SkyRoof
     private static readonly Color ScopeForeground = Color.FromArgb(224, 230, 235);
     private static readonly Color ScopeGrid = Color.FromArgb(59, 75, 87);
     private static readonly Color ScopeSubGrid = Color.FromArgb(36, 48, 59);
-    private static readonly Color ScopeTrace = Color.FromArgb(44, 219, 88);
-    private static readonly Color ScopePeak = Color.FromArgb(255, 203, 74);
+    private static readonly Color ScopeTrace = Color.FromArgb(172, 191, 191);
+    private static readonly Color ScopePeak = Color.FromArgb(45, 86, 115);
     private static readonly Color ScopeTxFill = Color.FromArgb(48, 235, 68, 76);
     private static readonly Color ScopeTxMarker = Color.FromArgb(235, 68, 76);
     private static readonly Color ScopeTxText = Color.FromArgb(255, 200, 204);
@@ -55,7 +55,7 @@ namespace SkyRoof
     private bool WaterfallVisible = true;
     private int WaterfallBrightness;
     private int WaterfallContrast = 100;
-    private IcomScopeWaterfallPalette WaterfallPalette = IcomScopeWaterfallPalette.Classic;
+    private IcomScopeWaterfallPalette WaterfallPalette = IcomScopeWaterfallPalette.Icom;
     private bool PeakEnabled;
     private bool HoldEnabled;
 
@@ -169,7 +169,7 @@ namespace SkyRoof
         return;
 
       WaterfallVisible = visible;
-      renderWorker.Configure(model => model.SetWaterfallVisible(visible));
+      ApplyHistoryVisibility();
       Invalidate();
     }
 
@@ -351,6 +351,7 @@ namespace SkyRoof
     internal void Clear()
     {
       LatestFrame = null;
+      scope3DReadout = "";
       int generation = Interlocked.Increment(ref renderGeneration);
       gpuSurface?.Clear(generation);
       renderWorker.Reset(generation);
@@ -589,8 +590,11 @@ namespace SkyRoof
       if (usesGpu)
       {
         // The native region leaves the original frequency axis and splitter exposed.
-        DrawFrequencyGrid(e.Graphics, (spectrumRect, GetSpectrumPlotRectangle(spectrumRect)),
-          frame?.Geometry ?? default, GetDisplayFrequencyOffset(frame), textColor, drawLines: false);
+        if (EffectiveDisplayMode == IcomScopeDisplayMode.Surface3D)
+          Draw3DAxisCaption(e.Graphics, spectrumRect, textColor);
+        else
+          DrawFrequencyGrid(e.Graphics, (spectrumRect, GetSpectrumPlotRectangle(spectrumRect)),
+            frame?.Geometry ?? default, GetDisplayFrequencyOffset(frame), textColor, drawLines: false);
       }
       else
       {
@@ -652,6 +656,7 @@ namespace SkyRoof
       MouseEventArgs e)
     {
       base.OnMouseWheel(e);
+      if (Handle3DWheel(e)) return;
 
       GetLayout(
         out _,
@@ -764,6 +769,7 @@ namespace SkyRoof
       MouseEventArgs e)
     {
       base.OnMouseDoubleClick(e);
+      if (Handle3DDoubleClick(e)) return;
 
       if (e.Button ==
           MouseButtons.Middle)
@@ -774,6 +780,7 @@ namespace SkyRoof
       MouseEventArgs e)
     {
       base.OnMouseDown(e);
+      if (Handle3DDown(e)) return;
 
       GetLayout(
         out _,
@@ -853,6 +860,7 @@ namespace SkyRoof
       MouseEventArgs e)
     {
       base.OnMouseUp(e);
+      if (Handle3DUp(e)) return;
 
       if (HorizontalPanning &&
           e.Button ==
@@ -904,6 +912,7 @@ namespace SkyRoof
 
       PointerInside = true;
       PointerLocation = e.Location;
+      if (Handle3DMove(e)) return;
 
       if (HorizontalPanning &&
           Capture &&
@@ -1034,6 +1043,7 @@ namespace SkyRoof
 
     private void UpdatePointerCursor(Point point)
     {
+      if (Get3DRect().Contains(point)) { Cursor = Cursors.Hand; return; }
       GetLayout(
         out _,
         out Rectangle spectrum,
@@ -1083,6 +1093,7 @@ namespace SkyRoof
 
       if (Capture)
         return;
+      drag3D = MouseButtons.None;
 
       if (HorizontalPanning)
       {
@@ -1351,7 +1362,8 @@ namespace SkyRoof
       int headerHeight =
         Math.Max(24, Font.Height + 8);
 
-      if (!WaterfallVisible)
+      if (EffectiveDisplayMode == IcomScopeDisplayMode.Surface3D ||
+          (!WaterfallVisible && EffectiveDisplayMode == IcomScopeDisplayMode.Classic))
       {
         header =
           new Rectangle(
@@ -1517,6 +1529,10 @@ namespace SkyRoof
           left += " · HOLD";
       }
 
+      if (EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
+        left += " · " + DisplayModeLabel(EffectiveDisplayMode);
+      if (scope3DReadout.Length != 0 && EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
+        right = scope3DReadout;
       var flagsLeft =
         TextFormatFlags.Left |
         TextFormatFlags.VerticalCenter |
@@ -1822,6 +1838,16 @@ namespace SkyRoof
       try
       {
         graphics.SetClip(plot);
+        if (style.Dash == DashStyle.Solid)
+        {
+          using var area = new GraphicsPath();
+          area.AddLines(tracePoints);
+          area.AddLine(tracePoints[^1], new PointF(tracePoints[^1].X, plot.Bottom));
+          area.AddLine(new PointF(tracePoints[^1].X, plot.Bottom), new PointF(tracePoints[0].X, plot.Bottom));
+          area.CloseFigure();
+          using var fill = new SolidBrush(Color.FromArgb(100, ScopeTrace));
+          graphics.FillPath(fill, area);
+        }
         using var pen = new Pen(style.Color, style.Width) { DashStyle = style.Dash };
         graphics.DrawLines(pen, tracePoints);
       }
@@ -2206,6 +2232,7 @@ namespace SkyRoof
       if (gpuRequested == enabled) return;
       gpuRequested = enabled;
       gpuFailed = false;
+      ApplyHistoryVisibility();
       if (!enabled)
       {
         RemoveGpuSurface();
@@ -2263,7 +2290,14 @@ namespace SkyRoof
         PeakEnabled, lastZoomRevision, Font.Name, Font.Size, Font.Style);
       plot.Offset(-surface.X, -surface.Y);
       if (waterfall.Height > 0) waterfall.Offset(-surface.X, -surface.Y);
-      return new(plot, waterfall, tuning, mouse, options) { Held = HoldEnabled };
+      var mode = EffectiveDisplayMode;
+      var surface3D = IcomScope3DProjection.SurfaceBounds(mode, plot, waterfall);
+      if (mode == IcomScopeDisplayMode.Hybrid || mode == IcomScopeDisplayMode.Surface3D)
+        waterfall = Rectangle.Empty;
+      else if (mode == IcomScopeDisplayMode.Triple)
+        waterfall.Height /= 3;
+      return new(plot, waterfall, tuning, mouse, options)
+      { Held = HoldEnabled, Surface3D = surface3D, DisplayMode = mode, Camera = camera3D };
     }
 
     private void GpuStatusChanged(IcomScopeGpuSurface sender, string? error)
@@ -2294,6 +2328,7 @@ namespace SkyRoof
     private void SwitchToCpu(string reason)
     {
       gpuFailed = true;
+      ApplyHistoryVisibility();
       gpuStatus = "GDI+ fallback: " + reason;
       RemoveGpuSurface();
       renderWorker.Configure(model => model.SetCpuRaster(true));
@@ -2427,6 +2462,7 @@ namespace SkyRoof
               BlueColor(t),
             IcomScopeWaterfallPalette.Heat =>
               HeatColor(t),
+            IcomScopeWaterfallPalette.Icom => IcomColor(t),
             _ =>
               ClassicColor(t)
           };
@@ -2436,6 +2472,20 @@ namespace SkyRoof
       }
 
       return palette;
+    }
+
+    // IC-9700 RF waterfall order: black, blue, light blue, green, yellow, red.
+    private static readonly Color[] IcomColors = [Color.Black, Color.Blue, Color.DeepSkyBlue,
+      Color.Lime, Color.Yellow, Color.Red];
+
+    private static Color IcomColor(double t)
+    {
+      double position = Math.Clamp(t, 0, 1) * (IcomColors.Length - 1);
+      int a = Math.Min((int)position, IcomColors.Length - 2);
+      double f = position - a;
+      Color lo = IcomColors[a], hi = IcomColors[a + 1];
+      return Color.FromArgb((int)Math.Round(lo.R + (hi.R - lo.R) * f),
+        (int)Math.Round(lo.G + (hi.G - lo.G) * f), (int)Math.Round(lo.B + (hi.B - lo.B) * f));
     }
 
     private static Color ClassicColor(double t)

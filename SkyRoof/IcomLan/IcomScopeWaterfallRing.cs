@@ -66,7 +66,7 @@ namespace SkyRoof
     private IcomScopeWaterfallRow[] published = [];
     private int[][] colors = [];
     private int[][] publishedColors = [];
-    private int[] table = MakeColorTable(0, 100, IcomScopeWaterfallPalette.Classic);
+    private int[] table = MakeColorTable(0, 100, IcomScopeWaterfallPalette.Icom);
     private bool changed = true, recolor = true, colorChanged = true;
     private bool cpuRaster = true, visible = true;
     private int head = -1;
