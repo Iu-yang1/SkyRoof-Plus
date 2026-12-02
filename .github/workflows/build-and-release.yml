@@ -24,9 +24,23 @@ jobs:
     name: Pinned aislop release gate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      integrated: ${{ steps.route.outputs.integrated }}
     steps:
       - name: Checkout release source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Route integrated release
+        id: route
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          version = ET.parse("Directory.Build.props").findtext(".//Version")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"integrated={str(version == '2.0.0').lower()}\n")
+          PY
       - name: Setup Node 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -45,6 +59,7 @@ jobs:
 
   build:
     needs: pinned_quality
+    if: needs.pinned_quality.outputs.integrated != 'true'
     runs-on: windows-latest
 
     steps:
@@ -73,7 +88,769 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $xml = [xml](Get-Content Directory.Build.props -Raw)
           $version = "$($xml.Project.PropertyGroup.Version)".Trim()
-          if ($version -notmatch '^\d+\.\d+$') { throw "version '$version' is not MAJOR.MINOR" }
+          if ($version -notmatch '^\d+\.\d+(?:\.\d+)?) { throw "version '$version' is not MAJOR.MINOR[.PATCH]" }
+          Write-Host "version: $version"
+          "version=$version" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Guard existing release identity before explicitly authorized replacement
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "${{ steps.get_version.outputs.version }}"
+          $tag = "v.$version"
+          $existing = git ls-remote --tags origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not verify whether release tag $tag already exists"
+          }
+          if (-not [string]::IsNullOrWhiteSpace(($existing | Out-String).Trim())) {
+            $marker = (Get-Content Directory.Build.props -Raw).Contains('v1.69-openloop-replacement-20261112')
+            $explicitReplacement = $version -eq '1.69' -and
+              "${{ github.event_name }}" -eq 'push' -and $marker
+            $existingSha = (@($existing)[0] -split '\s+')[0]
+            $replaceV173 = $version -eq '1.73' -and
+              "${{ github.event_name }}" -eq 'push' -and
+              (Get-Content Directory.Build.props -Raw).Contains('v1.73-grid-regex-correction-20261113')
+            $replaceV178 = $version -eq '1.78' -and
+              "${{ github.event_name }}" -eq 'push' -and
+              (Get-Content Directory.Build.props -Raw).Contains('v1.78-zh-toolbar-padding-replacement-20261115')
+            $replaceV186 = $version -eq '1.86' -and
+              "${{ github.event_name }}" -eq 'push' -and
+              (Get-Content Directory.Build.props -Raw).Contains('v1.86-unne-gear-square-buttons-replacement-20261118')
+            $replaceV187 = $version -eq '1.87' -and
+              "${{ github.event_name }}" -eq 'push' -and
+              (Get-Content Directory.Build.props -Raw).Contains('v1.87-continuous-waterfall-replacement-20261119')
+            $replaceV189 = $version -eq '1.89' -and
+              "${{ github.event_name }}" -eq 'push' -and
+              (Get-Content Directory.Build.props -Raw).Contains('v1.89-earth-context-menu-replacement-20261124')
+            $replaceV190 = $version -eq '1.90' -and
+              "${{ github.event_name }}" -eq 'push' -and
+              (Get-Content Directory.Build.props -Raw).Contains('v1.90-google-mt1-replacement-20261124')
+            if ($replaceV190) {
+              if ($existingSha -ne '21b5c7afff27edc416925f33554cd1d75735a4dd') {
+                throw 'v.1.90 original tag moved; refusing replacement'
+              }
+              $oldRelease = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+              if ($LASTEXITCODE -ne 0 -or $null -eq $oldRelease -or
+                  $oldRelease.id -ne 456355210 -or $oldRelease.prerelease -ne $false -or $oldRelease.draft) {
+                throw 'v.1.90 existing Release identity or stability differs'
+              }
+              $oldAsset = @($oldRelease.assets | Where-Object { $_.name -eq 'SkyRoofSetup-v.1.90.exe' })
+              if ($oldAsset.Count -ne 1 -or $oldAsset[0].id -ne 785879272 -or
+                  $oldAsset[0].digest -ne 'sha256:9b030a148887773578aaeff5c20bddbbe7feac8bb6328ddf27defea053d8485e') {
+                throw 'v.1.90 existing installer changed; refusing replacement'
+              }
+              "REPLACE_V190=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+              Write-Host "Authorized one-time v.1.90 Google mt1 installer replacement"
+            }
+            elseif ($replaceV189) {
+              if ($existingSha -ne 'b1c1134fcb295694b329394c7cc1a7570af2bdb5') {
+                throw 'v.1.89 original tag moved; refusing replacement'
+              }
+              $oldRelease = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+              if ($LASTEXITCODE -ne 0 -or $null -eq $oldRelease -or
+                  $oldRelease.id -ne 456233793 -or $oldRelease.prerelease -ne $false -or $oldRelease.draft) {
+                throw 'v.1.89 existing Release identity or stability differs'
+              }
+              $oldAsset = @($oldRelease.assets | Where-Object { $_.name -eq 'SkyRoofSetup-v.1.89.exe' })
+              if ($oldAsset.Count -ne 1 -or $oldAsset[0].id -ne 785381463 -or
+                  $oldAsset[0].digest -ne 'sha256:a6c6d6ada77b03956f2456f2c7db5d5ffdc483285c4245334d93daa7b6bc9cbf') {
+                throw 'v.1.89 existing installer changed; refusing replacement'
+              }
+              "REPLACE_V189=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+              Write-Host "Authorized one-time v.1.89 Earth context-menu installer replacement"
+            }
+            elseif ($replaceV173) {
+              if ($existingSha -ne '781cc04c6470eb2343c149f103312eeaf6a2ac91') {
+                throw 'v.1.73 original tag moved; refusing replacement'
+              }
+              $oldRelease = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+              if ($LASTEXITCODE -ne 0 -or $null -eq $oldRelease -or
+                  $oldRelease.id -ne 443825161 -or $oldRelease.prerelease -ne $false) {
+                throw 'v.1.73 existing Release identity or stability differs'
+              }
+              $oldAsset = @($oldRelease.assets | Where-Object { $_.name -eq 'SkyRoofSetup-v.1.73.exe' })
+              if ($oldAsset.Count -ne 1 -or $oldAsset[0].id -ne 742723398 -or
+                  $oldAsset[0].digest -ne 'sha256:e23dd05f8720993824c727283451a274d0053d5396f507b1c0ed00f040baa9ec') {
+                throw 'v.1.73 existing installer changed; refusing replacement'
+              }
+              "REPLACE_V173=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+              Write-Host "Authorized one-time v.1.73 Maidenhead settings validation installer replacement"
+            }
+            elseif ($replaceV178) {
+              if ($existingSha -ne 'c62e73debe61fe154f963b0dda9e91041474a73c') {
+                throw 'v.1.78 original tag moved; refusing replacement'
+              }
+              $oldRelease = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+              if ($LASTEXITCODE -ne 0 -or $null -eq $oldRelease -or
+                  $oldRelease.id -ne 446108807 -or $oldRelease.prerelease -ne $false) {
+                throw 'v.1.78 existing Release identity or stability differs'
+              }
+              $oldAsset = @($oldRelease.assets | Where-Object { $_.name -eq 'SkyRoofSetup-v.1.78.exe' })
+              if ($oldAsset.Count -ne 1 -or $oldAsset[0].id -ne 751218364 -or
+                  $oldAsset[0].digest -ne 'sha256:c418041e52f23143f87c56ce317fafbece85368be65b1a76301e58064bf62295') {
+                throw 'v.1.78 existing installer changed; refusing replacement'
+              }
+              "REPLACE_V178=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+              Write-Host "Authorized one-time v.1.78 localized toolbar geometry and tooltip replacement"
+            }
+            elseif ($replaceV186) {
+              if ($existingSha -ne '2013cc1ba03555369499ad178e0504799fe93fde') {
+                throw 'v.1.86 original tag has moved; refusing replacement'
+              }
+              $oldRelease = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+              if ($LASTEXITCODE -ne 0 -or $null -eq $oldRelease -or
+                  $oldRelease.id -ne 449585754 -or $oldRelease.prerelease -ne $false) {
+                throw 'v.1.86 Release identity differs from verified stable baseline'
+              }
+              $oldAsset = @($oldRelease.assets | Where-Object { $_.name -eq 'SkyRoofSetup-v.1.86.exe' })
+              if ($oldAsset.Count -ne 1 -or $oldAsset[0].id -ne 762379600 -or
+                  $oldAsset[0].digest -ne 'sha256:4da1dcfc572c14a1c22504c9007590f464e73ce909627c537c0a8627fc7ce9f2') {
+                throw 'v.1.86 published installer was changed before replacement'
+              }
+              "REPLACE_V186=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+              Write-Host "Authorized in-place v.1.86 SAVE and UNNE FM/BPSK decode replacement"
+            }
+            elseif ($replaceV187) {
+              if ($existingSha -ne '19515b9b5deaffd058446e3e903c7fffa2f0a1ad') {
+                throw 'v.1.87 original tag has moved; refusing replacement'
+              }
+              $oldRelease = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+              if ($LASTEXITCODE -ne 0 -or $null -eq $oldRelease -or
+                  $oldRelease.id -ne 450876000 -or $oldRelease.prerelease -ne $false) {
+                throw 'v.1.87 Release identity differs from verified stable baseline'
+              }
+              $oldAsset = @($oldRelease.assets | Where-Object { $_.name -eq 'SkyRoofSetup-v.1.87.exe' })
+              if ($oldAsset.Count -ne 1 -or $oldAsset[0].id -ne 766440670 -or
+                  $oldAsset[0].digest -ne 'sha256:cf7c8872677ff4377a990ccca392ea6877b0025a64381696f00a7a683b12b310') {
+                throw 'v.1.87 published installer was changed before replacement'
+              }
+              "REPLACE_V187=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+              Write-Host "Authorized in-place v.1.87 continuous waterfall replacement"
+            }
+            elseif (-not $explicitReplacement -or
+                $existingSha -ne 'ac3379b7fd6c09cf435c7fc3b3c515310c76f758') {
+              throw "Release tag $tag already exists or has moved since the reviewed v.1.69 baseline"
+            }
+            if ($explicitReplacement) {
+              # The remote installer must still be the exact previously published
+              # asset. This prevents overwriting an unrelated parallel release.
+              $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+              if ($LASTEXITCODE -ne 0 -or $null -eq $release -or
+                  $release.id -ne 442480989 -or $release.prerelease -ne $false) {
+                throw "Existing v.1.69 release identity or stability differs from inspected baseline"
+              }
+              $asset = @($release.assets | Where-Object { $_.name -eq 'SkyRoofSetup-v.1.69.exe' })
+              if ($asset.Count -ne 1 -or
+                  $asset[0].digest -ne 'sha256:c5c56703b36c3714cb32d0ea745bafadf425a68e4fc2b804cdd5f1d1929c2343') {
+                throw "Published installer changed since inspection; abort replacement"
+              }
+              "REPLACE_V169=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+              Write-Host "Authorized one-time v.1.69 open-loop installer replacement"
+            }
+          }
+
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
+
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@fd55a6f3b34392fa83fde1454582407d8c714123 # v4.0
+
+      - name: Checkout pinned SkySignals-Plus telemetry engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Iu-yang1/VE3NEA.SkySignals-Plus
+          ref: 72137519f9f4d59ebbc3fc0a788405ce2e2e37f5
+          path: SkySignals-Plus
+
+      - name: Stage forked SkyTlm and DSP before production build
+        shell: pwsh
+        run: ./scripts/stage-skytlm-fork.ps1
+
+      - name: Build pinned HamNoise display backend
+        shell: pwsh
+        run: ./scripts/build-hamnoise.ps1
+
+      # The WinDivert binaries are intentionally not stored in Git. Prepare the
+      # same pinned upstream release used by compile-check before MSBuild so the
+      # project can copy WinDivert.dll/WinDivert64.sys into the Release output
+      # that Inno Setup packages.
+      - name: Download WinDivert 2.2.2 x64
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $url = "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip"
+          $zip = Join-Path $env:RUNNER_TEMP "WinDivert-2.2.2-A.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "WinDivert-2.2.2-A"
+
+          # Do not let transient upstream 5xx abort a verified build;
+          # downloaded bytes still MUST match the pinned SHA-256 below.
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+              Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+              break
+            }
+            catch {
+              if ($attempt -eq 3) { throw }
+              Write-Warning "WinDivert download failed on attempt $attempt; retrying"
+              Start-Sleep -Seconds (3 * $attempt)
+            }
+          }
+
+          $expectedSha256 = "63cb41763bb4b20f600b6de04e991a9c2be73279e317d4d82f237b150c5f3f15"
+          $actualSha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "WinDivert archive SHA-256 mismatch: expected $expectedSha256, got $actualSha256"
+          }
+
+          if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
+          Expand-Archive -Path $zip -DestinationPath $extract -Force
+
+          $dll = Get-ChildItem $extract -Recurse -File -Filter "WinDivert.dll" |
+            Where-Object { $_.FullName -match "[\\/]x64[\\/]" } |
+            Select-Object -First 1
+          $sys = Get-ChildItem $extract -Recurse -File -Filter "WinDivert64.sys" |
+            Select-Object -First 1
+
+          if (-not $dll) { throw "x64 WinDivert.dll not found in upstream archive" }
+          if (-not $sys) { throw "WinDivert64.sys not found in upstream archive" }
+
+          $dest = Join-Path $env:GITHUB_WORKSPACE "Vendor\WinDivert\x64"
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          Copy-Item $dll.FullName (Join-Path $dest "WinDivert.dll") -Force
+          Copy-Item $sys.FullName (Join-Path $dest "WinDivert64.sys") -Force
+
+          Write-Host "WinDivert DLL: $($dll.FullName)"
+          Write-Host "WinDivert driver: $($sys.FullName)"
+
+      - name: Restore pinned SkyCAT submodule project assets
+        run: dotnet restore Vendor/SkyCAT/skycatd/skycatd.csproj --locked-mode
+
+      - name: Restore NuGet packages
+        run: nuget restore SkyRoof.sln -LockedMode
+
+      - name: Build WinForms App
+        run: msbuild SkyRoof.sln /p:Configuration=Release /p:Platform=x64
+
+      - name: Run release tests
+        run: dotnet test VE3NEA.Dsp.Tests/VE3NEA.Dsp.Tests.csproj -c Release -p:Platform=x64 --no-restore
+
+      - name: Benchmark CW R2C against legacy complex FFT
+        env:
+          SKYROOF_RUN_FFT_BENCHMARK: '1'
+          SKYROOF_FFT_BENCHMARK_OUTPUT: ${{ github.workspace }}/artifacts/cw-fft-benchmark.jsonl
+        run: >
+          dotnet test VE3NEA.Dsp.Tests/VE3NEA.Dsp.Tests.csproj
+          -c Release -p:Platform=x64 --no-restore --no-build
+          --filter FullyQualifiedName~OptionalBenchmark_RealR2cVersusComplexFft
+          --logger "console;verbosity=normal"
+
+      - name: Validate and display FFT benchmark evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = 'artifacts/cw-fft-benchmark.jsonl'
+          if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "CW FFT benchmark did not produce metrics"
+          }
+          $rows = @(Get-Content -LiteralPath $path | ForEach-Object { $_ | ConvertFrom-Json })
+          if ($rows.Count -lt 6) { throw "CW FFT benchmark had fewer than six size measurements" }
+          foreach ($row in $rows) {
+            if ($row.real_median_us -le 0 -or $row.complex_median_us -le 0 -or $row.speedup -le 0) {
+              throw "CW FFT benchmark contains nonpositive measurements"
+            }
+          }
+          Get-Content -LiteralPath $path
+
+      - name: Upload release FFT benchmark evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-cw-fft-r2c-benchmark
+          path: artifacts/cw-fft-benchmark.jsonl
+          if-no-files-found: error
+
+      # Verify the publisher-signed unmodified basic VB-CABLE Donationware.
+      - name: Stage original VB-CABLE
+        shell: pwsh
+        run: ./scripts/prepare-vbcable.ps1
+
+      - name: Install Inno Setup
+        run: choco upgrade innosetup --yes --no-progress
+        shell: powershell
+
+      - name: Patch .iss file with version
+        run: |
+          $version = "${{ steps.get_version.outputs.version }}"
+          $issFile = 'install\SkyRoof.iss'
+          (Get-Content $issFile) -replace '#define MyAppVersion ".*?"', "#define MyAppVersion `"$version`"" | Set-Content $issFile
+        shell: pwsh
+
+      - name: Restore isolated Orekit runtime (locked)
+        run: dotnet restore SkyRoof.Orbit.Orekit.Smoke/SkyRoof.Orbit.Orekit.Smoke.csproj --locked-mode
+
+      - name: Build and stage Orekit IKVM assemblies
+        shell: pwsh
+        run: |
+          dotnet build SkyRoof.Orbit.Orekit.Smoke/SkyRoof.Orbit.Orekit.Smoke.csproj -c Release --no-restore
+          ./scripts/stage-orekit-backend.ps1 -Configuration Release
+
+      - name: Fetch pinned Orekit-native DE430 ephemeris for release validation
+        shell: pwsh
+        run: ./scripts/download-orekit-de430.ps1 -DataDirectory SkyRoof.Orbit.Orekit.Smoke/TestData
+
+      - name: Validate Orekit satellite and celestial propagation before packaging
+        run: dotnet run --project SkyRoof.Orbit.Orekit.Smoke/SkyRoof.Orbit.Orekit.Smoke.csproj -c Release --no-build --no-restore -- SkyRoof.Orbit.Orekit.Smoke/TestData artifacts/orekit-release/p0-smoke.json
+
+      - name: Package with Inno Setup
+        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DIF_AF_BUNDLE_VBCABLE "install\SkyRoof.iss"'
+        shell: cmd
+
+      # Catch missing .NET runtime NuGet DLLs in the INSTALLED payload.
+      - name: Restore installed-plugin smoke harness
+        run: dotnet restore SkyRoof.Orbit.InstallerSmoke/SkyRoof.Orbit.InstallerSmoke.csproj
+
+      - name: Verify installed runtime dependencies
+        shell: pwsh
+        run: ./scripts/test-installer-payload.ps1
+
+      - name: Verify original VB-CABLE installation payload
+        shell: pwsh
+        run: ./scripts/test-vbcable-installer-payload.ps1
+
+      - name: Upload Unsigned Artifact
+        id: upload-unsigned-artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: 
+          path: 'install\Output\SkyRoofSetup.exe'
+
+      - name: Detect signing capability
+        shell: pwsh
+        env:
+          SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_TOKEN)) {
+            "SIGNPATH_AVAILABLE=false" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+            if ($env:REPLACE_V190 -eq 'true' -or $env:REPLACE_V189 -eq 'true' -or $env:REPLACE_V187 -eq 'true' -or "${{ steps.get_version.outputs.version }}" -in @('1.71', '1.72', '1.73', '1.76', '1.77', '1.78', '1.82', '1.86')) {
+              Write-Host "::warning::Explicitly user-authorized stable v.1.86 UNNE-1B IQ-verified release (or earlier authorized versions) may ship unsigned; clearly disclose Authenticode and verify SHA-256."
+            } else {
+              Write-Host "::warning::No SignPath token configured; release will be an unsigned pre-release."
+            }
+          } else {
+            "SIGNPATH_AVAILABLE=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
+      - name: Sign
+        if: env.SIGNPATH_AVAILABLE == 'true'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
+          github-token: '${{ secrets.GITHUB_TOKEN }}'
+          organization-id: '3bf60771-cf88-4c93-81c6-6cc8896015c3'
+          project-slug: 'SkyRoof'
+          signing-policy-slug: 'release-signing'
+          github-artifact-id: '${{ steps.upload-unsigned-artifact.outputs.artifact-id }}'
+          wait-for-completion: true
+          output-artifact-directory: install
+
+      # the installer ships as a bare .exe on purpose. Zipping it hides the Authenticode
+      # signature from Defender and SmartScreen at download time, and an executable inside
+      # an archive is itself a trait the ML models weigh. Do not add the .zip back, and do
+      # not offer both.
+      - name: Copy Installer
+        run: |
+          $version = "${{ steps.get_version.outputs.version }}"
+          $versionedName = "SkyRoofSetup-v.$version"
+
+          if ($env:SIGNPATH_AVAILABLE -eq 'true') {
+            $source = "install\SkyRoofSetup.exe"
+          } else {
+            $source = "install\Output\SkyRoofSetup.exe"
+          }
+          Copy-Item $source -Destination "install\$versionedName.exe" -Force
+          Get-ChildItem -Path install\*.* -recurse
+        shell: pwsh
+
+      - name: Verify installer Authenticode state
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = "install\\SkyRoofSetup-v.${{ steps.get_version.outputs.version }}.exe"
+          if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
+            throw "Release installer missing: $installer"
+          }
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          Write-Host "Installer signature status: $($signature.Status)"
+          if ($env:SIGNPATH_AVAILABLE -eq 'true' -and $signature.Status -ne 'Valid') {
+            throw "SignPath is configured but installer signature is not valid: $($signature.Status)"
+          }
+          if ($env:SIGNPATH_AVAILABLE -ne 'true') {
+            if ($env:REPLACE_V190 -eq 'true' -or $env:REPLACE_V189 -eq 'true' -or $env:REPLACE_V187 -eq 'true' -or "${{ steps.get_version.outputs.version }}" -in @('1.71', '1.72', '1.73', '1.76', '1.77', '1.78', '1.82', '1.86')) {
+              Write-Host "::warning::Publishing user-authorized unsigned stable release; Authenticode status is clearly disclosed."
+            } else {
+              Write-Host "::warning::No SignPath signing capability: publishing an unsigned prerelease"
+            }
+          }
+
+      - name: Verify versioned release notes before publication
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "${{ steps.get_version.outputs.version }}"
+          if (-not (Test-Path -LiteralPath RELEASE_NOTES.md)) {
+            throw 'Versioned release notes are missing.'
+          }
+          $first = Get-Content RELEASE_NOTES.md -TotalCount 1
+          if ($first -ne "# SkyRoof-Plus v.$version") {
+            throw "Release notes headline '$first' does not match v.$version."
+          }
+          Write-Host "Release notes match v.$version"
+
+      - name: Create GitHub Release
+        if: env.REPLACE_V190 != 'true' && env.REPLACE_V189 != 'true'
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        with:
+          name: SkyRoof Fork v.${{ steps.get_version.outputs.version }}
+          # User-authorized unsigned stable releases v.1.71-v.1.73 and v.1.76-v.1.78. Signatures and hashes reported.
+          # Only user-authorized v.1.86 and previous explicitly listed versions may be unsigned stable; all other unsigned builds remain prereleases.
+          prerelease: ${{ env.REPLACE_V187 != 'true' && env.REPLACE_V169 != 'true' && env.SIGNPATH_AVAILABLE != 'true' && steps.get_version.outputs.version != '1.71' && steps.get_version.outputs.version != '1.72' && steps.get_version.outputs.version != '1.73' && steps.get_version.outputs.version != '1.76' && steps.get_version.outputs.version != '1.77' && steps.get_version.outputs.version != '1.78' && steps.get_version.outputs.version != '1.82' && steps.get_version.outputs.version != '1.86' }}
+          tag_name: v.${{ steps.get_version.outputs.version }}
+          overwrite_files: ${{ env.REPLACE_V169 == 'true' || env.REPLACE_V173 == 'true' || env.REPLACE_V178 == 'true' || env.REPLACE_V186 == 'true' || env.REPLACE_V187 == 'true' }}
+          fail_on_unmatched_files: true
+          target_commitish: ${{ github.sha }}
+          body_path: RELEASE_NOTES.md
+          files:  install/SkyRoofSetup-v.${{ steps.get_version.outputs.version }}.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Do not retarget v.1.69 until the freshly built EXE is uploaded and its
+      # GitHub digest matches the local installer. Other versions are unaffected.
+      - name: Finalize one-time v.1.69 open-loop installer replacement
+        if: env.REPLACE_V169 == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v.1.69'
+          $newCommit = "${{ github.sha }}"
+          $oldCommit = 'ac3379b7fd6c09cf435c7fc3b3c515310c76f758'
+          $name = "SkyRoofSetup-$tag.exe"
+          $localHash = (Get-FileHash -LiteralPath "install/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $null -eq $release) {
+            throw "Existing $tag release not found after replacement upload"
+          }
+          $asset = @($release.assets | Where-Object { $_.name -eq $name })
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne "sha256:$localHash") {
+            throw "Replacement asset digest is absent or does not match newly built installer"
+          }
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0 -or
+              (@($remoteTag)[0] -split '\s+')[0] -ne $oldCommit) {
+            throw "The v.1.69 tag moved during the replacement; refusing to overwrite"
+          }
+          git tag -f $tag $newCommit
+          git push origin "+refs/tags/${tag}:refs/tags/${tag}"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to move $tag to replacement source" }
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$($release.id)" -f target_commitish="$newCommit" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Failed to update release target commit" }
+          Write-Host "v.1.69 now points to $newCommit with verified asset sha256:$localHash"
+
+      - name: Finalize one-time v.1.73 Maidenhead settings validation installer replacement
+        if: env.REPLACE_V173 == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v.1.73'
+          $newCommit = "${{ github.sha }}"
+          $oldCommit = '781cc04c6470eb2343c149f103312eeaf6a2ac91'
+          $name = 'SkyRoofSetup-v.1.73.exe'
+          $localHash = (Get-FileHash -LiteralPath "install/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $null -eq $release -or $release.id -ne 443825161) {
+            throw 'v.1.73 Release identity changed during replacement'
+          }
+          $asset = @($release.assets | Where-Object { $_.name -eq $name })
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne "sha256:$localHash") {
+            throw 'v.1.73 replacement installer digest differs from local validated output'
+          }
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0 -or (@($remoteTag)[0] -split '\s+')[0] -ne $oldCommit) {
+            throw 'v.1.73 tag moved before finalization'
+          }
+          git tag -f $tag $newCommit
+          git push origin "+refs/tags/${tag}:refs/tags/${tag}"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not retarget v.1.73 to validated source' }
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$($release.id)" -f target_commitish="$newCommit" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to update v.1.73 release target commit' }
+          Write-Host "v.1.73 replacement verified SHA-256: $localHash"
+
+      - name: Finalize one-time v.1.78 localized toolbar geometry installer replacement
+        if: env.REPLACE_V178 == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v.1.78'
+          $newCommit = "${{ github.sha }}"
+          $oldCommit = 'c62e73debe61fe154f963b0dda9e91041474a73c'
+          $name = 'SkyRoofSetup-v.1.78.exe'
+          $localHash = (Get-FileHash -LiteralPath "install/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $null -eq $release -or $release.id -ne 446108807) {
+            throw 'v.1.78 Release identity changed during replacement'
+          }
+          $asset = @($release.assets | Where-Object { $_.name -eq $name })
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne "sha256:$localHash") {
+            throw 'v.1.78 replacement installer digest differs from local validated output'
+          }
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0 -or (@($remoteTag)[0] -split '\s+')[0] -ne $oldCommit) {
+            throw 'v.1.78 original tag moved before finalization'
+          }
+          git tag -f $tag $newCommit
+          git push origin "+refs/tags/${tag}:refs/tags/${tag}"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not retarget v.1.78 to validated source' }
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$($release.id)" -f target_commitish="$newCommit" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to update v.1.78 release target commit' }
+          Write-Host "v.1.78 replacement verified SHA-256: $localHash"
+
+      - name: Finalize one-time v.1.86 telemetry SAVE and UNNE auto-decode installer replacement
+        if: env.REPLACE_V186 == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v.1.86'
+          $newCommit = "${{ github.sha }}"
+          $oldCommit = '2013cc1ba03555369499ad178e0504799fe93fde'
+          $name = 'SkyRoofSetup-v.1.86.exe'
+          $localHash = (Get-FileHash -LiteralPath "install/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $null -eq $release -or
+              $release.id -ne 449585754 -or $release.prerelease -ne $false) {
+            throw 'v.1.86 Release identity changed during rebuild'
+          }
+          $asset = @($release.assets | Where-Object { $_.name -eq $name })
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne "sha256:$localHash") {
+            throw 'The freshly uploaded v.1.86 installer SHA-256 does not match the local build'
+          }
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0 -or
+              (@($remoteTag)[0] -split '\s+')[0] -ne $oldCommit) {
+            throw 'v.1.86 tag moved during release upload; refusing retarget'
+          }
+          git tag -f $tag $newCommit
+          git push origin "+refs/tags/${tag}:refs/tags/${tag}"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to retarget v.1.86 after installer verification' }
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$($release.id)" -f target_commitish="$newCommit" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to update v.1.86 release target commit' }
+          Write-Host "v.1.86 rebuilt in place: $newCommit sha256:$localHash"
+
+      - name: Finalize one-time v.1.87 continuous waterfall installer replacement
+        if: env.REPLACE_V187 == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v.1.87'
+          $newCommit = "${{ github.sha }}"
+          $oldCommit = '19515b9b5deaffd058446e3e903c7fffa2f0a1ad'
+          $name = 'SkyRoofSetup-v.1.87.exe'
+          $localHash = (Get-FileHash -LiteralPath "install/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $null -eq $release -or
+              $release.id -ne 450876000 -or $release.prerelease -ne $false) {
+            throw 'v.1.87 Release identity changed during rebuild'
+          }
+          $asset = @($release.assets | Where-Object { $_.name -eq $name })
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne "sha256:$localHash") {
+            throw 'The freshly uploaded v.1.87 installer SHA-256 does not match the local build'
+          }
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0 -or
+              (@($remoteTag)[0] -split '\s+')[0] -ne $oldCommit) {
+            throw 'v.1.87 tag moved during release upload; refusing retarget'
+          }
+          git tag -f $tag $newCommit
+          git push origin "+refs/tags/${tag}:refs/tags/${tag}"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to retarget v.1.87 after installer verification' }
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$($release.id)" -f target_commitish="$newCommit" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to update v.1.87 release target commit' }
+          Write-Host "v.1.87 rebuilt in place: $newCommit sha256:$localHash"
+
+      # Replace only the explicitly authorized asset. Preserve the existing
+      # release title, description and publication status.
+      - name: Replace v.1.89 Earth context-menu installer in place
+        if: env.REPLACE_V189 == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v.1.89'
+          $newCommit = "${{ github.sha }}"
+          $oldCommit = 'b1c1134fcb295694b329394c7cc1a7570af2bdb5'
+          $name = 'SkyRoofSetup-v.1.89.exe'
+          $local = "install/$name"
+          $localHash = (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLowerInvariant()
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0 -or (@($remoteTag)[0] -split '\s+')[0] -ne $oldCommit) {
+            throw 'v.1.89 tag changed before upload; refusing replacement'
+          }
+          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $null -eq $release -or
+              $release.id -ne 456233793 -or $release.prerelease -ne $false -or $release.draft) {
+            throw 'v.1.89 release changed before upload'
+          }
+          $asset = @($release.assets | Where-Object { $_.name -eq $name })
+          if ($asset.Count -ne 1 -or $asset[0].id -ne 785381463 -or
+              $asset[0].digest -ne 'sha256:a6c6d6ada77b03956f2456f2c7db5d5ffdc483285c4245334d93daa7b6bc9cbf') {
+            throw 'v.1.89 installer changed before upload'
+          }
+          gh release upload $tag $local --clobber --repo ${{ github.repository }}
+          if ($LASTEXITCODE -ne 0) { throw 'v.1.89 installer replacement failed' }
+          $updated = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $updated.id -ne $release.id -or
+              $updated.body -cne $release.body -or $updated.name -cne $release.name -or
+              $updated.prerelease -ne $release.prerelease -or $updated.draft -ne $release.draft) {
+            throw 'v.1.89 release metadata unexpectedly changed'
+          }
+          $uploaded = @($updated.assets | Where-Object { $_.name -eq $name })
+          if ($uploaded.Count -ne 1 -or $uploaded[0].digest -ne "sha256:$localHash") {
+            throw 'v.1.89 uploaded installer SHA-256 mismatch'
+          }
+          git tag -f $tag $newCommit
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to update local v.1.89 tag' }
+          git push origin "--force-with-lease=refs/tags/${tag}:$oldCommit" "refs/tags/${tag}:refs/tags/${tag}"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to retarget verified v.1.89 release tag' }
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$($release.id)" -f target_commitish="$newCommit" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to update v.1.89 release target commit' }
+          Write-Host "v.1.89 rebuilt in place: $newCommit sha256:$localHash"
+
+      - name: Replace v.1.90 Google mt1 installer in place
+        if: env.REPLACE_V190 == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v.1.90'
+          $newCommit = "${{ github.sha }}"
+          $oldCommit = '21b5c7afff27edc416925f33554cd1d75735a4dd'
+          $name = 'SkyRoofSetup-v.1.90.exe'
+          $local = "install/$name"
+          $localHash = (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLowerInvariant()
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0 -or (@($remoteTag)[0] -split '\s+')[0] -ne $oldCommit) {
+            throw 'v.1.90 tag changed before upload; refusing replacement'
+          }
+          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $null -eq $release -or
+              $release.id -ne 456355210 -or $release.prerelease -ne $false -or $release.draft) {
+            throw 'v.1.90 release changed before upload'
+          }
+          $asset = @($release.assets | Where-Object { $_.name -eq $name })
+          if ($asset.Count -ne 1 -or $asset[0].id -ne 785879272 -or
+              $asset[0].digest -ne 'sha256:9b030a148887773578aaeff5c20bddbbe7feac8bb6328ddf27defea053d8485e') {
+            throw 'v.1.90 installer changed before upload'
+          }
+          gh release upload $tag $local --clobber --repo ${{ github.repository }}
+          if ($LASTEXITCODE -ne 0) { throw 'v.1.90 installer replacement failed' }
+          $updated = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $updated.id -ne $release.id -or
+              $updated.body -cne $release.body -or $updated.name -cne $release.name -or
+              $updated.prerelease -ne $release.prerelease -or $updated.draft -ne $release.draft) {
+            throw 'v.1.90 release metadata unexpectedly changed'
+          }
+          $uploaded = @($updated.assets | Where-Object { $_.name -eq $name })
+          if ($uploaded.Count -ne 1 -or $uploaded[0].digest -ne "sha256:$localHash") {
+            throw 'v.1.90 uploaded installer SHA-256 mismatch'
+          }
+          git tag -f $tag $newCommit
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to update local v.1.90 tag' }
+          git push origin "--force-with-lease=refs/tags/${tag}:$oldCommit" "refs/tags/${tag}:refs/tags/${tag}"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to retarget verified v.1.90 release tag' }
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$($release.id)" -f target_commitish="$newCommit" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to update v.1.90 release target commit' }
+          Write-Host "v.1.90 rebuilt in place: $newCommit sha256:$localHash"
+
+      - name: Verify published tag, asset hash and Authenticode
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "v.${{ steps.get_version.outputs.version }}"
+          $expectedCommit = "${{ github.sha }}"
+          $name = "SkyRoofSetup-$tag.exe"
+          $local = Join-Path 'install' $name
+
+          $tagRef = "refs/tags/$tag"
+          git fetch origin ("{0}:{0}" -f $tagRef)
+          if ($LASTEXITCODE -ne 0) { throw "Cannot fetch newly published tag $tag" }
+          $actualCommit = (git rev-list -n 1 "refs/tags/$tag" | Out-String).Trim()
+          if ($actualCommit -ne $expectedCommit) {
+            throw "Release tag $tag points to $actualCommit, expected $expectedCommit"
+          }
+
+          $release = gh release view $tag --repo ${{ github.repository }} --json tagName,assets,isPrerelease,url | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $release.tagName -ne $tag) {
+            throw "Release $tag cannot be independently read back"
+          }
+          $asset = @($release.assets | Where-Object { $_.name -eq $name })
+          if ($asset.Count -ne 1) { throw "Release asset $name missing or duplicated" }
+          $expectedPrerelease = $env:REPLACE_V190 -ne 'true' -and $env:REPLACE_V189 -ne 'true' -and $env:REPLACE_V187 -ne 'true' -and $env:REPLACE_V169 -ne 'true' -and
+             $env:SIGNPATH_AVAILABLE -ne 'true' -and
+             "${{ steps.get_version.outputs.version }}" -notin @('1.71', '1.72', '1.73', '1.76', '1.77', '1.78', '1.82', '1.86')
+          if ($release.isPrerelease -ne $expectedPrerelease) {
+            throw "Release prerelease setting does not match signing capability"
+          }
+
+          $directory = Join-Path $env:RUNNER_TEMP 'release-asset-verification'
+          New-Item -ItemType Directory -Path $directory -Force | Out-Null
+          gh release download $tag --repo ${{ github.repository }} --pattern $name --dir $directory
+          if ($LASTEXITCODE -ne 0) { throw "Cannot download published asset $name" }
+          $downloaded = Join-Path $directory $name
+          if (-not (Test-Path -LiteralPath $downloaded -PathType Leaf)) {
+            throw "Published asset missing after download"
+          }
+          $localHash = (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLowerInvariant()
+          $downloadedHash = (Get-FileHash -LiteralPath $downloaded -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($localHash -ne $downloadedHash) {
+            throw "Downloaded release asset SHA-256 differs from the verified installer"
+          }
+          $signature = Get-AuthenticodeSignature -FilePath $downloaded
+          if ($env:SIGNPATH_AVAILABLE -eq 'true' -and $signature.Status -ne 'Valid') {
+            throw "Downloaded signed installer is not Authenticode valid: $($signature.Status)"
+          }
+          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/$name"
+          @(
+            "### Verified $tag",
+            "- Commit: $actualCommit",
+            "- Installer: $url",
+            "- SHA-256: $downloadedHash",
+            "- Authenticode: $($signature.Status)",
+            "- Prerelease: $($release.isPrerelease)"
+          ) | ForEach-Object { Write-Host $_; $_ | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+
+      # An explicitly requested in-place v1.62 replacement: only retarget
+      # the existing tag AFTER its new installer has uploaded successfully.
+      - name: Retarget v1.62 to the verified replacement source
+        if: steps.get_version.outputs.version == '1.62'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git tag -f v.1.62 "${{ github.sha }}"
+          git push origin +refs/tags/v.1.62:refs/tags/v.1.62
+) { throw "version '$version' is not MAJOR.MINOR" }
           Write-Host "version: $version"
           "version=$version" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
 
