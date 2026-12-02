@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace SkyRoof.Remote.Supervisor;
 
-internal sealed class ForegroundLifetime(IConfiguration configuration, IHostApplicationLifetime lifetime)
+internal sealed class ForegroundLifetime(IConfiguration configuration, IHostApplicationLifetime lifetime, ILogger<ForegroundLifetime> logger)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -18,8 +18,8 @@ internal sealed class ForegroundLifetime(IConfiguration configuration, IHostAppl
             while (!stoppingToken.IsCancellationRequested && !stop.WaitOne(0) && !parent.HasExited)
                 await Task.Delay(200, stoppingToken);
         }
-        catch (ArgumentException) { } // The desktop exited before the supervisor attached.
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        catch (ArgumentException error) { logger.LogInformation(error, "Desktop parent exited before foreground supervisor attached."); }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { logger.LogDebug("Foreground supervisor cancellation requested."); }
         finally { lifetime.StopApplication(); }
     }
 }
