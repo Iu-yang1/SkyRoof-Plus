@@ -10,7 +10,7 @@ internal static class StationHardwareFields
         ["Device"] = [
             "SKYROOF_CAT_DIALECT", "SKYROOF_CAT_HOST", "SKYROOF_CAT_PORT", "SKYROOF_TX_CTCSS_TENTHS",
             "SKYROOF_ICOM_LAN_HOST", "SKYROOF_ICOM_LAN_PORT", "SKYROOF_ICOM_LAN_USERNAME",
-            "SKYROOF_ICOM_LAN_PASSWORD", "SKYROOF_ICOM_LAN_RX_RATE", "SKYROOF_ICOM_LAN_RX_CODEC",
+            "SKYROOF_ICOM_LAN_PASSWORD", "SKYROOF_ICOM_SPLIT_RX_VFO", "SKYROOF_ICOM_LAN_RX_RATE", "SKYROOF_ICOM_LAN_RX_CODEC",
             "SKYROOF_ICOM_LAN_TX_RATE", "SKYROOF_ICOM_LAN_RF_SCOPE", "SKYROOF_TX_AUDIO_ENDPOINT", "SKYROOF_TX_AUDIO_GAIN",
             "SKYROOF_ROTATOR_HOST", "SKYROOF_ROTATOR_PORT", "SKYROOF_ROTATOR_PARK_PROFILE",
             "SKYROOF_ROTATOR_AZ_MIN", "SKYROOF_ROTATOR_AZ_MAX", "SKYROOF_ROTATOR_EL_MIN", "SKYROOF_ROTATOR_EL_MAX" ],
@@ -58,6 +58,10 @@ internal static class StationHardwareFields
                 if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int tone) ||
                     !SkyRoof.Remote.Ipc.CtcssTonePolicy.Valid(tone))
                     throw new InvalidDataException("Enter a supported CTCSS tone in tenths of Hz (670 = 67.0 Hz, 0 = off).");
+                break;
+            case "SKYROOF_ICOM_SPLIT_RX_VFO":
+                if (value.Trim().ToUpperInvariant() is not ("A" or "B" or "AUTO"))
+                    throw new InvalidDataException("Split RX VFO must be Auto, A or B.");
                 break;
             case "SKYROOF_ROTATOR_PARK_PROFILE":
                 if (value is not ("standard" or "rc3040s-settled"))
