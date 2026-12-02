@@ -23,8 +23,14 @@ runtime/inventory.json schema=2 增加实际分发二进制路径、长度、SHA
 - **Hamlib**：`HAMLIB_LEVEL:READABLE/WRITABLE`、`HAMLIB_FUNC:READABLE/WRITABLE`、`HAMLIB_PARM:READABLE/WRITABLE` 读取驱动声明的能力集合；用 `HAMLIB_LEVEL:RFPOWER`、`HAMLIB_FUNC:NB` 或其他驱动支持的 token 读写和回读。数值采用 Hamlib 单位，功率不是直接瓦数，具体设备支持取决于驱动。没有虚构各型号专有原始 CAT 指令。
 - **SPLIT CTCSS**：保留同一 Device worker 内的 UDP 重连恢复和原 RX VFO 读回。设备进程崩溃后的恢复不在本次实现中。
 - **原生依赖**：用户明确取消独立的第三方再分发许可人工核查门槛；继续随包保留来源、哈希、许可证/NOTICE 和未核实标记，不宣称取得厂商授权。
-- **发布**：仍使用 master 的 `remote-v1.7-rc.1` 现有 RC 请求及完整构建、浏览器、aislop 质量门禁；新增对本轮两个明确被替代分支的祖先校验及带 SHA lease 的删除，仅在 master 发布候选资产全部校验通过后执行。其余开发分支不动。
+- **发布**：按用户最新授权将统一程序集版本更新为 `2.0.0`，使用 master 的正式 `v.2.0.0` 发布请求及完整构建、浏览器、Device CAT 回归、aislop 质量门禁；新增对本轮两个明确被替代分支的祖先校验及带 SHA lease 的删除，仅在 master 正式发布资产全部校验通过后执行。其余开发分支不动。
 
 ## 验证
 
 新增校准模型、量化边界、Hamlib 参数能力/实际读回、Standalone profile 和 foreground 生命周期模拟；保留旧协议与 UI 测试。构建、aislop、安装与发布状态必须以本轮最终提交实际 CI 为准；不以旧提交结果替代。实机、长时运行和公网条件另行注明。
+
+## 2.0.0 发布修复
+
+- 基线 `df008f6` 的 aislop 0.18.1 为 91/100，1,444 个文件，新增 1 项异常捕获错误；改为明确记录父进程退出和取消事件，不修改基线。
+- 同基线的 Device 集成测试在 RC-3040S 的 CR-only 帧上超时；独立 CR/LF 解析器在接收 CR 时立即完成帧，模拟器也按 CR 读取，回复改为 CR-only，以验证 STOP 抢占 C2 后不会等待额外 LF。
+- `Directory.Build.props` 为版本唯一来源，更新桌面与 Station 安装器的版本传递及测试项目锁文件；集成发布流水线负责 `v.2.0.0`，旧单安装器流水线在 2.0.0 时不创建重复 Release。所有安装包、SHA-256 与发布状态以最终 CI 实际结果为准。
