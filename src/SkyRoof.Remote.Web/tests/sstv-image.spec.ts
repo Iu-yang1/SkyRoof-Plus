@@ -69,6 +69,22 @@ test('SSTV waits for the current picture and encodes without requesting TX', asy
   await library.selectOption({ label: 'picture: Fixture picture' });
   await page.getByRole('button', { name: 'LOAD ENTRY', exact: true }).click();
   await expect(encode).toBeEnabled();
+  const exchange = {
+    schema: 1, name: 'Desktop exchange fixture',
+    template: { modeName: 'Robot 36', call: 'K1ABC', cw: true, fsk: false,
+      style: 'QSL 卡片', layers: Array.from({ length: 8 }, (_, i) => ({
+        text: i === 0 ? 'Portable CQ' : '', x: 4, y: 4 + i * 11, size: 6, color: '#ffffff'
+      })) },
+    picture: { name: 'portable.png', mime: 'image/png', data }
+  };
+  await page.getByLabel('Import SSTV exchange').setInputFiles({
+    name: 'desktop.sstv.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(exchange))
+  });
+  await expect(page.getByText('Imported into editor. Save to library if desired.')).toBeVisible();
+  await expect(page.getByLabel('Caption', { exact: true })).toHaveValue('Portable CQ');
+  await expect(page.getByLabel('ID callsign')).toHaveValue('K1ABC');
+  await expect(page.getByLabel('Picture style')).toHaveValue('QSL 卡片');
+  await expect(encode).toBeEnabled();
   expect(encoded).toBe(false);
   expect(transmitted).toBe(false);
   await encode.click();
