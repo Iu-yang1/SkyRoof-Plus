@@ -2,8 +2,8 @@ namespace SkyRoof.Remote.Foundation.IcomLan;
 
 public sealed partial class IcomLanSatelliteCat
 {
-    private readonly record struct VfoFingerprint(long Frequency, byte Mode, byte Data, byte Filter);
-    private readonly record struct VfoPair(VfoFingerprint Selected, VfoFingerprint Unselected)
+    internal readonly record struct VfoFingerprint(long Frequency, byte Mode, byte Data, byte Filter);
+    internal readonly record struct VfoPair(VfoFingerprint Selected, VfoFingerprint Unselected)
     {
         internal VfoPair Reversed => new(Unselected, Selected);
     }
@@ -42,6 +42,7 @@ public sealed partial class IcomLanSatelliteCat
         var before = await ReadVfoPairAsync(token);
         byte? original = before.Selected == before.Unselected ? ConfiguredSplitRxVfo() : null;
         token.ThrowIfCancellationRequested();
+        _splitRecovery.Pending = new(before, original);
 
         // Once selection begins, finish the bounded CI-V transaction and
         // restore RX even if the caller cancels. The socket has per-command
@@ -50,7 +51,10 @@ public sealed partial class IcomLanSatelliteCat
         try
         {
             if (original is null)
+            {
                 original = await IdentifySplitRxVfoAsync(before, transaction);
+                _splitRecovery.Pending = new(before, original);
+            }
             await SelectVfoAsync((byte)(1 - original.Value), transaction);
             await VerifySplitSelectionAsync(before.Reversed, transaction);
             if (await _readbacks.ReadPttAsync(transaction))
@@ -60,7 +64,10 @@ public sealed partial class IcomLanSatelliteCat
         finally
         {
             if (original.HasValue)
+            {
                 await RestoreSplitRxVfoAsync(original.Value, before, transaction);
+                _splitRecovery.Pending = null;
+            }
         }
         token.ThrowIfCancellationRequested();
         return true;
