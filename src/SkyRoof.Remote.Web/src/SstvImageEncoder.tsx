@@ -14,6 +14,7 @@ export function SstvImageEncoder({ available, txBusy, onEncoded }: {
   const [image, setImage] = useState<File | null>(null);
   const [layers, setLayers] = useState(initialLayers);
   const [layer, setLayer] = useState(0);
+  const [style, setStyle] = useState('经典呼号');
   const [call, setCall] = useState('');
   const [cw, setCw] = useState(false);
   const [fsk, setFsk] = useState(false);
@@ -44,6 +45,7 @@ export function SstvImageEncoder({ available, txBusy, onEncoded }: {
 
   function applyTemplate(template: SstvTemplate) {
     setModeName(template.modeName);
+    setStyle(template.style ?? '经典呼号');
     setPreviewReady(false);
     setLayers(template.layers);
     setCall(template.call);
@@ -79,9 +81,12 @@ export function SstvImageEncoder({ available, txBusy, onEncoded }: {
         {modes.map(item => <option key={item.name} value={item.name}>{item.name} · {item.width}×{item.height}</option>)}
       </select></label>
       <label>Source picture<input type="file" accept="image/*" onChange={e => { setPreviewReady(false); setImage(e.target.files?.[0] ?? null); }} /></label>
-      <SstvLibraryPanel image={previewReady ? image : null} template={{ modeName, layers, call, cw, fsk }}
+      <SstvLibraryPanel image={previewReady ? image : null} template={{ modeName, layers, call, cw, fsk, style }}
         onPicture={file => { setPreviewReady(false); setImage(file); }} onTemplate={applyTemplate} />
-      <SstvImageCanvas canvas={canvas} image={image} mode={mode} layers={layers} onReady={setPreviewReady} onError={setStatus} />
+      <SstvImageCanvas canvas={canvas} image={image} mode={mode} layers={layers} style={style} onReady={setPreviewReady} onError={setStatus} />
+      <label>Picture style<select value={style} onChange={e => setStyle(e.target.value)}>
+        {["经典呼号", "QSL 卡片", "卫星横幅", "纯图片"].map(item => <option key={item}>{item}</option>)}
+      </select></label>
       <label>Text layer<select value={layer} onChange={e => setLayer(Number(e.target.value))}>
         {layers.map((_, i) => <option key={i} value={i}>Layer {i + 1}</option>)}
       </select></label>
