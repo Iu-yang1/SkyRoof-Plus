@@ -73,6 +73,8 @@ public sealed partial class RigctldLink(string host, int port) : IAsyncDisposabl
     public async Task<string> ReadStringAsync(string command, CancellationToken token) =>
         await SendAsync(command, token);
 
+    internal Task<string> ReadSplitAsync(CancellationToken token) => SendAsync("s", token, 2);
+
     public Task<string> ReadPositionAsync(CancellationToken token) => SendAsync("p", token, 2);
 
     public async Task<string> ReadModeAsync(string command, CancellationToken token)
