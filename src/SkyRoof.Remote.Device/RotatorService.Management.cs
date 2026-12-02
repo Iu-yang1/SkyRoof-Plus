@@ -85,7 +85,11 @@ public sealed partial class RotatorService
             throw new IOException("Controller position is changing; STOP is not confirmed stationary by C2.");
         var position = new MotorPosition { AzimuthDegrees = second.Azimuth, ElevationDegrees = second.Elevation,
             ReadbackFresh = true, HasPosition = true, StopTransmitted = true };
-        lock (_feedbackSync) _lastReadback = position;
+        var calibrated = _calibration.ToPhysical(second);
+        var cached = position.Clone();
+        cached.AzimuthDegrees = calibrated.Azimuth;
+        cached.ElevationDegrees = calibrated.Elevation;
+        lock (_feedbackSync) _lastReadback = cached;
         return position;
     }
 
@@ -107,6 +111,6 @@ public sealed partial class RotatorService
         return new() { Outcome = "calibration-sample", MotorFeedback = feedback,
             AzimuthCorrection = request.MeasuredAzimuth - feedback.AzimuthDegrees,
             ElevationCorrection = request.MeasuredElevation - feedback.ElevationDegrees,
-            Detail = "Independent measurement minus controller C2. No firmware zero or EEPROM write performed." };
+            Detail = "Independent measurement minus raw C2. Save the corrections in station hardware AZ/EL_OFFSET_DEG, then restart Device. No firmware write." };
     }
 }
