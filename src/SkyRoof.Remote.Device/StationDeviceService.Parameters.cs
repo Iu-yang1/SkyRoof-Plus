@@ -17,6 +17,16 @@ public sealed partial class StationDeviceService
         await _commands.WaitAsync(ct);
         try
         {
+            if (request.Parameter.StartsWith("HAMLIB_", StringComparison.Ordinal))
+            {
+                if (cat is not RadioCatBackend backend || !backend.SupportsHamlibParameters)
+                    throw new InvalidOperationException("Hamlib parameters require rigctld or rigctld-split.");
+                if (request.Sub) throw new ArgumentException("Hamlib parameters use the selected receiver.");
+                string reply = await backend.AccessHamlibParameterAsync(request.Parameter,
+                    write ? request.Value : null, ct);
+                if (write) ++_revision;
+                return new() { Parameter = request.Parameter, Value = reply };
+            }
             var parameter = IcomRadioParameter.Resolve(request.Parameter, request.Sub, request.Range, request.Edge);
             string? value = write ? parameter.Decode(parameter.Encode(request.Value)) : null;
             string actual = cat switch
