@@ -18,6 +18,8 @@ public sealed partial class FakeRigctld : IAsyncDisposable
     private double _azimuth, _elevation;
     private string _rxMode = "USB", _txMode = "USB";
     private string? _rejectNext;
+    private bool _splitEnabled = true;
+    private string _hamlibGain = "0.5";
     private string _rfGain = "127";
     private string _scopeSpan = "25000";
 
@@ -41,6 +43,11 @@ public sealed partial class FakeRigctld : IAsyncDisposable
     }
 
     public void DelayPositionReadback(int milliseconds) => Volatile.Write(ref _positionDelayMs, milliseconds);
+
+    public void SetSplit(bool enabled)
+    {
+        lock (_sync) _splitEnabled = enabled;
+    }
 
     public void SetExternalPtt(bool value)
     {
@@ -110,6 +117,10 @@ public sealed partial class FakeRigctld : IAsyncDisposable
         if (command == "U SCOPE_READ_FIELD SUB.SPAN") return "SUB.SPAN=" + _scopeSpan;
         if (command.StartsWith("U SCOPE_SPAN SUB ", StringComparison.Ordinal))
         { _scopeSpan = command["U SCOPE_SPAN SUB ".Length..]; return "RPRT 0"; }
+        if (command == "s") return (_splitEnabled ? "1" : "0") + "\nVFOB";
+        if (command == "l RF") return _hamlibGain;
+        if (command.StartsWith("L RF ", StringComparison.Ordinal))
+        { _hamlibGain = command[5..]; return "RPRT 0"; }
         if (command == "f") return _rx.ToString(CultureInfo.InvariantCulture);
         if (command == "i") return _tx.ToString(CultureInfo.InvariantCulture);
         if (command == "t") return _ptt || _cwOwner is not null ? "1" : "0";
