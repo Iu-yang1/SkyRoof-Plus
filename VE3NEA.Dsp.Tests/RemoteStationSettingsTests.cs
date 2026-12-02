@@ -35,6 +35,7 @@ public sealed class RemoteStationSettingsTests
     [InlineData("Standalone")]
     [InlineData("ServerWorkspace")]
     [InlineData("RemoteClient")]
+    [InlineData("StandaloneIpc")]
     public void UnifiedStartupPreservesPersistedModeAndLegacyOverrideIsTransient(string modeName)
     {
         var mode = Enum.Parse<DesktopStationMode>(modeName);
