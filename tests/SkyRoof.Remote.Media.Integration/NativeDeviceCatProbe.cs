@@ -64,6 +64,7 @@ internal static class NativeDeviceCatProbe
         Check(watch.HasDualwatchEnabled && watch.DualwatchEnabled, "Dualwatch ON readback failed.");
         watch = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceSetDualwatch, DualwatchEnabled = false }, ct);
         Check(watch.HasDualwatchEnabled && !watch.DualwatchEnabled, "Dualwatch OFF readback failed.");
+        await CheckSplitToneAsync(cat, fake, ct);
         fake.SetRepeater(0x11);
         var repeat = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceTxFrequency, FrequencyHz = 145_200_000 }, ct);
         Check(repeat.RxFrequencyHz == 145_800_000 && repeat.TxFrequencyHz == 145_200_000 &&
@@ -73,6 +74,35 @@ internal static class NativeDeviceCatProbe
         Check(repeat.TxFrequencyHz == 146_400_000 && repeat.OperatingPath == "DUP+", "DUP+ readback failed.");
         fake.SetOperatingMode(true, false);
         Console.WriteLine("PASS: native CI-V SAT/simplex/split switching and independent split frequency/mode.");
+    }
+
+    private static async Task CheckSplitToneAsync(StationDevice.StationDeviceClient cat,
+        FakeNativeIcomRadio fake, CancellationToken ct)
+    {
+        await SendAsync(cat, new() { Operation = DeviceOperation.DeviceTxMode, Mode = "FM" }, ct);
+        var tone = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceSetCtcss, CtcssTenthsHz = 670 }, ct);
+        Check(tone.CtcssApplyState == "last-readback-confirmed" && fake.TxTone670 && fake.RxToneUnchanged &&
+            tone.RxFrequencyHz == 145_800_000 && tone.TxFrequencyHz == 145_950_000 && !tone.ActualPtt,
+            "Native SPLIT tone did not preserve RX VFO and restore frequencies.");
+        int before = fake.ToneWrites;
+        var command = new DeviceCommand { Operation = DeviceOperation.DeviceManualBegin,
+            TransactionId = "native-split-tone", SessionId = "operator", Mode = "FM",
+            FrequencyHz = 145_950_000, AudioSource = "LAN" };
+        try
+        {
+            var keyed = await SendAsync(cat, command, ct);
+            Check(keyed.ActualPtt && fake.ToneWrites == before + 1 && fake.TxTone670 && fake.RxToneUnchanged,
+                "FM PTT did not reassert the split TX tone before keying.");
+        }
+        finally
+        {
+            command.Operation = DeviceOperation.DeviceManualEnd;
+            await SendAsync(cat, command, ct);
+        }
+        var off = await SendAsync(cat, new() { Operation = DeviceOperation.DeviceSetCtcss, CtcssTenthsHz = 0 }, ct);
+        Check(!off.ActualPtt && off.CtcssApplyState == "last-readback-confirmed" && fake.TxToneOff && fake.RxToneUnchanged,
+            "Native split CTCSS OFF changed RX or did not confirm TX tone disable.");
+        Console.WriteLine("PASS: real Device IPC SPLIT CTCSS and pre-PTT reassert, RX VFO preservation, OFF.");
     }
 
     private static async Task<DeviceSnapshot> AwaitReadyAsync(
