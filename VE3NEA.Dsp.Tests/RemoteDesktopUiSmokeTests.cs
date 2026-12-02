@@ -15,6 +15,8 @@ public sealed class RemoteDesktopUiSmokeTests
         Exception? failure = null;
         var thread = new Thread(() =>
         {
+            var previous = SkyRoof.UiLocalizationService.Current;
+            SkyRoof.UiLocalizationService.Apply(SkyRoof.UiLanguage.English);
             try
             {
                 using var form = remote
@@ -72,8 +74,17 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("Resume after service restart", workspace.Panes.SelectMany(Descendants<CheckBox>).Select(box => box.Text));
                 Assert.Contains("GPU / online map", workspace.Panes.SelectMany(Descendants<CheckBox>).Select(box => box.Text));
                 Assert.Single(workspace.Panes.SelectMany(Descendants<TextBox>), box => box.UseSystemPasswordChar);
+                var keys = workspace.Panes.Select(pane => pane.LayoutKey).ToArray();
+                SkyRoof.UiLocalizationService.Apply(SkyRoof.UiLanguage.SimplifiedChinese);
+                Assert.Contains("自动通联", workspace.Panes.Select(pane => pane.Text));
+                Assert.Contains("启动自动通联", workspace.Panes.SelectMany(Descendants<Button>).Select(button => button.Text));
+                Assert.Equal(keys, workspace.Panes.Select(pane => pane.LayoutKey).ToArray());
+                SkyRoof.UiLocalizationService.Apply(SkyRoof.UiLanguage.English);
+                Assert.Contains("AUTO QSO", workspace.Panes.Select(pane => pane.Text));
+                Assert.Contains("START AUTO QSO", workspace.Panes.SelectMany(Descendants<Button>).Select(button => button.Text));
             }
             catch (Exception error) { failure = error; }
+            finally { SkyRoof.UiLocalizationService.Apply(previous); }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

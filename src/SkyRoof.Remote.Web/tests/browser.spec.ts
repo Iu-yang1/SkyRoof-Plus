@@ -97,3 +97,28 @@ test('station control recovers when first SignalR negotiation fails', async ({ p
   await expect(page.getByText('SignalR/MessagePack connected')).toBeVisible({ timeout: 20000 });
   expect(attempts).toBeGreaterThanOrEqual(2);
 });
+
+test('English and Chinese switch without reconnecting or changing saved layout keys', async ({ page }) => {
+  await page.goto('http://127.0.0.1:8076');
+  const picker = page.getByLabel('Language / 语言');
+  await picker.selectOption('zh-CN');
+  await expect(page.getByText('台站登录')).toBeVisible();
+  await page.getByLabel('用户名').fill('browser-admin');
+  await page.getByLabel('密码').fill('BrowserSmokeTestP@ssw0rd!');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page.getByText('电台 · CAT 实时读回')).toBeVisible();
+  await expect(page.getByText('SignalR/MessagePack 已连接')).toBeVisible();
+  const slot = page.locator('.workspace-slot').first();
+  const original = await slot.elementHandle();
+  await page.getByRole('button', { name: '保存布局' }).click();
+  const layout = await page.evaluate(() => localStorage.getItem('skyroof.layout.local'));
+  await picker.selectOption('en');
+  await expect(page.getByText('RADIO · LIVE CAT READBACK')).toBeVisible();
+  await expect(page.getByText('SignalR/MessagePack connected')).toBeVisible();
+  expect(await original!.evaluate(node => node.isConnected)).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('skyroof.layout.local'))).toBe(layout);
+  await picker.selectOption('zh-CN');
+  await page.reload();
+  await expect(page.getByText('电台 · CAT 实时读回')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+});
