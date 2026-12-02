@@ -7,6 +7,9 @@ public sealed partial class RotatorService
 {
     private async Task SendNativePointAsync(Rc3040sMotorLink native, string command, long? revision, CancellationToken token)
     {
+        if (managementReviewRequired)
+            throw new RpcException(new Status(StatusCode.FailedPrecondition,
+                "Controller management write/restart unconfirmed; read management and C2 before resuming motion."));
         string[] parts = command.Split(' ');
         var az = Math.Round(double.Parse(parts[1], CultureInfo.InvariantCulture), MidpointRounding.AwayFromZero);
         var el = Math.Round(double.Parse(parts[2], CultureInfo.InvariantCulture), MidpointRounding.AwayFromZero);
