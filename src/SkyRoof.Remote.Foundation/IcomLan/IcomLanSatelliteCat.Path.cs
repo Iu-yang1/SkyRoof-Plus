@@ -12,6 +12,7 @@ public sealed partial class IcomLanSatelliteCat
         await _bandGate.WaitAsync(ct);
         try
         {
+            await RecoverSplitSelectionCoreAsync(ct);
             byte[] mode = await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x16, 0x5A], 1), ct);
             if (mode[0] > 1) throw new InvalidDataException("Invalid satellite mode readback.");
             bool sat = mode[0] == 1;
