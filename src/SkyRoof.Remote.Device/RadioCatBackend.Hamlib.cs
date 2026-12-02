@@ -6,6 +6,7 @@ namespace SkyRoof.Remote.Device;
 public sealed partial class RadioCatBackend
 {
     private volatile bool splitEnabled;
+    internal bool ReportsSplit => dialect == CatDialect.RigctldSplit;
     internal string OperatingPath => splitEnabled ? "SPLIT" : "SIMPLEX";
 
     internal Task<bool> RefreshDuplexAsync(CancellationToken ct) => UseSplitAsync(ct);
@@ -21,6 +22,15 @@ public sealed partial class RadioCatBackend
             throw new IOException("Hamlib split/VFO readback unavailable.");
         splitEnabled = lines[0] == "1";
         return splitEnabled;
+    }
+
+    private async Task<bool> UseSplitForWriteAsync(CancellationToken ct)
+    {
+        bool wasSplit = splitEnabled;
+        bool current = await UseSplitAsync(ct);
+        if (wasSplit && !current)
+            throw new IOException("Split was disabled before TX write; no RX VFO write issued.");
+        return current;
     }
 
     // Hamlib RF is a normalized receiver gain, not the Icom raw register.
