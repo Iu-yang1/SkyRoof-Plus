@@ -23,11 +23,11 @@
 - SKYROOF_ROTATOR_OPTIMIZE_PATH（Station）：true 时自动跟踪利用共享路径优化算法；默认关闭。手动机械角度与 PARK 路径仍按原语义。
 - Web 硬件设置可逐项编辑或批量提交；配置文件保存不等同运行态即时变更。使用原服务管理方式重启并核对实际读回。
 - 原生 Remote / Server Settings 的 LOAD PROFILE 只填充编辑器，SAVE PROFILE 只保存命名档案，SAVE 才写入启动设置。
-- Web VIEW → SSTV：上传已编码的单声道 WAV，最大 540 秒，使用站端实际 TX 频率及模式。取消请求后应核对 CAT RX 读回；浏览器不独立打开 CAT。图片编码已通过 Station DSP 共享原生编码器；图库、模板与手动 AFC 等仍由桌面提供。
+- Web VIEW → SSTV：上传已编码的单声道 WAV，最大 540 秒，使用站端实际 TX 频率及模式。取消请求后应核对 CAT RX 读回；浏览器不独立打开 CAT。图片编码已通过 Station DSP 共享原生编码器。Web 图库与字幕模板通过浏览器 IndexedDB 持久化，不与 Desktop 或其他浏览器同步；Web AFC 可点击 IF 频谱选目标并明确提交中心与重新捕获。
 
 ## 发布前尚需核对
 
-原 MainForm 独立运行时与完整 IStationClient 尚未彻底对等；其他型号特有 CAT 命令、原生 RC-3040S 管理和 Web SSTV 图库/模板、手动 AFC 仍有差异。保留原有实现并明确记录，不把差异写成已完成。长时间运行和公网弱网专项不属于本次既定门槛；真实设备、相机、外部账号与 Authenticode 签名仍须如实标注。
+原 MainForm 独立运行时与完整 IStationClient 尚未彻底对等；其他型号特有 CAT 命令、原生 RC-3040S 管理、Web SSTV 完整桌面图库/模板互操作、客户端本地 WASAPI IF 采集等仍有差异。保留原有实现并明确记录，不把差异写成已完成。长时间运行和公网弱网专项不属于本次既定门槛；真实设备、相机、外部账号与 Authenticode 签名仍须如实标注。
 
 以最终提交同一 SHA 的全部既定 CI、aislop、完整包及升级验证为准。通过后按 [RC 发布流程](remote-release-v1.7.zh-CN.md) 合并 master、使用 expected_sha 构建新标签并验证发布资产，不覆盖已有发布。CI 排队、旧 SHA 通过、开发 ZIP 或草稿均不代表新 RC 已发布。
 
@@ -38,3 +38,13 @@ Native 与 Web 共享 38 个标准音调、显式 OFF 和站端 FM 发射前重�
 ## 依赖声明
 
 Windows 打包在 manifest 生成前依据实际 publish 目录的 `.deps.json` 与 npm 生产依赖 lock 生成 `licenses/runtime/inventory.json`，复制可获取的 NuGet/npm 上游许可证与 NOTICE。未声明或未取得的许可不能由自动清单推断；原生运行库与额外复制的二进制仍按已有手工声明清单和上游来源核查。
+
+## 2026-12-02 P1/P2 增量验收
+
+- 基线 `5095d6b` 的 pinned aislop [46792880586](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/46792880586) 已成功，Windows Compile Check 成功；观察时整包尚未结束，不将旧 SHA 结果归给新提交。
+- `7c6d6d2`：Web AFC 新增手动 IF 频谱选取、目标和中心频率范围校验、可选显式 Center 与 Gentle release；复用既有 Station Start/Retarget RPC，不创建新的 CAT 所有者。选择图谱或输入字段本身不会提交硬件操作。新增 authenticated browser fixture 验证提交 payload 与无隐式写入。
+- `d16dce0`、`c51ffb5`、`763ec81`：Web SSTV 图库/模板使用 IndexedDB transaction completion，图片保存原始 File、模板保存八层文字与位置/大小/颜色、模式和 CW/FSK ID 设置。加载只更新编辑器；编码和 TX 仍需各自明确操作。删除单项不影响其他项目。浏览器 profile 与 origin 范围，不提供账户级隔离或站端同步。扩展既有 sstv-image.spec.ts。单独 TypeScript 5.8.3 严格编译通过，文件 blob 与远端一致；完整浏览器及包测试仍待 CI。
+- 分发包 `bfbde57` 实际 DLL 审计：libserialport-0.dll 内嵌 0.1.1 源路径，SHA256 `87738038eaff5bd58ac3aedced0dccf4604bbd52d0254b1961c4a337580c585a`；libxml2.dll PE version 2.9.12，SHA256 `eaf75f9bff316652c1e68ab83a30b70cf9ed48c8226e9daae8d87c0a9a90078c`。新增对应上游 LGPL-3.0 文本与 libxml2 Copyright，Git blob 与上游标签完全相同；README 加入 SoapyPlutoSDR、libserialport 与 libxml2。文件来源仍需精确构建 provenance，不能把通用上游源码地址当作全部 copyleft 对应源码已验证。
+- sdrplay_api.dll SHA256 `7264e9497080c8cbc8eec27f45139643e2d2e99c5759a802c2f1bd81806e2ddd`：未从包内确认相应厂商版本与随附 EULA；保留已有 RSP 支持，不声称已完成再分发条款验证。
+- Icom 官方 IC-9700 CI-V Reference Guide v3a 第 4、5、11、24 页：07 00/01 可选择 VFO A/B，25/26 的 00/01 仅寻址当前/未选 VFO 的频率/模式，1B 00 与 16 42 未定义同类直接寻址。不能用 MAIN/SUB 选择模拟非 SAT SPLIT TX tone。尚未建立对等频率/模式 VFO 身份及异常恢复实证，保留既有支持的 SAT/Simplex/DUP、SkyCAT 和原 Standalone 路径。
+- 保留原发布范围：Standalone IStationClient 完整适配、原生 RC-3040S 管理与校准、其他型号专有 CAT 命令仍需单独迁移；不新增实机、长时或 WAN 专项强制验收。新提交全部适用 CI、实际集成包和最终质量门未完成前不合并或宣称 RC 发布。
