@@ -24,6 +24,12 @@ public sealed class RotatorControlForwarder(DeviceControlForwarder device, Track
         ServerCallContext context) => await device.Rotator.ParkAsync(request,
             cancellationToken: context.CancellationToken);
 
+    public override async Task<Rc3040sManagementReply> ManageRc3040s(Rc3040sManagementRequest request, ServerCallContext context)
+    {
+        await tracking.StopPointingAsync(context.CancellationToken);
+        return await device.Rotator.ManageRc3040sAsync(request, cancellationToken: context.CancellationToken);
+    }
+
     public override Task<RotatorPosition> Stop(RotatorRead request,
         ServerCallContext context) => tracking.StopPointingAsync(context.CancellationToken);
 }
