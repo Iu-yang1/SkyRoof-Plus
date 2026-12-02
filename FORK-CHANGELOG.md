@@ -1,3 +1,12 @@
+# SkyRoof Fork v.2.0.0 / Integrated Desktop, Station and Web
+
+- 多进程 Station、统一本地 IPC、远程 Desktop 和 Web；保留 Legacy Standalone。
+- IC-9700 SPLIT CTCSS、Hamlib 驱动能力、RC-3040S 管理及角度校准，SSTV 跨客户端文件互操作。
+- Windows 安装、升级及资产 SHA-256 核验；完整 CI 是发布前置条件。实机及公网现场验收另行记录。
+- 独立 `v.2.0.0` 正式 Release 目标；不覆盖历史版本。详见 `RELEASE_NOTES.md`。
+
+---
+
 # SkyRoof Fork v.1.87 / GPU Spectrum and GDI+ Performance
 
 - Default OpenGL scope with software fallback; 475 native bins retained, R8 ring uploads and persistent GDI+ raster.
