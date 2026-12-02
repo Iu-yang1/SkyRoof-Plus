@@ -8,7 +8,7 @@ import re
 import shutil
 import xml.etree.ElementTree as ET
 
-NOTICE_PATTERN = re.compile(r"^(license|licence|copying|notice|thirdpartynotices)", re.I)
+NOTICE_RE = re.compile(r"^(license|licence|copying|notice|thirdpartynotices)", re.I)
 
 
 def notices(source, target, package_id, license_file=None):
@@ -16,7 +16,7 @@ def notices(source, target, package_id, license_file=None):
         return []
     files = []
     for path in source.iterdir():
-        if path.is_file() and NOTICE_PATTERN.match(path.name):
+        if path.is_file() and NOTICE_RE.match(path.name):
             files.append(path)
     if license_file:
         candidate = (source / license_file).resolve()
