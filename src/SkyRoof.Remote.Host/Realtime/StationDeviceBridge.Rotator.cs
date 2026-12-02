@@ -7,6 +7,10 @@ namespace SkyRoof.Remote.Host.Realtime;
 public sealed record RemoteRotatorPosition(double AzimuthDegrees, double ElevationDegrees,
     bool ReadbackFresh, bool StopTransmitted, bool HasPosition);
 
+public sealed record RemoteRc3040sManagement(string Firmware, string IdSuffix, int? AzSpeedRaw, int? ElSpeedRaw,
+    string Mode, string Travel, string Outcome, string Detail, bool CommandAttempted,
+    double? AzimuthCorrection, double? ElevationCorrection, RemoteRotatorPosition? MotorFeedback);
+
 public sealed record RemoteParkWaypoint(double AzimuthDegrees, double ElevationDegrees);
 
 public sealed partial class StationDeviceBridge
@@ -45,6 +49,22 @@ public sealed partial class StationDeviceBridge
         await RotatorCommandAsync((client, ct) =>
             client.StopAsync(new RotatorRead(), deadline: DateTime.UtcNow.AddSeconds(35),
                 cancellationToken: ct).ResponseAsync, token);
+
+    public async Task<RemoteRc3040sManagement> ManageRc3040sAsync(Rc3040sManagementRequest request, CancellationToken token)
+    {
+        try
+        {
+            var value = await RotatorClient.ManageRc3040sAsync(request, deadline: DateTime.UtcNow.AddSeconds(60), cancellationToken: token);
+            var motor = value.MotorFeedback;
+            return new(value.Firmware, value.IdSuffix, value.HasAzSpeedRaw ? value.AzSpeedRaw : null,
+                value.HasElSpeedRaw ? value.ElSpeedRaw : null, value.Mode, value.Travel, value.Outcome,
+                value.Detail, value.CommandAttempted, value.HasAzimuthCorrection ? value.AzimuthCorrection : null,
+                value.HasElevationCorrection ? value.ElevationCorrection : null, motor is null ? null :
+                new RemoteRotatorPosition(motor.AzimuthDegrees, motor.ElevationDegrees, motor.ReadbackFresh,
+                    motor.StopTransmitted, motor.HasPosition));
+        }
+        catch (RpcException error) { throw new HubException("RC-3040S: " + error.Status.Detail); }
+    }
 
     private async Task<RemoteRotatorPosition> RotatorCommandAsync(
         Func<DeviceRotator.DeviceRotatorClient, CancellationToken, Task<RotatorPosition>> action,
