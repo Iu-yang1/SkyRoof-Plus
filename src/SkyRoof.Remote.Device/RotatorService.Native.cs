@@ -1,0 +1,31 @@
+using System.Globalization;
+using Grpc.Core;
+
+namespace SkyRoof.Remote.Device;
+
+public sealed partial class RotatorService
+{
+    private async Task SendNativePointAsync(Rc3040sMotorLink native, string command, long? revision, CancellationToken token)
+    {
+        string[] parts = command.Split(' ');
+        var az = Math.Round(double.Parse(parts[1], CultureInfo.InvariantCulture), MidpointRounding.AwayFromZero);
+        var el = Math.Round(double.Parse(parts[2], CultureInfo.InvariantCulture), MidpointRounding.AwayFromZero);
+        ValidatePoint(new() { AzimuthDegrees = az, ElevationDegrees = el });
+        try
+        {
+            await native.PointAsync(az, el, () => revision is null || revision == Volatile.Read(ref _motionRevision), token);
+        }
+        catch (OperationCanceledException) when (revision != Volatile.Read(ref _motionRevision))
+        { throw new RpcException(new Status(StatusCode.Aborted, "Native Point superseded by STOP.")); }
+    }
+
+    private async Task<string> ReadPositionWireAsync(CancellationToken token)
+    {
+        if (_native is { } native)
+        {
+            var position = await native.ReadAsync(token);
+            return FormattableString.Invariant($"{position.Azimuth}\n{position.Elevation}");
+        }
+        return await (_link ?? throw new IOException("Rotator endpoint not configured")).ReadPositionAsync(token);
+    }
+}
