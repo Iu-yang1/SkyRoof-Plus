@@ -60,6 +60,17 @@ internal static class IcomLanCivWriteTests
         var knownRx = new IcomLanSatelliteCat(socket, 0xA2, "B");
         if (!await knownRx.SetCtcssAsync(670, token))
             throw new InvalidOperationException("Explicit RX VFO selection failed.");
+        var recovery = new IcomLanSatelliteCat.SplitSelectionRecovery();
+        var interrupted = new IcomLanSatelliteCat(socket, 0xA2, recovery: recovery);
+        try
+        {
+            await interrupted.SetCtcssAsync(670, token);
+            throw new InvalidOperationException("Failed restoration was accepted.");
+        }
+        catch (IOException error) when (error.Message.Contains("restoration was not confirmed", StringComparison.Ordinal)) { }
+        var replacement = new IcomLanSatelliteCat(socket, 0xA2, recovery: recovery);
+        await replacement.RecoverSplitSelectionAsync(token);
+        Console.WriteLine("PASS: replacement CAT adapter restores RX without replaying tone.");
         Console.WriteLine("PASS: SPLIT CTCSS A/B, OFF, NAK restoration, identical VFO and explicit RX identity.");
     }
 }
