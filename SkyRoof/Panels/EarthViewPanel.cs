@@ -61,7 +61,7 @@ namespace SkyRoof
       InitializeComponent();
 
       ctx.EarthViewPanel = this;
-      ctx.MainForm.EarthViewMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.EarthView, true);
 
       mapSources = new MapSourceManager(RequestMapRedraw);
       Disposed += (_, _) => mapSources?.Dispose();
@@ -173,7 +173,7 @@ namespace SkyRoof
     {
       Log.Information("Closing EarthViewPanel");
       ctx.EarthViewPanel = null;
-      ctx.MainForm.EarthViewMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.EarthView, false);
     }
 
     private void openglControl1_Resize(object sender, EventArgs e)

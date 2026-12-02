@@ -1,3 +1,28 @@
+# SkyRoof-Plus v.2.0.0
+
+## 2026-12-02 — Desktop / Station / Web unified major release
+
+本版本采用独立的 `v.2.0.0` 标签，保留所有历史 Release，不替换 v.1.90。
+
+### 主要功能
+
+- **运行架构：** 保留原 Standalone MainForm，新增本地统一 IPC、Server Workspace、Remote Client 三种 Station 工作方式；Device、Station、Media、Dsp、Host、Supervisor 独立进程，Desktop 和 Web 使用共享 Station 契约。
+- **电台与旋转器：** Icom IC-9700 Direct LAN、SAT/SPLIT/DUP 路径、CTCSS 读回与重连恢复；Hamlib split 和驱动能力参数；RC-3040S 原生运动、管理、速度、软件角度零点校准和 PARK。
+- **信号、数字与遥测：** 独立 DSP 与媒体链路，AF/RF 频谱、音频、CW、FT4、FT8、Q65、MSK144、WSPR、SSTV 及原有遥测功能；Station 控制和回放工作区。
+- **SSTV：** 桌面与 Web 支持可编辑图片及八层模板交换文件，不因导入自动发射。
+- **台站操作：** 轨道预测、跟踪、AFC、旋转器路径、日志和外部日志同步、录音及硬件配置持久化。
+- **安装与升级：** 同一源提交构建 Desktop 与 Station 安装器、集成 ZIP 和独立 Station ZIP；保留旧配置及历史日志的部署升级流程。各资产提供 SHA-256。
+
+### 验收边界
+
+发布前必须通过 pinned aislop 0.18.1、Windows 编译及测试、原生 Device 模拟、Chromium 浏览器与整包集成、安装和升级验证。2.0.0 允许未签名安装器作为正式 Release，发布时明确披露；不声明已完成 RF/机械实机、广域网实地或全部旧 MainForm 界面的逐控件迁移。具体电台参数支持取决于硬件及 Hamlib 驱动，RC-3040S 校准是软件零点补偿，不是非线性或固件 EEPROM 标定。
+
+部署说明：`deploy/remote/windows/Integrated-Install.zh-CN.md`。架构、配置及验收边界：`docs/architecture/remote-v1-final-batch.zh-CN.md`。
+
+**English:** SkyRoof Plus 2.0.0 integrates the desktop, Station services and browser clients while retaining legacy standalone operation. It introduces native IC-9700 and RC-3040S control paths, Hamlib split and driver parameters, shared station workflows, portable SSTV drafts, and a same-revision integrated Windows distribution. Hardware and WAN field acceptance remain separate. The release workflow verifies the build, automated tests and asset hashes; installers are unsigned.
+
+---
+
 # SkyRoof-Plus v.1.90
 
 ## 2026-11-24 — Earth Map Engine V2

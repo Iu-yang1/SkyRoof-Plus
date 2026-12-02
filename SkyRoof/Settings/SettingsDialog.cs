@@ -22,6 +22,7 @@ namespace SkyRoof
     private Button? updateOrekitDataButton;
     private readonly CancellationTokenSource orekitRefreshCancellation = new();
     private Label? orekitDataHint;
+    private Button? remoteStationButton;
     private Button? cableOfficialDownload;
     private Button? cableRefresh;
     private Button? cableUninstall;
@@ -43,6 +44,7 @@ namespace SkyRoof
       InstallLanguageSelector();
       InstallSignedCableToolbar();
       InstallIcomLanToolbar();
+      InstallRemoteStationToolbar();
       grid.SelectedGridItemChanged += (_, _) => UpdateOrekitToolbarState();
       ctx.CatControl.IcomNetworkReadbackReceived += OnIcomNetworkReadback;
 
@@ -113,11 +115,12 @@ namespace SkyRoof
         Margin = Padding.Empty,
         Padding = Padding.Empty,
         ColumnCount = 1,
-        RowCount = 4
+        RowCount = 5
       };
       settingsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
       settingsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 37F));
       settingsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
+      settingsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 37F));
       settingsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 37F));
       settingsLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
       languageBar.Dock = DockStyle.Fill;
@@ -125,11 +128,32 @@ namespace SkyRoof
       grid.Margin = Padding.Empty;
       Controls.Remove(grid);
       settingsLayout.Controls.Add(languageBar, 0, 1);
-      settingsLayout.Controls.Add(grid, 0, 3);
+      settingsLayout.Controls.Add(grid, 0, 4);
       Controls.Add(settingsLayout);
       // Match the original Designer ordering of Dock=Fill grid and bottom
       // command button panel. The TableLayoutPanel owns all top spacing.
       Controls.SetChildIndex(settingsLayout, 0);
+      RefreshLanguageCaptions();
+    }
+
+    private void InstallRemoteStationToolbar()
+    {
+      var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(8, 3, 8, 3) };
+      remoteStationButton = new Button { AutoSize = true };
+      remoteStationButton.Click += (_, _) =>
+      {
+        try
+        {
+          using var dialog = new RemoteDesktop.DesktopStationSettingsDialog(false);
+          dialog.ShowDialog(this);
+        }
+        catch (Exception error)
+        {
+          MessageBox.Show(error.Message, "Remote / Server Settings", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+      };
+      bar.Controls.Add(remoteStationButton);
+      settingsLayout?.Controls.Add(bar, 0, 3);
       RefreshLanguageCaptions();
     }
 
@@ -446,6 +470,8 @@ namespace SkyRoof
     private void RefreshLanguageCaptions()
     {
       Text = SettingsLanguage.Text("设置", "Settings");
+      if (remoteStationButton != null)
+        remoteStationButton.Text = SettingsLanguage.Text("远程 / 服务端设置...", "Remote / Server Settings...");
       if (cableOfficialDownload != null)
         cableOfficialDownload.Text = SettingsLanguage.Text("安装 VB-CABLE", "Install VB-CABLE");
       if (cableUninstall != null)
@@ -768,18 +794,18 @@ namespace SkyRoof
     {
       if (ChangedFields.Contains("SkyRoof.UserSettings.Square") ||
           ChangedFields.Contains("SkyRoof.UserSettings.Altitude"))
-        ctx.MainForm.SetLocation();
+        ctx.Presentation.SetLocation();
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.OutputStreamSettings.")))
-        ctx.MainForm.ApplyOutputStreamSettings();
+        ctx.Presentation.ApplyOutputStreamSettings();
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.IF.IfAfSettings.")))
-        ctx.MainForm.ApplyIfAfSettings();
+        ctx.Presentation.ApplyIfAfSettings();
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.KissServerSettings.")))
-        ctx.MainForm.ApplyKissServerSettings();
+        ctx.Presentation.ApplyKissServerSettings();
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.AudioSettings.")))
-        ctx.MainForm.ApplyAudioSettings();
+        ctx.Presentation.ApplyAudioSettings();
 
       if (ChangedFields.Exists(s =>
             s is "SkyRoof.TelemetrySettings.InputSource"
@@ -793,7 +819,7 @@ namespace SkyRoof
             s.StartsWith("SkyRoof.CwConsoleSettings.")))
       {
         ctx.CwAudio?.ApplySettings();
-        ctx.MainForm.UpdateCwConsoleMenuText();
+        ctx.Presentation.UpdateCwConsoleMenuText();
 
         if (ctx.CwTransmit != null)
         {
@@ -826,7 +852,7 @@ namespace SkyRoof
         ChangedFields.Exists(s => s.StartsWith("SkyRoof.EmbeddedSkyCatSettings.")))
       {
         ctx.CatControl.ApplySettings();
-        ctx.MainForm.ShowCatStatus();
+        ctx.Presentation.ShowCatStatus();
       }
 
       // HardwareModel selects an operator UI only. Do not disconnect a
@@ -836,7 +862,7 @@ namespace SkyRoof
             s != "SkyRoof.RotatorSettings.HardwareModel"))
         ctx.RotatorControl.ApplySettings(true);
       else if (ChangedFields.Contains("SkyRoof.RotatorSettings.HardwareModel"))
-        ctx.MainForm.ShowRotatorStatus();
+        ctx.Presentation.ShowRotatorStatus();
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.WaterfallSettings.")))
         ctx.WaterfallPanel?.ApplySettings();
@@ -864,7 +890,7 @@ namespace SkyRoof
         else
           ctx.DirectLanMediaOwner?.ApplyCurrentSettings(
             lanAudioChange == IcomLanSettingsAction.RestartWindowsEndpoints);
-        ctx.MainForm.UpdateIcomDirectLanMeterBar();
+        ctx.Presentation.UpdateIcomDirectLanMeterBar();
       }
 
       if (ChangedFields.Exists(
@@ -949,7 +975,7 @@ namespace SkyRoof
         else
         {
           ctx.GroupViewPanel?.ShowAmsatStatuses();
-          ctx.MainForm.ShowSatDataStatus();
+          ctx.Presentation.ShowSatDataStatus();
         }
 
       if (ChangedFields.Exists(s => s.StartsWith("SkyRoof.QsoEntrySettings.")))

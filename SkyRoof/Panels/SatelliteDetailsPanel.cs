@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Diagnostics;
 using Serilog;
 using WeifenLuo.WinFormsUI.Docking;
@@ -28,7 +28,7 @@ namespace SkyRoof
       DesignedSize = Size;
 
       ctx.SatelliteDetailsPanel = this;
-      ctx.MainForm.SatelliteDetailsMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.SatelliteDetails, true);
 
       SetSatellite();
     }
@@ -89,7 +89,7 @@ namespace SkyRoof
     {
       Log.Information("Closing SatelliteDetailsPanel");
       ctx.SatelliteDetailsPanel = null;
-      ctx.MainForm.SatelliteDetailsMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.SatelliteDetails, false);
       ctx.Settings.Ui.SavePropertyGridLabelWidth("SatelliteDetailsPanel", SatellitePropertyGrid);
     }
 

@@ -217,7 +217,7 @@ namespace SkyRoof
       Rc3040sButton.Click+=(_,_)=>{
         if(ctx==null || rotator==null)return;
         using var dialog=new Rc3040sOperationsDialog(rotator,ctx.Settings.Rotator);
-        dialog.ShowDialog(ctx.MainForm);
+        dialog.ShowDialog(ctx.Presentation.Owner);
       };
       Controls.Add(Rc3040sButton);
       QuickControls.Location = new Point(0, 382);
@@ -446,7 +446,7 @@ namespace SkyRoof
 
       // A modal owner is required for CenterParent to center on the
       // application rather than the mouse position or a temporary popup.
-      dialog.ShowDialog(ctx.MainForm);
+      dialog.ShowDialog(ctx.Presentation.Owner);
       RefreshState();
     }
 

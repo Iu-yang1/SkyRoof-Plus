@@ -117,7 +117,7 @@ namespace SkyRoof
       Log.Information("Creating RecorderPanel");
 
       ctx.RecorderPanel = this;
-      ctx.MainForm.RecorderMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Recorder, true);
 
       // Initialize recording timer
       recordingTimer = new System.Windows.Forms.Timer();
@@ -224,7 +224,7 @@ namespace SkyRoof
 
       recordingManager.Dispose();
       ctx.RecorderPanel = null;
-      ctx.MainForm.RecorderMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Recorder, false);
 
       // Save UI state to settings if needed
       // ctx.Settings.Recorder.SplitterDistance = SplitContainer.SplitterDistance;

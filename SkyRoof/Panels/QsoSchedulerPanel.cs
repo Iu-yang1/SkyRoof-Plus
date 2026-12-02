@@ -1,4 +1,4 @@
-﻿using Serilog;
+using Serilog;
 using SGPdotNET.Observation;
 using SGPdotNET.CoordinateSystem;
 using SGPdotNET.Util;
@@ -54,7 +54,7 @@ namespace SkyRoof
       InitializeTimeRange();
 
       ctx.QsoSchedulerPanel = this;
-      ctx.MainForm.QsoSchedulerMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.QsoScheduler, true);
 
       BoldFont = new Font(PredictionList.Font, FontStyle.Bold);
 
@@ -86,7 +86,7 @@ namespace SkyRoof
       predictionCancellation?.Cancel();
       Log.Information("Closing QsoScheduler");
       ctx.QsoSchedulerPanel = null;
-      ctx.MainForm.QsoSchedulerMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.QsoScheduler, false);
     }
 
     private void DxSquareEdit_TextChanged(object sender, EventArgs e)

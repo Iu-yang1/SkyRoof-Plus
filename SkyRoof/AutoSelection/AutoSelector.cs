@@ -14,7 +14,19 @@ namespace SkyRoof
   // the config dialog (P3) are out of scope here.
   public class AutoSelector
   {
-    public Context ctx = null!;
+    private readonly StationRuntimeState ctx;
+    private AutoSelectionBindings? bindings;
+
+    public AutoSelector(StationRuntimeState ctx) => this.ctx = ctx;
+
+    private AutoSelectionBindings Bindings
+    {
+      get
+      {
+        if (bindings is null) throw new InvalidOperationException("Auto-selection bindings are not initialized.");
+        return bindings;
+      }
+    }
 
     // runtime-only master on/off (never persisted, always OFF at startup - plan §1.8)
     public bool Enabled { get; private set; }
@@ -74,13 +86,11 @@ namespace SkyRoof
 
     // subscribes to the selection events used for manual-override detection; call once after
     // ctx.SatelliteSelector has been assigned
-    public void Initialize()
+    internal void Initialize(AutoSelectionBindings bindings)
     {
+      this.bindings = bindings;
       recorder = new RecordingManager(ctx);
-
-      ctx.SatelliteSelector.SelectedGroupChanged += Selector_SelectionChangedByUser;
-      ctx.SatelliteSelector.SelectedSatelliteChanged += Selector_SelectionChangedByUser;
-      ctx.SatelliteSelector.SelectedTransmitterChanged += Selector_SelectionChangedByUser;
+      bindings.SubscribeSelection(Selector_SelectionChangedByUser);
     }
 
 
@@ -99,11 +109,11 @@ namespace SkyRoof
     {
       if (!Settings.RestoreEnabledOnStartup || !Settings.WasEnabled) return;
 
-      if (ctx.AutoSelectionPanel == null || !CanEnable())
+      if (!Bindings.PanelOpen() || !CanEnable())
       {
         Log.Information("Auto-selection was enabled at the last shutdown but cannot be restored: "
           + "panel open = {PanelOpen}, schedule runnable = {CanEnable}",
-          ctx.AutoSelectionPanel != null, CanEnable());
+          Bindings.PanelOpen(), CanEnable());
         return;
       }
 
@@ -159,8 +169,8 @@ namespace SkyRoof
         bool wasEnabled = Enabled;
         EndSegment();                                       // stop + save any recording in progress
         // stop the antenna if auto-selection was tracking it; leave any manual tracking alone
-        if (CurrentSchedule?.TrackAntenna == true && ctx.RotatorControl.IsTracking)
-          ctx.RotatorControl.StopRotation();
+        if (CurrentSchedule?.TrackAntenna == true && Bindings.IsTracking())
+          Bindings.StopTracking();
         Enabled = false;
         if (!closing) Settings.WasEnabled = false;
         ActivePass = null;
@@ -298,12 +308,9 @@ namespace SkyRoof
           return current ?? candidates.OrderBy(p => p.StartTime).First();
 
         case OverlapMode.HighestElevation:
-          var best = candidates.OrderByDescending(p => ElevationOf(p, now)).First();
           var active = candidates.FirstOrDefault(p => IsSamePass(p, activePass));
-          if (active == null || IsSamePass(best, active)) return best;
-          // switch only if the challenger clears the active pass by the hysteresis margin
-          double advantage = ElevationOf(best, now) - ElevationOf(active, now);
-          return advantage > Settings.ElevationHysteresisDeg ? best : active;
+          return SkyRoof.Remote.Ipc.PassScheduleSelection.ChooseHighest(candidates,
+            p => ElevationOf(p, now), active, Settings.ElevationHysteresisDeg);
 
         case OverlapMode.Priority:
           // the up candidate whose satellite has the highest priority (lowest schedule index)
@@ -333,7 +340,7 @@ namespace SkyRoof
       BeginSegment(schedule, pass);                         // start recording per the schedule's RecordMode
       // re-assert tracking after the selection cascade above (SelectedPassChanged -> RotatorWidget.SetPass
       // -> ResetUi) unchecked the track box; also handles the no-advance repoint at a sat-to-sat switch
-      if (CurrentSchedule?.TrackAntenna == true) ctx.RotatorControl.TrackPass(pass);
+      if (CurrentSchedule?.TrackAntenna == true) Bindings.Track(pass);
     }
 
     // AOS of the pass the radio was already tuned to in the idle gap: the same as SelectPass, minus the
@@ -347,7 +354,7 @@ namespace SkyRoof
       preselectedPass = null;                               // and the next early tuning
       BeginSegment(schedule, pass);                         // start recording per the schedule's RecordMode
       // a no-op path rebuild if the pre-roll already tracks this pass; starts tracking if it does not
-      if (CurrentSchedule?.TrackAntenna == true) ctx.RotatorControl.TrackPass(pass);
+      if (CurrentSchedule?.TrackAntenna == true) Bindings.Track(pass);
     }
 
     // idle-gap early tuning: PreselectDelaySeconds after LOS (at once if auto-selection was switched on in
@@ -384,9 +391,9 @@ namespace SkyRoof
       selecting = true;
       try
       {
-        ctx.SatelliteSelector.SetSelectedSatellite(sat);
+        Bindings.SelectSatellite(sat);
         var tx = TransmitterFor(schedule, sat);
-        if (tx != null) ctx.SatelliteSelector.SetSelectedTransmitter(tx);
+        if (tx != null) Bindings.SelectTransmitter(tx);
       }
       finally
       {
@@ -413,7 +420,7 @@ namespace SkyRoof
       selecting = true;
       try
       {
-        ctx.SatelliteSelector.SetSelectedTransmitter(tx);
+        Bindings.SelectTransmitter(tx);
       }
       finally
       {
@@ -446,15 +453,9 @@ namespace SkyRoof
       SetEnabled(false);                                    // clears ActivePass; ends recording in P4
 
       // show the warning after the current selection cascade completes, so it does not block mid-cascade
-      ctx.MainForm.BeginInvoke(new Action(ShowOverrideWarning));
+      Bindings.Post(Bindings.ShowOverrideWarning);
     }
 
-    private void ShowOverrideWarning()
-    {
-      MessageBox.Show(ctx.MainForm,
-        "Auto-selection stopped because you changed the selection manually.",
-        "Auto Selection", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
 
 
 
@@ -531,7 +532,7 @@ namespace SkyRoof
     // the DSP thread that delivers the samples.
     private void SplitSegment()
     {
-      ctx.MainForm.BeginInvoke(new Action(() =>
+      Bindings.Post(new Action(() =>
       {
         if (!Enabled || ActivePass == null || segmentMode == RecordMode.Off) return;
         var mode = segmentMode;
@@ -574,7 +575,7 @@ namespace SkyRoof
       idleTrackedPass = next!.Value.Pass;
 
       // if the antenna is already tracking, do not rebuild the path
-      if (!ctx.RotatorControl.IsTracking) ctx.RotatorControl.TrackPass(idleTrackedPass);
+      if (!Bindings.IsTracking()) Bindings.Track(idleTrackedPass);
     }
 
     // applies a change of the schedule's Track Antenna option made in the config dialog: switching it on
@@ -589,10 +590,10 @@ namespace SkyRoof
 
       if (!tracksNow)
       {
-        if (ctx.RotatorControl.IsTracking) ctx.RotatorControl.StopRotation();
+        if (Bindings.IsTracking()) Bindings.StopTracking();
       }
       else if (ActivePass != null)
-        ctx.RotatorControl.TrackPass(ActivePass);           // in an idle gap the pre-roll takes over
+        Bindings.Track(ActivePass);           // in an idle gap the pre-roll takes over
     }
 
 

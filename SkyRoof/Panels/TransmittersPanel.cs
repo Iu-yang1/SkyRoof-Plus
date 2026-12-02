@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Serilog;
@@ -31,7 +31,7 @@ namespace SkyRoof
       InitializeComponent();
 
       ctx.TransmittersPanel = this;
-      ctx.MainForm.TransmittersMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Transmitters, true);
       ctx.Settings.Ui.RestoreColumnWidths("TransmittersPanel", listView1);
       BuildContextMenu();
       SetSatellite();
@@ -67,7 +67,7 @@ namespace SkyRoof
     {
       Log.Information("Closing TransmittersPanel");
       ctx.TransmittersPanel = null;
-      ctx.MainForm.TransmittersMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Transmitters, false);
       ctx.Settings.Ui.SaveColumnWidths("TransmittersPanel", listView1);
     }
 

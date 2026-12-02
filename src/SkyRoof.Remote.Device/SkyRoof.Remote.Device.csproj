@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../SkyRoof/Rotator/Bearing.cs;../../SkyRoof/Rotator/Trig.cs;../../SkyRoof/Rotator/Trellis.cs;../../SkyRoof/Rotator/DpTable.cs;../../SkyRoof/Rotator/PathOptimizer.cs" Link="Legacy/Rotator/%(Filename)%(Extension)" />
+    <Compile Include="../../SkyRoof/Rotator/Native/NativeRotatorCodec.cs;../../SkyRoof/Rotator/Native/Rc3040sManagementService.cs" Link="Legacy/Rotator/%(Filename)%(Extension)" />
+    <Compile Include="../../SkyRoof/Rotator/RotatorParkSequence.cs" Link="Legacy/RotatorParkSequence.cs" />
+    <Compile Include="../../SkyRoof/CW/CwKeyerClient.cs" Link="Legacy/CwKeyerClient.cs" />
+    <Compile Include="../../SkyRoof/CW/CwMessageTiming.cs" Link="Legacy/CwMessageTiming.cs" />
+    <ProjectReference Include="../SkyRoof.Remote.Ipc.Contracts/SkyRoof.Remote.Ipc.Contracts.csproj" />
+    <ProjectReference Include="../SkyRoof.Remote.Foundation/SkyRoof.Remote.Foundation.csproj" />
+    <ProjectReference Include="../SkyRoof.Remote.SignalBus/SkyRoof.Remote.SignalBus.csproj" />
+    <InternalsVisibleTo Include="SkyRoof.Remote.Device.Integration" />
+    <PackageReference Include="NAudio" Version="2.3.0" />
+    <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+  </ItemGroup>
+</Project>

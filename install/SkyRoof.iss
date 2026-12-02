@@ -2,7 +2,9 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 
 #define MyAppName "SkyRoof"
-#define MyAppVersion "1.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.0"
+#endif
 #define MyAppPublisher "Alex VE3NEA"
 #define MyAppURL "https://ve3nea.github.io/SkyRoof"
 #define MyForkReleasesURL "https://github.com/Iu-yang1/SkyRoof-Plus/releases"
@@ -84,7 +86,7 @@ Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\lib\SoapySDR\modules0.8\LM
 ; during SkyRoof startup even when {app}\System.IO.Ports.dll is present.
 Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\runtimes\win\lib\net10.0\*.dll; DestDir: {app}\runtimes\win\lib\net10.0; Flags: overwritereadonly ignoreversion
 Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\runtimes\win\lib\net8.0\IKVM*.dll; DestDir: {app}\runtimes\win\lib\net8.0; Flags: overwritereadonly ignoreversion
-Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\runtimes\win-x64\native\ikvm.dll; DestDir: {app}\runtimes\win-x64\native; Flags: overwritereadonly ignoreversion
+Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\runtimes\win-x64\native\*.dll; DestDir: {app}\runtimes\win-x64\native; Flags: overwritereadonly ignoreversion
 Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\ikvm.properties; DestDir: {app}; Flags: overwritereadonly ignoreversion
 Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\ikvm\win-x64\*; DestDir: {app}\ikvm\win-x64; Flags: overwritereadonly ignoreversion recursesubdirs createallsubdirs
 Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\orekit-data\tai-utc.dat; DestDir: {app}\orekit-data; Flags: overwritereadonly ignoreversion
@@ -92,7 +94,6 @@ Source: ..\licenses\*; DestDir: {app}\licenses; Flags: overwritereadonly ignorev
 Source: ..\Vendor\SkyCAT\LICENSE.txt; DestDir: {app}\licenses; DestName: SkyCAT-MIT.txt; Flags: overwritereadonly ignoreversion
 Source: ..\LICENSE; DestDir: {app}; DestName: LICENSE.txt; Flags: overwritereadonly ignoreversion
 Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\fa-solid-900.ttf; DestDir: {app}; Flags: overwritereadonly ignoreversion
-Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\runtimes\win-x64\native\onnxruntime*.dll; DestDir: {app}\runtimes\win-x64\native; Flags: overwritereadonly ignoreversion
 Source: ..\SkyRoof\bin\x64\Release\net10.0-windows7.0\ft4_coder.pdb; DestDir: {app}; Flags: overwritereadonly ignoreversion
 
 #ifdef IF_AF_BUNDLE_VBCABLE
@@ -106,6 +107,7 @@ Source: ..\docs\VB-CABLE-NOTICE.txt; DestDir: {app}\ThirdParty\VB-CABLE; Flags: 
 
 [Icons]
 Name: {commonprograms}\{#MyAppName}; Filename: {app}\{#MyAppExeName}
+Name: {commonprograms}\SkyRoof Remote Settings; Filename: {app}\{#MyAppExeName}; Parameters: "--remote-settings"
 Name: {commondesktop}\{#MyAppName}; Filename: {app}\{#MyAppExeName}; Tasks: desktopicon
 
 [Run]

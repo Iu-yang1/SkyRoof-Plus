@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Security.Policy;
@@ -35,7 +35,7 @@ namespace SkyRoof
       InitializeComponent();
       
       ctx.TimelinePanel = this;
-      ctx.MainForm.TimelineMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Timeline, true);
 
       MouseWheel += SatelliteTimelineControl_MouseWheel;
     }
@@ -44,7 +44,7 @@ namespace SkyRoof
     {
       Log.Information("Closing TimelinePanel");
       ctx.TimelinePanel = null;
-      ctx.MainForm.TimelineMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Timeline, false);
     }
 
     private void TimelinePanel_Resize(object sender, EventArgs e)

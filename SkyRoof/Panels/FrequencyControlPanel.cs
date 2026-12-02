@@ -44,7 +44,7 @@ namespace SkyRoof
       Log.Information("Creating FrequencyControlPanel");
 
       ctx.FrequencyControlPanel = this;
-      ctx.MainForm.FrequencyControlMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.FrequencyControl, true);
       RefreshFromRadioLink();
     }
 
@@ -617,7 +617,7 @@ namespace SkyRoof
 
       Log.Information("Closing FrequencyControlPanel");
       ctx.FrequencyControlPanel = null;
-      ctx.MainForm.FrequencyControlMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.FrequencyControl, false);
     }
   }
 }

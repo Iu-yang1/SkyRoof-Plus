@@ -147,7 +147,7 @@ namespace SkyRoof
         {
           try { await cleanup().ConfigureAwait(false); }
           catch (Exception ex) { Log.Error(ex, "Telemetry decoder retirement failed"); }
-        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+        }, CancellationToken.None, TaskContinuationOptions.LongRunning, TaskScheduler.Default).Unwrap();
     }
   }
 }

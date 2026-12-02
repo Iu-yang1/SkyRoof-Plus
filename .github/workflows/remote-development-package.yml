@@ -1,0 +1,424 @@
+name: SkyRoof Integrated Multi-Process Package
+on:
+  push:
+    branches: [master, feature/remote-v1-multiprocess-foundation]
+    paths: ['Directory.Build.props','.github/workflows/remote-real-cat-device.yml','tests/SkyRoof.Remote.Device.Integration/**','.github/workflows/compile-check.yml','SkyRoof.sln','protocols/ipc/**','SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','licenses/**','scripts/new_remote_dependency_inventory.py','scripts/resolve_remote_rc_request.py','scripts/test_resolve_remote_rc_request.py','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Media/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Media.Integration/**','tests/SkyRoof.Remote.Dsp.Integration/**','.github/workflows/remote-development-package.yml']
+  pull_request:
+    paths: ['Directory.Build.props','.github/workflows/remote-real-cat-device.yml','tests/SkyRoof.Remote.Device.Integration/**','protocols/ipc/**','SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','licenses/**','scripts/new_remote_dependency_inventory.py','scripts/resolve_remote_rc_request.py','scripts/test_resolve_remote_rc_request.py','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','.github/workflows/remote-development-package.yml']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional new release tag v.2.0.0 or remote-v1.7-rc.N (empty: build artifacts only)'
+        type: string
+        default: ''
+      expected_sha:
+        description: 'Exact 40-character source SHA required for publishing'
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  desktop-client:
+    uses: ./.github/workflows/compile-check.yml
+  rtc-runtime:
+    uses: ./.github/workflows/remote-webrtc-datachannel.yml
+  q65-runtime:
+    uses: ./.github/workflows/remote-q65-native.yml
+  packaged-e2e:
+    needs: [rtc-runtime, q65-runtime]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: Iu-yang1/VE3NEA.SkySignals-Plus
+          ref: 72137519f9f4d59ebbc3fc0a788405ce2e2e37f5
+          path: SkySignals-Plus
+          persist-credentials: false
+      - name: Build pinned UNNE telemetry runtime
+        shell: pwsh
+        run: ./scripts/stage-skytlm-fork.ps1 -IncludeSstv
+      - name: Build Dockview frontend
+        shell: pwsh
+        run: |
+          Push-Location src/SkyRoof.Remote.Web
+          npm install --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+      - name: Publish all six processes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts/remote-v1 | Out-Null
+          foreach ($part in @('Device','Station','Media','Dsp','Host','Supervisor')) {
+            dotnet publish "src/SkyRoof.Remote.$part/SkyRoof.Remote.$part.csproj" -c Release -r win-x64 --self-contained false -o "artifacts/remote-v1/$part"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          dotnet publish src/SkyRoof.Remote.WsjtxBridge/SkyRoof.Remote.WsjtxBridge.csproj -c Release -r win-x64 --self-contained false -o artifacts/remote-v1/tools/WsjtxBridge
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish src/SkyRoof.Remote.SdrBridge/SkyRoof.Remote.SdrBridge.csproj -c Release -r win-x64 --self-contained false -o artifacts/remote-v1/tools/SdrBridge -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet artifacts/remote-v1/tools/SdrBridge/SkyRoof.Remote.SdrBridge.dll --abi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/download-orekit-de430.ps1 -DataDirectory artifacts/remote-v1/Station/orekit-data
+          if (-not (Test-Path artifacts/remote-v1/Host/wwwroot/index.html)) { throw 'React assets missing' }
+          Copy-Item deploy/remote artifacts/remote-v1/configuration-examples -Recurse -Force
+          Copy-Item LICENSE artifacts/remote-v1/LICENSE -Force
+          Copy-Item licenses artifacts/remote-v1/licenses -Recurse -Force
+          if (-not (Test-Path artifacts/remote-v1/licenses/README.txt)) { throw 'Third-party notice inventory missing' }
+      - name: Install tested native RTC runtime into Host package
+        uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-RTC-native-win-x64
+          path: artifacts/remote-v1/Host
+      - name: Install verified Q65 native runtime into DSP package
+        uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-Q65-native-win-x64
+          path: artifacts/remote-v1/Dsp
+      - name: Verify packaged Q65 ABI
+        shell: pwsh
+        run: |
+          dotnet artifacts/remote-v1/Dsp/SkyRoof.Remote.Dsp.dll --q65-self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify actual SSDV / Codec2 / SSTV media decoder
+        run: dotnet artifacts/remote-v1/Dsp/SkyRoof.Remote.Dsp.dll --telemetry-media-test SkySignals-Plus/VE3NEA.SkyTlm.Tests/Data/Ssdv
+      - name: Run real Chromium RTC media integration from packaged Host
+        shell: pwsh
+        run: |
+          dotnet build tests/SkyRoof.Remote.Rtc.Integration/SkyRoof.Remote.Rtc.Integration.csproj -c Release -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:SKYROOF_RTC_TEST_URL = 'http://127.0.0.1:8076'
+          $env:ASPNETCORE_ENVIRONMENT = 'Production'
+          $env:Kestrel__Endpoints__Web__Url = $env:SKYROOF_RTC_TEST_URL
+          $env:Kestrel__Endpoints__Web__Protocols = 'Http1'
+          $env:Kestrel__Endpoints__Native__Url = 'http://127.0.0.1:8077'
+          $env:Kestrel__Endpoints__Native__Protocols = 'Http2'
+          $env:SKYROOF_AUTH_DB = Join-Path $env:RUNNER_TEMP 'rtc-browser.sqlite'
+          $env:SKYROOF_BOOTSTRAP_ADMIN_USER = 'rtc-admin'
+          $env:SKYROOF_BOOTSTRAP_ADMIN_PASSWORD = 'RtcFixture-Password!123'
+          $env:SKYROOF_RX_AUDIO_BUS = 'skyroof-rtc-browser-' + [guid]::NewGuid().ToString('N')
+          $hostProcess = Start-Process dotnet -ArgumentList 'artifacts/remote-v1/Host/SkyRoof.Remote.Host.dll' -PassThru -RedirectStandardOutput artifacts/rtc-host.log -RedirectStandardError artifacts/rtc-host.err
+          $sourceProcess = Start-Process dotnet -ArgumentList 'tests/SkyRoof.Remote.Rtc.Integration/bin/Release/net10.0-windows/SkyRoof.Remote.Rtc.Integration.dll' -PassThru
+          try {
+            for ($i = 0; $i -lt 100; $i++) {
+              try { if ((Invoke-WebRequest "$env:SKYROOF_RTC_TEST_URL/health/live" -TimeoutSec 2).StatusCode -eq 200) { break } } catch { Start-Sleep -Milliseconds 100 }
+            }
+            Push-Location src/SkyRoof.Remote.Web
+            npx playwright install chromium
+            if ($LASTEXITCODE -ne 0) { throw 'Chromium install failed' }
+            npx playwright test tests/rtc-media.spec.ts --config playwright.config.ts
+            $rtcExit = $LASTEXITCODE
+            Pop-Location
+            if ($rtcExit -ne 0) { throw 'RTC browser test failed' }
+          } finally {
+            if (-not $sourceProcess.HasExited) { Stop-Process -Id $sourceProcess.Id -Force }
+            if (-not $hostProcess.HasExited) { Stop-Process -Id $hostProcess.Id -Force }
+            Get-Content artifacts/rtc-host.log -Tail 100
+            Get-Content artifacts/rtc-host.err -Tail 50
+          }
+      - name: Build end-to-end simulation harness
+        run: dotnet build tests/SkyRoof.Remote.EndToEnd/SkyRoof.Remote.EndToEnd.csproj -c Release -warnaserror
+      - name: Run CAT transactions against binaries from publish directories
+        run: dotnet run --project tests/SkyRoof.Remote.EndToEnd/SkyRoof.Remote.EndToEnd.csproj -c Release --no-build -- artifacts/remote-v1/Device/SkyRoof.Remote.Device.dll artifacts/remote-v1/Station/SkyRoof.Remote.Station.dll artifacts/remote-v1/Host/SkyRoof.Remote.Host.dll
+      - name: Build Media SignalBus integration harness
+        run: dotnet build tests/SkyRoof.Remote.Media.Integration/SkyRoof.Remote.Media.Integration.csproj -c Release -warnaserror
+      - name: Exercise published Media process and SignalBus RX PCM16
+        run: dotnet run --project tests/SkyRoof.Remote.Media.Integration/SkyRoof.Remote.Media.Integration.csproj -c Release --no-build -- artifacts/remote-v1/Media/SkyRoof.Remote.Media.dll artifacts/remote-v1/Host/SkyRoof.Remote.Host.dll artifacts/remote-v1/Device/SkyRoof.Remote.Device.dll artifacts/remote-v1/Station/SkyRoof.Remote.Station.dll artifacts/remote-v1/Dsp/SkyRoof.Remote.Dsp.dll
+      - name: Build independent DSP AF integration harness
+        run: dotnet build tests/SkyRoof.Remote.Dsp.Integration/SkyRoof.Remote.Dsp.Integration.csproj -c Release -warnaserror
+      - name: Exercise packaged DSP AF and recorded IQ
+        shell: pwsh
+        run: |
+          ./scripts/fetch-unne1b-real-iq.ps1
+          $env:SKYROOF_UNNE_REAL_IQ_DIR = Join-Path $PWD 'artifacts/unne1b-real-iq'
+          dotnet run --project tests/SkyRoof.Remote.Dsp.Integration/SkyRoof.Remote.Dsp.Integration.csproj -c Release --no-build -- artifacts/remote-v1/Dsp/SkyRoof.Remote.Dsp.dll
+      - name: Validate staging and isolated station configuration
+        shell: pwsh
+        run: ./deploy/remote/windows/Test-RemoteDeploymentScripts.ps1
+      - name: Inventory actual managed and Web dependency notices
+        shell: pwsh
+        run: |
+          python scripts/new_remote_dependency_inventory.py artifacts/remote-v1 src/SkyRoof.Remote.Web
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Generate and verify complete package file manifest
+        shell: pwsh
+        run: |
+          ./deploy/remote/windows/New-RemotePackageManifest.ps1 -PackageRoot artifacts/remote-v1 -Revision $env:GITHUB_SHA
+          ./deploy/remote/windows/Test-RemotePackage.ps1 -PackageRoot artifacts/remote-v1
+      - name: Verify real SCM upgrade and failed replacement rollback
+        shell: pwsh
+        run: ./deploy/remote/windows/Test-RemoteServiceUpgrade.ps1 -PackageRoot artifacts/remote-v1
+      - name: Compress after smoke passes
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/remote-v1/* -DestinationPath artifacts/SkyRoof-2.0.0-Station-win-x64.zip -Force
+      - name: Verify first installation from final ZIP and state-preserving uninstall
+        shell: pwsh
+        run: ./deploy/remote/windows/Test-RemoteStationInstall.ps1 -Archive artifacts/SkyRoof-2.0.0-Station-win-x64.zip
+      - name: Build and test Windows station installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          $zip = (Resolve-Path artifacts/SkyRoof-2.0.0-Station-win-x64.zip).Path
+          $output = (Resolve-Path artifacts).Path
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          & $iscc "/DPackageZip=$zip" "/DOutputPath=$output" "/DStationAppVersion=$version" deploy/remote/windows/RemoteStation.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./deploy/remote/windows/Test-RemoteInstaller.ps1 -Installer artifacts/SkyRoof-Remote-Station-Setup.exe
+      - name: Upload unsigned development installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkyRoof-Remote-Station-Setup-unsigned
+          path: artifacts/SkyRoof-Remote-Station-Setup.exe
+          retention-days: 5
+      - name: Upload development artifact, not a release
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkyRoof-2.0.0-Station-win-x64
+          path: artifacts/SkyRoof-2.0.0-Station-win-x64.zip
+          retention-days: 5
+
+  integrated-distribution:
+    needs: [desktop-client, packaged-e2e]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-base-frequency-test-installer
+          path: artifacts/integrated/client
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-Remote-Station-Setup-unsigned
+          path: artifacts/integrated/server
+      - name: Assemble same-revision client and station distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'artifacts/integrated'
+          $client = Join-Path $root 'client/SkyRoofSetup.exe'
+          $server = Join-Path $root 'server/SkyRoof-Remote-Station-Setup.exe'
+          foreach ($file in @($client, $server)) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing tested installer: $file" }
+          }
+          Copy-Item deploy/remote/windows/Integrated-Install.zh-CN.md "$root/README.zh-CN.md"
+          $manifest = [ordered]@{
+            revision = $env:GITHUB_SHA
+            version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+            files = @('client/SkyRoofSetup.exe','server/SkyRoof-Remote-Station-Setup.exe','README.zh-CN.md') | ForEach-Object {
+              @{ path = $_; sha256 = (Get-FileHash (Join-Path $root $_) -Algorithm SHA256).Hash.ToLowerInvariant() }
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content "$root/manifest.json" -Encoding utf8
+          Compress-Archive -Path "$root/*" -DestinationPath artifacts/SkyRoof-2.0.0-Integrated-win-x64.zip
+          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive artifacts/SkyRoof-2.0.0-Integrated-win-x64.zip -Revision $env:GITHUB_SHA
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkyRoof-2.0.0-Integrated-win-x64
+          path: artifacts/SkyRoof-2.0.0-Integrated-win-x64.zip
+          if-no-files-found: error
+          retention-days: 5
+
+  release-request:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.request.outputs.publish }}
+      tag: ${{ steps.request.outputs.tag }}
+      sha: ${{ steps.request.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Test release request routing
+        run: python3 -m unittest discover -s scripts -p test_resolve_remote_rc_request.py
+      - id: request
+        env:
+          BEFORE: ${{ github.event.before }}
+          MANUAL_TAG: ${{ inputs.release_tag }}
+          MANUAL_SHA: ${{ inputs.expected_sha }}
+        run: python3 scripts/resolve_remote_rc_request.py
+  release-quality:
+    needs: [release-request]
+    if: needs.release-request.outputs.publish == 'true'
+    uses: ./.github/workflows/aislop-quality.yml
+  release-browser:
+    needs: [release-request]
+    if: needs.release-request.outputs.publish == 'true'
+    uses: ./.github/workflows/remote-browser-smoke.yml
+  release-device:
+    needs: [release-request]
+    if: needs.release-request.outputs.publish == 'true'
+    uses: ./.github/workflows/remote-real-cat-device.yml
+  release-metadata:
+    needs: [release-request]
+    if: needs.release-request.outputs.publish == 'true'
+    uses: ./.github/workflows/release-metadata-verification.yml
+  release-candidate:
+    if: needs.release-request.outputs.publish == 'true'
+    needs: [release-request, integrated-distribution, release-quality, release-browser, release-device, release-metadata]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: skyroof-remote-release-candidate
+      cancel-in-progress: false
+    env:
+      RELEASE_TAG: ${{ needs.release-request.outputs.tag }}
+      EXPECTED_SHA: ${{ needs.release-request.outputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify requested immutable release identity
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Publish a release only from the merged master revision.' }
+          if ($env:RELEASE_TAG -cnotmatch '^(?:remote-v1\.7-rc\.[1-9][0-9]*|v\.2\.0\.0)$') { throw 'Invalid new integrated release tag.' }
+          if ($env:EXPECTED_SHA -cnotmatch '^[a-f0-9]{40}$' -or $env:EXPECTED_SHA -cne $env:GITHUB_SHA) { throw 'Expected revision mismatch.' }
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($env:RELEASE_TAG -eq 'v.2.0.0' -and $version -ne '2.0.0') { throw 'Stable release version mismatch.' }
+          $existing = git ls-remote --tags origin "refs/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0 -or $existing) { throw 'Could not establish new tag identity.' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-2.0.0-Integrated-win-x64
+          path: artifacts/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-Remote-Station-Setup-unsigned
+          path: artifacts/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-base-frequency-test-installer
+          path: artifacts/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRoof-2.0.0-Station-win-x64
+          path: artifacts/release
+      - name: Verify all assets before creating a release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'artifacts/release'
+          $integrated = Join-Path $root 'SkyRoof-2.0.0-Integrated-win-x64.zip'
+          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive $integrated -Revision $env:GITHUB_SHA -ExternalInstallerDirectory $root
+          $raw = Join-Path $root 'SkyRoof-2.0.0-Station-win-x64.zip'
+          $expanded = Join-Path $env:RUNNER_TEMP 'remote-release-payload'
+          Expand-Archive -Path $raw -DestinationPath $expanded
+          $revision = ./deploy/remote/windows/Test-RemotePackage.ps1 -PackageRoot $expanded
+          if ($revision -cne $env:GITHUB_SHA) { throw 'Station package revision mismatch.' }
+          $files = Get-ChildItem $root -File | Sort-Object Name
+          $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } |
+            Set-Content (Join-Path $root 'SHA256SUMS.txt') -Encoding utf8NoBOM
+          $notes = "SkyRoof Plus integrated release $env:RELEASE_TAG. Source: $env:GITHUB_SHA. Passed Windows desktop tests, packaged Station/Host/Media/DSP integration, Chromium, Device CAT simulation and pinned aislop. Unsigned installers; real RF, mechanical rotator and Internet deployment require operator acceptance."
+          $assets = @(Get-ChildItem $root -File | Sort-Object Name)
+          # Keep a failed upload private. Never expose a partially populated release.
+          $stable = $env:RELEASE_TAG -eq 'v.2.0.0'
+          $kind = if ($stable) { '--prerelease=false' } else { '--prerelease' }
+          $notesPath = Join-Path $env:RUNNER_TEMP 'skyroof-release-notes.md'
+          if ($stable) {
+            $versioned = Get-Content -LiteralPath 'RELEASE_NOTES.md' -Raw
+            if (-not $versioned.StartsWith("# SkyRoof-Plus $env:RELEASE_TAG")) { throw 'Versioned notes mismatch.' }
+            $currentNotes = ($versioned -split '(?m)^---\s*
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub draft creation failed.' }
+          $paths = @($assets | ForEach-Object FullName)
+          gh release upload $env:RELEASE_TAG @paths
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed; draft retained for inspection.' }
+          $id = gh release view $env:RELEASE_TAG --json databaseId --jq .databaseId
+          if ($LASTEXITCODE -ne 0 -or $id -notmatch '^[0-9]+$') { throw 'Cannot identify uploaded draft.' }
+          $remote = gh api "repos/$env:GITHUB_REPOSITORY/releases/$id" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $remote.draft -or $remote.target_commitish -cne $env:GITHUB_SHA) { throw 'Draft identity mismatch.' }
+          if (@($remote.assets).Count -ne $assets.Count) { throw 'Uploaded asset count mismatch.' }
+          foreach ($asset in $assets) {
+            $uploaded = @($remote.assets | Where-Object name -CEQ $asset.Name)
+            $digest = 'sha256:' + (Get-FileHash $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($uploaded.Count -ne 1 -or $uploaded[0].state -ne 'uploaded' -or $uploaded[0].size -ne $asset.Length -or $uploaded[0].digest -cne $digest) {
+              throw "Uploaded asset verification failed: $($asset.Name)"
+            }
+          }
+          # Only the explicitly superseded development branches are eligible.
+          # Fetch their current heads, verify ancestry, and use a lease on deletion.
+          git fetch --no-tags --unshallow origin master
+          if ($LASTEXITCODE -ne 0) {
+            git fetch --no-tags origin master
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot verify master ancestry for branch cleanup.' }
+          }
+          foreach ($branch in @('feature/remote-v1-final-batch-20261202', 'feature/remote-v1-multiprocess-foundation')) {
+            $ref = "refs/heads/$branch"
+            $remoteRef = @(git ls-remote --heads origin $ref)
+            if ($LASTEXITCODE -ne 0) { throw "Cannot inspect $branch." }
+            if ($remoteRef.Count -eq 0) { continue }
+            $tip = ($remoteRef[0] -split '\s+')[0]
+            git fetch --no-tags origin $ref
+            if ($LASTEXITCODE -ne 0) { throw "Cannot fetch $branch." }
+            git merge-base --is-ancestor $tip $env:GITHUB_SHA
+            if ($LASTEXITCODE -eq 1) { Write-Warning "Retaining unmerged branch $branch."; continue }
+            if ($LASTEXITCODE -ne 0) { throw "Cannot verify ancestry of $branch." }
+            git push "--force-with-lease=${ref}:$tip" origin ":${ref}"
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Could not delete $branch; it may have changed or be protected." }
+          }
+          if ($stable) {
+            gh release edit $env:RELEASE_TAG --draft=false --prerelease=false --latest
+          } else {
+            gh release edit $env:RELEASE_TAG --draft=false --prerelease --latest=false
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the verified draft failed.' }
+, 2)[0].Trim()
+            "$currentNotes`n`n$notes" | Set-Content -LiteralPath $notesPath -Encoding utf8NoBOM
+          } else {
+            $notes | Set-Content -LiteralPath $notesPath -Encoding utf8NoBOM
+          }
+          gh release create $env:RELEASE_TAG --target $env:GITHUB_SHA --draft $kind --latest=false --title "SkyRoof Plus $env:RELEASE_TAG" --notes-file $notesPath
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub draft creation failed.' }
+          $paths = @($assets | ForEach-Object FullName)
+          gh release upload $env:RELEASE_TAG @paths
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed; draft retained for inspection.' }
+          $id = gh release view $env:RELEASE_TAG --json databaseId --jq .databaseId
+          if ($LASTEXITCODE -ne 0 -or $id -notmatch '^[0-9]+$') { throw 'Cannot identify uploaded draft.' }
+          $remote = gh api "repos/$env:GITHUB_REPOSITORY/releases/$id" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $remote.draft -or $remote.target_commitish -cne $env:GITHUB_SHA) { throw 'Draft identity mismatch.' }
+          if (@($remote.assets).Count -ne $assets.Count) { throw 'Uploaded asset count mismatch.' }
+          foreach ($asset in $assets) {
+            $uploaded = @($remote.assets | Where-Object name -CEQ $asset.Name)
+            $digest = 'sha256:' + (Get-FileHash $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($uploaded.Count -ne 1 -or $uploaded[0].state -ne 'uploaded' -or $uploaded[0].size -ne $asset.Length -or $uploaded[0].digest -cne $digest) {
+              throw "Uploaded asset verification failed: $($asset.Name)"
+            }
+          }
+          # Only the explicitly superseded development branches are eligible.
+          # Fetch their current heads, verify ancestry, and use a lease on deletion.
+          git fetch --no-tags --unshallow origin master
+          if ($LASTEXITCODE -ne 0) {
+            git fetch --no-tags origin master
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot verify master ancestry for branch cleanup.' }
+          }
+          foreach ($branch in @('feature/remote-v1-final-batch-20261202', 'feature/remote-v1-multiprocess-foundation')) {
+            $ref = "refs/heads/$branch"
+            $remoteRef = @(git ls-remote --heads origin $ref)
+            if ($LASTEXITCODE -ne 0) { throw "Cannot inspect $branch." }
+            if ($remoteRef.Count -eq 0) { continue }
+            $tip = ($remoteRef[0] -split '\s+')[0]
+            git fetch --no-tags origin $ref
+            if ($LASTEXITCODE -ne 0) { throw "Cannot fetch $branch." }
+            git merge-base --is-ancestor $tip $env:GITHUB_SHA
+            if ($LASTEXITCODE -eq 1) { Write-Warning "Retaining unmerged branch $branch."; continue }
+            if ($LASTEXITCODE -ne 0) { throw "Cannot verify ancestry of $branch." }
+            git push "--force-with-lease=${ref}:$tip" origin ":${ref}"
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Could not delete $branch; it may have changed or be protected." }
+          }
+          if ($stable) {
+            gh release edit $env:RELEASE_TAG --draft=false --prerelease=false --latest
+          } else {
+            gh release edit $env:RELEASE_TAG --draft=false --prerelease --latest=false
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the verified draft failed.' }

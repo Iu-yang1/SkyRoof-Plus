@@ -150,7 +150,7 @@ namespace SkyRoof
       MinimumSize = new Size(560, 360);
 
       ctx.IcomLanSpectrumPanel = this;
-      ctx.MainForm.IcomLanSpectrumMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.IcomLanSpectrum, true);
 
       BuildUi();
       LoadSettingsToUi();
@@ -596,7 +596,7 @@ namespace SkyRoof
       var lines = new List<string>
       {
         $"Toolbar layout: {ScopeLayoutDensity}",
-        $"Toolbar DPI: {DeviceDpi}; MainForm DPI: {ctx.MainForm.DeviceDpi}",
+        $"Toolbar DPI: {DeviceDpi}; MainForm DPI: {ctx.Presentation.Owner.DeviceDpi}",
         $"Toolbar font: {ScopeOperatorFontPt:0.0} pt (never width-scaled)",
         $"Dock client: {ClientSize.Width} × {ClientSize.Height} px",
         $"Toolbar rows: {RadioToolbar.ClientSize.Width} / {DisplayToolbar.ClientSize.Width} × {ScopeToolbarRowHeight} px",
@@ -1709,7 +1709,7 @@ namespace SkyRoof
       lock (meterStateSync) meterState = new IcomMeterSnapshot();
       NextCatMeterPollUtc = DateTime.MinValue;
       CatMeterPollIndex = 0;
-      ctx.MainForm.UpdateIcomDirectLanMeterBar();
+      ctx.Presentation.UpdateIcomDirectLanMeterBar();
       if (!preserveAudio)
         ctx.IfAf?.NetworkIfDisconnected();
 
@@ -3561,7 +3561,7 @@ namespace SkyRoof
       StopCapture();
 
       ctx.IcomLanSpectrumPanel = null;
-      ctx.MainForm.IcomLanSpectrumMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.IcomLanSpectrum, false);
     }
   }
 }

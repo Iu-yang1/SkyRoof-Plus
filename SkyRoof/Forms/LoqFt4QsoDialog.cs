@@ -1,4 +1,4 @@
-﻿
+
 using static System.Windows.Forms.VisualStyles.VisualStyleElement.Rebar;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement.Window;
 
@@ -24,7 +24,7 @@ namespace SkyRoof
       var dialog = new LoqFt4QsoDialog(ctx, qso);
       UiLocalizationService.ApplyStaticControls(dialog);
       dialog.label1.Text = UiLocalizationService.Format("Dialog.SaveQsoFor", qso.Call);
-      dialog.Show(ctx.MainForm);
+      dialog.Show(ctx.Presentation.Owner);
     }
 
     private void SetRandomLocation()
@@ -54,7 +54,7 @@ namespace SkyRoof
     {
       if (ctx.QsoEntryPanel == null)
       {
-        ctx.MainForm.ShowFloatingPanel(new QsoEntryPanel(ctx));
+        ctx.Presentation.ShowFloatingPanel(new QsoEntryPanel(ctx));
         ctx.QsoEntryPanel!.ShouldClose = true;
       }
       Hide();

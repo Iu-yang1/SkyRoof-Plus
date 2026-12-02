@@ -1,0 +1,37 @@
+import { expect, test } from '@playwright/test';
+
+test('desktop access tokens can be created, used and revoked from the real host', async ({ page }) => {
+  const origin = process.env.SKYROOF_TOKEN_TEST_URL ?? 'http://127.0.0.1:8076';
+  await page.goto(origin);
+  await page.getByLabel('USER').fill('browser-admin');
+  await page.getByLabel('PASSWORD').fill('BrowserSmokeTestP@ssw0rd!');
+  await page.getByRole('button', { name: 'SIGN IN' }).click();
+  await expect(page.getByText('SignalR/MessagePack connected')).toBeVisible();
+  await page.getByRole('button', { name: 'DESKTOP ACCESS', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Desktop access tokens' });
+  const name = 'native-browser-' + Date.now();
+  await dialog.getByLabel('Desktop token name').fill(name);
+  await dialog.getByRole('button', { name: 'CREATE TOKEN' }).click();
+  const secret = dialog.getByLabel('New access token');
+  await expect(secret).toBeVisible();
+  const token = await secret.inputValue();
+  expect(/^srt_[0-9A-F]{64}$/.test(token)).toBe(true);
+  const headers = { Authorization: 'Bearer ' + token };
+  expect((await page.request.get(origin + '/api/v1/station', { headers })).ok()).toBe(true);
+  const response = await page.request.get(origin + '/api/v1/auth/tokens');
+  expect(response.ok()).toBe(true);
+  const rows = await response.json() as { name: string }[];
+  const row = rows.find(item => item.name === name);
+  expect(row).toBeDefined();
+  expect(Object.keys(row ?? {})).not.toContain('digest');
+  expect(Object.keys(row ?? {})).not.toContain('token');
+  const revoke = dialog.getByRole('button', { name: 'REVOKE ' + name, exact: true });
+  await revoke.click();
+  await expect(revoke).toBeDisabled();
+  await expect(secret).toHaveCount(0);
+  expect((await page.request.get(origin + '/api/v1/station', { headers })).status()).toBe(401);
+  await dialog.getByRole('button', { name: 'CLOSE' }).click();
+  await page.getByRole('button', { name: 'DESKTOP ACCESS', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'REVOKE ' + name, exact: true })).toBeDisabled();
+  await expect(secret).toHaveCount(0);
+});

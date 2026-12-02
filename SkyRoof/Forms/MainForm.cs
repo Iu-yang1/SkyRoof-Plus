@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime;
 using NAudio.CoreAudioApi;
 using MathNet.Numerics;
@@ -14,7 +14,7 @@ namespace SkyRoof
 {
   public partial class MainForm : Form
   {
-    internal Context ctx = new();
+    internal readonly Context ctx;
     private RotatorControlCard? RotatorControlCard;
     private ToolStripControlHost? RotatorControlHost;
     private ToolStripDropDown? RotatorControlPopup;
@@ -33,7 +33,8 @@ namespace SkyRoof
     private UniformControlScale? genericRotatorPopupScale;
     private UniformControlScale? yaesuRotatorPopupScale;
 
-    private readonly EmbeddedSkyCatHost EmbeddedSkyCat = new();
+    private readonly LegacyStationRuntime legacyRuntime;
+    private EmbeddedSkyCatHost EmbeddedSkyCat => legacyRuntime.EmbeddedSkyCat;
     private readonly ToolStripStatusLabel[] ifAfStageLeds = new ToolStripStatusLabel[4];
     private readonly ToolStripStatusLabel[] ifAfStageLabels = new ToolStripStatusLabel[4];
     private readonly IcomDirectLanMeterBar directLanMeters = new();
@@ -69,27 +70,14 @@ namespace SkyRoof
     private bool initialPassRebuildPending;
     private bool startupReady;
     private Label? startupOverlay;
-    private long hamPassGeneration;
-    private CancellationTokenSource? hamPassCancellation;
-    private static readonly SemaphoreSlim HamPassWorker = new(1, 1);
-    private CancellationTokenSource? groupPassCancellation;
-    private long groupPassGeneration;
-    private static readonly SemaphoreSlim GroupPassWorker = new(1, 1);
-    private sealed record GroupPassCacheEntry(
-      DateTime CachedUtc, SatnogsDbSatellite[] Sources,
-      SatelliteTracker[] Trackers, SatellitePasses.FullRebuildSnapshot Snapshot);
-    private readonly Dictionary<string, GroupPassCacheEntry> groupPassCache = new();
-    // The identity of the snapshot currently presented by GroupPasses.
-    // Keep that snapshot visible while refreshing the SAME group.
-    private string? displayedPassGroupId;
+    private readonly PassRebuildCoordinator passRebuild;
 
     internal static bool CanRetainGroupPassesDuringRefresh(
       string? displayedGroupId, string requestedGroupId) =>
-      displayedGroupId == null ||
-      string.Equals(displayedGroupId, requestedGroupId, StringComparison.Ordinal);
+      PassRebuildCoordinator.CanRetainGroupPassesDuringRefresh(displayedGroupId, requestedGroupId);
     private long recentIfAfClips, recentIfAfOutputSamples;
     internal void ApplyEmbeddedSkyCatSettings() =>
-      EmbeddedSkyCat.Apply(ctx.Settings.Cat.Embedded);
+      legacyRuntime.ApplyEmbeddedSkyCatSettings();
     internal bool EmbeddedSkyCatRunning => EmbeddedSkyCat.IsRunning;
     private readonly ToolStripSeparator ThemeGitHubSeparator =
       new();
@@ -103,6 +91,21 @@ namespace SkyRoof
 
     public MainForm()
     {
+      var runtime = new StationRuntimeState();
+      ctx = new Context(runtime);
+      legacyRuntime = new(runtime, CreateRuntimeBindings());
+      passRebuild = new(runtime);
+      passRebuild.HamPassesPublished += () =>
+      {
+        ctx.PassesPanel?.ShowPasses();
+        ctx.GroupViewPanel?.UpdatePassTimes();
+      };
+      passRebuild.GroupPassesPublished += recomputed =>
+      {
+        ctx.PassesPanel?.ShowPasses();
+        if (recomputed) ctx.QsoSchedulerPanel?.UpdatePredictions();
+      };
+      legacyRuntime.WidebandSpectrumAvailable += Spect_SpectrumAvailable;
       InitializeComponent();
       ConfigureCwConsoleMenuItem();
       ConfigureSstvConsoleMenuItem();
@@ -113,6 +116,13 @@ namespace SkyRoof
       AddOrbitSourceMenuItems();
       AddLogArchiveMenuItem();
       AddEmbeddedSkyCatMenuItem();
+      var remoteSettings = new ToolStripMenuItem("SkyRoof Remote Settings…");
+      remoteSettings.Click += (_, _) =>
+      {
+        using var dialog = new RemoteDesktop.DesktopStationSettingsDialog(false);
+        dialog.ShowDialog(this);
+      };
+      toolsToolStripMenuItem.DropDownItems.Add(remoteSettings);
       EmbeddedSkyCat.ReadinessChanged += (_,_) =>
       {
         if(!IsHandleCreated || IsDisposed || Disposing)return;
@@ -136,7 +146,7 @@ namespace SkyRoof
       };
 
       Text = Utils.GetVersionString();
-      ctx.MainForm = this;
+      ctx.BindPresentation(CreatePresentationBindings());
       Shown += (_, _) => InitializeStartupAsync().DoNotAwait();
 
       GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
@@ -153,16 +163,16 @@ namespace SkyRoof
       FrequencyWidget.AttachTransmitButton(PttHostPanel);
       GainWidget.ctx = ctx;
       Clock.ctx = ctx;
-      ctx.Announcer.ctx = ctx;
-      ctx.AutoSelector.ctx = ctx;
-      ctx.AutoSelector.Initialize();
-      ctx.CatControl.ctx = ctx;
+      ctx.Runtime.RecordingSelectionProvider = ReadRecordingSelection;
+      ctx.AutoSelector.Initialize(CreateAutoSelectionBindings());
+      ctx.CatControl.Bind(CreateCatBindings());
       ctx.CatControl.IcomRfGainReadbackReceived +=
         GainWidget.ApplyRadioRfGainReadback;
       ctx.RotatorControl.ctx = ctx;
       SatellitePhotoWidget.ctx = ctx;
-      ctx.AmsatStatusLoader.ctx = ctx;
-      ctx.UdpStreamSender.ctx = ctx;
+      ctx.AmsatStatusLoader.ctx = ctx.Runtime;
+      ctx.AmsatStatusLoader.GroupViewOpen = () => ctx.GroupViewPanel != null;
+      ctx.AmsatStatusLoader.RefreshPresentation = RefreshAmsatPresentation;
 
       var settingsLoadResult = ctx.Settings.LoadFromFile();
       UiLocalizationService.Apply(ctx.Settings.Ui.Language);
@@ -185,7 +195,7 @@ namespace SkyRoof
       ctx.GroupPasses = new(ctx);
       ctx.HamPasses = new(ctx);
       ctx.SdrPasses = new(ctx);
-      ctx.LoggerInterface = new(ctx);
+      ctx.LoggerInterface = CreateLoggerInterface();
 
       timer.Interval = 1000 / TICKS_PER_SECOND;
 
@@ -193,28 +203,8 @@ namespace SkyRoof
       ctx.AudioVacSoundcard.StateChanged += Soundcard_StateChanged;
       ctx.IqVacSoundcard.StateChanged += Soundcard_StateChanged;
 
-      ApplyAudioSettings();
-      ctx.CwAudio = new CwAudioSourceController(ctx);
-      ctx.CwAudio.ApplySettings();
-      ctx.CwReceiveWorker =
-        new CwReceiveWorker(ctx.CwAudio.Ingress,
-          new CwReceiveWorkerOptions
-          {
-            DecoderMode=ctx.Settings.CwConsole.DecoderMode
-          });
-      ctx.CwReceiveWorker.Start();
-      ctx.CwTransmit =
-        new CwTransmitController(
-          ctx.Settings.CwConsole,
-          new CwOperatorTransmitInterlock());
-      ApplyOutputStreamSettings();
-      ctx.IfAf = new IfAfService();
-      ApplyIfAfSettings();
-      ApplyKissServerSettings();
-      ctx.CatControl.ApplySettings();
-      GainWidget.ApplyRfGain();
-      ctx.RotatorControl.ApplySettings();
-      ctx.PttHotkey = new PttHotkeyController(ctx);
+      legacyRuntime.Start(ApplyAudioSettings, ApplyOutputStreamSettings,
+        ApplyIfAfSettings, ApplyKissServerSettings, GainWidget.ApplyRfGain);
 
       ConfigureToolbarScaleMenu();
       ConfigureDockScaleMenu();
@@ -484,74 +474,28 @@ namespace SkyRoof
     }
 
     private bool radioShutdownCompleted;
+    private bool radioShutdownInProgress;
     private async void MainForm_FormClosing(object sender, FormClosingEventArgs e)
     {
       startupDataCancellation.Cancel();
-      CancelPendingHamPassRebuild();
-      CancelPendingGroupPassRebuild();
-      // CAT/CW radio release is deliberately asynchronous: an unreachable
-      // SkyCAT worker or a stuck USB/serial port must not block WinForms.
-      if(!radioShutdownCompleted)
+      passRebuild.CancelAll();
+      if (!radioShutdownCompleted)
       {
-        e.Cancel=true;
-        timer.Enabled=false;
-        if(ctx.Slicer!=null)ctx.Slicer.Enabled=false;
-        ctx.AutoSelector.Shutdown();
-        ctx.PttHotkey?.Dispose();
-        ctx.PttHotkey=null;
-        var cw=ctx.CwTransmit;
-        ctx.CwTransmit=null;
-        if(cw!=null)
-        {
-          try{await cw.DisposeAsync().AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(3));}
-          catch(Exception ex)
-          {
-            Log.Warning(ex,"CW STOP timed out during asynchronous shutdown");
-          }
-        }
-
-        // Preserve the CAT owner's PTT-release ordering, but perform the
-        // potentially 4-second PTT verification and thread shutdown OFF UI.
-        try
-        {
-          await Task.Run(()=>ctx.CatControl.Shutdown())
-            .WaitAsync(TimeSpan.FromSeconds(6));
-        }
-        catch(Exception ex)
-        {
-          Log.Error(ex,"CAT shutdown timed out: verify actual radio PTT; SkyCAT child will attempt owner cleanup");
-        }
-        radioShutdownCompleted=true;
-        if(!IsDisposed && !Disposing)BeginInvoke((Action)Close);
+        e.Cancel = true;
+        if (radioShutdownInProgress) return;
+        radioShutdownInProgress = true;
+        timer.Enabled = false;
+        await legacyRuntime.ShutdownRadioAsync();
+        radioShutdownCompleted = true;
+        if (!IsDisposed && !Disposing) BeginInvoke((Action)Close);
         return;
       }
-      timer.Enabled = false;
-      if (ctx.Slicer != null) ctx.Slicer.Enabled = false;
-
-      // stop auto-selection and flush any recording segment in progress (plan §1.8), keeping the
-      // WasEnabled flag that the save below persists for the restore option
-      ctx.AutoSelector.Shutdown();
-
-      // Release a held physical PTT key before CAT teardown, then dispose
-      // the global keyboard hook so no new PTT request can race shutdown.
-      ctx.PttHotkey?.Dispose();
-      ctx.PttHotkey = null;
-
-      // CW STOP has already been attempted on the asynchronous first
-      // FormClosing pass; the SkyCAT worker independently owns fail-safe
-      // cleanup if that endpoint becomes unresponsive.
-
-      // CAT ownership release was awaited asynchronously above; now the
-      // separate SkyCAT worker may restore CI-V state and close its own port.
-      // An unresolved PTT release requires an operator hardware check.
-      EmbeddedSkyCat.Dispose();
+      legacyRuntime.EmbeddedSkyCat.Dispose();
 
       // save settings
       ctx.Settings.Ui.StoreDockingLayout(DockHost);
       ctx.ClosePanels();
-      ctx.DirectLanMediaOwner?.Dispose();
-      ctx.DirectLanMediaOwner = null;
+      legacyRuntime.StopDirectMedia();
 
       ctx.Settings.Ui.StoreWindowPosition(this);
       ctx.Settings.Ui.ClockUtcMode = Clock.UtcMode;
@@ -562,26 +506,7 @@ namespace SkyRoof
 
       ThemeRenderer = null;
 
-      // Stop decode/tracking first: it owns background work over the
-      // ingress and may still hold an immutable ONNX snapshot.
-      ctx.CwReceiveWorker?.Dispose();
-      ctx.CwReceiveWorker = null;
-
-      // Then stop optional Windows capture/loopback readers before tearing
-      // down the shared SDR/audio devices they may be observing.
-      ctx.CwAudio?.Dispose();
-      ctx.CwAudio = null;
-      ctx.IfAf?.Dispose();
-      ctx.IfAf = null;
-
-      // dispose sdr and dsp
-      ctx.Sdr?.Dispose();
-      ctx.Slicer?.Dispose();
-      ctx.SpeakerSoundcard.Dispose();
-      ctx.AudioVacSoundcard?.Dispose();
-      ctx.IqVacSoundcard?.Dispose();
-      ctx.KissServer.Dispose();
-      Fft<Complex32>.SaveWisdom();
+      legacyRuntime.DisposeMedia();
     }
 
     // Settings.LoadFromFile recovers from a damaged settings file on its own. Name that file, so that the
@@ -730,24 +655,16 @@ namespace SkyRoof
     //----------------------------------------------------------------------------------------------
     //                                        sdr
     //----------------------------------------------------------------------------------------------
-    internal SpectrumAnalyzer<Complex32>? WidebandSpectrumAnalyzer;
+    internal SpectrumAnalyzer<Complex32>? WidebandSpectrumAnalyzer => legacyRuntime.WidebandSpectrumAnalyzer;
 
     public void CreateSpectrumAnalyzer()
     {
-      Fft<Complex32>.LoadWisdom(Path.Combine(Utils.GetUserDataFolder(), "wsjtx_wisdom.dat"));
-
-      // Show a wait box while the analyzer (and its FFTW plan) is built.
-      WaitBox.Run(() =>
-        WidebandSpectrumAnalyzer = new(ctx.WaterfallPanel!.WaterfallControl.SpectraWidth, 6_000_000));
-      WidebandSpectrumAnalyzer!.SpectrumAvailable += Spect_SpectrumAvailable;
+      int width = ctx.WaterfallPanel?.WaterfallControl.SpectraWidth
+        ?? throw new InvalidOperationException("Waterfall panel is not initialized.");
+      WaitBox.Run(() => legacyRuntime.CreateWidebandSpectrum(width));
     }
 
-    public void DestroySpectrumAnalyzer()
-    {
-      WidebandSpectrumAnalyzer!.SpectrumAvailable -= Spect_SpectrumAvailable;
-      WidebandSpectrumAnalyzer.Dispose();
-      WidebandSpectrumAnalyzer = null;
-    }
+    public void DestroySpectrumAnalyzer() => legacyRuntime.DestroyWidebandSpectrum();
 
     private void Spect_SpectrumAvailable(object? sender, DataEventArgs<float> e)
     {
@@ -756,28 +673,14 @@ namespace SkyRoof
 
     private void StartSdrIfEnabled()
     {
-      var sdrProperties = ctx.Settings.Sdr.Devices.FirstOrDefault(d => d.Name == ctx.Settings.Sdr.SelectedDeviceName);
-      ctx.Sdr = sdrProperties == null ? null : new(sdrProperties);
-
-      if (ctx.Sdr != null)
-      {
-        ctx.Sdr.StateChanged += Sdr_StateChanged;
-        ctx.Sdr.DataAvailable += Sdr_DataAvailable;
-
-        GainWidget.ApplyRfGain();
-        ConfigureWaterfall();
-        ConfigureSlicer();
-
-        if (ctx.Settings.Sdr.Enabled) ctx.Sdr.Enabled = true;
-      }
-
+      legacyRuntime.StartSdr(GainWidget.ApplyRfGain, ConfigureWaterfall,
+        Sdr_StateChanged);
       UpdateSdrLabel();
     }
 
     private void StopSdr()
     {
-      ctx.Sdr?.Dispose();
-      ctx.Sdr = null;
+      legacyRuntime.StopSdr();
       UpdateSdrLabel();
     }
 
@@ -793,12 +696,6 @@ namespace SkyRoof
       StartSdrIfEnabled();
     }
 
-    private void Sdr_DataAvailable(object? sender, DataEventArgs<Complex32> e)
-    {
-      WidebandSpectrumAnalyzer?.StartProcessing(e);
-      ctx.Slicer?.StartProcessing(e);
-    }
-
     internal void ConfigureWaterfall()
     {
       if (ctx.WaterfallPanel == null || ctx.Sdr?.Info == null || WidebandSpectrumAnalyzer == null)
@@ -808,95 +705,11 @@ namespace SkyRoof
       ctx.WaterfallPanel?.SetPassband();
     }
 
-    private void ConfigureSlicer()
-    {
-      if (ctx.Slicer != null) ctx.Slicer?.Dispose();
+    internal void RoutePlaybackAudio(float[] data, int offset, int count) =>
+      legacyRuntime.RoutePlaybackAudio(data, offset, count);
 
-      var rate = ctx.Sdr.Info.SampleRate;
-      var mode = ctx.FrequencyControl.RadioLink.DownlinkMode;
-      ctx.Slicer = new Slicer(rate, 0, mode);
-      ctx.Slicer.AudioDataAvailable += Slicer_AudioDataAvailable;
-      ctx.Slicer.IqDataAvailable += Slicer_IqDataAvailable;
-      ctx.Slicer.Squelch.Enabled = ctx.Settings.Audio.Squelch;
-    }
-
-    private void Slicer_IqDataAvailable(object? sender, DataEventArgs<Complex32> e)
-    {
-      // Headless pass recorder must continue receiving live IQ while the
-      // user plays back an unrelated manual recording.
-      ctx.AutoSelector.AddIqSamples(e);
-      if (ctx.RecorderPanel?.isPlayingBack == true) return;
-
-      ApplyIqOutputStreamGainAndRoute(e.Data, e.Count);
-      ctx.RecorderPanel?.AddIqSamples(e);
-      ctx.TelemetryPanel?.ProcessSamples(e);
-    }
-
-    private void Slicer_AudioDataAvailable(object? sender, DataEventArgs<float> e)
-    {
-      ctx.Ft4ConsolePanel?.AddSamplesFromSdr(e);
-      ctx.CwAudio?.AddSamplesFromSdr(e);
-
-      // Always deliver *raw* Slicer PCM to headless recording, independent
-      // of the playback transport and output stream volume settings.
-      ctx.AutoSelector.AddAudioSamples(e);
-      if (ctx.RecorderPanel?.isPlayingBack == true) return;
-
-      ctx.SpeakerSoundcard.AddSamples(e.Data, 0, e.Count);
-      ctx.RecorderPanel?.AddAudioSamples(e);
-      ApplyAudioOutputStreamGainAndRoute(e.Data, e.Count);
-    }
-
-    private void ApplyAudioOutputStreamGainAndRoute(float[] data, int count)
-    {
-      if (!ctx.Settings.OutputStream.Enabled || count <= 0) return;
-      float gain = Dsp.FromDb2(ctx.Settings.OutputStream.Gain);
-      var streamData = new float[count];
-      for (int i = 0; i < count; i++) streamData[i] = data[i] * gain;
-
-      if (ctx.Settings.OutputStream.Type == DataStreamType.AudioToVac)
-        ctx.AudioVacSoundcard.AddSamples(streamData, 0, count);
-      else if (ctx.Settings.OutputStream.Type == DataStreamType.AudioToUdp)
-        ctx.UdpStreamSender.Send(streamData, count);
-    }
-
-    private void ApplyIqOutputStreamGainAndRoute(Complex32[] data, int count)
-    {
-      if (!ctx.Settings.OutputStream.Enabled || count <= 0) return;
-      float gain = Dsp.FromDb2(ctx.Settings.OutputStream.Gain);
-      var streamData = new Complex32[count];
-      for (int i = 0; i < count; i++) streamData[i] = data[i] * gain;
-
-      if (ctx.Settings.OutputStream.Type == DataStreamType.IqToVac)
-        ctx.IqVacSoundcard.AddSamples(streamData, 0, count);
-      else if (ctx.Settings.OutputStream.Type == DataStreamType.IqToUdp)
-        ctx.UdpStreamSender.Send(streamData, count);
-    }
-
-    internal void RoutePlaybackAudio(float[] data, int offset, int count)
-    {
-      if (count <= 0) return;
-
-      ctx.SpeakerSoundcard.AddSamples(data, offset, count);
-
-      // Routing applies its own gain to a detached stream buffer.
-      float[] streamData = new float[count];
-      Array.Copy(data, offset, streamData, 0, count);
-      ApplyAudioOutputStreamGainAndRoute(streamData, count);
-    }
-
-    internal void RoutePlaybackIq(Complex32[] data, int offset, int count)
-    {
-      if (count <= 0) return;
-
-      Complex32[] streamData = new Complex32[count];
-      Array.Copy(data, offset, streamData, 0, count);
-      ctx.TelemetryPanel?.ProcessReplaySamples(new DataEventArgs<Complex32>
-      {
-        Data = streamData, Count = count, Utc = DateTime.UtcNow
-      });
-      ApplyIqOutputStreamGainAndRoute(streamData, count);
-    }
+    internal void RoutePlaybackIq(Complex32[] data, int offset, int count) =>
+      legacyRuntime.RoutePlaybackIq(data, offset, count);
 
     private void UpdateSdrLabel()
     {
@@ -944,8 +757,7 @@ namespace SkyRoof
     {
       bool change = ctx.Settings.Waterfall.Speed != ctx.WaterfallPanel.WaterfallControl.ScrollSpeed;
 
-      if (ctx.Sdr != null)
-        WidebandSpectrumAnalyzer.Spectrum.Step = ctx.Sdr.Info.SampleRate / ctx.Settings.Waterfall.Speed;
+      legacyRuntime.ConfigureWidebandSpectrumSpeed();
 
       if (ctx.WaterfallPanel?.WaterfallControl != null)
       {
@@ -996,52 +808,23 @@ namespace SkyRoof
     //----------------------------------------------------------------------------------------------
     //                                     soundcards
     //----------------------------------------------------------------------------------------------
-    internal void ApplyAudioSettings()
-    {
-      ctx.SpeakerSoundcard.SetDeviceId(ctx.Settings.Audio.SpeakerSoundcard);
-      GainWidget.ApplyAfGain();
-      ctx.SpeakerSoundcard.Enabled = ctx.Settings.Audio.SpeakerEnabled;
-      if (ctx.Slicer != null) ctx.Slicer.Squelch.Enabled = ctx.Settings.Audio.Squelch;
-
-      // The CW loopback endpoint may intentionally inherit the RS-BA1 render
-      // endpoint selected in Audio settings, so re-evaluate it here as well.
-      ctx.CwAudio?.ApplySettings();
-    }
+    internal void ApplyAudioSettings() => legacyRuntime.ApplyAudioSettings(GainWidget.ApplyAfGain);
 
     internal void ApplyIfAfSettings()
     {
       if (ctx.IfAf == null) return;
       try
       {
-        var route = ctx.Settings.IfAf.AudioRoute;
-        string? ifAfOutputId = IfAfSettings.ResolveRenderEndpoint(route,
-          ctx.Settings.IfAf.VacRenderDeviceId,
-          route == IfAfAudioRoute.AutoSignedCable
-            ? IfAfSignedCableDiscovery.Detect().RenderId : null);
-        if (ctx.Settings.IfAf.Enabled && ctx.Settings.OutputStream.Enabled &&
-            ctx.Settings.OutputStream.Type == DataStreamType.AudioToVac &&
-            ctx.Settings.OutputStream.Vac == ifAfOutputId)
-        {
-          // ApplyOutputStreamSettings enables the legacy stream before this
-          // preflight. Tear down the IF decoder first: a warning
-          // must never leave two active writers on one physical cable.
-          ctx.IfAf.Stop();
-          UpdateIfAfLinkBar();
-          throw new InvalidOperationException(
-            "IF-AF and SDR Output Stream cannot share one VAC render endpoint.");
-        }
-        ctx.IfAf.Apply(ctx.Settings.IfAf, CurrentIfAfMode());
+        legacyRuntime.ApplyIfAfSettings(CurrentIfAfMode());
         UpdateIfAfLinkBar();
       }
       catch (Exception ex)
       {
+        UpdateIfAfLinkBar();
         Serilog.Log.Error(ex, "IF-AF receive route failed");
         MessageBox.Show(this, ex.Message, "IF-AF Receiver",
           MessageBoxButtons.OK, MessageBoxIcon.Warning);
       }
-      // Only telemetry inputs sharing this IF-AF service need to rebind.
-      // Independent SDR IQ or soundcard capture must continue decoding
-      // uninterrupted when IF-AF settings are changed.
       if (ctx.Settings.Telemetry.InputSource is
           TelemetryReceiveSource.Shared12kIf or
           TelemetryReceiveSource.IfAfDemodulatedAf)
@@ -1052,35 +835,15 @@ namespace SkyRoof
       IfAfSettings.Resolve(ctx.Settings.IfAf.Mode,
         ctx.FrequencyControl.CurrentIfAfRadioMode);
 
-    internal void ApplyKissServerSettings()
-    {
-      var sett = ctx.Settings.Telemetry.KissServer;
-
-      ctx.KissServer.Stop(); 
-      if (sett.Enabled) ctx.KissServer.Start(sett.Port);      
-    }
+    internal void ApplyKissServerSettings() => legacyRuntime.ApplyKissServerSettings();
 
     internal void ApplyOutputStreamSettings()
     {
-      var sett = ctx.Settings.OutputStream;
-
-      ctx.AudioVacSoundcard.SetDeviceId(sett.Vac);
-      ctx.IqVacSoundcard.SetDeviceId(sett.Vac);
-      EnableDisableVac();
+      legacyRuntime.ApplyOutputStreamSettings();
       if (ctx.IfAf != null) ApplyIfAfSettings();
     }
 
-    private void EnableDisableVac()
-    {
-      var sett = ctx.Settings.OutputStream;
-
-      ctx.AudioVacSoundcard.Enabled = false;
-      ctx.IqVacSoundcard.Enabled = sett.Enabled && sett.Type == DataStreamType.IqToVac;
-      ctx.AudioVacSoundcard.Enabled = sett.Enabled && sett.Type == DataStreamType.AudioToVac;
-
-      ctx.AudioVacSoundcard.Volume = 1;
-      ctx.IqVacSoundcard.Volume = 1;
-    }
+    private void EnableDisableVac() => legacyRuntime.EnableDisableVac();
 
     private void Soundcard_StateChanged(object? sender, EventArgs e)
     {
@@ -2471,8 +2234,8 @@ namespace SkyRoof
       RegisterDockScale(panel);
       var rect = panel.Bounds;
       rect.Offset(
-        ctx.MainForm.Location.X + (ctx.MainForm.Width - panel.Width) / 2,
-        ctx.MainForm.Location.Y + (ctx.MainForm.Size.Height - panel.Height) / 2
+        Location.X + (Width - panel.Width) / 2,
+        Location.Y + (Size.Height - panel.Height) / 2
         );
 
       panel.Show(DockHost, rect);
@@ -2623,8 +2386,7 @@ namespace SkyRoof
     //----------------------------------------------------------------------------------------------
     private void SatnogsDb_ListUpdated(object? sender, EventArgs e)
     {
-      CancelPendingGroupPassRebuild();
-      groupPassCache.Clear();
+      passRebuild.InvalidateGroupCache();
       if (sender != null)
       {
         ctx.Settings.Satellites.LastDownloadTime = DateTime.UtcNow;
@@ -2658,8 +2420,7 @@ namespace SkyRoof
     internal void SetLocation()
     {
       // update data
-      CancelPendingGroupPassRebuild();
-      groupPassCache.Clear();
+      passRebuild.InvalidateGroupCache();
       ctx.GroupPasses = new(ctx);
       QueueGroupPassRebuild();
 
@@ -2680,8 +2441,7 @@ namespace SkyRoof
 
     private void SatnogsDb_TleUpdated(object? sender, EventArgs e)
     {
-      CancelPendingGroupPassRebuild();
-      groupPassCache.Clear();
+      passRebuild.InvalidateGroupCache();
       ctx.Settings.Satellites.LastTleTime = DateTime.UtcNow;
       ShowSatDataStatus();
 
@@ -2706,146 +2466,10 @@ namespace SkyRoof
       ctx.QsoSchedulerPanel?.SetSatelliteList();
     }
 
-    private void CancelPendingHamPassRebuild()
-    {
-      ++hamPassGeneration;
-      hamPassCancellation?.Cancel();
-      hamPassCancellation = null;
-    }
+    private void QueueHamPassRebuild() => passRebuild.QueueHamPassRebuild();
 
-    private void QueueHamPassRebuild()
-    {
-      CancelPendingHamPassRebuild();
-      var service = ctx.HamPasses;
-      var selected = ctx.SatnogsDb.Satellites
-        .Where(s => s.Flags.HasFlag(SatelliteFlags.Vhf) ||
-                    s.Flags.HasFlag(SatelliteFlags.Uhf))
-        .ToArray();
-      var cancellation = new CancellationTokenSource();
-      hamPassCancellation = cancellation;
-      long generation = hamPassGeneration;
-      RebuildHamPassesAsync(service, selected, generation, cancellation).DoNotAwait();
-    }
-
-    private async Task RebuildHamPassesAsync(
-      HamSatellitePasses service, SatnogsDbSatellite[] selected,
-      long generation, CancellationTokenSource cancellation)
-    {
-      try
-      {
-        var token = cancellation.Token;
-        var snapshot = await Task.Run(async () =>
-        {
-          await HamPassWorker.WaitAsync(token).ConfigureAwait(false);
-          try { return service.ComputeFullRebuildSnapshot(selected, token); }
-          finally { HamPassWorker.Release(); }
-        }, token);
-
-        if (IsDisposed || Disposing || token.IsCancellationRequested ||
-            generation != hamPassGeneration ||
-            !ReferenceEquals(service, ctx.HamPasses))
-          return;
-
-        service.ApplyFullRebuildSnapshot(snapshot);
-        ctx.PassesPanel?.ShowPasses();
-        ctx.GroupViewPanel?.UpdatePassTimes();
-      }
-      catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-      catch (Exception ex)
-      {
-        Log.Error(ex, "Background amateur satellite pass rebuild failed.");
-      }
-      finally
-      {
-        if (ReferenceEquals(hamPassCancellation, cancellation))
-          hamPassCancellation = null;
-        cancellation.Dispose();
-      }
-    }
-
-    private void CancelPendingGroupPassRebuild()
-    {
-      ++groupPassGeneration;
-      groupPassCancellation?.Cancel();
-      groupPassCancellation = null;
-    }
-
-    private void QueueGroupPassRebuild()
-    {
-      CancelPendingGroupPassRebuild();
-      var source = ctx.SatelliteSelector.GroupSatellites.ToArray();
-      var tracks = source.Select(s => s.Tracker).ToArray();
-      string groupId = ctx.Settings.Satellites.SelectedGroupId;
-      var service = ctx.GroupPasses;
-      if (groupPassCache.TryGetValue(groupId, out var entry) &&
-          DateTime.UtcNow - entry.CachedUtc < TimeSpan.FromMinutes(2) &&
-          entry.Sources.Length == source.Length &&
-          source.Select((s, i) => ReferenceEquals(s, entry.Sources[i]) &&
-            ReferenceEquals(tracks[i], entry.Trackers[i])).All(valid => valid))
-      {
-        service.ApplySelectedGroupSnapshot(entry.Snapshot);
-        displayedPassGroupId = groupId;
-        ctx.PassesPanel?.ShowPasses();
-        return;
-      }
-
-      // A full recomputation may take seconds on an Orekit/IKVM worker.
-      // Clearing the SAME group's published list here makes the WinForms
-      // virtual list empty at every cache expiry (the reported white flash).
-      // Retain its last complete snapshot until the replacement is ready.
-      // When switching to a different group, however, never show the old
-      // group's satellites as if they belonged to the newly selected group.
-      if (!CanRetainGroupPassesDuringRefresh(displayedPassGroupId, groupId))
-      {
-        service.ClearPendingGroupPasses();
-        displayedPassGroupId = null;
-      }
-      var cancellation = new CancellationTokenSource();
-      groupPassCancellation = cancellation;
-      long generation = groupPassGeneration;
-      ComputeGroupPassesAsync(service, groupId, source, tracks,
-        generation, cancellation).DoNotAwait();
-    }
-
-    private async Task ComputeGroupPassesAsync(
-      GroupSatellitePasses service, string groupId,
-      SatnogsDbSatellite[] source, SatelliteTracker[] tracks,
-      long generation, CancellationTokenSource cancellation)
-    {
-      try
-      {
-        var token = cancellation.Token;
-        var snapshot = await Task.Run(async () =>
-        {
-          await GroupPassWorker.WaitAsync(token).ConfigureAwait(false);
-          try { return service.ComputeFullRebuildSnapshot(source, token); }
-          finally { GroupPassWorker.Release(); }
-        }, token);
-        if (IsDisposed || Disposing || token.IsCancellationRequested ||
-            generation != groupPassGeneration ||
-            !ReferenceEquals(service, ctx.GroupPasses) ||
-            ctx.Settings.Satellites.SelectedGroupId != groupId)
-          return;
-
-        service.ApplySelectedGroupSnapshot(snapshot);
-        displayedPassGroupId = groupId;
-        groupPassCache[groupId] = new GroupPassCacheEntry(
-          DateTime.UtcNow, source, tracks, snapshot);
-        ctx.PassesPanel?.ShowPasses();
-        ctx.QsoSchedulerPanel?.UpdatePredictions();
-      }
-      catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-      catch (Exception ex)
-      {
-        Log.Error(ex, "Asynchronous Orekit group pass prediction failed.");
-      }
-      finally
-      {
-        if (ReferenceEquals(groupPassCancellation, cancellation))
-          groupPassCancellation = null;
-        cancellation.Dispose();
-      }
-    }
+    private void QueueGroupPassRebuild() =>
+      passRebuild.QueueGroupPassRebuild(ctx.SatelliteSelector.GroupSatellites.ToArray());
 
     private void SatelliteSelector_SelectedSatelliteChanged(object sender, EventArgs e)
     {

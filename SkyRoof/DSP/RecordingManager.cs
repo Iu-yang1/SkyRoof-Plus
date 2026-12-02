@@ -9,7 +9,7 @@ namespace SkyRoof
 {
   public class RecordingManager : IDisposable
   {
-    private readonly Context ctx;
+    private readonly StationRuntimeState ctx;
     public event EventHandler? Changed;
 
     private const int RECORDING_MINUTES = 30;
@@ -39,7 +39,9 @@ namespace SkyRoof
     private DateTime recordingStartTime;
     private RecordingEvents recordingEvents = new();
 
-    public RecordingManager(Context ctx)
+    public RecordingManager(Context ctx) : this(ctx.Runtime) { }
+
+    public RecordingManager(StationRuntimeState ctx)
     {
       this.ctx = ctx;
     }
@@ -274,7 +276,7 @@ namespace SkyRoof
         recordingStartTime = DateTime.UtcNow;
         lastNonSilentAudioUtc = DateTime.MinValue;
         System.Threading.Interlocked.Exchange(ref nonSilentAudioSamples, 0);
-        recordingEvents.Start(ctx);
+        recordingEvents.Start(ctx.RecordingSelectionProvider());
         recordingEvents.StartUtc = recordingStartTime;
         IsRecording = true;
         recordingSourceStatus = isAudio ? activeAudioSource.ToString() : activeIqSource + " I/Q";
@@ -425,9 +427,9 @@ namespace SkyRoof
 
         int count = Math.Min(PLAYBACK_SAMPLES_PER_TICK, samplesRemaining);
         if (audioBuffer != null)
-          ctx.MainForm.RoutePlaybackAudio(audioBuffer, playbackPosition, count);
+          (ctx.PlaybackAudio ?? throw new InvalidOperationException("Playback audio route not configured."))(audioBuffer, playbackPosition, count);
         else if (iqBuffer != null)
-          ctx.MainForm.RoutePlaybackIq(iqBuffer, playbackPosition, count);
+          (ctx.PlaybackIq ?? throw new InvalidOperationException("Playback IQ route not configured."))(iqBuffer, playbackPosition, count);
 
         playbackPosition += count;
         return playbackPosition < samplesInBuffer;
@@ -550,7 +552,7 @@ namespace SkyRoof
 
     public bool RememberRecordingEvents()
     {
-      bool changed = IsRecording && recordingEvents.RememberChanges(ctx);
+      bool changed = IsRecording && recordingEvents.RememberChanges(ctx.RecordingSelectionProvider());
       if (changed) Changed?.Invoke(this, EventArgs.Empty);
       return changed;
     }

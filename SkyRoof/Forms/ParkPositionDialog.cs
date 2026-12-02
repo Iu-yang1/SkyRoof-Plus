@@ -94,7 +94,7 @@ namespace SkyRoof
         // CenterParent resolves after ShowDialog(owner) starts. Clamp the
         // resulting bounds *entirely* into the owner's monitor working area,
         // including when the main window straddles displays or is near an edge.
-        Rectangle workingArea = Screen.FromControl(ctx.MainForm).WorkingArea;
+        Rectangle workingArea = Screen.FromControl(ctx.Presentation.Owner).WorkingArea;
         Bounds = ClampToWorkingArea(Bounds, workingArea);
       };
     }

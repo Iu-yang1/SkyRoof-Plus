@@ -29,7 +29,7 @@ namespace SkyRoof.SSTV
   /// synthetic FM IQ carrier without involving TX hardware or radio CAT.
   /// A bounded worker queue keeps decoder CPU off WASAPI capture callbacks.
   /// </summary>
-  public sealed class SstvAudioReceiveSession : IDisposable
+  public sealed partial class SstvAudioReceiveSession : IDisposable
   {
     private const int SampleRate = 48000;
     private const double FmDeviationHz = 3300.0;
@@ -77,7 +77,7 @@ namespace SkyRoof.SSTV
     public event Action<Bitmap, string, bool, double>? RasterImageAvailable;
     public long DroppedBlocks => Interlocked.CompareExchange(ref dropped, 0, 0);
     public bool IsRunning => capture.IsRunning || loopback.IsRunning ||
-      sharedIf?.IsRunning == true;
+      sharedIf?.IsRunning == true || (externalAf && worker is { IsCompleted: false });
 
     public SstvAudioReceiveSession()
     {
@@ -171,12 +171,20 @@ namespace SkyRoof.SSTV
       loopback.Enabled = false;
       lock (gate)
       {
+        externalAf = false;
         epoch++;
         channel?.Writer.TryComplete();
         channel = null;
-        cancel?.Cancel();
+        var previous = cancel;
+        var pending = worker;
         cancel = null;
         worker = null;
+        previous?.Cancel();
+        if (previous != null)
+        {
+          if (pending == null) previous.Dispose();
+          else _ = pending.ContinueWith(_ => previous.Dispose(), TaskScheduler.Default);
+        }
       }
     }
 

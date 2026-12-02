@@ -96,15 +96,15 @@ public sealed class TelemetryUiLivenessTests
   }
 
   [Fact]
-  public void DecoderRetirementNeverWaitsForAnActiveWorkerOnCallingThread()
+  public async Task DecoderRetirementNeverWaitsForAnActiveWorkerOnCallingThread()
   {
     var retirement = new TelemetryDecoderRetirement();
-    using var workerStarted = new ManualResetEventSlim();
+    var workerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     using var allowShutdown = new ManualResetEventSlim();
     int state = 0;
     retirement.Enqueue(() =>
     {
-      workerStarted.Set();
+      workerStarted.SetResult();
       allowShutdown.Wait(TimeSpan.FromSeconds(10));
       Interlocked.Exchange(ref state, 1);
     });
@@ -112,12 +112,12 @@ public sealed class TelemetryUiLivenessTests
 
     try
     {
-      Assert.True(workerStarted.Wait(TimeSpan.FromSeconds(5)));
+      await workerStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
       Assert.False(retirement.Completion.IsCompleted);
     }
     finally { allowShutdown.Set(); }
 
-    Assert.True(retirement.Completion.Wait(TimeSpan.FromSeconds(10)));
+    await retirement.Completion.WaitAsync(TimeSpan.FromSeconds(10));
     Assert.Equal(1, Volatile.Read(ref state));
   }
 }

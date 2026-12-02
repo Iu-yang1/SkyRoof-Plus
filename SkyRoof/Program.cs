@@ -39,7 +39,9 @@ namespace SkyRoof
         SkyRoof.NativeRotator.IsolatedRotatorTransport.RunChild(args);
         return;
       }
-      using (new SingleInstanceEnforcer())
+      // The old explicit IPC launch allowed multiple station workspaces. Keep that
+      // compatibility while sharing the normal initialization and shutdown path.
+      using (args is ["--remote-station", _] ? null : new SingleInstanceEnforcer())
       {
         try
         {
@@ -48,7 +50,42 @@ namespace SkyRoof
             args, Environment.GetEnvironmentVariable("SKYROOF_DPI_MODE")));
           Theme.Initialize(); // must run before any window is created
           ApplicationConfiguration.Initialize();
-          Application.Run(new MainForm());
+          RemoteDesktop.DesktopStationSettings profile;
+          try { profile = RemoteDesktop.DesktopStationSettings.ResolveStartup(args); }
+          catch (Exception error)
+          {
+            using var recovery = new RemoteDesktop.DesktopStationSettingsDialog(false, error.Message);
+            recovery.ShowDialog();
+            return;
+          }
+          if (args is ["--remote-settings"])
+          {
+            using var settings = new RemoteDesktop.DesktopStationSettingsDialog(true);
+            settings.ShowDialog();
+            return;
+          }
+          if (profile.Mode == RemoteDesktop.DesktopStationMode.ServerWorkspace)
+            Application.Run(new RemoteDesktop.StationIpcForm(profile.StationPipe, profile.EffectiveWebOrigin));
+          else if (profile.Mode == RemoteDesktop.DesktopStationMode.RemoteClient)
+            RemoteDesktop.RemoteStationLogin.Run(profile);
+          else if (profile.Mode == RemoteDesktop.DesktopStationMode.StandaloneIpc)
+          {
+            try
+            {
+              using var runtime = RemoteDesktop.StandaloneStationProcess.Start(profile);
+              using var workspace = new RemoteDesktop.StationIpcForm(new RemoteDesktop.StationIpcClient(profile.StationPipe),
+                "Standalone · " + profile.StationId, null, false);
+              Application.Run(workspace);
+            }
+            catch (Exception error)
+            {
+              Log.Error(error, "Unified local Station startup failed");
+              using var recovery = new RemoteDesktop.DesktopStationSettingsDialog(false, error.Message);
+              recovery.ShowDialog();
+            }
+          }
+          else
+            Application.Run(new MainForm());
         }
         finally
         {

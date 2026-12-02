@@ -12,6 +12,10 @@ using Xunit;
 
 namespace VE3NEA.Dsp.Tests;
 
+// The production engine uses a dedicated blocking socket thread. Do not run
+// this timing-sensitive loopback fixture alongside CPU-intensive DSP tests:
+// starving its async server can force a legitimate socket reconnect.
+[Collection("Rotator TCP timing")]
 public sealed class RotatorControlTests
 {
     [Fact]
@@ -513,3 +517,6 @@ public sealed class RotatorControlTests
         }
     }
 }
+
+[CollectionDefinition("Rotator TCP timing", DisableParallelization = true)]
+public sealed class RotatorTcpTimingCollection { }

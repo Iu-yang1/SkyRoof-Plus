@@ -1,0 +1,57 @@
+name: Desktop dependency lock verification and refresh
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/remote-lock-refresh.yml'
+      - 'SkyRoof/SkyRoof.csproj'
+      - 'SkyRoof/packages.lock.json'
+      - 'VE3NEA.Dsp.Tests/packages.lock.json'
+      - 'SkyRoof.sln'
+      - 'SkyRoof.Orbit.Contracts/*.csproj'
+      - 'SkyRoof.Orbit.Contracts/packages.lock.json'
+      - 'src/SkyRoof.Remote.Ipc.Contracts/*.csproj'
+      - 'src/SkyRoof.Remote.Ipc.Contracts/packages.lock.json'
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: 'Regenerate lockfiles for review (never push)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore pinned SkyCAT
+        run: dotnet restore Vendor/SkyCAT/skycatd/skycatd.csproj --locked-mode
+      - name: Refresh dependency locks for review
+        if: github.event_name == 'workflow_dispatch' && inputs.refresh
+        shell: pwsh
+        run: |
+          dotnet restore SkyRoof.sln --force-evaluate -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify committed dependency locks
+        shell: pwsh
+        run: |
+          dotnet restore SkyRoof.sln --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ('${{ github.event_name }}' -ne 'workflow_dispatch' -or '${{ inputs.refresh }}' -ne 'true') {
+            git diff --exit-code -- SkyRoof/packages.lock.json VE3NEA.Dsp.Tests/packages.lock.json SkyRoof.Orbit.Contracts/packages.lock.json src/SkyRoof.Remote.Ipc.Contracts/packages.lock.json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-lock-candidates
+          path: |
+            SkyRoof/packages.lock.json
+            VE3NEA.Dsp.Tests/packages.lock.json
+            SkyRoof.Orbit.Contracts/packages.lock.json
+            src/SkyRoof.Remote.Ipc.Contracts/packages.lock.json
+          if-no-files-found: error

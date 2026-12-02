@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Data;
 using Serilog;
 using VE3NEA;
@@ -67,7 +67,7 @@ namespace SkyRoof
 
       // add new devices
       var newDevices = presentDevices.Where(dev => !oldNames.Contains(dev.Name));
-      foreach (var dev in newDevices) ctx.MainForm.SuggestSdrSettings(dev);
+      foreach (var dev in newDevices) ctx.Presentation.SuggestSdrSettings(dev);
       Devices.AddRange(newDevices);
 
       // to listbox

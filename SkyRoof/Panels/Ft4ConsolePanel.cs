@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using FontAwesome;
 using Newtonsoft.Json.Linq;
 using Serilog;
@@ -31,7 +31,7 @@ namespace SkyRoof
       Log.Information("Creating Ft4ConsolePanel");
 
       ctx.Ft4ConsolePanel = this;
-      ctx.MainForm.Ft4ConsoleMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Ft4Console, true);
 
       Decoder.Decode(); // prime the decoding engine
       Decoder.MessageDecoded += Ft4Decoder_MessageDecoded;
@@ -67,7 +67,7 @@ namespace SkyRoof
     {
       Log.Information("Closing Ft4ConsolePanel");
       ctx.Ft4ConsolePanel = null;
-      ctx.MainForm.Ft4ConsoleMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.Ft4Console, false);
       ctx.Settings.Ft4Console.SplitterDistance = SplitContainer.SplitterDistance;
 
       Sender?.Dispose();
@@ -219,7 +219,7 @@ namespace SkyRoof
     {
       AudioWaterfall.SetFrequenciesFromMouseClick(e);
       UpdateControls();
-      ctx.MainForm.FrequencyWidget.SetXit(Sender.XitOffset);
+      ctx.FrequencyControl.SetXit(Sender.XitOffset);
     }
 
     private void AudioWaterfall_MouseMove(object sender, MouseEventArgs e)
@@ -336,7 +336,7 @@ namespace SkyRoof
       {
         AudioWaterfall.TxAudioFrequency = Sender.TxAudioFrequency = (int)TxSpinner.Value;
         Sender.SetMessage(Sequencer.Message!);
-        ctx.MainForm.FrequencyWidget.SetXit(Sender.XitOffset);
+        ctx.FrequencyControl.SetXit(Sender.XitOffset);
       }
     }
 
@@ -491,8 +491,8 @@ namespace SkyRoof
 
       BeginInvoke(() =>
       {
-        ctx.MainForm.FrequencyWidget.SetXit(Sender.XitOffset);
-        ctx.MainForm.FrequencyWidget.SetPtt(true);
+        ctx.FrequencyControl.SetXit(Sender.XitOffset);
+        ctx.FrequencyControl.SetPtt(true);
         UpdateTxButtons();
 
         if (Ft4TimeBar1.Transmitting) // as opposed to tuning
@@ -510,8 +510,8 @@ namespace SkyRoof
 
       BeginInvoke(() =>
       {
-        ctx.MainForm.FrequencyWidget.ReleaseApplicationPtt();
-        ctx.MainForm.FrequencyWidget.SetXit(0);
+        ctx.FrequencyControl.ReleaseApplicationPtt();
+        ctx.FrequencyControl.SetXit(0);
 
         if (Sender.Mode == SenderMode.Sending) // and not tuning
         {
@@ -633,7 +633,7 @@ namespace SkyRoof
       UpdateTxButtons();
       UpdateMessageButtons();
       UpdateControls();
-      ctx.MainForm.FrequencyWidget.SetXit(Sender.XitOffset);
+      ctx.FrequencyControl.SetXit(Sender.XitOffset);
 
       // changing the message on the fiy, show it in the list
       if (wasSending && !oddChanged)

@@ -24,9 +24,23 @@ jobs:
     name: Pinned aislop release gate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      integrated: ${{ steps.route.outputs.integrated }}
     steps:
       - name: Checkout release source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Route integrated release
+        id: route
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          version = ET.parse("Directory.Build.props").findtext(".//Version")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"integrated={str(version == '2.0.0').lower()}\n")
+          PY
       - name: Setup Node 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -45,6 +59,7 @@ jobs:
 
   build:
     needs: pinned_quality
+    if: needs.pinned_quality.outputs.integrated != 'true'
     runs-on: windows-latest
 
     steps:
@@ -73,7 +88,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $xml = [xml](Get-Content Directory.Build.props -Raw)
           $version = "$($xml.Project.PropertyGroup.Version)".Trim()
-          if ($version -notmatch '^\d+\.\d+$') { throw "version '$version' is not MAJOR.MINOR" }
+          if ($version -notmatch '^\d+\.\d+(?:\.\d+)?$') { throw "version '$version' is not MAJOR.MINOR[.PATCH]" }
           Write-Host "version: $version"
           "version=$version" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
 

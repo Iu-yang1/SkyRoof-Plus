@@ -138,7 +138,7 @@ namespace SkyRoof
       SelectedRxView.UseCallsignRequested += SelectedRxView_UseCallsignRequested;
 
       ctx.CwConsolePanel = this;
-      ctx.MainForm.CwConsoleMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.CwConsole, true);
 
       modelInstalled =
         DeepCwModelManager.IsInstalled();
@@ -1492,7 +1492,7 @@ namespace SkyRoof
       HeaderTxStatusLabel.ForeColor = tx?.State.Sending == true
         ? CwConsolePalette.Danger : CwConsolePalette.Text;
       Text = UiLocalizationService.Get("Panel.CwConsole");
-      ctx.MainForm.UpdateCwConsoleMenuText();
+      ctx.Presentation.UpdateCwConsoleMenuText();
 
       if (tx == null)
       {
@@ -2096,8 +2096,7 @@ namespace SkyRoof
             this))
         ctx.CwConsolePanel = null;
 
-      ctx.MainForm.CwConsoleMNU.Checked =
-        false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.CwConsole, false);
     }
   }
 }

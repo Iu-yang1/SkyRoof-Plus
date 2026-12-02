@@ -3,6 +3,8 @@ using VE3NEA.Clock;
 
 namespace SkyRoof
 {
+  internal sealed record RecordingSelection(string? Satellite, int? NoradId, string? Transmitter, string TransmitterId, string? Mode);
+
   public class RecordingEvents
   {
     public class RecordingEvent
@@ -61,18 +63,20 @@ namespace SkyRoof
     private string? lastTransmitterValue;
     private string? lastModeValue;
 
-    public void Start(Context ctx)
+    public void Start(Context ctx) => Start(ctx.Runtime.RecordingSelectionProvider());
+
+    internal void Start(RecordingSelection selection)
     {
       Events.Clear();
 
-      lastSatelliteValue = GetSelectedSatelliteValue(ctx);
-      lastTransmitterValue = GetSelectedTransmitterValue(ctx);
-      lastModeValue = GetDownlinkModeValue(ctx);
+      lastSatelliteValue = selection.Satellite;
+      lastTransmitterValue = selection.Transmitter;
+      lastModeValue = selection.Mode;
 
       var utc = DateTime.UtcNow;
       StartUtc = utc;
       if (!string.IsNullOrWhiteSpace(lastSatelliteValue))
-        Add(utc, "satellite", lastSatelliteValue, GetSelectedNoradId(ctx), lastTransmitterValue ?? string.Empty, GetSelectedTransmitterId(ctx), lastModeValue ?? string.Empty, string.Empty);
+        Add(utc, "satellite", lastSatelliteValue, selection.NoradId, lastTransmitterValue ?? string.Empty, selection.TransmitterId, lastModeValue ?? string.Empty, string.Empty);
     }
 
     public void Add(DateTime utc, string eventType)
@@ -95,12 +99,14 @@ namespace SkyRoof
       });
     }
 
-    public bool RememberChanges(Context ctx)
+    public bool RememberChanges(Context ctx) => RememberChanges(ctx.Runtime.RecordingSelectionProvider());
+
+    internal bool RememberChanges(RecordingSelection selection)
     {
       DateTime utc = DateTime.UtcNow;
-      string? satelliteValue = GetSelectedSatelliteValue(ctx);
-      string? transmitterValue = GetSelectedTransmitterValue(ctx);
-      string? modeValue = GetDownlinkModeValue(ctx);
+      string? satelliteValue = selection.Satellite;
+      string? transmitterValue = selection.Transmitter;
+      string? modeValue = selection.Mode;
       bool satelliteChanged = !string.IsNullOrWhiteSpace(satelliteValue) && satelliteValue != lastSatelliteValue;
       bool transmitterChanged = !string.IsNullOrWhiteSpace(transmitterValue) && transmitterValue != lastTransmitterValue;
       bool modeChanged = !string.IsNullOrWhiteSpace(modeValue) && modeValue != lastModeValue;
@@ -110,7 +116,7 @@ namespace SkyRoof
         lastSatelliteValue = satelliteValue;
         lastTransmitterValue = transmitterValue;
         lastModeValue = modeValue;
-        Add(utc, "satellite", satelliteValue!, GetSelectedNoradId(ctx), transmitterValue ?? string.Empty, GetSelectedTransmitterId(ctx), modeValue ?? string.Empty, string.Empty);
+        Add(utc, "satellite", satelliteValue ?? string.Empty, selection.NoradId, transmitterValue ?? string.Empty, selection.TransmitterId, modeValue ?? string.Empty, string.Empty);
         return true;
       }
 
@@ -118,7 +124,7 @@ namespace SkyRoof
       {
         lastTransmitterValue = transmitterValue;
         if (modeChanged) lastModeValue = modeValue;
-        Add(utc, "transmitter", string.Empty, null, transmitterValue!, GetSelectedTransmitterId(ctx), modeValue ?? string.Empty, string.Empty);
+        Add(utc, "transmitter", string.Empty, null, transmitterValue ?? string.Empty, selection.TransmitterId, modeValue ?? string.Empty, string.Empty);
         return true;
       }
 
@@ -197,30 +203,5 @@ namespace SkyRoof
       }
     }
 
-    private static string? GetSelectedSatelliteValue(Context ctx)
-    {
-      return ctx.SatelliteSelector.SelectedSatellite?.name;
-    }
-
-    private static string? GetSelectedTransmitterValue(Context ctx)
-    {
-      return ctx.SatelliteSelector.SelectedTransmitter?.description;
-    }
-
-    private static int? GetSelectedNoradId(Context ctx)
-    {
-      return ctx.SatelliteSelector.SelectedSatellite?.norad_cat_id;
-    }
-
-    private static string GetSelectedTransmitterId(Context ctx)
-    {
-      return ctx.SatelliteSelector.SelectedTransmitter?.uuid ?? string.Empty;
-    }
-
-    private static string? GetDownlinkModeValue(Context ctx)
-    {
-      if (ctx.FrequencyControl.RadioLink.TxCust == null) return null;
-      return ctx.FrequencyControl.RadioLink.DownlinkMode.ToString();
-    }
   }
 }

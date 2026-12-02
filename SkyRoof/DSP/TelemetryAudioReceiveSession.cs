@@ -81,6 +81,13 @@ namespace SkyRoof
 
     internal void Start(TelemetrySettings config, IfAfService? ifAf, Context? ctx = null)
     {
+      StartCore(config, ifAf, ctx?.Runtime, ctx is null ? null :
+        () => ctx.IcomLanSpectrumPanel?.HasRecentExternalMeterReadback == true);
+    }
+
+    private void StartCore(TelemetrySettings config, IfAfService? ifAf, StationRuntimeState? state,
+      Func<bool>? recentExternalMeterReadback)
+    {
       ObjectDisposedException.ThrowIf(disposed, this);
       Stop();
       if (config.InputSource == TelemetryReceiveSource.SdrIq)
@@ -132,7 +139,7 @@ namespace SkyRoof
         config.FskAfInput, config.FskAfDeviationHz));
       try
       {
-        ConnectSource(config, ifAf, ctx, device, cancel.Token);
+        ConnectSource(config, ifAf, state, recentExternalMeterReadback, device, cancel.Token);
         Status = config.InputSource == TelemetryReceiveSource.Shared12kIf
           ? $"IF {(lanOwner != null ? "Direct LAN" : sharedIf != null ? "shared USB" : "independent USB")}, {centerHz} Hz center, 48-kHz IQ"
           : $"{config.InputSource}, {centerHz} Hz center, 48-kHz IQ bridge";
@@ -145,14 +152,15 @@ namespace SkyRoof
     }
 
     private void ConnectSource(TelemetrySettings config, IfAfService? ifAf,
-      Context? ctx, string? device, CancellationToken cancel)
+      StationRuntimeState? state, Func<bool>? recentExternalMeterReadback, string? device, CancellationToken cancel)
     {
       switch (config.InputSource)
         {
           case TelemetryReceiveSource.Shared12kIf:
-            if (ctx?.Settings.IfAf.InputSource == IfAfInputSource.AuthenticatedLanIf)
+            if (state?.Settings.IfAf.InputSource == IfAfInputSource.AuthenticatedLanIf)
             {
-              lanOwner = ctx.DirectLanMediaOwner ??= new IcomDirectLanMediaOwner(ctx);
+              lanOwner = state.DirectLanMediaOwner ??= new IcomDirectLanMediaOwner(state,
+                recentExternalMeterReadback ?? (() => false));
               lock (lanSync) lanPcm.Reset();
               lanOwner.RawAudioFrameReceived += OnLanIfFrame;
               lanOwner.GetOrStart();

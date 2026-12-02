@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Sockets;
 using MathNet.Numerics;
 using VE3NEA;
@@ -11,7 +11,7 @@ namespace SkyRoof
     private const int FloatSize = sizeof(float);
     private const int ComplexSize = FloatSize * 2; 
 
-    public Context ctx;
+    public StationRuntimeState ctx;
     private UdpClient UdpClient = new();
     private byte[] bytes = new byte[PacketSize];
     private int byteCount = 0;

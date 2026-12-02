@@ -1,0 +1,7 @@
+# Install only if your VPS does not already have a suitable HTTPS proxy.
+station.example.com {
+    # Forward this path to the separately configured loopback HTTP/2 listener via FRP.
+    @native path /skyroof.remote.ipc.v1.*/*
+    reverse_proxy @native h2c://127.0.0.1:18077
+    reverse_proxy 127.0.0.1:18076
+}

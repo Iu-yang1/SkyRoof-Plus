@@ -110,13 +110,14 @@ namespace SkyRoof
 
     internal bool RestoreDockingLayout(MainForm form)
     {
+      return RestoreDockingLayout(form.DockHost, form.MakeDockContentFromPersistString);
+    }
+
+    internal bool RestoreDockingLayout(DockPanel dockHost, DeserializeDockContent deserialize)
+    {
       if (string.IsNullOrEmpty(DockingLayoutString)) return false;
-
-      DeserializeDockContent desCont = new DeserializeDockContent(form.MakeDockContentFromPersistString);
-
-      using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(DockingLayoutString)))
-        form.DockHost.LoadFromXml(stream, desCont);
-
+      using var stream = new MemoryStream(Encoding.UTF8.GetBytes(DockingLayoutString));
+      dockHost.LoadFromXml(stream, deserialize);
       return true;
     }
 

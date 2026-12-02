@@ -14,9 +14,12 @@ namespace SkyRoof.SSTV
   /// cancellation and every fault path request an ownership-aware PTT release.
   /// Integrates with the existing CAT worker; no second PTT polling thread.
   /// </summary>
-  public sealed class SstvTransmitSession : IDisposable
+  public sealed class SstvTransmitSession : ISstvTransmitSession
   {
-    private readonly Context ctx;
+    private readonly StationRuntimeState ctx;
+    private readonly Func<RadioLink> currentLink;
+    private readonly Action<bool> setPtt;
+    private readonly Action releasePtt;
     private CancellationTokenSource? stop;
     private int sending;
     private int ownPttRequested;
@@ -47,7 +50,18 @@ namespace SkyRoof.SSTV
     }
 
     public bool IsSending => Volatile.Read(ref sending) != 0;
-    public SstvTransmitSession(Context ctx) => this.ctx = ctx;
+    public SstvTransmitSession(Context ctx) : this(ctx.Runtime,
+      () => ctx.FrequencyControl.RadioLink, on => ctx.FrequencyControl.SetPtt(on),
+      () => ctx.FrequencyControl?.ReleaseApplicationPtt()) { }
+
+    public SstvTransmitSession(StationRuntimeState ctx, Func<RadioLink> currentLink,
+      Action<bool> setPtt, Action releasePtt)
+    {
+      this.ctx = ctx;
+      this.currentLink = currentLink;
+      this.setPtt = setPtt;
+      this.releasePtt = releasePtt;
+    }
 
     public void RequestStop()
     {
@@ -59,13 +73,13 @@ namespace SkyRoof.SSTV
         // Only skip it when a *previously unconfirmed* release has
         // subsequently received fresh hardware RX evidence.
         if (!RequiresPttVerification || !TryConfirmPreviousRelease())
-          ctx.FrequencyControl?.ReleaseApplicationPtt();
+          releasePtt();
       }
     }
 
     private (SstvTxGuard Guard, double LoHz) CaptureGuard(bool approved)
     {
-      RadioLink link = ctx.FrequencyControl.RadioLink;
+      RadioLink link = currentLink();
       var cat = ctx.CatControl.Tx;
       double loHz = 0;
       if (ctx.Settings.Transverter.TxCatOffsetEnabled)
@@ -164,7 +178,7 @@ namespace SkyRoof.SSTV
         // so STOP can cancel a still-pending PTT-ON request.
         Interlocked.Exchange(ref ownPttRequested, 1);
         pttRequested = true;
-        ctx.FrequencyControl.SetPtt(true);
+        setPtt(true);
         bool acknowledged = false;
         for (int attempt = 0; attempt < 20; attempt++)
         {
@@ -232,7 +246,7 @@ namespace SkyRoof.SSTV
             DateTime releaseRequestUtc = DateTime.UtcNow;
             Interlocked.Exchange(ref latestPttReleaseRequestUtcTicks,
               releaseRequestUtc.Ticks);
-            ctx.FrequencyControl.ReleaseApplicationPtt();
+            releasePtt();
             var radio = ctx.CatControl.Tx;
             for (int attempt = 0; attempt < 25; attempt++)
             {

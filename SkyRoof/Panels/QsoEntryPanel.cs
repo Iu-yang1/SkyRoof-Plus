@@ -1,4 +1,4 @@
-﻿using Serilog;
+using Serilog;
 using VE3NEA;
 using WeifenLuo.WinFormsUI.Docking;
 
@@ -29,7 +29,7 @@ namespace SkyRoof
       ApplySettings();
 
       ctx.QsoEntryPanel = this;
-      ctx.MainForm.QsoEntryMNU.Checked = true;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.QsoEntry, true);
 
       Changing = true;
       BandComboBox.DataSource = new string[] { "2m", "70cm", "23cm", "13cm" };
@@ -87,7 +87,7 @@ namespace SkyRoof
     {
       Log.Information("Closing QsoEntryPanel");
       ctx.QsoEntryPanel = null;
-      ctx.MainForm.QsoEntryMNU.Checked = false;
+      ctx.Presentation.SetPanelOpen(DesktopPanel.QsoEntry, false);
     }
 
     internal void ApplySettings()

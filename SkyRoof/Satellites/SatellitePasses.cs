@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -22,8 +22,15 @@ namespace SkyRoof
     //----------------------------------------------------------------------------------------------
     //                                 GroupSatellitePasses
     //----------------------------------------------------------------------------------------------
-    public GroupSatellitePasses(Context ctx) : base(ctx) 
+    private readonly Func<IEnumerable<SatnogsDbSatellite>> groupSatellites;
+
+    public GroupSatellitePasses(Context ctx) : this(ctx.Runtime,
+      () => ctx.SatelliteSelector.GroupSatellites, () => ctx.SatelliteSelector.SelectedSatellite) { }
+
+    public GroupSatellitePasses(StationRuntimeState state, Func<IEnumerable<SatnogsDbSatellite>> groupSatellites,
+      Func<SatnogsDbSatellite?> selected) : base(state, selected)
     {
+      this.groupSatellites = groupSatellites;
       PredictionTimeSpan = TimeSpan.FromDays(2);
     }
 
@@ -54,7 +61,7 @@ namespace SkyRoof
 
     protected override IEnumerable<SatnogsDbSatellite> ListSatellites()
     {
-        return ctx.SatelliteSelector.GroupSatellites;
+        return groupSatellites();
     }
   }
 
@@ -66,7 +73,9 @@ namespace SkyRoof
   //----------------------------------------------------------------------------------------------
   public class HamSatellitePasses : SatellitePasses
   {
-    public HamSatellitePasses(Context ctx) : base(ctx)
+    public HamSatellitePasses(Context ctx) : this(ctx.Runtime, () => ctx.SatelliteSelector.SelectedSatellite) { }
+
+    public HamSatellitePasses(StationRuntimeState state, Func<SatnogsDbSatellite?> selected) : base(state, selected)
     {
       PredictionTimeSpan = TimeSpan.FromHours(2);
     }
@@ -88,7 +97,8 @@ namespace SkyRoof
   {
     protected List<SatnogsDbSatellite> Satellites = new();
     private GroundStation GroundStation;
-    protected readonly Context ctx;
+    protected readonly StationRuntimeState ctx;
+    private readonly Func<SatnogsDbSatellite?> selectedSatellite;
     protected TimeSpan PredictionTimeSpan;
     private readonly TimeSpan HistoryTimeSpan = TimeSpan.FromMinutes(30);
     // longer than any LEO pass, so a search that starts this far back cannot begin inside a pass in progress
@@ -136,9 +146,12 @@ namespace SkyRoof
 
     public List<SatellitePass> Passes = new();
 
-    public SatellitePasses(Context ctx)
+    public SatellitePasses(Context ctx) : this(ctx.Runtime, () => ctx.SatelliteSelector.SelectedSatellite) { }
+
+    public SatellitePasses(StationRuntimeState ctx, Func<SatnogsDbSatellite?> selectedSatellite)
     {
       this.ctx = ctx;
+      this.selectedSatellite = selectedSatellite;
 
       CreateGroundStation(ctx.Settings.User.Square, ctx.Settings.User.Altitude);
     }
@@ -331,7 +344,7 @@ namespace SkyRoof
                 {
                   // Quickly skip queued obsolete selections. A burst of
                   // rapid clicks must not queue unbounded 24h Orekit scans.
-                  if (!ReferenceEquals(ctx.SatelliteSelector.SelectedSatellite, satellite) ||
+                  if (!ReferenceEquals(selectedSatellite(), satellite) ||
                       !ReferenceEquals(satellite.Tracker, tracker))
                   {
                     nextPassCache.TryRemove(tracker, out var discardedEntry);

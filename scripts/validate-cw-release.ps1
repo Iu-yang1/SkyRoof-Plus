@@ -98,7 +98,9 @@ foreach ($runtimeFile in @(
 if ($iss -notmatch 'Source:\s*\.\.\\licenses\\\*') {
   throw "Production installer no longer packages the licenses directory."
 }
-if (-not $iss.Contains('runtimes\win-x64\native\onnxruntime')) {
+# The x64 native wildcard includes ONNX and other NuGet native dependencies.
+$packagesAllNativeDlls = $iss -match '(?im)^\s*Source:\s*\.\.\\SkyRoof\\bin\\x64\\Release\\net10\.0-windows7\.0\\runtimes\\win-x64\\native\\\*\.dll\s*;\s*DestDir:\s*\{app\}\\runtimes\\win-x64\\native\s*;'
+if (-not ($packagesAllNativeDlls -or $iss.Contains('runtimes\win-x64\native\onnxruntime'))) {
   throw "Production installer is missing the DeepCW ONNX native runtime."
 }
 

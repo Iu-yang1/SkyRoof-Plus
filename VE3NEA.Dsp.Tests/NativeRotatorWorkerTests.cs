@@ -184,23 +184,38 @@ public sealed class NativeRotatorWorkerTests
     string exe=Path.Combine(root,"SkyRoof","bin","x64","Release",
       "net10.0-windows7.0","SkyRoof.exe");
     int dropFeedback=0;
+    var droppedQuery=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     await using var server=new FakeGs232Bridge(_=>
-      Volatile.Read(ref dropFeedback)==0
-        ? Encoding.ASCII.GetBytes("AZ=90 EL=30\r")
-        : Array.Empty<byte>());
-    using var proxy=new RotatorEngineSubprocess(CreateSettings(server.Port),exe);
-    for(int i=0;i<120 && !proxy.IsReady;i++)await Task.Delay(50);
-    Assert.True(proxy.IsReady);
+    {
+      if(Volatile.Read(ref dropFeedback)==0)
+        return Encoding.ASCII.GetBytes("AZ=90 EL=30\r");
+      droppedQuery.TrySetResult();
+      return Array.Empty<byte>();
+    });
+    // A ready notification alone can precede a fresh feedback observation
+    // on a busy CI runner. Wait for actual telemetry before requesting the lease.
+    var settings=CreateSettings(server.Port);
+    settings.NativeReadTimeout=3000;
+    settings.ReceiveTimeout=500;
+    using var proxy=new RotatorEngineSubprocess(settings,exe);
+    await UntilAsync(()=>proxy.IsReady && !proxy.PositionFaulted &&
+      proxy.LastSuccessfulBearingReadUtc!=DateTime.MinValue &&
+      DateTime.UtcNow-proxy.LastSuccessfulBearingReadUtc<TimeSpan.FromSeconds(1));
     using var lease=await proxy.AcquireManagementLeaseAsync();
     Assert.NotNull(lease);
     int sentStops=server.Count("S");
     Interlocked.Exchange(ref dropFeedback,1);
+    long previousVerification=proxy.LastVerificationStarted;
     var pendingVerification=proxy.VerifyPostManagementFeedbackAsync();
-    await Task.Delay(250);
+    await droppedQuery.Task.WaitAsync(TimeSpan.FromSeconds(3));
+    await UntilAsync(()=>proxy.LastVerificationStarted>previousVerification || pendingVerification.IsCompleted);
+    Assert.True(proxy.LastVerificationStarted>previousVerification, "Worker did not enter pending verification.");
+    Assert.False(pendingVerification.IsCompleted, "Verification resolved before STOP: " + proxy.GetStatusString());
+    var stopLatency=System.Diagnostics.Stopwatch.StartNew();
     proxy.StopRotation();
-    // STOP must NOT sit for four seconds behind the async C2
-    // management verification on the child's IPC reader.
     await UntilAsync(()=>server.Count("S")>sentStops);
+    Assert.True(stopLatency.Elapsed<TimeSpan.FromSeconds(3),
+      $"STOP waited behind feedback verification: {stopLatency.Elapsed}");
     Assert.False(await pendingVerification);
   }
 
@@ -335,9 +350,17 @@ public sealed class NativeRotatorWorkerTests
     await using var server=new FakeGs232Bridge();
     var settings=CreateSettings(server.Port);
     using var engine=new NativeRotatorControlEngine(settings);
-    await UntilAsync(()=>engine.IsRunning && server.Count("C2")>0);
-    await Task.Delay(1300);
-    int count=server.Count("C2");
+    await UntilAsync(()=>engine.HasLiveConnection && engine.LastReadBearing!=null);
+    long ready=System.Diagnostics.Stopwatch.GetTimestamp();
+    await UntilAsync(()=>server.C2Timestamps.Any(t=>t>=ready));
+    long first=server.C2Timestamps.First(t=>t>=ready);
+    var window=TimeSpan.FromMilliseconds(1300);
+    // Count wire arrivals within the original fixed observation window,
+    // not startup polls or continuation scheduling delays on a busy runner.
+    await UntilAsync(()=>server.C2Timestamps.Any(t=>t>=first &&
+      System.Diagnostics.Stopwatch.GetElapsedTime(first,t)>=window));
+    int count=server.C2Timestamps.Count(t=>t>=first &&
+      System.Diagnostics.Stopwatch.GetElapsedTime(first,t)<window);
     Assert.InRange(count,1,7);
     Assert.Equal(0,server.Commands.Count(x=>x.StartsWith("W",StringComparison.Ordinal)));
     Assert.NotNull(engine.LastReadBearing);
@@ -800,6 +823,7 @@ public sealed class NativeRotatorWorkerTests
     private readonly CancellationTokenSource cancel=new();
     private readonly Task worker;
     internal ConcurrentQueue<string> Commands {get;}=new();
+    internal ConcurrentQueue<long> C2Timestamps {get;}=new();
     private readonly Func<string,byte[]>? response;
     private readonly bool dropFirstMove;
     private readonly bool simulateSlowFeedback;
@@ -872,6 +896,7 @@ public sealed class NativeRotatorWorkerTests
                 }
                 if(line=="C2")
                 {
+                  C2Timestamps.Enqueue(System.Diagnostics.Stopwatch.GetTimestamp());
                   byte[] reply;
                   if(simulateSlowFeedback)
                   {

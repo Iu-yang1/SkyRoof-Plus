@@ -1,4 +1,4 @@
-﻿using System.Speech.AudioFormat;
+using System.Speech.AudioFormat;
 using System.Speech.Synthesis;
 using System.Text.RegularExpressions;
 using NAudio.CoreAudioApi;
@@ -24,7 +24,7 @@ namespace SkyRoof
     private static readonly WaveFormat AudioFormat =
       new(SAMPLING_RATE, 16, 1);
 
-    public Context? ctx;
+    public StationRuntimeState? ctx;
 
     private readonly SpeechSynthesizer Synth = new();
     public readonly InstalledVoice[] Voices;

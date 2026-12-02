@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Threading;
 using SkyRoof.SSTV;
+using SkyRoof.RemoteDesktop;
 using Serilog;
 using VE3NEA;
 using NAudio.CoreAudioApi;
@@ -21,11 +22,11 @@ namespace SkyRoof
   /// existing satellite decoder; WAV export is explicitly offline and never
   /// invokes a radio PTT/CAT API. Retains the rest of SkyRoof unchanged.
   /// </summary>
-  public sealed class SstvConsolePanel : DockContent
+  public sealed partial class SstvConsolePanel : DockContent
   {
-    private readonly Context ctx;
+    private readonly Context? ctx;
     private readonly SstvAudioReceiveSession receiveSession = new();
-    private readonly SstvTransmitSession transmitSession;
+    private readonly ISstvTransmitSession transmitSession;
     private readonly ComboBox txOutputBox = new()
     {
       DropDownStyle = ComboBoxStyle.DropDownList, Width = 245
@@ -114,6 +115,9 @@ namespace SkyRoof
     {
       Width = 110, DropDownStyle = ComboBoxStyle.DropDownList
     };
+    private readonly TextBox txIdCallInput = new() { Width = 100, MaxLength = 60 };
+    private string StationIdCallsign => string.IsNullOrWhiteSpace(txIdCallInput.Text)
+        ? myCallInput.Text.Trim() : txIdCallInput.Text.Trim();
     private readonly TextBox myCallInput = new()
     {
       Width = 116, MaxLength = 60, PlaceholderText = "己方呼号"
@@ -199,11 +203,22 @@ namespace SkyRoof
     private string? lastReceivedMode;
     private bool closed;
 
-    public SstvConsolePanel(Context ctx)
+    public SstvConsolePanel(Context ctx) : this(ctx ?? throw new ArgumentNullException(nameof(ctx)), null, "", "", "") { }
+
+    internal SstvConsolePanel(IStationClient station, string call, string grid, string satellite)
+      : this(null, station, call, grid, satellite) { }
+
+    private SstvConsolePanel(Context? ctx, IStationClient? station, string call, string grid, string satellite)
     {
-      this.ctx = ctx ?? throw new ArgumentNullException(nameof(ctx));
-      ctx.SstvConsolePanel = this;
-      transmitSession = new SstvTransmitSession(ctx);
+      this.ctx = ctx;
+      this.station = station;
+      stationGrid.Text = grid;
+      stationSatellite.Text = satellite;
+      initialCall = ctx?.Settings.User.Call ?? call;
+      if (ctx != null) ctx.SstvConsolePanel = this;
+      transmitSession = station is null
+        ? new SstvTransmitSession(ctx ?? throw new ArgumentNullException(nameof(ctx)))
+        : new RemoteSstvTransmitSession(station);
       Text = "SSTV";
       TabText = "SSTV";
       KeyPreview = true;
@@ -226,6 +241,16 @@ namespace SkyRoof
       BuildQsoTab();
       SetRxStatus("Sstv.StatusRxIdle");
       SetTxStatus("Sstv.StatusTxIdle");
+      InitializeModeChoices();
+      InitializeTextLayerControls();
+      BindTextAndPictureEvents();
+      InitializeReceiveControls();
+      InitializeTemplateAndGallery();
+    }
+
+
+    private void InitializeModeChoices()
+    {
       foreach (SstvTxModeProfile mode in SstvTxModeProfile.All)
         modeBox.Items.Add(mode);
       modeBox.DisplayMember = nameof(SstvTxModeProfile.Name);
@@ -244,7 +269,11 @@ namespace SkyRoof
             modeBox.SelectedIndex != txQuickModes.SelectedIndex)
           modeBox.SelectedIndex = txQuickModes.SelectedIndex;
       };
-      myCallInput.Text = ctx.Settings.User.Call ?? "";
+    }
+
+    private void InitializeTextLayerControls()
+    {
+      myCallInput.Text = initialCall;
       overlayText.Text = "";
       textLayerBox.Items.AddRange(new object[]
       {
@@ -282,6 +311,10 @@ namespace SkyRoof
         RefreshTxPreview();
       };
       textColorButton.Click += (_, _) => PickTextColor();
+    }
+
+    private void BindTextAndPictureEvents()
+    {
       myCallInput.TextChanged += (_, _) =>
       {
         SyncActiveCaptionText();
@@ -329,10 +362,14 @@ namespace SkyRoof
       txPicture.TabStop = true;
       txPicture.Paint += (_, e) => DrawTextSelection(e.Graphics);
       UpdateTextEditorControls();
-      rxSourceBox.Items.AddRange(new object[]
+    }
+
+    private void InitializeReceiveControls()
+    {
+      rxSourceBox.Items.AddRange(station is null ? new object[]
       {
         "声卡 AF", "RS-BA1 回环 AF", "声卡 12 kHz IF", "回环 12 kHz IF"
-      });
+      } : new object[] { "Station AF" });
       // Display source names through ComboBox.Format so selection indices,
       // the active capture session and the device list remain unchanged.
       rxSourceBox.FormattingEnabled = true;
@@ -397,6 +434,10 @@ namespace SkyRoof
       receiveSession.VisSynchronized += OnVisSynchronized;
       receiveSession.SpectrumAvailable += OnSpectrumAvailable;
       receiveSession.FskStationIdentified += OnLiveFskStationIdentified;
+    }
+
+    private void InitializeTemplateAndGallery()
+    {
       overlayText.TextChanged += (_, _) => RefreshTxPreview();
       qsoCall.TextChanged += (_, _) =>
       {
@@ -429,9 +470,9 @@ namespace SkyRoof
       ConfigureLiveLocalizedChoices();
       ReloadHistory();
       RefreshTxThumbnails();
-      ReloadQsoLog();
+      if (station is null) ReloadQsoLog();
+      else Shown += async (_, _) => await RefreshStationWorkspaceAsync();
     }
-
 
     private static string LocalizedChoice(object? value)
     {
@@ -513,7 +554,7 @@ namespace SkyRoof
       Translate(tabs);
       txSendButton.Text = UiLocalizationService.Get("Sstv.Transmit");
       txStopButton.Text = UiLocalizationService.Get("Sstv.StopTransmit");
-      rxToggleButton.Text = UiLocalizationService.Get(receiveSession.IsRunning
+      rxToggleButton.Text = UiLocalizationService.Get(receiveSession.IsRunning || stationRx is not null
         ? "Sstv.StopReceive" : "Sstv.StartReceive");
       autoVisCorrection.Text = UiLocalizationService.Get("Sstv.AutoVis");
       textColorButton.Text = UiLocalizationService.Get("Sstv.TextColor");
@@ -555,7 +596,7 @@ namespace SkyRoof
       var page = new TabPage(UiLocalizationService.Get("Sstv.TabRx"));
       var bar = Toolbar();
       bar.Controls.Add(rxSourceBox);
-      bar.Controls.Add(rxIfDemodBox);
+      if (station is null) bar.Controls.Add(rxIfDemodBox);
       bar.Controls.Add(rxDeviceBox);
       bar.Controls.Add(rxToggleButton);
       var tuning = Toolbar();
@@ -720,6 +761,7 @@ namespace SkyRoof
       Field("Sstv.FieldTemplate", templateBox);
       Buttons(Btn("Sstv.SaveTemplate", SaveUserTemplate, 88),
         Btn("Sstv.DeleteTemplate", DeleteUserTemplate, 88));
+      Buttons(ExchangeButton("Import SSTV", ImportExchange), ExchangeButton("Export SSTV", ExportExchange));
 
       Heading("Sstv.HeadingStation");
       Field("Sstv.FieldMy", myCallInput);
@@ -754,6 +796,7 @@ namespace SkyRoof
 
       Heading("Sstv.HeadingAudio");
       Field("Sstv.FieldSoundcard", txOutputBox);
+      Field("ID callsign", txIdCallInput);
       Buttons(txCwId, txFskId);
 
       // Fixed-height rows plus a fixed-width grid permit vertical scrolling
@@ -958,6 +1001,7 @@ namespace SkyRoof
         Title = "打开 SSTV 录音"
       };
       if (dialog.ShowDialog(this) != DialogResult.OK) return;
+      stationRx?.Cancel();
       receiveSession.Stop();
       rxToggleButton.Text = UiLocalizationService.Get("Sstv.StartReceive");
       var stop = new CancellationTokenSource();
@@ -1105,6 +1149,11 @@ namespace SkyRoof
       actions.Controls.Add(Btn("Sstv.SaveQso", SaveQsoRecord, 96));
       actions.Controls.Add(Btn("Sstv.ExportAdif", ExportQsoAdif, 106));
       page.Controls.Add(qsoList);
+      if (station is not null)
+      {
+        page.Controls.Add(stationQsoStatus);
+        page.Controls.Add(CreateStationQsoControls());
+      }
       page.Controls.Add(actions);
       page.Controls.Add(bar);
       tabs.TabPages.Add(page);
@@ -1112,6 +1161,7 @@ namespace SkyRoof
 
     private void ReloadQsoLog()
     {
+      if (station is not null) { _ = ReloadStationQsoAsync(); return; }
       qsoList.BeginUpdate();
       try
       {
@@ -1128,12 +1178,13 @@ namespace SkyRoof
 
     private void SaveQsoRecord()
     {
+      if (station is not null) { _ = SaveStationQsoAsync(); return; }
       try
       {
         string call = qsoCall.Text.Trim().ToUpperInvariant();
         // Logging and image review must also work before any radio is
         // connected. Prefer the actual received mode over a TX selection.
-        RadioLink link = ctx.FrequencyControl?.RadioLink ?? new RadioLink();
+        RadioLink link = ctx?.FrequencyControl?.RadioLink ?? new RadioLink();
         var selected = modeBox.SelectedItem as SstvTxModeProfile;
         var record = new SstvQsoRecord(
           DateTime.UtcNow, call, myCallInput.Text.Trim().ToUpperInvariant(),
@@ -1163,6 +1214,7 @@ namespace SkyRoof
 
     private void ExportQsoAdif()
     {
+      if (station is not null) { _ = ExportStationQsoAsync(); return; }
       using var save = new SaveFileDialog
       {
         Filter = UiLocalizationService.Get("Sstv.AdifFilter"),
@@ -1191,6 +1243,12 @@ namespace SkyRoof
     private void PopulateTxOutputDevices()
     {
       txOutputBox.Items.Clear();
+      if (station is not null)
+      {
+        txOutputBox.Items.Add(new DeviceEntry("station", "Station TX"));
+        txOutputBox.SelectedIndex = 0;
+        return;
+      }
       try
       {
         foreach (AudioDeviceEntry d in Soundcard.ListDevices(DataFlow.Render))
@@ -1263,13 +1321,15 @@ namespace SkyRoof
       bool criticalPttAlertShown = false;
       try
       {
+        if (station is not null) await RefreshStationRadioAsync(operation.Token);
+        if (closed) return;
         // Refresh macros at the actual send instant, before taking a
         // picture snapshot. STOP can also abort the entire WAV preparation.
         RefreshTxPreview();
         using var snapshot = new Bitmap(txPicture.Image!);
         SetTxStatus("Sstv.StatusPreparingImage");
         SstvIdOptions? stationId = txCwId.Checked || txFskId.Checked
-          ? new SstvIdOptions(myCallInput.Text.Trim(),
+          ? new SstvIdOptions(StationIdCallsign,
             txCwId.Checked, txFskId.Checked)
           : null;
         await Task.Run(() =>
@@ -1310,21 +1370,26 @@ namespace SkyRoof
       {
         if (ReferenceEquals(txOperationStop, operation)) txOperationStop = null;
         TryDeleteTemporaryWave(temporaryWave);
-        if (!closed)
+        CompleteTransmitUi(criticalPttAlertShown);
+      }
+    }
+
+    private void CompleteTransmitUi(bool criticalPttAlertShown)
+    {
+      if (!closed)
+      {
+        txStopButton.Enabled = false;
+        txOutputBox.Enabled = true;
+        UpdateTxAvailability();
+        // Cancellation is not a successful STOP acknowledgement. Preserve
+        // this alarm even if the cancellation catch said "stopped".
+        if (transmitSession.RequiresPttVerification)
         {
-          txStopButton.Enabled = false;
-          txOutputBox.Enabled = true;
-          UpdateTxAvailability();
-          // Cancellation is not a successful STOP acknowledgement. Preserve
-          // this alarm even if the cancellation catch said "stopped".
-          if (transmitSession.RequiresPttVerification)
-          {
-            txStatus.Text = SstvTxPolicy.PttReleaseUnconfirmedMessage;
-            if (!criticalPttAlertShown)
-              MessageBox.Show(this, SstvTxPolicy.PttReleaseUnconfirmedMessage,
-                "PTT 状态未确认", MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
-          }
+          txStatus.Text = SstvTxPolicy.PttReleaseUnconfirmedMessage;
+          if (!criticalPttAlertShown)
+            MessageBox.Show(this, SstvTxPolicy.PttReleaseUnconfirmedMessage,
+              "PTT 状态未确认", MessageBoxButtons.OK,
+              MessageBoxIcon.Error);
         }
       }
     }
@@ -1342,6 +1407,12 @@ namespace SkyRoof
     private void PopulateAudioDevices()
     {
       rxDeviceBox.Items.Clear();
+      if (station is not null)
+      {
+        rxDeviceBox.Items.Add(new DeviceEntry("station", "Station RX PCM"));
+        rxDeviceBox.SelectedIndex = 0;
+        return;
+      }
       try
       {
         bool loopback = rxSourceBox.SelectedIndex is 1 or 3;
@@ -1362,6 +1433,7 @@ namespace SkyRoof
 
     private void ToggleReceive()
     {
+      if (station is not null) { _ = ToggleStationReceiveAsync(); return; }
       if (receiveSession.IsRunning)
       {
         receiveSession.Stop();
@@ -1382,7 +1454,7 @@ namespace SkyRoof
           1 => SstvIfModulation.Ssb,
           2 => SstvIfModulation.Lsb,
           3 => SstvIfModulation.Fm,
-          _ => ctx.FrequencyControl?.RadioLink?.TxCust != null
+          _ => ctx?.FrequencyControl?.RadioLink?.TxCust != null
             ? ctx.FrequencyControl.RadioLink.DownlinkMode switch
             {
               Slicer.Mode.FM or Slicer.Mode.FM_D => SstvIfModulation.Fm,
@@ -1392,7 +1464,7 @@ namespace SkyRoof
             : SstvIfModulation.Ssb
         };
         if (rxSourceBox.SelectedIndex == 2 &&
-            ctx.IfAf?.IsRunning == true &&
+            ctx?.IfAf?.IsRunning == true &&
             string.Equals(ctx.IfAf.InputDeviceId, device.Id,
               StringComparison.Ordinal))
           receiveSession.StartShared(ctx.IfAf, ifMode);
@@ -1525,7 +1597,7 @@ namespace SkyRoof
                   {
                     Utc = DateTime.UtcNow,
                     Mode = mode,
-                    Source = "实时声卡 AF/IF",
+                    Source = station is null ? "实时声卡 AF/IF" : "Station AF",
                     OffsetHz = correctionHz,
                     Picture = Path.GetFileName(savedFile)
                   }));
@@ -1571,13 +1643,13 @@ namespace SkyRoof
           string json = System.Text.Json.JsonSerializer.Serialize(new
           {
             Utc = DateTime.UtcNow,
-            Source = "WASAPI AF/IF",
+            Source = station is null ? "WASAPI AF/IF" : "Station AF",
             Mode = evt.Mode.ToString(),
             evt.ValidRows,
             evt.Image.Width,
             evt.Image.Height,
             evt.FromVis,
-            Call = ctx.Settings.User.Call ?? ""
+            Call = initialCall
           });
           File.WriteAllText(Path.Combine(folder, name + ".json"), json);
         }
@@ -1770,7 +1842,7 @@ namespace SkyRoof
     {
       // Older templates contain only OverlayText. Missing positions/colors
       // are intentionally restored from defaults rather than guessed.
-      myCallInput.Text = selected.MyCallText ?? ctx.Settings.User.Call ?? "";
+      myCallInput.Text = selected.MyCallText ?? initialCall;
       theirCallInput.Text = selected.TheirCallText ?? "";
       overlayText.Text = selected.OverlayText;
       textLayers[0] = (selected.MyCallStyle ?? SstvTextLayer.MyCallDefault).Normalized();
@@ -2125,15 +2197,15 @@ namespace SkyRoof
       }
       // Picture editing and offline WAV export work even when the radio
       // widget has not yet been initialized or no satellite is selected.
-      RadioLink radio = ctx.FrequencyControl?.RadioLink ?? new RadioLink();
+      RadioLink radio = ctx?.FrequencyControl?.RadioLink ?? new RadioLink();
       var macros = new SstvMacroContext(
-        myCallInput.Text.Trim().ToUpperInvariant(), ctx.Settings.User.Square ?? "",
+        myCallInput.Text.Trim().ToUpperInvariant(), ctx?.Settings.User.Square ?? stationGrid.Text.Trim(),
         (string.IsNullOrWhiteSpace(theirCallInput.Text)
           ? qsoCall.Text : theirCallInput.Text).Trim().ToUpperInvariant(),
-        radio.IsTerrestrial ? "" : radio.Sat?.name ?? "",
+        station is not null ? stationSatellite.Text.Trim() : radio.IsTerrestrial ? "" : radio.Sat?.name ?? "",
         (modeBox.SelectedItem as SstvTxModeProfile)?.Name ?? "SSTV",
-        radio.IsTerrestrial ? 0 : radio.CorrectedUplinkFrequency,
-        radio.CorrectedDownlinkFrequency,
+        station is not null ? stationRadio?.TxFrequencyHz ?? 0 : radio.IsTerrestrial ? 0 : radio.CorrectedUplinkFrequency,
+        station is not null ? stationRadio?.RxFrequencyHz ?? 0 : radio.CorrectedDownlinkFrequency,
         DateTime.UtcNow)
       {
         RstSent = txRstSent.Text,
@@ -2198,7 +2270,7 @@ namespace SkyRoof
       try
       {
         SstvIdOptions? stationId = txCwId.Checked || txFskId.Checked
-          ? new SstvIdOptions(myCallInput.Text.Trim(),
+          ? new SstvIdOptions(StationIdCallsign,
             txCwId.Checked, txFskId.Checked)
           : null;
         await Task.Run(() => SstvRgbWaveExporter.Export(
@@ -2436,6 +2508,8 @@ namespace SkyRoof
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
       closed = true;
+      stationLifetime.Cancel();
+      stationRx?.Cancel();
       StopTransmit();
       transmitSession.Dispose();
       replayStop?.Cancel();
@@ -2444,7 +2518,8 @@ namespace SkyRoof
       receiveSession.SpectrumAvailable -= OnSpectrumAvailable;
       receiveSession.FskStationIdentified -= OnLiveFskStationIdentified;
       receiveSession.Dispose();
-      if (ctx.SstvConsolePanel == this) ctx.SstvConsolePanel = null;
+      if (ctx is not null && ctx.SstvConsolePanel == this) ctx.SstvConsolePanel = null;
+      stationLifetime.Dispose();
       var oldRx = rxPicture.Image;
       rxPicture.Image = null;
       oldRx?.Dispose();
