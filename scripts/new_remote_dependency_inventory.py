@@ -1,4 +1,5 @@
 """Record actual package metadata and upstream notices for Remote distributions."""
+
 import argparse
 import json
 import os
@@ -11,8 +12,12 @@ import xml.etree.ElementTree as ET
 def notices(source, target, package_id, license_file=None):
     if not source.is_dir():
         return []
-    files = [p for p in source.iterdir() if p.is_file() and
-             re.match(r"^(license|licence|copying|notice|thirdpartynotices)", p.name, re.I)]
+    files = [
+        p
+        for p in source.iterdir()
+        if p.is_file()
+        and re.match(r"^(license|licence|copying|notice|thirdpartynotices)", p.name, re.I)
+    ]
     if license_file:
         candidate = (source / license_file).resolve()
         if candidate.is_relative_to(source.resolve()) and candidate.is_file():
@@ -67,9 +72,14 @@ def npm_inventory(web, target):
             continue
         package = json.loads(manifest.read_text(encoding="utf-8"))
         key = package["name"] + "/" + package["version"]
-        rows.append({"package": key, "license": package.get("license"),
-                     "source": package.get("repository"),
-                     "notices": notices(source, target, "npm-" + key)})
+        rows.append(
+            {
+                "package": key,
+                "license": package.get("license"),
+                "source": package.get("repository"),
+                "notices": notices(source, target, "npm-" + key),
+            }
+        )
     return rows
 
 
@@ -81,15 +91,25 @@ def main():
     target = args.package / "licenses" / "runtime"
     target.mkdir(parents=True, exist_ok=True)
     cache = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget" / "packages"))
-    document = {"schema": 1, "scope": "published managed package references and production npm dependencies",
-                "nuget": nuget_inventory(args.package, cache, target),
-                "npm": npm_inventory(args.web, target)}
+    document = {
+        "schema": 1,
+        "scope": "published managed package references and production npm dependencies",
+        "nuget": nuget_inventory(args.package, cache, target),
+        "npm": npm_inventory(args.web, target),
+    }
     if not document["nuget"] or not document["npm"]:
         raise ValueError("Runtime dependency inventory is empty")
-    (target / "inventory.json").write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    missing = [r["package"] for r in document["nuget"] + document["npm"]
-               if not r.get("license") and not r.get("licenseUrl") and not r.get("notices")]
-    print(f"Inventoried {len(document['nuget'])} NuGet and {len(document['npm'])} npm package records.")
+    (target / "inventory.json").write_text(
+        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    missing = [
+        r["package"]
+        for r in document["nuget"] + document["npm"]
+        if not r.get("license") and not r.get("licenseUrl") and not r.get("notices")
+    ]
+    print(
+        f"Inventoried {len(document['nuget'])} NuGet and {len(document['npm'])} npm package records."
+    )
     if missing:
         print("Review missing license metadata: " + ", ".join(missing))
 
