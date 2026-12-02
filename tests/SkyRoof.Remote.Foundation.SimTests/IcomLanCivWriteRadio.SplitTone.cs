@@ -30,7 +30,7 @@ internal sealed partial class IcomLanCivWriteRadio
         await ReadPairAsync(selected, identical, token);
     }
 
-    private async Task SplitToneCaseAsync(byte rx, bool identical, bool enabled, bool reject, CancellationToken token)
+    private async Task SplitToneCaseAsync(byte rx, bool identical, bool enabled, bool reject, CancellationToken token, bool failRestore = false)
     {
         await SplitPrefixAsync(rx, identical, token);
         if (!identical)
@@ -52,7 +52,8 @@ internal sealed partial class IcomLanCivWriteRadio
             await ExchangeAsync([0x16, 0x42, expected], [0xFB], token);
             await ExchangeAsync([0x16, 0x42], [0x16, 0x42, expected], token);
         }
-        await SplitSelectionAsync(rx, identical, token);
+        if (failRestore) await ExchangeAsync([7, rx], [0xFA], token);
+        else await SplitSelectionAsync(rx, identical, token);
     }
 
     private async Task RunSplitToneCasesAsync(CancellationToken token)
@@ -64,5 +65,12 @@ internal sealed partial class IcomLanCivWriteRadio
         // an explicit operator-supplied RX VFO identity.
         await SplitPrefixAsync(1, true, token);
         await SplitToneCaseAsync(1, true, true, false, token);
+        await SplitToneCaseAsync(0, false, true, false, token, failRestore: true);
+        await ExchangeAsync([0x1C, 0], [0x1C, 0, 0], token);
+        await ExchangeAsync([0x16, 0x5A], [0x16, 0x5A, 0], token);
+        await ExchangeAsync([7, 0xD0], [0xFB], token);
+        await ExchangeAsync([0x0F], [0x0F, 1], token);
+        await ReadPairAsync(1, false, token);
+        await SplitSelectionAsync(0, false, token);
     }
 }
