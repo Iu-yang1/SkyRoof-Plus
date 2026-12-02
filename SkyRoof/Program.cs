@@ -68,6 +68,22 @@ namespace SkyRoof
             Application.Run(new RemoteDesktop.StationIpcForm(profile.StationPipe, profile.EffectiveWebOrigin));
           else if (profile.Mode == RemoteDesktop.DesktopStationMode.RemoteClient)
             RemoteDesktop.RemoteStationLogin.Run(profile);
+          else if (profile.Mode == RemoteDesktop.DesktopStationMode.StandaloneIpc)
+          {
+            try
+            {
+              using var runtime = RemoteDesktop.StandaloneStationProcess.Start(profile);
+              using var workspace = new RemoteDesktop.StationIpcForm(new RemoteDesktop.StationIpcClient(profile.StationPipe),
+                "Standalone · " + profile.StationId, null, false);
+              Application.Run(workspace);
+            }
+            catch (Exception error)
+            {
+              Log.Error(error, "Unified local Station startup failed");
+              using var recovery = new RemoteDesktop.DesktopStationSettingsDialog(false, error.Message);
+              recovery.ShowDialog();
+            }
+          }
           else
             Application.Run(new MainForm());
         }
