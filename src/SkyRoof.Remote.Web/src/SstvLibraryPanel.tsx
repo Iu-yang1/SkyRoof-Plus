@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { exportSstvExchange, importSstvExchange } from './sstvExchange';
 import { deleteSstvLibrary, listSstvLibrary, saveSstvLibrary, type LibraryEntry, type SstvTemplate } from './sstvLibrary';
 
 type Props = {
@@ -29,6 +30,22 @@ export function SstvLibraryPanel({ image, template, onPicture, onTemplate }: Pro
     } catch (error) { setStatus(String(error)); }
     finally { setBusy(false); }
   }
+  async function transfer(file?: File) {
+    setBusy(true);
+    try {
+      if (file) {
+        const draft = await importSstvExchange(file);
+        if (draft.template) onTemplate(draft.template);
+        if (draft.picture) onPicture(draft.picture);
+        setName(draft.name);
+        setStatus('Imported into editor. Save to library if desired.');
+      } else {
+        await exportSstvExchange(name.trim() || 'SSTV', image, template);
+        setStatus('Portable SSTV exchange exported.');
+      }
+    } catch (error) { setStatus(String(error)); }
+    finally { setBusy(false); }
+  }
   function load() {
     if (!selected) return;
     if (selected.kind === 'picture') onPicture(selected.file);
@@ -51,6 +68,9 @@ export function SstvLibraryPanel({ image, template, onPicture, onTemplate }: Pro
     <button type="button" disabled={busy || !selected} onClick={() => {
       if (selected) void change(() => deleteSstvLibrary(selected.id));
     }}>DELETE ENTRY</button>
+    <button type="button" disabled={busy || !template.modeName} onClick={() => void transfer()}>EXPORT SSTV EXCHANGE</button>
+    <label>Import SSTV exchange<input type="file" accept=".json,.sstv.json,application/json" disabled={busy}
+      onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void transfer(file); }} /></label>
     <p role="status">{status}</p>
   </details>;
 }
