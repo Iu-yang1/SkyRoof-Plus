@@ -7,7 +7,7 @@ internal sealed class RemoteRadioParametersDialog : Form
     private readonly IStationClient client;
     private readonly CancellationTokenSource stop = new();
     private readonly CheckBox sub = new() { Text = "SUB", AutoSize = true };
-    private readonly ComboBox parameter = new() { Width = 130, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox parameter = new() { Width = 130, DropDownStyle = ComboBoxStyle.DropDown };
     private readonly ComboBox value = new() { Width = 190, DropDownStyle = ComboBoxStyle.DropDown };
     private readonly NumericUpDown range = new() { Minimum = 1, Maximum = 3, Width = 50 };
     private readonly NumericUpDown edge = new() { Minimum = 1, Maximum = 4, Width = 50 };
@@ -18,17 +18,17 @@ internal sealed class RemoteRadioParametersDialog : Form
     internal RemoteRadioParametersDialog(IStationClient client)
     {
         this.client = client;
-        Text = "Station radio parameters · IC-9700";
+        Text = "Station radio parameters · Icom / Hamlib";
         ClientSize = new Size(600, 250);
         var row = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), AutoScroll = true };
-        parameter.Items.AddRange(["RF_GAIN", "SELECT", "MODE", "SPAN", "EDGE", "REF", "SPEED", "TX", "CENTER", "VBW", "MARKER", "FIXED_EDGE"]);
+        parameter.Items.AddRange(["HAMLIB_LEVEL:READABLE", "HAMLIB_LEVEL:WRITABLE", "HAMLIB_FUNC:READABLE", "HAMLIB_FUNC:WRITABLE", "HAMLIB_PARM:READABLE", "HAMLIB_PARM:WRITABLE", "HAMLIB_LEVEL:RFPOWER", "HAMLIB_LEVEL:AGC", "HAMLIB_FUNC:NB", "RF_GAIN", "SELECT", "MODE", "SPAN", "EDGE", "REF", "SPEED", "TX", "CENTER", "VBW", "MARKER", "FIXED_EDGE"]);
         row.Controls.AddRange([sub, parameter, value, new Label { Text = "Range", AutoSize = true }, range,
             new Label { Text = "Edge", AutoSize = true }, edge, read, write,
-            new Label { Text = "SPAN in Hz; REF in dB; RF_GAIN 0–255; FIXED_EDGE: lower upper Hz", AutoSize = true }]);
+            new Label { Text = "Hamlib: read capability list, then enter HAMLIB_LEVEL:token, HAMLIB_FUNC:token or HAMLIB_PARM:token. Icom RF_GAIN 0–255; SPAN Hz; REF dB.", AutoSize = true }]);
         Controls.Add(row);
         Controls.Add(status);
         parameter.SelectedIndexChanged += (_, _) => UpdateChoices();
-        parameter.SelectedIndex = 0;
+        parameter.SelectedItem = "RF_GAIN";
         read.Click += async (_, _) => await AccessAsync(false);
         write.Click += async (_, _) => await AccessAsync(true);
         FormClosing += (_, _) => stop.Cancel();
