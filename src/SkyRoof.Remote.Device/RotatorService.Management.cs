@@ -8,6 +8,8 @@ namespace SkyRoof.Remote.Device;
 
 public sealed partial class RotatorService
 {
+    private bool managementReviewRequired;
+
     public override async Task<Rc3040sManagementReply> ManageRc3040s(Rc3040sManagementRequest request, ServerCallContext context)
     {
         if (_native is not { } motor || _nativeHost is not { } host)
@@ -38,19 +40,27 @@ public sealed partial class RotatorService
         if (request.Operation == "calibration-sample")
             return CalibrationSample(request, feedback);
         if (request.Operation == "read")
-            return ProjectManagement(await Rc3040sManagementService.ReadAsync(host, true, token), feedback);
+        {
+            var snapshot = await Rc3040sManagementService.ReadAsync(host, true, token);
+            if (snapshot.Firmware is not null && snapshot.DeviceIdSuffix is not null &&
+                snapshot.AzRaw.HasValue && snapshot.ElRaw.HasValue)
+                managementReviewRequired = false;
+            return ProjectManagement(snapshot, feedback);
+        }
         if (request.Operation is not ("speed-az" or "speed-el" or "restart"))
             throw new ArgumentException("Unknown RC-3040S management operation.");
         if (string.IsNullOrWhiteSpace(request.ExpectedFirmware) || string.IsNullOrWhiteSpace(request.ExpectedIdSuffix))
             throw new ArgumentException("Read the connected controller identity before writing.");
         if (request.Operation == "restart")
         {
+            managementReviewRequired = true;
             await Rc3040sManagementService.RestartAsync(host, request.ExpectedFirmware, request.ExpectedIdSuffix, token);
             return new() { Outcome = "restart-sent", CommandAttempted = true,
                 Detail = "RESET sent; controller restart and physical position not yet verified." };
         }
         var result = await Rc3040sManagementService.SaveSpeedAsync(host, request.Operation == "speed-az",
-            request.SpeedRaw, token, expectedFirmware: request.ExpectedFirmware, expectedIdSuffix: request.ExpectedIdSuffix);
+            request.SpeedRaw, token, onCommandAttempt: () => managementReviewRequired = true,
+            expectedFirmware: request.ExpectedFirmware, expectedIdSuffix: request.ExpectedIdSuffix);
         var receipt = ProjectManagement(result.After ?? result.Before, feedback);
         receipt.Outcome = result.Outcome.ToString();
         receipt.Detail = result.Detail;
@@ -58,6 +68,9 @@ public sealed partial class RotatorService
         if (result.CommandAttempted)
         {
             receipt.MotorFeedback = await StopAndReadMotorAsync(motor, token);
+            if (result.Outcome is Rc3040sManagementService.SpeedWriteOutcome.Applied or
+                Rc3040sManagementService.SpeedWriteOutcome.Unchanged)
+                managementReviewRequired = false;
         }
         return receipt;
     }
