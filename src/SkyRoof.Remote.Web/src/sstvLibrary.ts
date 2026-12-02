@@ -1,7 +1,7 @@
 import type { Caption } from './SstvImageCanvas';
 
 export type SstvTemplate = {
-  modeName: string; layers: Caption[]; call: string; cw: boolean; fsk: boolean;
+  modeName: string; layers: Caption[]; call: string; cw: boolean; fsk: boolean; style?: string;
 };
 type LibraryValue = { kind: 'picture'; name: string; file: File } |
   { kind: 'template'; name: string; template: SstvTemplate };
