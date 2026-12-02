@@ -2,6 +2,9 @@ import { useContext, useRef, useState, useEffect } from 'react';
 import { DeviceHubContext, WorkspaceActiveContext } from './host';
 
 const choices: Record<string, string[]> = {
+  'HAMLIB_LEVEL:READABLE': [], 'HAMLIB_LEVEL:WRITABLE': [], 'HAMLIB_FUNC:READABLE': [], 'HAMLIB_FUNC:WRITABLE': [],
+  'HAMLIB_PARM:READABLE': [], 'HAMLIB_PARM:WRITABLE': [], 'HAMLIB_LEVEL:RFPOWER': [], 'HAMLIB_LEVEL:AGC': [],
+  'HAMLIB_FUNC:NB': [],
   RF_GAIN: [], SELECT: ['MAIN', 'SUB'], MODE: ['CENTER', 'FIXED', 'SCROLL-C', 'SCROLL-F'],
   SPAN: ['2500', '5000', '10000', '25000', '50000', '100000', '250000', '500000'],
   EDGE: ['1', '2', '3', '4'], REF: [], SPEED: ['FAST', 'MID', 'SLOW'],
@@ -45,11 +48,11 @@ export function RadioParameterControls() {
   }
   const locked = busy || !hub || !active;
   return <details className="radio-parameters">
-    <summary>RADIO PARAMETERS · IC-9700</summary>
+    <summary>RADIO PARAMETERS · ICOM / HAMLIB</summary>
     <fieldset disabled={locked}>
-      <label>Radio parameter<select value={parameter} onChange={e => {
+      <label>Radio parameter<input list="radio-parameter-choices" value={parameter} onChange={e => {
         setParameter(e.target.value); clearReadback();
-      }}>{Object.keys(choices).map(key => <option key={key}>{key}</option>)}</select></label>
+      }} /><datalist id="radio-parameter-choices">{Object.keys(choices).map(key => <option key={key} value={key} />)}</datalist></label>
       <label>Receiver<select value={sub ? 'SUB' : 'MAIN'} onChange={e => {
         setSub(e.target.value === 'SUB'); clearReadback();
       }}><option>MAIN</option><option>SUB</option></select></label>
@@ -61,9 +64,9 @@ export function RadioParameterControls() {
           {[1,2,3,4].map(n => <option key={n}>{n}</option>)}
         </select></label>
       </>}
-      <label>Parameter value{choices[parameter].length ?
+      <label>Parameter value{(choices[parameter]?.length ?? 0) > 0 ?
         <select value={value} onChange={e => setValue(e.target.value)}>
-          <option value="">Select…</option>{choices[parameter].map(v => <option key={v}>{v}</option>)}
+          <option value="">Select…</option>{(choices[parameter] ?? []).map(v => <option key={v}>{v}</option>)}
         </select> : <input value={value} onChange={e => setValue(e.target.value)}
           placeholder={parameter === 'FIXED_EDGE' ? 'lower upper Hz' : parameter === 'REF' ? '-20…20 dB' : '0…255'} />}
       </label>
@@ -73,6 +76,6 @@ export function RadioParameterControls() {
       </div>
     </fieldset>
     <small role="status">{status}</small>
-    <small>Scope span in Hz; REF in 0.5 dB steps. SkyCAT RF gain addresses the currently selected receiver; explicit SUB gain uses native LAN. Writes require Operator or Administrator.</small>
+    <small>Scope span in Hz; REF in 0.5 dB steps. Hamlib: read supported tokens, then enter HAMLIB_LEVEL:token, HAMLIB_FUNC:token or HAMLIB_PARM:token. SkyCAT RF gain addresses the selected receiver. Writes require Operator or Administrator.</small>
   </details>;
 }
