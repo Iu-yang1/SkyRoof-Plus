@@ -36,6 +36,7 @@ namespace SkyRoof
         region3D.IsEmpty ? regionWaterfall : Rectangle.Union(region3D, regionWaterfall.IsEmpty ? region3D : regionWaterfall));
 
     internal long PresentCount => presenter?.PresentCount ?? 0;
+    internal IcomScopePresentedFrame? LastPresented => presenter?.LastPresented;
     internal IcomScopeGpuPerf Perf => presenter?.Perf ?? IcomScopeGpuPerf.Empty;
     internal string Renderer => presenter?.Renderer ?? "starting";
 

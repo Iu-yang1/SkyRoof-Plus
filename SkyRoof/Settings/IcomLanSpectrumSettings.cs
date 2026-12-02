@@ -288,7 +288,7 @@ namespace SkyRoof
     public float SurfacePanY { get; set; }
 
     internal IcomScope3DCamera Camera => new IcomScope3DCamera(SurfaceAzimuth, SurfaceElevation,
-      SurfaceHeight, SurfaceZoom, SurfacePanX, SurfacePanY, SurfaceStyle).Normalize();
+      SurfaceHeight, SurfaceZoom, new System.Numerics.Vector2(SurfacePanX, SurfacePanY), SurfaceStyle).Normalize();
 
     internal void StoreCamera(IcomScope3DCamera value)
     {
@@ -296,8 +296,8 @@ namespace SkyRoof
       SurfaceElevation = value.Elevation;
       SurfaceHeight = value.Height;
       SurfaceZoom = value.Zoom;
-      SurfacePanX = value.PanX;
-      SurfacePanY = value.PanY;
+      SurfacePanX = value.Pan.X;
+      SurfacePanY = value.Pan.Y;
       SurfaceStyle = value.Style;
     }
 

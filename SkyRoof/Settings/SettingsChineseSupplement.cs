@@ -14,6 +14,11 @@ namespace SkyRoof
   {
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
     {
+      ["Spectrum display mode"] = "频谱显示模式",
+      ["3D azimuth"] = "三维观察方位角",
+      ["3D elevation"] = "三维观察俯角",
+      ["3D height"] = "三维纵向比例",
+      ["3D surface style"] = "三维曲面样式",
       ["12 kHz IF → AF / WSJT-X"] = "12 kHz 中频解调为音频 / WSJT-X",
       ["Telemetry RX Input"] = "遥测接收输入",
       ["Save Decoded BIN + LOG"] = "保存遥测 BIN + LOG",
@@ -177,6 +182,13 @@ namespace SkyRoof
 
     private static readonly Dictionary<string, string> Enums = new(StringComparer.Ordinal)
     {
+      ["IcomScopeDisplayMode.Classic"] = "二维",
+      ["IcomScopeDisplayMode.Surface3D"] = "三维",
+      ["IcomScopeDisplayMode.Hybrid"] = "二维＋三维",
+      ["IcomScopeDisplayMode.Triple"] = "三视图",
+      ["IcomScopeSurfaceStyle.Solid"] = "实体曲面",
+      ["IcomScopeSurfaceStyle.Wireframe"] = "网格",
+      ["IcomScopeSurfaceStyle.Ridges"] = "线框瀑布",
       ["AudioChannelChoice.Mix"] = "混合左右声道",
       ["AudioChannelChoice.Left"] = "左声道",
       ["AudioChannelChoice.Right"] = "右声道",

@@ -47,7 +47,7 @@ public sealed class IcomScope3DTests
         var projected = camera.Project(0.5f, 0.5f, 70, 1.5f);
         var point = new Point((int)Math.Round((projected.X + 1) * rect.Width / 2),
           (int)Math.Round((1 - projected.Y) * rect.Height / 2));
-        Assert.True(IcomScope3DProjection.TryPick(ring.Snapshot(), camera, rect, point, 0, 1, out var hit));
+        Assert.True(IcomScope3DProjection.TryPick(ring.Snapshot(), camera, rect, point, (0, 1), out var hit));
         Assert.InRange(hit.Fraction, 0.499f, 0.501f);
         Assert.InRange(hit.Age, 0.498f, 0.502f);
         Assert.Equal(70, hit.Level, 2);
@@ -62,7 +62,22 @@ public sealed class IcomScope3DTests
         var snapshot = ring.Snapshot();
         Assert.Equal(DateTime.UnixEpoch, snapshot.Rows[snapshot.Head].CapturedUtc);
         Assert.False(IcomScope3DProjection.TryPick(snapshot, IcomScope3DCamera.Default,
-          new Rectangle(0, 0, 500, 400), new Point(250, 200), 0, 1, out _));
+          new Rectangle(0, 0, 500, 400), new Point(250, 200), (0, 1), out _));
+    }
+
+    [Fact]
+    public void TimelineUsesActualUtcAndDoesNotConnectAcrossOutage()
+    {
+        var ring = new IcomScopeWaterfallRing();
+        ring.Resize(40);
+        var data = new byte[475];
+        ring.Append(data, 0, DateTime.UnixEpoch);
+        ring.Append(data, 0, DateTime.UnixEpoch.AddSeconds(2));
+        ring.Append(data, 0, DateTime.UnixEpoch.AddSeconds(2.04));
+        var timeline = IcomScope3DHistoryTimeline.Build(ring.Snapshot());
+        Assert.True(timeline.ConnectToOlder[0]);
+        Assert.False(timeline.ConnectToOlder[1]);
+        Assert.InRange(timeline.Ages[2] * timeline.Seconds, 2.039, 2.041);
     }
 
     [Fact]

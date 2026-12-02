@@ -505,6 +505,22 @@ namespace SkyRoof
       }
     }
 
+    private void Add3DMoreControls(ToolStripItemCollection items)
+    {
+      var camera = new ToolStripMenuItem(SettingsLanguage.Text("三维频谱", "3D spectrum"));
+      IcomScope3DMenu.Populate(camera.DropDownItems, SpectrumView.Camera3D,
+        value => SpectrumView.SetCamera3D(value, true));
+      items.Add(camera);
+      items.Add(SettingsLanguage.Text("IC-9700 配色", "IC-9700 palette"), null, (_, _) =>
+      {
+        var preference = ctx.Settings.IcomLanSpectrum;
+        preference.WaterfallPalette = IcomScopeWaterfallPalette.Icom;
+        SpectrumView.SetWaterfallDisplay(preference.WaterfallBrightness, preference.WaterfallContrast,
+          preference.WaterfallPalette);
+        ctx.Settings.SaveToFile();
+      });
+    }
+
     private void ShowMoreScopeControlsMenu()
     {
       if (IsDisposed || Disposing || MoreScopeControlsBtn.IsDisposed ||
@@ -519,18 +535,7 @@ namespace SkyRoof
         ToolStripMenuItem settings = new("Spectrum settings…");
         settings.Click += (_, _) => SettingsBtn.PerformClick();
         menu.Items.Add(settings);
-        var camera = new ToolStripMenuItem(SettingsLanguage.Text("三维频谱", "3D spectrum"));
-        IcomScope3DMenu.Populate(camera.DropDownItems, SpectrumView.Camera3D,
-          value => SpectrumView.SetCamera3D(value, true));
-        menu.Items.Add(camera);
-        menu.Items.Add(SettingsLanguage.Text("IC-9700 配色", "IC-9700 palette"), null, (_, _) =>
-        {
-          var preference = ctx.Settings.IcomLanSpectrum;
-          preference.WaterfallPalette = IcomScopeWaterfallPalette.Icom;
-          SpectrumView.SetWaterfallDisplay(preference.WaterfallBrightness, preference.WaterfallContrast,
-            preference.WaterfallPalette);
-          ctx.Settings.SaveToFile();
-        });
+        Add3DMoreControls(menu.Items);
         if (!ReadbackBtn.Visible)
         {
           var readback = menu.Items.Add("Read back from IC-9700", null,

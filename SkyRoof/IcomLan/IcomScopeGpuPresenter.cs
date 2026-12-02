@@ -6,6 +6,7 @@ using SharpGL.Version;
 namespace SkyRoof
 {
   internal sealed record IcomScopeGpuViewport(int Width, int Height, IcomScopeGpuScene? Scene);
+  internal sealed record IcomScopePresentedFrame(IcomScopeRenderSnapshot Frame, IcomScopeGpuViewport Viewport);
 
   internal sealed record IcomScopeGpuPerf(long FreshCount, double FreshFps, IcomScopePaintMetrics.Summary Timing)
   {
@@ -22,6 +23,8 @@ namespace SkyRoof
     private readonly AutoResetEvent wake = new(false);
     private readonly Thread thread;
     private IcomScopeRenderSnapshot? latest;
+    private IcomScopePresentedFrame? lastPresented;
+    internal IcomScopePresentedFrame? LastPresented => Volatile.Read(ref lastPresented);
     private IcomScopeGpuViewport viewport = new(0, 0, null);
     private bool stopped, started;
     private int minimumGeneration;
@@ -142,6 +145,7 @@ namespace SkyRoof
             gl.ClearColor(0.02f, 0.03f, 0.055f, 1f);
             gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
             SwapCurrentBuffers(context, dc);
+            Volatile.Write(ref lastPresented, null);
             continue;
           }
           long startTick = Stopwatch.GetTimestamp();
@@ -149,6 +153,7 @@ namespace SkyRoof
           animate = !size.Scene.Held && size.Scene.Waterfall.Height > 1 && lag > 0;
           drawing.Draw(frame, size, lag);
           SwapCurrentBuffers(context, dc);
+          Volatile.Write(ref lastPresented, new IcomScopePresentedFrame(frame, size));
           Interlocked.Increment(ref presentCount);
           RecordPresent(frame, startTick, lag);
           if (ready) continue;

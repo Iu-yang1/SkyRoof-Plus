@@ -12,6 +12,8 @@ namespace SkyRoof
     private readonly ShaderProgram shader = new();
     private readonly VertexBufferArray vao = new();
     private readonly Dictionary<string, int> locations = new();
+    private readonly uint[] timingTexture = new uint[1];
+    private IcomScopeWaterfallRow[]? timedRows;
 
     internal IcomScopeGpuSurface3DRenderer(OpenGL gl)
     {
@@ -22,12 +24,18 @@ namespace SkyRoof
       shader.Create(gl, VertexShader, FragmentShader, null);
       shader.AssertValid(gl);
       shader.Bind(gl);
-      foreach (string name in new[] { "uRaw", "uMeta", "uColors", "uRows", "uHead", "uRange",
+      foreach (string name in new[] { "uRaw", "uMeta", "uColors", "uTime", "uRows", "uHead", "uRange",
         "uRotation", "uCamera", "uScale", "uStyle", "uGrid" })
         locations[name] = shader.GetUniformLocation(gl, name);
       gl.Uniform1(locations["uRaw"], 0);
       gl.Uniform1(locations["uMeta"], 1);
       gl.Uniform1(locations["uColors"], 2);
+      gl.Uniform1(locations["uTime"], 3);
+      gl.GenTextures(1, timingTexture);
+      gl.ActiveTexture(OpenGL.GL_TEXTURE0 + 3);
+      gl.BindTexture(OpenGL.GL_TEXTURE_2D, timingTexture[0]);
+      gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_NEAREST);
+      gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_NEAREST);
       vao.Create(gl);
       shader.Unbind(gl);
     }
@@ -36,6 +44,7 @@ namespace SkyRoof
       IcomScopeGpuPlotState state, IcomScope3DCamera camera)
     {
       if (rect.Width < 2 || rect.Height < 2 || history.Head < 0 || history.Rows.Length < 2) return;
+      UploadTiming(history);
       var r = camera.Rotation;
       float aspect = rect.Width / (float)rect.Height;
       gl.Viewport(rect.X, height - rect.Bottom, rect.Width, rect.Height);
@@ -50,7 +59,7 @@ namespace SkyRoof
         gl.Uniform1(locations["uHead"], history.Head);
         gl.Uniform2(locations["uRange"], state.Start, state.End);
         gl.Uniform4(locations["uRotation"], r.X, r.Y, r.Z, r.W);
-        gl.Uniform4(locations["uCamera"], camera.Zoom, camera.Height, camera.PanX, camera.PanY);
+        gl.Uniform4(locations["uCamera"], camera.Zoom, camera.Height, camera.Pan.X, camera.Pan.Y);
         gl.Uniform2(locations["uScale"], Math.Min(0.76f, 1.5f / aspect), Math.Min(0.9f, 0.76f * aspect));
         gl.Uniform1(locations["uStyle"], (int)camera.Style);
         gl.Uniform1(locations["uGrid"], 1);
@@ -74,20 +83,38 @@ namespace SkyRoof
       }
     }
 
+    private void UploadTiming(IcomScopeWaterfallSnapshot history)
+    {
+      gl.ActiveTexture(OpenGL.GL_TEXTURE0 + 3);
+      gl.BindTexture(OpenGL.GL_TEXTURE_2D, timingTexture[0]);
+      if (ReferenceEquals(timedRows, history.Rows)) return;
+      var timing = IcomScope3DHistoryTimeline.Build(history);
+      var values = new int[history.Rows.Length * 2];
+      for (int i = 0; i < history.Rows.Length; i++)
+      {
+        values[2 * i] = BitConverter.SingleToInt32Bits(timing.Ages[i]);
+        values[2 * i + 1] = BitConverter.SingleToInt32Bits(timing.ConnectToOlder[i] ? 1f : 0f);
+      }
+      gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8230, history.Rows.Length, 1, 0,
+        0x8227, OpenGL.GL_FLOAT, values);
+      timedRows = history.Rows;
+    }
+
     public void Dispose()
     {
+      gl.DeleteTextures(1, timingTexture);
       vao.Delete(gl);
       shader.Delete(gl);
     }
 
     private const string VertexShader = """
       #version 330 core
-      uniform sampler2D uRaw,uMeta,uColors;
+      uniform sampler2D uRaw,uMeta,uColors,uTime;
       uniform int uRows,uHead,uStyle,uGrid;
       uniform vec2 uRange,uScale;
       uniform vec4 uRotation,uCamera;
       out vec3 vColor;
-      out float vValid;
+      flat out int vValid;
       out vec3 vPosition;
       vec3 project(vec3 p) {
         float across=uRotation.x*p.x-uRotation.y*p.y;
@@ -95,6 +122,11 @@ namespace SkyRoof
         return vec3(across*uScale.x*uCamera.x+uCamera.z,
           (uRotation.z*p.z+uRotation.w*away)*uScale.y*uCamera.x+uCamera.w,
           (uRotation.z*away-uRotation.w*p.z)*0.4);
+      }
+      bool validAt(int row,int column) {
+        vec4 meta=texelFetch(uMeta,ivec2(0,(uHead+row)%uRows),0);
+        float source=mix(uRange.x,uRange.y,float(column)/474.0)*474.0-meta.x;
+        return meta.z>meta.y && source>=meta.y && source<=meta.z-1.0;
       }
       void main() {
         int id=gl_VertexID;
@@ -105,25 +137,31 @@ namespace SkyRoof
           if(line<11) { x=float(line)/10.0; age=end; }
           else { x=end; age=float(line-11)/10.0; }
           vPosition=vec3(x*2.0-1.0,(age-0.5)*1.35,-0.304);
-          vColor=vec3(0.19,0.29,0.39); vValid=1.0;
+          vColor=vec3(0.19,0.29,0.39); vValid=1;
           gl_Position=vec4(project(vPosition),1);
           return;
         }
         int column,row;
         if(uStyle==2) {
           int segment=id/2;
-          column=segment%474+id%2; row=segment/474;
+          int left=segment%474;
+          column=left+id%2; row=segment/474;
+          vValid=validAt(row,left)&&validAt(row,left+1)?1:0;
         } else {
           int cell=id/6, corner=id%6;
-          column=cell%474+((corner==1||corner==4||corner==5)?1:0);
-          row=cell/474+((corner==2||corner==3||corner==5)?1:0);
+          int left=cell%474, recent=cell/474;
+          column=left+((corner==1||corner==4||corner==5)?1:0);
+          row=recent+((corner==2||corner==3||corner==5)?1:0);
+          bool connected=texelFetch(uTime,ivec2(recent,0),0).g>0.5;
+          bool shared=validAt(recent,left+1)&&validAt(recent+1,left);
+          bool third=corner<3?validAt(recent,left):validAt(recent+1,left+1);
+          vValid=connected&&shared&&third?1:0;
         }
         x=float(column)/474.0;
-        age=float(row)/float(uRows-1);
+        age=texelFetch(uTime,ivec2(row,0),0).r;
         int sourceRow=(uHead+row)%uRows;
         vec4 meta=texelFetch(uMeta,ivec2(0,sourceRow),0);
         float source=mix(uRange.x,uRange.y,x)*474.0-meta.x;
-        vValid=(meta.z>meta.y && source>=meta.y && source<=meta.z-1.0)?1.0:0.0;
         int lo=clamp(int(floor(source)),0,474), hi=min(lo+1,clamp(int(meta.z)-1,0,474));
         float aRaw=texelFetch(uRaw,ivec2(lo,sourceRow),0).r*255.0;
         float bRaw=texelFetch(uRaw,ivec2(hi,sourceRow),0).r*255.0;
@@ -142,11 +180,11 @@ namespace SkyRoof
     private const string FragmentShader = """
       #version 330 core
       in vec3 vColor,vPosition;
-      in float vValid;
+      flat in int vValid;
       uniform int uGrid,uStyle;
       out vec4 color;
       void main() {
-        if(vValid<0.999) discard;
+        if(vValid==0) discard;
         float light=1.0;
         if(uGrid==0 && uStyle==0) {
           vec3 n=cross(dFdx(vPosition),dFdy(vPosition));

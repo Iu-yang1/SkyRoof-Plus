@@ -6,14 +6,14 @@ namespace SkyRoof
   public enum IcomScopeSurfaceStyle { Solid, Wireframe, Ridges }
 
   internal readonly record struct IcomScope3DCamera(float Azimuth, float Elevation, float Height,
-    float Zoom, float PanX, float PanY, IcomScopeSurfaceStyle Style)
+    float Zoom, Vector2 Pan, IcomScopeSurfaceStyle Style)
   {
-    internal static IcomScope3DCamera Default => new(-22, 34, 0.65f, 1, 0, 0, IcomScopeSurfaceStyle.Solid);
+    internal static IcomScope3DCamera Default => new(-22, 34, 0.65f, 1, Vector2.Zero, IcomScopeSurfaceStyle.Solid);
     internal IcomScope3DCamera Normalize() => this with
     {
       Azimuth = Math.Clamp(Azimuth, -80, 80), Elevation = Math.Clamp(Elevation, 10, 90),
       Height = Math.Clamp(Height, 0.2f, 1.2f), Zoom = Math.Clamp(Zoom, 0.5f, 3),
-      PanX = Math.Clamp(PanX, -1, 1), PanY = Math.Clamp(PanY, -1, 1)
+      Pan = Vector2.Clamp(Pan, -Vector2.One, Vector2.One)
     };
 
     internal Vector4 Rotation
@@ -34,8 +34,8 @@ namespace SkyRoof
       float z = level / 160f * Height - 0.3f;
       float across = r.X * x - r.Y * y, away = r.Y * x + r.X * y;
       float sx = Math.Min(0.76f, 1.5f / aspect), sy = Math.Min(0.9f, 0.76f * aspect);
-      return new(across * sx * Zoom + PanX,
-        (r.Z * z + r.W * away) * sy * Zoom + PanY,
+      return new(across * sx * Zoom + Pan.X,
+        (r.Z * z + r.W * away) * sy * Zoom + Pan.Y,
         (r.Z * away - r.W * z) * 0.4f);
     }
   }
@@ -74,33 +74,38 @@ namespace SkyRoof
       };
 
     private readonly record struct Vertex(Vector3 Position, float Level, bool Valid);
-    private static Vertex At(IcomScopeWaterfallSnapshot history, IcomScope3DCamera camera,
-      int row, int column, float start, float end, float aspect)
+    private readonly record struct PickScene(IcomScopeWaterfallSnapshot History, IcomScope3DCamera Camera,
+      IcomScope3DHistoryTimeline Timeline, (float Start, float End) Range, float Aspect);
+
+    private static Vertex At(PickScene scene, int row, int column)
     {
-      float x = column / (Columns - 1f), age = row / (history.Rows.Length - 1f);
+      float x = column / (Columns - 1f), age = scene.Timeline.Ages[row];
+      var history = scene.History;
       var source = history.Rows[(history.Head + row) % history.Rows.Length];
-      bool valid = TrySample(source, (start + (end - start) * x) * (Columns - 1), out float level);
-      return new(camera.Project(x, age, level, aspect), level, valid);
+      bool valid = TrySample(source, (scene.Range.Start + (scene.Range.End - scene.Range.Start) * x) * (Columns - 1), out float level);
+      return new(scene.Camera.Project(x, age, level, scene.Aspect), level, valid);
     }
 
     // Select the frontmost actual triangle, not the screen X coordinate.
     // Work is done on a user click only; the render thread has no readback.
     internal static bool TryPick(IcomScopeWaterfallSnapshot history, IcomScope3DCamera camera,
-      Rectangle rect, Point point, float start, float end, out IcomScope3DHit hit)
+      Rectangle rect, Point point, (float Start, float End) range, out IcomScope3DHit hit)
     {
       hit = default;
       if (history.Head < 0 || history.Rows.Length < 2 || !rect.Contains(point) || rect.Width < 2 || rect.Height < 2)
         return false;
       var target = new Vector2(2f * (point.X - rect.Left) / rect.Width - 1,
         1 - 2f * (point.Y - rect.Top) / rect.Height);
-      float aspect = rect.Width / (float)rect.Height, depth = float.PositiveInfinity;
+      float depth = float.PositiveInfinity;
+      var scene = new PickScene(history, camera, IcomScope3DHistoryTimeline.Build(history), range, rect.Width / (float)rect.Height);
       IcomScope3DHit best = default;
       var previous = new Vertex[Columns];
       var next = new Vertex[Columns];
-      for (int x = 0; x < Columns; x++) previous[x] = At(history, camera, 0, x, start, end, aspect);
+      for (int x = 0; x < Columns; x++) previous[x] = At(scene, 0, x);
       for (int row = 0; row < history.Rows.Length - 1; row++)
       {
-        for (int x = 0; x < Columns; x++) next[x] = At(history, camera, row + 1, x, start, end, aspect);
+        for (int x = 0; x < Columns; x++) next[x] = At(scene, row + 1, x);
+        if (scene.Timeline.ConnectToOlder[row])
         for (int x = 0; x < Columns - 1; x++)
         {
           Test(previous[x], previous[x+1], next[x], x, row, false);

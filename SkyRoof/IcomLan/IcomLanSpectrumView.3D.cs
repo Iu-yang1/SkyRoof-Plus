@@ -80,8 +80,8 @@ namespace SkyRoof
       else
       {
         var bounds = Get3DRect();
-        SetCamera3D(camera3D with { PanX = camera3D.PanX + 2f * dx / Math.Max(1, bounds.Width),
-          PanY = camera3D.PanY - 2f * dy / Math.Max(1, bounds.Height) });
+        SetCamera3D(camera3D with { Pan = camera3D.Pan + new System.Numerics.Vector2(
+          2f * dx / Math.Max(1, bounds.Width), -2f * dy / Math.Max(1, bounds.Height)) });
       }
       return true;
     }
@@ -120,14 +120,19 @@ namespace SkyRoof
 
     private void Inspect3D(Point point, bool tune)
     {
-      var snapshot = renderWorker.Latest;
-      if (snapshot?.Frame is not { } frame || snapshot.Generation != renderGeneration ||
-          !frame.Geometry.IsValid || frame.OutOfRange) return;
-      GetVisibleFractionRange(HorizontalZoomFactor, HorizontalZoomCenter, out double start, out double end);
-      if (!IcomScope3DProjection.TryPick(snapshot.Waterfall, camera3D, Get3DRect(), point,
-        (float)start, (float)end, out var hit)) return;
-      double fraction = start + (end - start) * hit.Fraction;
-      long hz = checked(frame.Geometry.FrequencyAtFraction(fraction) + GetDisplayFrequencyOffset(frame));
+      if (gpuSurface is not { } gpu || gpu.LastPresented is not { } presented ||
+          presented.Viewport.Scene is not { } scene || presented.Frame.Frame is not { } frame ||
+          presented.Frame.Generation != renderGeneration || !frame.Geometry.IsValid || frame.OutOfRange ||
+          gpu.Width != presented.Viewport.Width || gpu.Height != presented.Viewport.Height) return;
+      var snapshot = presented.Frame;
+      var state = IcomScopeGpuPlotState.FromSnapshot(snapshot, scene);
+      Rectangle area = scene.Surface3D;
+      area.Offset(gpu.Left, gpu.Top);
+      if (!IcomScope3DProjection.TryPick(snapshot.Waterfall, scene.Camera, area, point,
+        (state.Start, state.End), out var hit)) return;
+      double fraction = state.Start + (state.End - state.Start) * hit.Fraction;
+      long offset = frame.Scope == 1 ? scene.Tuning.SubOffset : scene.Tuning.MainOffset;
+      long hz = checked(frame.Geometry.FrequencyAtFraction(fraction) + offset);
       int age = Math.Clamp((int)Math.Round(hit.Age * (snapshot.Waterfall.Rows.Length - 1)), 0, snapshot.Waterfall.Rows.Length - 1);
       var row = snapshot.Waterfall.Rows[(snapshot.Waterfall.Head + age) % snapshot.Waterfall.Rows.Length];
       string timestamp = row.CapturedUtc?.ToString("HH:mm:ss.fff") ?? "—";
