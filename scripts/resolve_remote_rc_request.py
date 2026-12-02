@@ -7,7 +7,7 @@ import re
 import subprocess
 
 REQUEST = "deploy/remote/rc-request.json"
-TAG = re.compile(r"remote-v1\.7-rc\.[1-9][0-9]*")
+TAG = re.compile(r"(?:remote-v1\.7-rc\.[1-9][0-9]*|v\.2\.0\.0)")
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
