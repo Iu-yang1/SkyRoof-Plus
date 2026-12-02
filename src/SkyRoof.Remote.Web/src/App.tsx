@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { DockviewReact, type DockviewApi, type DockviewReadyEvent } from 'dockview-react';
 import { connectControl, queryStation, signIn, DeviceHubContext, WorkspaceActiveContext, type StationInfo } from './host';
+import { UiLanguagePicker } from './UiLanguagePicker';
+import { uiText, useUiLanguage } from './ui-language';
 import { type HubConnection } from '@microsoft/signalr';
 import { RadioPanel } from './RadioPanel';
 import { AudioPanel } from './AudioPanel';
@@ -45,12 +47,17 @@ const workspacePanels = [
 
 function Workbench({ station }: { station: string }) {
   const api = useRef<DockviewApi | null>(null);
+  const language = useUiLanguage();
+  const updateTitles = useCallback((dock: DockviewApi) => {
+    for (const panel of workspacePanels) dock.getPanel(panel.id)?.api.setTitle(uiText(panel.title));
+  }, []);
+  useEffect(() => { if (api.current) updateTitles(api.current); }, [language, updateTitles]);
   const key = 'skyroof.layout.' + station;
   const onReady = useCallback((ready: DockviewReadyEvent) => {
     api.current = ready.api;
     const saved = localStorage.getItem(key);
     if (saved) {
-      try { ready.api.fromJSON(JSON.parse(saved)); return; }
+      try { ready.api.fromJSON(JSON.parse(saved)); updateTitles(ready.api); return; }
       catch { localStorage.removeItem(key); }
     }
     ready.api.addPanel({ id: 'radio', title: 'Radio', component: 'radio' });
@@ -66,7 +73,8 @@ function Workbench({ station }: { station: string }) {
       position: { referencePanel: 'rot', direction: 'below' } });
     ready.api.addPanel({ id: 'digital', title: 'Digital', component: 'digital',
       position: { referencePanel: 'scope', direction: 'right' } });
-  }, [key]);
+    updateTitles(ready.api);
+  }, [key, updateTitles]);
 
   return <div className="workspace">
     <div className="toolbar"><span>WORKSPACE · {station}</span>
@@ -76,20 +84,20 @@ function Workbench({ station }: { station: string }) {
         if (item && dock) {
           const existing = dock.getPanel(item.id);
           if (existing) existing.api.setActive();
-          else dock.addPanel(item);
+          else dock.addPanel({ ...item, title: uiText(item.title) });
         }
       }}>
         <option value="">Open panel…</option>
-        {workspacePanels.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+        {workspacePanels.map(item => <option key={item.id} value={item.id}>{uiText(item.title)}</option>)}
       </select></label>
       <button onClick={() => {
         if (api.current) localStorage.setItem(key, JSON.stringify(api.current.toJSON()));
       }}>SAVE LAYOUT</button>
-      <button onClick={() => { if (api.current && !api.current.getPanel('telemetry')) api.current.addPanel({ id: 'telemetry', title: 'Telemetry', component: 'telemetry' }); }}>TELEMETRY</button>
-      <button onClick={() => { if (api.current && !api.current.getPanel('camera')) api.current.addPanel({ id: 'camera', title: 'Camera', component: 'camera' }); }}>CAMERA</button>
-      <button onClick={() => { if (api.current && !api.current.getPanel('stationdata')) api.current.addPanel({ id: 'stationdata', title: 'Station Data', component: 'stationdata' }); }}>STATION DATA</button>
-      <button onClick={() => { if (api.current && !api.current.getPanel('recorder')) api.current.addPanel({ id: 'recorder', title: 'Recorder', component: 'recorder' }); }}>RECORDER</button>
-      <button onClick={() => { if (api.current && !api.current.getPanel('afc')) api.current.addPanel({ id: 'afc', title: 'AFC', component: 'afc' }); }}>AFC</button>
+      <button onClick={() => { if (api.current && !api.current.getPanel('telemetry')) api.current.addPanel({ id: 'telemetry', title: uiText('Telemetry'), component: 'telemetry' }); }}>TELEMETRY</button>
+      <button onClick={() => { if (api.current && !api.current.getPanel('camera')) api.current.addPanel({ id: 'camera', title: uiText('Camera'), component: 'camera' }); }}>CAMERA</button>
+      <button onClick={() => { if (api.current && !api.current.getPanel('stationdata')) api.current.addPanel({ id: 'stationdata', title: uiText('Station Data'), component: 'stationdata' }); }}>STATION DATA</button>
+      <button onClick={() => { if (api.current && !api.current.getPanel('recorder')) api.current.addPanel({ id: 'recorder', title: uiText('Recorder'), component: 'recorder' }); }}>RECORDER</button>
+      <button onClick={() => { if (api.current && !api.current.getPanel('afc')) api.current.addPanel({ id: 'afc', title: uiText('AFC'), component: 'afc' }); }}>AFC</button>
     </div>
     <div className="dock">
       <DockviewReact className="dockview-theme-abyss" onReady={onReady} components={components} />
@@ -167,7 +175,7 @@ export default function App() {
 
   if (loading) return <main className="login">Connecting...</main>;
   if (!station) return <main className="login"><form onSubmit={ev => void submit(ev)}>
-    <h1>SkyRoof Remote</h1><p>Station Login</p>
+    <h1>SkyRoof Remote</h1><p>Station Login</p><UiLanguagePicker />
     <label>USER<input autoComplete="username" value={username} onChange={ev => setUsername(ev.target.value)} /></label>
     <label>PASSWORD<input autoComplete="current-password" type="password" value={password} onChange={ev => setPassword(ev.target.value)} /></label>
     {error && <p className="error" role="alert">{error}</p>}
@@ -176,7 +184,7 @@ export default function App() {
 
   return <div className="app">
     <div className="titlebar"><strong>SkyRoof</strong><span>REMOTE V1 · DEV PROTOTYPE</span>
-      <small>{station.stationId || 'default'} · {station.user} · {status}</small><AccessTokensPanel /></div>
+      <small>{station.stationId || 'default'} · {station.user} · {uiText(status)}</small><UiLanguagePicker /><AccessTokensPanel /></div>
     {!embedded.embedded && <StationWorkspaceTabs workspaces={workspaces} />}
     <div className="workspace-slot" style={{ display: workspaces.active === 'local' ? 'flex' : 'none' }}>
       <DeviceHubContext.Provider value={hub}>

@@ -64,3 +64,6 @@ button:hover{background:#42617c}
 .token-dialog input{width:100%;min-width:0;background:#111c27;color:#fff;border:1px solid #547087;padding:7px}
 .token-dialog ul{list-style:none;padding:0;margin:12px 0}.token-row{padding:8px 0;border-top:1px solid #425565}.token-row span{overflow-wrap:anywhere}.token-row small{display:block;margin:3px 0}
 .token-dialog button:disabled{opacity:.55;cursor:default}.token-dialog h2{margin:0;font-size:15px}
+
+.ui-language-picker { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+.ui-language-picker select { min-width: 7rem; }
