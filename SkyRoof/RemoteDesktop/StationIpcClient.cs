@@ -76,6 +76,9 @@ internal sealed partial class StationIpcClient : IStationClient
             Operation = operation, FrequencyHz = frequency, Mode = mode
         }, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token).ResponseAsync;
 
+    public Task<Rc3040sManagementReply> ManageRc3040sAsync(Rc3040sManagementRequest request, CancellationToken token) =>
+        rotator.ManageRc3040sAsync(request, deadline: DateTime.UtcNow.AddSeconds(60), cancellationToken: token).ResponseAsync;
+
     public Task<RotatorPosition> ReadRotatorAsync(CancellationToken token) =>
         rotator.ReadAsync(new(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: token).ResponseAsync;
 
