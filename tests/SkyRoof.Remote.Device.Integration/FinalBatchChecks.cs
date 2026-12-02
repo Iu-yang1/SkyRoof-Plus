@@ -77,12 +77,23 @@ internal static class FinalBatchChecks
     {
         using var client = await listener.AcceptTcpClientAsync(token);
         using var stream = client.GetStream();
-        using var reader = new StreamReader(stream, Encoding.ASCII);
-        Check(await reader.ReadLineAsync(token) == "W090 030", "Native point wire");
-        Check(await reader.ReadLineAsync(token) == "C2", "Native C2 wire");
+        Check(await ReadCommandAsync(stream, token) == "W090 030", "Native point wire");
+        Check(await ReadCommandAsync(stream, token) == "C2", "Native C2 wire");
         c2.SetResult();
-        Check(await reader.ReadLineAsync(token) == "S", "STOP before outstanding C2 reply");
-        await stream.WriteAsync(Encoding.ASCII.GetBytes("AZ=090 EL=030\r\n"), token);
+        Check(await ReadCommandAsync(stream, token) == "S", "STOP before outstanding C2 reply");
+        await stream.WriteAsync(Encoding.ASCII.GetBytes("AZ=090 EL=030\r"), token);
+    }
+
+    private static async Task<string> ReadCommandAsync(Stream stream, CancellationToken token)
+    {
+        var bytes = new List<byte>();
+        var one = new byte[1];
+        while (await stream.ReadAsync(one, token) != 0)
+        {
+            if (one[0] == 13) return Encoding.ASCII.GetString(bytes.ToArray());
+            bytes.Add(one[0]);
+        }
+        throw new IOException("Unexpected motor command EOF.");
     }
 
     private static void Check(bool condition, string description)
