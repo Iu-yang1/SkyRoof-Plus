@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed partial class StationConfigurationEditor : Form
+internal sealed partial class StationConfigurationEditor : RemoteLocalizedForm
 {
     private readonly string path;
     private readonly string stationPipe;

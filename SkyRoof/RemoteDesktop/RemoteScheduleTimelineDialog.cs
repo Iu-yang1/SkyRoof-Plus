@@ -2,7 +2,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed class RemoteScheduleTimelineDialog : Form
+internal sealed class RemoteScheduleTimelineDialog : RemoteLocalizedForm
 {
     private readonly PassSchedulePlan draft;
     private readonly PassScheduleStatus snapshot;

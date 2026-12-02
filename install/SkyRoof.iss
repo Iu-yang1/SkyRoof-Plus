@@ -28,20 +28,27 @@ Compression=lzma
 SolidCompression=true
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableStartupPrompt=true
-ShowLanguageDialog=no
+ShowLanguageDialog=yes
 AlwaysShowComponentsList=true
 DisableReadyPage=true
 PrivilegesRequired=admin
 
 [Languages]
 Name: english; MessagesFile: compiler:Default.isl
+Name: chinesesimplified; MessagesFile: "ChineseSimplified.isl"
+
+[CustomMessages]
+english.InstallVbCable=Automatically install VB-Audio VB-CABLE (donationware, optional; restart Windows after installing)
+chinesesimplified.InstallVbCable=自动安装 VB-Audio VB-CABLE（捐赠软件，可选；安装后重启 Windows）
+english.VirtualAudioDriver=Virtual audio driver:
+chinesesimplified.VirtualAudioDriver=虚拟音频驱动：
 
 [Tasks]
 #ifdef IF_AF_BUNDLE_VBCABLE
 ; Only the original, unmodified base VB-CABLE Donationware is bundled.
 ; Attribution is explicitly required by https://vb-audio.com/Services/licensing.htm.
 ; User can opt out; the default is to install with SkyRoof for IF->AF reception.
-Name: installvbcable; Description: "Automatically install VB-Audio VB-CABLE (donationware, optional; restart Windows after installing)"; GroupDescription: "Virtual audio driver:"; Flags: checkedonce
+Name: installvbcable; Description: "{cm:InstallVbCable}"; GroupDescription: "{cm:VirtualAudioDriver}"; Flags: checkedonce
 #endif
 Name: desktopicon; Description: {cm:CreateDesktopIcon}; GroupDescription: {cm:AdditionalIcons}; Flags: unchecked
 

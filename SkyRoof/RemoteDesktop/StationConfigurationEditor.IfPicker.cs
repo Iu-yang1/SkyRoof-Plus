@@ -34,7 +34,7 @@ internal sealed partial class StationConfigurationEditor
             status.Text = "No active IF audio endpoints visible to the Station service account. Configure audio on the station or enter an endpoint ID manually.";
             return;
         }
-        using var picker = new Form { Text = "Station IF audio endpoint", ClientSize = new Size(710, 200), StartPosition = FormStartPosition.CenterParent };
+        using var picker = new RemoteLocalizedForm { Text = "Station IF audio endpoint", ClientSize = new Size(710, 200), StartPosition = FormStartPosition.CenterParent };
         var endpoints = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 660 };
         endpoints.Items.AddRange(reply.Endpoints.Select(x => new EndpointChoice(x)).Cast<object>().ToArray());
         endpoints.SelectedIndex = 0;

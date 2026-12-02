@@ -2,7 +2,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed class StationGroupsDialog : Form
+internal sealed class StationGroupsDialog : RemoteLocalizedForm
 {
     private readonly IStationClient client;
     private readonly Func<TrackingRequest> readTracking;

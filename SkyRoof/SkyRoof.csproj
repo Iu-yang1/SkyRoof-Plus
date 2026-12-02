@@ -376,4 +376,7 @@
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\src\SkyRoof.Remote.Web\src\ui-catalog.json" LogicalName="SkyRoof.Remote.UiCatalog.json" />
+  </ItemGroup>
 </Project>

@@ -2,7 +2,7 @@ using NAudio.Wave;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed partial class RemoteTelemetryMediaDialog : Form
+internal sealed partial class RemoteTelemetryMediaDialog : RemoteLocalizedForm
 {
     private readonly DesktopTelemetryMediaClient media;
     private readonly CancellationTokenSource lifetime = new();

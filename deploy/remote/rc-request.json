@@ -1,4 +1,41 @@
 {
   "tag": "v.2.0.0",
-  "attempt": 2
+  "attempt": 3,
+  "replacement": {
+    "reason": "User-authorized English and Simplified Chinese UI replacement",
+    "releaseId": 465930315,
+    "oldTagSha": "cc9e24c6a55cf4198aff61455c6a1bc56f6ebb60",
+    "assets": [
+      {
+        "id": 821053627,
+        "name": "SHA256SUMS.txt",
+        "digest": "sha256:2e9ddde7991cb25205d32e2d5ce1e0dbb10bbab9af46492c6d80a1c0efe6d99d",
+        "size": 389
+      },
+      {
+        "id": 821053629,
+        "name": "SkyRoof-2.0.0-Integrated-win-x64.zip",
+        "digest": "sha256:7067fb80f8099ea753b2e644830ffaa42a150acf87c0c150baa35c64d6d9d34f",
+        "size": 150129509
+      },
+      {
+        "id": 821053630,
+        "name": "SkyRoof-2.0.0-Station-win-x64.zip",
+        "digest": "sha256:a346d4e56384dbc06fe1cd66254f34eb3770df475808004d11b4f75e8f27471c",
+        "size": 80777041
+      },
+      {
+        "id": 821053635,
+        "name": "SkyRoof-Remote-Station-Setup.exe",
+        "digest": "sha256:611290770cdf30aedd3fef4be003a5197dde2780d9588a697d9350fe4f8514c9",
+        "size": 77303875
+      },
+      {
+        "id": 821053633,
+        "name": "SkyRoofSetup.exe",
+        "digest": "sha256:f76f9514a90c8bf72c10aad979ddbfa7cac1d806243aaa801ea50ccf34056fc9",
+        "size": 73928662
+      }
+    ]
+  }
 }

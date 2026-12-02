@@ -1,6 +1,6 @@
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed partial class RemoteCameraDialog : Form
+internal sealed partial class RemoteCameraDialog : RemoteLocalizedForm
 {
     private readonly DesktopCameraClient camera;
     private readonly CancellationTokenSource lifetime = new();

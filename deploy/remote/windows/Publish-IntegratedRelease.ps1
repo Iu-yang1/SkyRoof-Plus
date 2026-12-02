@@ -24,6 +24,11 @@ if ($stable) {
 } else {
   $notes | Set-Content -LiteralPath $notesPath -Encoding utf8NoBOM
 }
+$request = Get-Content deploy/remote/rc-request.json -Raw | ConvertFrom-Json
+if ($stable -and $null -ne $request.replacement) {
+  ./deploy/remote/windows/Replace-IntegratedRelease.ps1 -Authorization $request.replacement -Assets $assets -NotesPath $notesPath
+  return
+}
 gh release create $env:RELEASE_TAG --target $env:GITHUB_SHA --draft $kind --latest=false --title "SkyRoof Plus $env:RELEASE_TAG" --notes-file $notesPath
 if ($LASTEXITCODE -ne 0) { throw 'GitHub draft creation failed.' }
 $paths = @($assets | ForEach-Object FullName)

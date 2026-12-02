@@ -4,6 +4,12 @@
 
 本版本采用独立的 `v.2.0.0` 标签，保留所有历史 Release，不替换 v.1.90。
 
+### 2.0.0 双语原位更新
+
+- 远程 Web 工作台支持 English / 简体中文，语言偏好按浏览器及台站 origin 保存；语言切换不主动重建 CAT、SignalR、音频或轨道会话。
+- 远程 Windows 工作台、配置编辑、登录及主要功能对话框补齐双语显示，保留原布局标识与协议数据；旧主界面额外菜单纳入本地化。
+- 此次为用户授权的原位 2.0.0 资产替换，保留 Release ID 与历史版本；新安装包与 ZIP 在发布流水线验证后替换原资产，并更新 SHA-256 与源码标签。原资产以 previous- 前缀保留供回滚。
+
 ### 主要功能
 
 - **运行架构：** 保留原 Standalone MainForm，新增本地统一 IPC、Server Workspace、Remote Client 三种 Station 工作方式；Device、Station、Media、Dsp、Host、Supervisor 独立进程，Desktop 和 Web 使用共享 Station 契约。

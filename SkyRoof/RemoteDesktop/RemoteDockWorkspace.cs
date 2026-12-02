@@ -34,7 +34,7 @@ internal sealed class RemoteDockWorkspace : UserControl
         {
             var pane = new RemoteDockPane(page);
             panes.Add(pane);
-            var item = new ToolStripMenuItem(pane.Text);
+            var item = new ToolStripMenuItem(pane.LayoutKey[7..]);
             item.Click += (_, _) => pane.Show(host, DockState.Document);
             view.DropDownItems.Add(item);
         }
@@ -54,6 +54,8 @@ internal sealed class RemoteDockWorkspace : UserControl
         menu.Items.Add(layout);
         Controls.Add(host);
         Controls.Add(menu);
+        RemoteUi.BindMenu(this, menu.Items);
+        menu.Items.Add(RemoteUi.LanguageMenu(this));
     }
 
     internal void AddSettingsAction(Func<Task> action, Func<Func<Task>, Task> run)
@@ -61,6 +63,7 @@ internal sealed class RemoteDockWorkspace : UserControl
         var item = new ToolStripMenuItem("SETTINGS");
         item.Click += async (_, _) => await run(action);
         menu.Items.Add(item);
+        RemoteUi.BindCaption(this, () => item.Text, text => item.Text = text);
     }
 
     internal void OpenInitialLayout()
@@ -128,7 +131,7 @@ internal sealed class RemoteDockWorkspace : UserControl
             File.Move(temporary, layoutFile, true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
-        { MessageBox.Show(this, error.Message, "Save workspace layout"); }
+        { MessageBox.Show(this, error.Message, RemoteUi.Text("Save workspace layout")); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
@@ -146,11 +149,12 @@ internal sealed class RemoteDockWorkspace : UserControl
 
 internal sealed class RemoteDockPane : DockContent
 {
-    internal string LayoutKey => "remote:" + Text;
+    internal string LayoutKey { get; }
     protected override string GetPersistString() => LayoutKey;
 
     internal RemoteDockPane(TabPage page)
     {
+        LayoutKey = "remote:" + page.Text;
         Text = page.Text;
         TabText = page.Text;
         HideOnClose = true;
@@ -159,5 +163,7 @@ internal sealed class RemoteDockPane : DockContent
         foreach (var child in page.Controls.Cast<Control>().ToArray())
             Controls.Add(child);
         page.Dispose();
+        RemoteUi.BindTree(this);
+        RemoteUi.BindCaption(this, () => TabText, text => TabText = text);
     }
 }

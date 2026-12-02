@@ -9,10 +9,10 @@ internal static class RemoteStationLogin
     private static StationIpcClient? Connect(string origin, out string accessToken, IWin32Window? owner = null)
     {
         accessToken = "";
-        using var dialog = new Form
+        using var dialog = new RemoteLocalizedForm
         {
             Text = "SkyRoof · Connect to Station", StartPosition = FormStartPosition.CenterScreen,
-            ClientSize = new Size(550, 145), FormBorderStyle = FormBorderStyle.FixedDialog,
+            ClientSize = new Size(550, 180), FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false, MinimizeBox = false
         };
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
@@ -25,6 +25,7 @@ internal static class RemoteStationLogin
         layout.Controls.Add(new Label { Text = origin, AutoSize = true });
         layout.Controls.Add(new Label { Text = "Station access token", AutoSize = true });
         layout.Controls.Add(token);
+        layout.Controls.Add(RemoteUi.LanguageSelector());
         layout.Controls.Add(buttons);
         dialog.Controls.Add(layout);
         dialog.AcceptButton = ok; dialog.CancelButton = cancel;
@@ -63,7 +64,7 @@ internal static class RemoteStationLogin
     }
     private static SkyRoof.Remote.Ipc.StationRuntimeIdentity? VerifyIdentity(IStationClient client, DesktopStationSettings profile)
     {
-        using var dialog = new Form { Text = "Connecting to Station", ClientSize = new Size(420, 100),
+        using var dialog = new RemoteLocalizedForm { Text = "Connecting to Station", ClientSize = new Size(420, 100),
             StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog };
         var status = new Label { Dock = DockStyle.Fill, Text = "Checking station identity…", TextAlign = ContentAlignment.MiddleCenter };
         dialog.Controls.Add(status);
