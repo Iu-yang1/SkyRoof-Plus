@@ -81,6 +81,50 @@ finally
     await supervisor.WaitForExitAsync();
 }
 
+if (OperatingSystem.IsWindows())
+{
+    // The foreground desktop owns the shutdown event. The smoke test uses
+    // its own configuration with Host excluded, then confirms graceful exit.
+    var foregroundConfig = Path.Combine(dir, "foreground.json");
+    var foregroundMarker = Path.Combine(dir, "foreground-started.txt");
+    var hostMarker = Path.Combine(dir, "host-must-not-start.txt");
+    File.WriteAllText(foregroundConfig, JsonSerializer.Serialize(new
+    {
+        Processes = new[] {
+            new { Name = "Station", Executable = "dotnet",
+                Arguments = new[] { selfDll, "child", foregroundMarker }, WorkingDirectory = dir },
+            new { Name = "Host", Executable = "dotnet",
+                Arguments = new[] { selfDll, "child", hostMarker }, WorkingDirectory = dir }
+        }
+    }));
+    string eventName = @"Local\SkyRoof-Test-" + Guid.NewGuid().ToString("N");
+    using var stop = new EventWaitHandle(false, EventResetMode.ManualReset, eventName);
+    var foregroundStart = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+    foreach (string argument in new[] { supervisorDll, "--config", foregroundConfig,
+        "--foreground-parent", Environment.ProcessId.ToString(), "--foreground-stop-event", eventName })
+        foregroundStart.ArgumentList.Add(argument);
+    using var local = Process.Start(foregroundStart) ?? throw new InvalidOperationException("Foreground start failed.");
+    try
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (!File.Exists(foregroundMarker))
+        {
+            if (local.HasExited) throw new InvalidOperationException("Foreground supervisor exited early.");
+            await Task.Delay(200, deadline.Token);
+        }
+        stop.Set();
+        await local.WaitForExitAsync(deadline.Token);
+        if (local.ExitCode != 0 || File.Exists(hostMarker))
+            throw new InvalidOperationException("Foreground shutdown or Host exclusion failed.");
+        Console.WriteLine("PASS: local foreground supervisor shuts down without launching Host.");
+    }
+    finally
+    {
+        if (!local.HasExited) local.Kill(entireProcessTree: true);
+        await local.WaitForExitAsync();
+    }
+}
+
 static int ReadStartCount(string path)
 {
     using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
