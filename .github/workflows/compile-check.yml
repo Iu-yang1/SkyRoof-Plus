@@ -225,8 +225,12 @@ jobs:
         run: dotnet restore SkyRoof.Orbit.InstallerSmoke/SkyRoof.Orbit.InstallerSmoke.csproj
 
       - name: Build unsigned test installer
-        shell: cmd
-        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "install\SkyRoof.iss"'
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          & $iscc "/DMyAppVersion=$version" install/SkyRoof.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Catch missing .NET runtime NuGet DLLs in the INSTALLED payload.
       - name: Verify installed runtime dependencies
