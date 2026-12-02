@@ -91,7 +91,7 @@ namespace SkyRoof
         noiseFloor = floor == 0 || noiseFloor == 0 ? floor : (3 * noiseFloor + floor + 2) / 4;
       }
       UpdateTrace(next);
-      if (next.SweepComplete) history.Append(next.Samples, noiseFloor, next.TimestampUtc);
+      if (next.SweepComplete) history.Append(next.Samples, noiseFloor, next.TimestampUtc, next.Geometry, !next.OutOfRange);
     }
 
     private void AdvanceGeometry(IcomScopeFrame next)

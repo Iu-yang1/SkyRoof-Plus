@@ -8,6 +8,9 @@ namespace SkyRoof
     int First, int End, int Floor)
   {
     internal double SubBinOffset { get; init; }
+    internal DateTime? CapturedUtc { get; init; }
+    internal long LowerHz { get; init; }
+    internal long UpperHz { get; init; }
     internal double EffectiveOffset => Offset + SubBinOffset;
 
     internal int At(int x)
@@ -126,7 +129,8 @@ namespace SkyRoof
       changed = recolor = true;
     }
 
-    internal void Append(byte[] samples, int floor, DateTime? captured = null)
+    internal void Append(byte[] samples, int floor, DateTime? captured = null,
+      IcomScopeGeometry geometry = default, bool valid = true)
     {
       if (captured is DateTime time)
       {
@@ -140,7 +144,8 @@ namespace SkyRoof
       sweepNumber++;
       sweepTick = Stopwatch.GetTimestamp();
       head = head < 0 ? 0 : (head + raw.Length - 1) % raw.Length;
-      var row = new IcomScopeWaterfallRow(samples.AsSpan(0, Points).ToArray(), 0, 0, Points, floor);
+      var row = new IcomScopeWaterfallRow(samples.AsSpan(0, Points).ToArray(), 0, 0, valid ? Points : 0, floor)
+      { CapturedUtc = captured, LowerHz = geometry.LowerFrequencyHz, UpperHz = geometry.UpperFrequencyHz };
       raw[head] = row;
       changed = true;
       if (!visible) recolor = true;

@@ -11,6 +11,9 @@ namespace SkyRoof
     IcomScopeGpuTuning Tuning, IcomScopeGpuPointer Pointer, IcomScopeGpuOptions Options)
   {
     internal bool Held { get; init; }
+    internal Rectangle Surface3D { get; init; }
+    internal IcomScopeDisplayMode DisplayMode { get; init; }
+    internal IcomScope3DCamera Camera { get; init; } = IcomScope3DCamera.Default;
   }
 
   internal readonly record struct IcomScopeGpuPlotState(float Start, float End,

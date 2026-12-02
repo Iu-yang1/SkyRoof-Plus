@@ -21,6 +21,7 @@ namespace SkyRoof
     private int[] metadata = [];
     private int locStart, locEnd, locHead, locRows, locWidth, locHeight, locLag;
     private readonly IcomScopeGpuPlotRenderer plot;
+    private IcomScopeGpuSurface3DRenderer? surface3D;
 
     internal IcomScopeGpuRenderer(OpenGL gl)
     {
@@ -75,9 +76,17 @@ namespace SkyRoof
       gl.Viewport(0, 0, viewport.Width, viewport.Height);
       gl.ClearColor(5f / 255, 8f / 255, 14f / 255, 1);
       gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
-      plot.Draw(frame, scene, viewport.Height, state);
+      if (scene.DisplayMode != IcomScopeDisplayMode.Surface3D)
+        plot.Draw(frame, scene, viewport.Height, state);
       if (scene.Waterfall.Width > 1 && scene.Waterfall.Height > 1)
         DrawWaterfall(frame.Waterfall, scene.Waterfall, viewport.Height, state, lag);
+      if (scene.Surface3D.Width > 1 && scene.Surface3D.Height > 1 && frame.Waterfall.Head >= 0)
+      {
+        surface3D ??= new IcomScopeGpuSurface3DRenderer(gl);
+        Upload(frame.Waterfall);
+        for (int i = 0; i < textures.Length; i++) BindTexture(i);
+        surface3D.Draw(frame.Waterfall, scene.Surface3D, viewport.Height, state, scene.Camera);
+      }
       CheckError();
     }
 
@@ -189,6 +198,7 @@ namespace SkyRoof
 
     public void Dispose()
     {
+      surface3D?.Dispose();
       plot.Dispose();
       gl.DeleteTextures(3, textures);
       // SharpGL 3.1.1 exposes no VertexBuffer.Delete; WGL context teardown
