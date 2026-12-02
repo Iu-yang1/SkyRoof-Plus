@@ -758,6 +758,7 @@ namespace SkyRoof
       Field("Sstv.FieldTemplate", templateBox);
       Buttons(Btn("Sstv.SaveTemplate", SaveUserTemplate, 88),
         Btn("Sstv.DeleteTemplate", DeleteUserTemplate, 88));
+      Buttons(ExchangeButton("Import SSTV", ImportExchange), ExchangeButton("Export SSTV", ExportExchange));
 
       Heading("Sstv.HeadingStation");
       Field("Sstv.FieldMy", myCallInput);
