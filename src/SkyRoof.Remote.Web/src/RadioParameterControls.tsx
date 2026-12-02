@@ -17,6 +17,7 @@ export function RadioParameterControls() {
   const hub = useContext(DeviceHubContext);
   const active = useContext(WorkspaceActiveContext);
   const [parameter, setParameter] = useState('RF_GAIN');
+  const [custom, setCustom] = useState('HAMLIB_LEVEL:');
   const [sub, setSub] = useState(false);
   const [range, setRange] = useState(1);
   const [edge, setEdge] = useState(1);
@@ -35,7 +36,7 @@ export function RadioParameterControls() {
     setBusy(true); setStatus(write ? 'Applying…' : 'Reading…');
     try {
       const result = await hub.invoke<Reply>(write ? 'WriteRadioParameter' : 'ReadRadioParameter', {
-        Parameter: parameter, Sub: sub, Value: value.trim(), Range: range, Edge: edge
+        Parameter: parameter === 'HAMLIB_CUSTOM' ? custom.trim() : parameter, Sub: sub, Value: value.trim(), Range: range, Edge: edge
       });
       if (current !== generation.current) return;
       setValue(result.Value);
@@ -50,9 +51,11 @@ export function RadioParameterControls() {
   return <details className="radio-parameters">
     <summary>RADIO PARAMETERS · ICOM / HAMLIB</summary>
     <fieldset disabled={locked}>
-      <label>Radio parameter<input list="radio-parameter-choices" value={parameter} onChange={e => {
+      <label>Radio parameter<select value={parameter} onChange={e => {
         setParameter(e.target.value); clearReadback();
-      }} /><datalist id="radio-parameter-choices">{Object.keys(choices).map(key => <option key={key} value={key} />)}</datalist></label>
+      }}>{Object.keys(choices).map(key => <option key={key}>{key}</option>)}<option value="HAMLIB_CUSTOM">Custom Hamlib token</option></select></label>
+      {parameter === 'HAMLIB_CUSTOM' && <label>Hamlib token<input value={custom}
+        onChange={e => { setCustom(e.target.value); clearReadback(); }} /></label>}
       <label>Receiver<select value={sub ? 'SUB' : 'MAIN'} onChange={e => {
         setSub(e.target.value === 'SUB'); clearReadback();
       }}><option>MAIN</option><option>SUB</option></select></label>
