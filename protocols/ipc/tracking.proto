@@ -7,6 +7,30 @@ service DeviceRotator {
   rpc Read(RotatorRead) returns (RotatorPosition);
   rpc Stop(RotatorRead) returns (RotatorPosition);
   rpc Park(RotatorParkRequest) returns (RotatorPosition);
+  rpc ManageRc3040s(Rc3040sManagementRequest) returns (Rc3040sManagementReply);
+}
+// Management is routed through the existing sole motor owner.
+message Rc3040sManagementRequest {
+  string operation = 1; // read, speed-az, speed-el, restart, calibration-sample
+  int32 speed_raw = 2;
+  string expected_firmware = 3;
+  string expected_id_suffix = 4;
+  double measured_azimuth = 5;
+  double measured_elevation = 6;
+}
+message Rc3040sManagementReply {
+  string firmware = 1;
+  string id_suffix = 2;
+  optional int32 az_speed_raw = 3;
+  optional int32 el_speed_raw = 4;
+  string mode = 5;
+  string travel = 6;
+  string outcome = 7;
+  string detail = 8;
+  bool command_attempted = 9;
+  optional double azimuth_correction = 10;
+  optional double elevation_correction = 11;
+  RotatorPosition motor_feedback = 12;
 }
 message RotatorPoint {
   double azimuth_degrees = 1;
