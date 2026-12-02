@@ -265,18 +265,22 @@ namespace SkyRoof
     public IcomScopeDisplayMode DisplayMode { get; set; } = IcomScopeDisplayMode.Classic;
 
     [DisplayName("3D azimuth")]
+    [Description("Horizontal camera rotation in degrees, from -80 to 80. Local display only.")]
     [DefaultValue(-22f)]
     public float SurfaceAzimuth { get; set; } = -22;
 
     [DisplayName("3D elevation")]
+    [Description("Camera elevation in degrees, from 10 to 90. 90 is a top-down view.")]
     [DefaultValue(34f)]
     public float SurfaceElevation { get; set; } = 34;
 
     [DisplayName("3D height")]
+    [Description("Relative surface height scale, from 0.2 to 1.2. Does not change measured RF levels.")]
     [DefaultValue(0.65f)]
     public float SurfaceHeight { get; set; } = 0.65f;
 
     [DisplayName("3D surface style")]
+    [Description("Choose filled surface, wireframe or frequency ridges.")]
     [DefaultValue(IcomScopeSurfaceStyle.Solid)]
     public IcomScopeSurfaceStyle SurfaceStyle { get; set; } = IcomScopeSurfaceStyle.Solid;
 

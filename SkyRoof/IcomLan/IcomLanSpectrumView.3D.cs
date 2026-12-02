@@ -7,6 +7,15 @@ namespace SkyRoof
     private MouseButtons drag3D;
     private Point start3D, last3D;
     private string scope3DReadout = "";
+    private IcomScopeRenderSnapshot? reviewSnapshot;
+    internal bool ReviewFrozen => reviewSnapshot != null;
+
+    internal void SetReviewFrozen(bool value)
+    {
+      reviewSnapshot = value ? gpuSurface?.LastPresented?.Frame ?? renderWorker.Latest : null;
+      scope3DReadout = "";
+      Invalidate();
+    }
     internal IcomScopeDisplayMode DisplayMode => displayMode;
     internal IcomScope3DCamera Camera3D => camera3D;
     internal event Action<IcomScope3DCamera>? Camera3DChanged;
@@ -137,12 +146,28 @@ namespace SkyRoof
       var row = snapshot.Waterfall.Rows[(snapshot.Waterfall.Head + age) % snapshot.Waterfall.Rows.Length];
       string timestamp = row.CapturedUtc?.ToString("HH:mm:ss.fff") ?? "—";
       scope3DReadout = $"{FormatFrequency(hz)} · {timestamp} UTC · {hit.Level:F1}/160";
-      if (tune && !HoldEnabled && frame.Scope == 0)
+      if (tune && !HoldEnabled && !ReviewFrozen && frame.Scope == 0)
       {
         TuneFrequencyRequested?.Invoke(hz, ModifierKeys.HasFlag(Keys.Control));
         TuningCompleted?.Invoke();
       }
       Invalidate();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+      base.OnKeyDown(e);
+      if (EffectiveDisplayMode == IcomScopeDisplayMode.Classic) return;
+      if (e.KeyCode == Keys.Home)
+      {
+        SetCamera3D(IcomScope3DCamera.Default, true);
+        e.Handled = true;
+      }
+      else if (e.KeyCode == Keys.F)
+      {
+        SetCamera3D(camera3D with { Elevation = camera3D.Elevation >= 89 ? 34 : 90 }, true);
+        e.Handled = true;
+      }
     }
 
     private void Draw3DAxisCaption(Graphics graphics, Rectangle spectrum, Color color)

@@ -62,6 +62,9 @@ internal sealed partial class StationIpcForm
             foreach (ToolStripItem item in menu.Items.Cast<ToolStripItem>().ToArray()) item.Dispose();
             menu.Items.Clear();
             IcomScope3DMenu.Populate(menu.Items, nativeRfScope.Camera3D, value => nativeRfScope.SetCamera3D(value));
+            menu.Items.Add(nativeRfScope.ReviewFrozen ? SettingsLanguage.Text("返回实时频谱", "Return to live") :
+                SettingsLanguage.Text("冻结观察（继续采集）", "Freeze view (keep capture)"), null,
+                (_, _) => nativeRfScope.SetReviewFrozen(!nativeRfScope.ReviewFrozen));
             menu.Show(more, new Point(0, more.Height));
         };
         UiLocalizationService.Bind(more, () => more.Text = SettingsLanguage.Text("更多", "MORE"));

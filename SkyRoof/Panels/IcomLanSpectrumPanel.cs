@@ -511,6 +511,9 @@ namespace SkyRoof
       IcomScope3DMenu.Populate(camera.DropDownItems, SpectrumView.Camera3D,
         value => SpectrumView.SetCamera3D(value, true));
       items.Add(camera);
+      items.Add(SpectrumView.ReviewFrozen ? SettingsLanguage.Text("返回实时频谱", "Return to live") :
+        SettingsLanguage.Text("冻结观察（继续采集）", "Freeze view (keep capture)"), null,
+        (_, _) => SpectrumView.SetReviewFrozen(!SpectrumView.ReviewFrozen));
       items.Add(SettingsLanguage.Text("IC-9700 配色", "IC-9700 palette"), null, (_, _) =>
       {
         var preference = ctx.Settings.IcomLanSpectrum;

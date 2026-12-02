@@ -1,0 +1,27 @@
+name: Icom scope GLSL compile and link
+on:
+  pull_request:
+    paths:
+      - 'SkyRoof/IcomLan/IcomScopeGpu*.cs'
+      - 'scripts/check_scope_shaders.py'
+      - '.github/workflows/icom-scope-shaders.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'SkyRoof/IcomLan/IcomScopeGpu*.cs'
+      - 'scripts/check_scope_shaders.py'
+      - '.github/workflows/icom-scope-shaders.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shaders:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install GLSL compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+      - name: Validate production shaders
+        run: python3 scripts/check_scope_shaders.py

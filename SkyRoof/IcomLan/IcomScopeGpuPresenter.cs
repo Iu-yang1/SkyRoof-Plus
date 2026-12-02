@@ -129,8 +129,9 @@ namespace SkyRoof
           lock (gate)
           {
             if (stopped) return;
-            frame = latest;
             size = viewport;
+            frame = size.Scene?.ReviewFrame is { } review && review.Generation >= minimumGeneration
+              ? review : latest;
           }
           animate = false;
           if (size.Width < 2 || size.Height < 2 || size.Scene == null) continue;

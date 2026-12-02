@@ -351,6 +351,7 @@ namespace SkyRoof
     internal void Clear()
     {
       LatestFrame = null;
+      reviewSnapshot = null;
       scope3DReadout = "";
       int generation = Interlocked.Increment(ref renderGeneration);
       gpuSurface?.Clear(generation);
@@ -559,7 +560,7 @@ namespace SkyRoof
         return;
       }
 
-      var snapshot = renderWorker.Latest;
+      var snapshot = reviewSnapshot ?? renderWorker.Latest;
       if (snapshot?.Generation != renderGeneration) snapshot = null;
       IcomScopeFrame? frame = snapshot?.Frame;
       if (snapshot != null && lastZoomRevision != snapshot.ZoomRevision)
@@ -1117,7 +1118,7 @@ namespace SkyRoof
 
     private bool IsCurrentScopeTunable()
     {
-      return LatestFrame?.Scope == 0;
+      return !ReviewFrozen && LatestFrame?.Scope == 0;
     }
 
     private bool TryGetCurrentGeometry(
@@ -1531,6 +1532,7 @@ namespace SkyRoof
 
       if (EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
         left += " · " + DisplayModeLabel(EffectiveDisplayMode);
+      if (ReviewFrozen) left += SettingsLanguage.Text(" · 冻结回看", " · REVIEW FROZEN");
       if (scope3DReadout.Length != 0 && EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
         right = scope3DReadout;
       var flagsLeft =
@@ -2297,7 +2299,8 @@ namespace SkyRoof
       else if (mode == IcomScopeDisplayMode.Triple)
         waterfall.Height /= 3;
       return new(plot, waterfall, tuning, mouse, options)
-      { Held = HoldEnabled, Surface3D = surface3D, DisplayMode = mode, Camera = camera3D };
+      { Held = HoldEnabled || ReviewFrozen, Surface3D = surface3D, DisplayMode = mode,
+        Camera = camera3D, ReviewFrame = reviewSnapshot };
     }
 
     private void GpuStatusChanged(IcomScopeGpuSurface sender, string? error)
