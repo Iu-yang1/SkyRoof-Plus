@@ -40,6 +40,7 @@ public sealed partial class StationDeviceService
             result.OperatingPath = nativeMode.OperatingPath;
             if (result.OperatingPath != "SAT") result.DualwatchEnabled = await nativeMode.ReadDualWatchAsync(token);
         }
+        if (cat is RadioCatBackend tcp && tcp.ReportsSplit) result.OperatingPath = tcp.OperatingPath;
         return result;
     }
 
