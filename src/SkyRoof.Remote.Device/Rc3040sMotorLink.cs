@@ -10,7 +10,7 @@ internal sealed class Rc3040sMotorLink(string host, int port) : IAsyncDisposable
 {
     private readonly SemaphoreSlim sendGate = new(1, 1);
     private TcpClient? client;
-    private StreamReader? reader;
+    private MotorFrameReader? reader;
 
     private async Task EnsureConnectedAsync(CancellationToken token)
     {
@@ -19,13 +19,13 @@ internal sealed class Rc3040sMotorLink(string host, int port) : IAsyncDisposable
         try
         {
             await next.ConnectAsync(host, port, token);
-            reader = new StreamReader(next.GetStream(), Encoding.ASCII, false, 1024, leaveOpen: true);
+            reader = new MotorFrameReader(next.GetStream());
             client = next;
         }
         catch { next.Dispose(); throw; }
     }
 
-    private async Task<StreamReader> SendAsync(byte[] bytes, CancellationToken token, Func<bool>? current = null)
+    private async Task<MotorFrameReader> SendAsync(byte[] bytes, CancellationToken token, Func<bool>? current = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
@@ -61,7 +61,7 @@ internal sealed class Rc3040sMotorLink(string host, int port) : IAsyncDisposable
         {
             for (int i = 0; i < 16; i++)
             {
-                string line = await input.ReadLineAsync(timeout.Token) ?? throw new IOException("Motor TCP EOF.");
+                string line = await input.ReadFrameAsync(timeout.Token);
                 if (NativeRotatorCodec.TryParse(RotatorProtocolKind.Rc3040sLan, Encoding.ASCII.GetBytes(line), out var position))
                     return position;
             }
@@ -79,7 +79,6 @@ internal sealed class Rc3040sMotorLink(string host, int port) : IAsyncDisposable
     private void Reset()
     {
         client?.Dispose();
-        reader?.Dispose();
         client = null;
         reader = null;
     }
