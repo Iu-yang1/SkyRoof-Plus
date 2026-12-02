@@ -6,6 +6,7 @@ on:
   pull_request:
     paths: ['src/SkyRoof.Remote.Device/**','protocols/ipc/device_control.proto','src/SkyRoof.Remote.Ipc.Contracts/**','tests/SkyRoof.Remote.Device.Integration/**','.github/workflows/remote-real-cat-device.yml']
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
