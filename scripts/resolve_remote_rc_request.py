@@ -1,4 +1,5 @@
 """Resolve an explicit Remote RC request against the immutable master event."""
+
 import json
 import os
 from pathlib import Path
@@ -39,9 +40,12 @@ def resolve(event, ref, sha, before, manual_tag, manual_sha):
 
 def main():
     request = resolve(
-        os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_REF"],
-        os.environ["GITHUB_SHA"], os.environ.get("BEFORE", ""),
-        os.environ.get("MANUAL_TAG", ""), os.environ.get("MANUAL_SHA", ""),
+        os.environ["GITHUB_EVENT_NAME"],
+        os.environ["GITHUB_REF"],
+        os.environ["GITHUB_SHA"],
+        os.environ.get("BEFORE", ""),
+        os.environ.get("MANUAL_TAG", ""),
+        os.environ.get("MANUAL_SHA", ""),
     )
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         if request:
