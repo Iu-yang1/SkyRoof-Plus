@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed partial class DesktopStationSettingsDialog : Form
+internal sealed partial class DesktopStationSettingsDialog : RemoteLocalizedForm
 {
     private readonly DesktopStationSettings profile;
     private readonly ComboBox mode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
@@ -24,8 +24,17 @@ internal sealed partial class DesktopStationSettingsDialog : Form
         ClientSize = new Size(720, 520);
         MinimumSize = new Size(650, 490);
         StartPosition = FormStartPosition.CenterParent;
-        mode.Items.AddRange(new object[] { "Standalone (legacy local radio)", "Server workspace (local Station IPC)", "Remote client (HTTPS / HTTP2)", "Standalone (unified local IPC)" });
+        string[] modeNames = ["Standalone (legacy local radio)", "Server workspace (local Station IPC)",
+            "Remote client (HTTPS / HTTP2)", "Standalone (unified local IPC)"];
+        mode.Items.AddRange(modeNames);
         mode.SelectedIndex = (int)profile.Mode;
+        UiLocalizationService.Bind(mode, () =>
+        {
+            int selected = mode.SelectedIndex;
+            mode.Items.Clear();
+            mode.Items.AddRange(modeNames.Select(RemoteUi.Text).Cast<object>().ToArray());
+            mode.SelectedIndex = selected;
+        });
         station.Text = profile.StationId;
         pipe.Text = profile.StationPipe;
         host.Text = profile.HostOrigin;
@@ -33,6 +42,7 @@ internal sealed partial class DesktopStationSettingsDialog : Form
         config.Text = profile.ConfigurationFile;
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
             WrapContents = false, AutoScroll = true, Padding = new Padding(16) };
+        layout.Controls.Add(Row("Language", RemoteUi.LanguageSelector()));
         layout.Controls.Add(ProfileRow());
         layout.Controls.Add(Row("Startup mode", mode));
         layout.Controls.Add(Row("Station ID", station, Button("DEFAULT PIPE", () => { pipe.Text = "skyroof-" + station.Text.Trim().ToLowerInvariant() + "-station"; return Task.CompletedTask; })));

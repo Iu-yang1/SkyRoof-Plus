@@ -4,7 +4,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed partial class StationIpcForm : Form
+internal sealed partial class StationIpcForm : RemoteLocalizedForm
 {
     private readonly IStationClient client;
     private readonly CancellationTokenSource lifetime = new();

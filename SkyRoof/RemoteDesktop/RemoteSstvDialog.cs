@@ -3,7 +3,7 @@ using VE3NEA.SkySSTV;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed partial class RemoteSstvDialog : Form
+internal sealed partial class RemoteSstvDialog : RemoteLocalizedForm
 {
     private readonly IStationClient client;
     private readonly CancellationTokenSource lifetime = new();

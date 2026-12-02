@@ -2,7 +2,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.RemoteDesktop;
 
-internal sealed class RemoteRadioParametersDialog : Form
+internal sealed class RemoteRadioParametersDialog : RemoteLocalizedForm
 {
     private readonly IStationClient client;
     private readonly CancellationTokenSource stop = new();
