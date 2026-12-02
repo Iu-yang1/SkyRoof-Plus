@@ -31,6 +31,14 @@ public sealed class NativeDeviceRotator(StationDeviceBridge bridge) : DeviceRota
     }
 
     [Authorize(Roles = "Operator,Administrator")]
+    public override Task<Rc3040sManagementReply> ManageRc3040s(Rc3040sManagementRequest request, ServerCallContext context) =>
+        NativeRpcContext.WithLeaseAsync(context, async token =>
+        {
+            using var call = Client.ManageRc3040sAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: token);
+            return await call.ResponseAsync;
+        });
+
+    [Authorize(Roles = "Operator,Administrator")]
     public override Task<RotatorPosition> Park(RotatorParkRequest request, ServerCallContext context) =>
         NativeRpcContext.WithLeaseAsync(context, async token =>
         {
