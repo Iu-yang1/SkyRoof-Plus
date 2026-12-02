@@ -11,12 +11,13 @@ public sealed partial class RotatorService
             throw new RpcException(new Status(StatusCode.FailedPrecondition,
                 "Controller management write/restart unconfirmed; read management and C2 before resuming motion."));
         string[] parts = command.Split(' ');
-        var az = Math.Round(double.Parse(parts[1], CultureInfo.InvariantCulture), MidpointRounding.AwayFromZero);
-        var el = Math.Round(double.Parse(parts[2], CultureInfo.InvariantCulture), MidpointRounding.AwayFromZero);
+        double az = double.Parse(parts[1], CultureInfo.InvariantCulture);
+        double el = double.Parse(parts[2], CultureInfo.InvariantCulture);
         ValidatePoint(new() { AzimuthDegrees = az, ElevationDegrees = el });
+        var wire = _calibration.ToWire(az, el, _minAz, _maxAz, _minEl, _maxEl);
         try
         {
-            await native.PointAsync(az, el, () => revision is null || revision == Volatile.Read(ref _motionRevision), token);
+            await native.PointAsync(wire.Azimuth, wire.Elevation, () => revision is null || revision == Volatile.Read(ref _motionRevision), token);
         }
         catch (OperationCanceledException) when (revision != Volatile.Read(ref _motionRevision))
         { throw new RpcException(new Status(StatusCode.Aborted, "Native Point superseded by STOP.")); }
@@ -26,7 +27,8 @@ public sealed partial class RotatorService
     {
         if (_native is { } native)
         {
-            var position = await native.ReadAsync(token);
+            var raw = await native.ReadAsync(token);
+            var position = _calibration.ToPhysical(raw);
             return FormattableString.Invariant($"{position.Azimuth}\n{position.Elevation}");
         }
         return await (_link ?? throw new IOException("Rotator endpoint not configured")).ReadPositionAsync(token);
