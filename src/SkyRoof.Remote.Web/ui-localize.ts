@@ -6,6 +6,7 @@ const keys = new Set([...Object.keys(catalog.zh), ...Object.keys(catalog.en)]);
 const displayAttributes = new Set(['title', 'placeholder', 'aria-label', 'alt', 'label']);
 const normalize = (text: string) => text.trim().replace(/\s+/g, ' ');
 const known = (text: string) => keys.has(normalize(text));
+const attributeName = (node: ts.JsxAttribute) => ts.isIdentifier(node.name) ? node.name.text : '';
 const sourcePrinter = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed });
 
 // Compile only presentation strings, never state, JSON, request payloads,
@@ -27,7 +28,7 @@ export function localizeSource(code: string, fileName: string): string {
       const opening = node.openingElement;
       if (opening.tagName.getText(source) !== 'option' || node.children.length !== 1 ||
           !ts.isJsxText(node.children[0]) || !known(node.children[0].text) ||
-          opening.attributes.properties.some(p => ts.isJsxAttribute(p) && p.name.getText(source) === 'value')) return node;
+          opening.attributes.properties.some(p => ts.isJsxAttribute(p) && attributeName(p) === 'value')) return node;
       const attributes = f.updateJsxAttributes(opening.attributes, [...opening.attributes.properties,
         f.createJsxAttribute(f.createIdentifier('value'), f.createStringLiteral(normalize(node.children[0].text)))]);
       return f.updateJsxElement(node, f.updateJsxOpeningElement(opening, opening.tagName, opening.typeArguments, attributes),
@@ -40,11 +41,11 @@ export function localizeSource(code: string, fileName: string): string {
         if (/[ \t]$/.test(node.text)) value = f.createAdd(value, f.createStringLiteral(' '));
         return f.createJsxExpression(undefined, value);
       }
-      if (ts.isJsxAttribute(node) && displayAttributes.has(node.name.getText(source)) &&
+      if (ts.isJsxAttribute(node) && displayAttributes.has(attributeName(node)) &&
           node.initializer && ts.isStringLiteral(node.initializer) && known(node.initializer.text))
         return f.updateJsxAttribute(node, node.name, f.createJsxExpression(undefined, translate(node.initializer.text)));
       if (ts.isJsxExpression(node) && node.expression &&
-          (!ts.isJsxAttribute(node.parent) || displayAttributes.has(node.parent.name.getText(source))))
+          (!ts.isJsxAttribute(node.parent) || displayAttributes.has(attributeName(node.parent))))
         return f.updateJsxExpression(node, ts.visitNode(displayExpression(node.expression), visit, ts.isExpression));
       if (ts.isJsxElement(node)) return ts.visitEachChild(preserveOption(node), visit, context);
       if (ts.isFunctionDeclaration(node) && node.name && /^[A-Z]/.test(node.name.text) && node.body) {
