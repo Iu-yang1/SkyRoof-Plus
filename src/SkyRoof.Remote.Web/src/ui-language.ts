@@ -31,3 +31,13 @@ export function uiText(source: string): string {
   const dictionary = language === 'zh-CN' ? chinese : english;
   return Object.prototype.hasOwnProperty.call(dictionary, source) ? dictionary[source] : source;
 }
+
+const prefixes = Object.entries(catalog.prefixZh).sort((a, b) => b[0].length - a[0].length);
+export function uiStatus<T>(source: T): T | string {
+  if (typeof source !== 'string' || language !== 'zh-CN') return source;
+  const exact = uiText(source);
+  if (exact !== source) return exact;
+  for (const [prefix, translation] of prefixes)
+    if (source.startsWith(prefix)) return translation + source.slice(prefix.length);
+  return source;
+}
