@@ -1,4 +1,4 @@
-# SkyRoof Remote V1.7 集成开发包
+# SkyRoof Plus 2.0.0 集成安装包
 
 本包由同一个 GitHub Actions 工作流、同一 Git revision 的已通过测试的桌面安装器和 Station 安装器组成。manifest.json 记录 SHA-256；这不是 Authenticode 签名或实机验收证明。
 
@@ -25,7 +25,7 @@
 
 浏览器登录后创建 Station access token；远程电脑设置 Remote client 和对应 Station ID、HTTPS Origin，保存后重新打开 SkyRoof，输入令牌。测试本机原生 gRPC 时可使用 http://127.0.0.1:8077；Web origin 留空将自动使用 8076，也可显式指定自定义 Web origin。公网 HTTPS 共用 origin 时无需填写 Web origin。配置编辑器支持修改 Host 的 Kestrel__Endpoints__*。令牌不写入桌面配置文件。
 
-升级前备份站端 SQLite 与配置，使用版本切换脚本，不覆盖正在运行的服务目录。卸载服务保留台站状态。当前仍为开发候选，不声明公网、射频、机械实机或全部旧 MainForm 功能已经验收。
+升级前备份站端 SQLite 与配置，使用版本切换脚本，不覆盖正在运行的服务目录。卸载服务保留台站状态。2.0.0 保留 Legacy Standalone 与统一本地 IPC 模式；不声明公网、射频、机械实机或全部旧 MainForm 功能已经验收。
 
 ### Windows 远程客户端令牌
 
