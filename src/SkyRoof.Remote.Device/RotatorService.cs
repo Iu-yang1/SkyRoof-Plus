@@ -8,6 +8,8 @@ namespace SkyRoof.Remote.Device;
 public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IAsyncDisposable
 {
     private readonly RigctldLink? _link;
+    private readonly Rc3040sMotorLink? _native;
+    private readonly string? _nativeHost;
     private readonly RigctldLink? _stopLink;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _feedbackSync = new();
@@ -34,8 +36,20 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
         var host = Environment.GetEnvironmentVariable("SKYROOF_ROTATOR_HOST");
         if (!string.IsNullOrWhiteSpace(host))
         {
+            bool native = string.Equals(Environment.GetEnvironmentVariable("SKYROOF_ROTATOR_DIALECT"),
+                "rc3040s-lan", StringComparison.OrdinalIgnoreCase);
             var port = int.TryParse(Environment.GetEnvironmentVariable("SKYROOF_ROTATOR_PORT"),
-                out var configured) ? configured : 4533;
+                out var configured) ? configured : native ? 60020 : 4533;
+            if (native)
+            {
+                if (_minAz < 0 || _maxAz > 450 || _minEl < 0 || _maxEl > 180)
+                    throw new ArgumentException("RC-3040S limits must fit the native GS-232 travel.");
+                _nativeHost = host;
+                _native = new Rc3040sMotorLink(host, port);
+                if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SKYROOF_ROTATOR_PARK_PROFILE")))
+                    _settledPark = true;
+                return;
+            }
             _link = new RigctldLink(host, port);
             // Hamlib rotctld supports multiple clients. STOP must not sit behind
             // an ordinary position read timeout on the station's primary link.
@@ -65,6 +79,13 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
 
     private async Task SendStopAsync(CancellationToken token)
     {
+        if (_native is { } native)
+        {
+            try { await native.StopAsync(token); }
+            catch (Exception error) when (error is IOException or SocketException or OperationCanceledException)
+            { throw new RpcException(new Status(StatusCode.Unavailable, "Native rotator STOP unconfirmed: " + error.Message)); }
+            return;
+        }
         var primary = _link ?? throw new RpcException(
             new Status(StatusCode.FailedPrecondition, "Rotator endpoint not configured."));
         try
@@ -112,8 +133,8 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
     private async Task<RotatorPosition> ExecuteAsync(string? command, CancellationToken token,
         long? revision = null, Action<DateTime>? pointAcknowledged = null)
     {
-        var link = _link ?? throw new RpcException(
-            new Status(StatusCode.FailedPrecondition, "Rotator endpoint not configured"));
+        if (_link is null && _native is null)
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "Rotator endpoint not configured"));
         await _gate.WaitAsync(token);
         try
         {
@@ -121,10 +142,12 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
                 throw new RpcException(new Status(StatusCode.Aborted, "Point superseded by STOP."));
             if (command is not null)
             {
-                await link.WriteAsync(command, token);
+                if (_native is { } native)
+                    await SendNativePointAsync(native, command, revision, token);
+                else if (_link is { } link) await link.WriteAsync(command, token);
                 pointAcknowledged?.Invoke(DateTime.UtcNow);
             }
-            var lines = (await link.ReadPositionAsync(token)).Split('\n');
+            var lines = (await ReadPositionWireAsync(token)).Split('\n');
             if (lines.Length != 2 ||
                 !double.TryParse(lines[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var az) ||
                 !double.TryParse(lines[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var el) ||
@@ -149,6 +172,7 @@ public sealed partial class RotatorService : DeviceRotator.DeviceRotatorBase, IA
 
     public async ValueTask DisposeAsync()
     {
+        if (_native is not null) await _native.DisposeAsync();
         if (_link is not null) await _link.DisposeAsync();
         if (_stopLink is not null) await _stopLink.DisposeAsync();
         _gate.Dispose();
