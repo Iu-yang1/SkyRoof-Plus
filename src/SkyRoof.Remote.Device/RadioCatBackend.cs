@@ -3,14 +3,14 @@ using System.Globalization;
 
 namespace SkyRoof.Remote.Device;
 
-public enum CatDialect { SkyCat, Rigctld, IcomLanSatellite }
+public enum CatDialect { SkyCat, Rigctld, IcomLanSatellite, RigctldSplit }
 
-public sealed class RadioCatBackend(RigctldLink link, CatDialect dialect) : IStationRadioCat
+public sealed partial class RadioCatBackend(RigctldLink link, CatDialect dialect) : IStationRadioCat
 {
     internal async Task<string> ParameterAsync(IcomRadioParameter parameter, bool sub, string? value, CancellationToken ct)
     {
         if (dialect != CatDialect.SkyCat)
-            throw new InvalidOperationException("Radio-specific parameter requires IC-9700 SkyCAT or native LAN.");
+            return await HamlibParameterAsync(parameter, sub, value, ct);
         if (parameter.Key == "RF_GAIN" && sub)
             throw new InvalidOperationException("SkyCAT RF_GAIN targets the selected receiver; explicit SUB gain requires native LAN.");
         if (value is not null)
@@ -47,10 +47,10 @@ public sealed class RadioCatBackend(RigctldLink link, CatDialect dialect) : ISta
     }
 
     internal bool SupportsCwKeyer => dialect == CatDialect.SkyCat;
-    public bool SupportsDuplexFrequencies => dialect == CatDialect.SkyCat;
+    public bool SupportsDuplexFrequencies => dialect == CatDialect.SkyCat || splitEnabled;
     public Task<long> ReadRxFrequencyAsync(CancellationToken ct) => link.ReadLongAsync("f", ct);
-    public Task<long> ReadTxFrequencyAsync(CancellationToken ct) =>
-        link.ReadLongAsync(dialect == CatDialect.SkyCat ? "i" : "f", ct);
+    public async Task<long> ReadTxFrequencyAsync(CancellationToken ct) =>
+        await link.ReadLongAsync(await UseSplitAsync(ct) ? "i" : "f", ct);
     public async Task<bool> ReadPttAsync(CancellationToken ct)
     {
         var readback = await link.ReadLongAsync("t", ct);
@@ -63,12 +63,12 @@ public sealed class RadioCatBackend(RigctldLink link, CatDialect dialect) : ISta
     }
     public Task SetRxFrequencyAsync(long hz, CancellationToken ct) =>
         link.WriteAsync("F " + hz.ToString(CultureInfo.InvariantCulture), ct);
-    public Task SetTxFrequencyAsync(long hz, CancellationToken ct) =>
-        link.WriteAsync((dialect == CatDialect.SkyCat ? "I " : "F ") +
+    public async Task SetTxFrequencyAsync(long hz, CancellationToken ct) =>
+        await link.WriteAsync((await UseSplitAsync(ct) ? "I " : "F ") +
             hz.ToString(CultureInfo.InvariantCulture), ct);
     public async Task<string> ReadModeAsync(bool uplink, CancellationToken ct)
     {
-        var value = await link.ReadModeAsync(uplink && dialect == CatDialect.SkyCat ? "x" : "m", ct);
+        var value = await link.ReadModeAsync(uplink && await UseSplitAsync(ct) ? "x" : "m", ct);
         return value.ToUpperInvariant() switch
         {
             "PKTUSB" => "USB-D", "PKTLSB" => "LSB-D", "PKTFM" => "FM-D",
@@ -84,8 +84,8 @@ public sealed class RadioCatBackend(RigctldLink link, CatDialect dialect) : ISta
 
     public Task SetRxModeAsync(string mode, CancellationToken ct) =>
         link.WriteAsync("M " + ModeToken(mode) + " 0", ct);
-    public Task SetTxModeAsync(string mode, CancellationToken ct) =>
-        link.WriteAsync((dialect == CatDialect.SkyCat ? "X " : "M ") + ModeToken(mode) + " 0", ct);
+    public async Task SetTxModeAsync(string mode, CancellationToken ct) =>
+        await link.WriteAsync((await UseSplitAsync(ct) ? "X " : "M ") + ModeToken(mode) + " 0", ct);
     public Task SetPttAsync(bool on, CancellationToken ct) =>
         link.WriteAsync(on ? "T 1" : "T 0", ct);
 }
