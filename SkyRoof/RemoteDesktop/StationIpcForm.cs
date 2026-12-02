@@ -49,7 +49,8 @@ internal sealed partial class StationIpcForm : Form
         layout.Controls.Add(CreatePttRow());
         layout.Controls.Add(rotator);
         layout.Controls.Add(Row("AZ", az, "EL", el,
-            ActionButton("POINT", PointAsync), ActionButton("STOP", StopAsync)));
+            ActionButton("POINT", PointAsync), ActionButton("STOP", StopAsync),
+            ActionButton("RC-3040S", OpenRc3040sAsync)));
         layout.Controls.Add(tracking);
         layout.Controls.Add(Row(ActionButton("DIAGNOSTICS", ShowDiagnosticsAsync), ActionButton("STATION SDR", ShowSdrAsync), ActionButton("STATION CAMERA", ShowCameraAsync)));
         layout.Controls.Add(CreateCwRow());
