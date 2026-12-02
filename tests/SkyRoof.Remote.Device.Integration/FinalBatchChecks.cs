@@ -30,6 +30,10 @@ internal static class FinalBatchChecks
         await using var rig = new FakeRigctld();
         await using var link = new RigctldLink("127.0.0.1", rig.Port);
         var cat = new RadioCatBackend(link, CatDialect.RigctldSplit);
+        Check(await cat.AccessHamlibParameterAsync("HAMLIB_LEVEL:READABLE", null, token) == "RF RFPOWER AGC",
+            "Driver-specific Hamlib capability list");
+        Check(await cat.AccessHamlibParameterAsync("HAMLIB_LEVEL:RFPOWER", "0.25", token) == "0.25" &&
+            rig.Count("L RFPOWER 0.25") == 1, "Hamlib level write and readback");
         Check(await cat.ReadTxFrequencyAsync(token) == 435650000 && cat.SupportsDuplexFrequencies,
             "Hamlib split readback");
         await cat.SetTxFrequencyAsync(435550000, token);
