@@ -249,6 +249,10 @@ jobs:
             (Join-Path $PWD 'deploy/remote/windows/Publish-IntegratedRelease.ps1'),
             [ref]$tokens, [ref]$errors)
           if ($errors.Count -ne 0) { throw ($errors | Out-String) }
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'deploy/remote/windows/Replace-IntegratedRelease.ps1'),
+            [ref]$tokens, [ref]$errors)
+          if ($errors.Count -ne 0) { throw ($errors | Out-String) }
       - name: Test release request routing
         run: python3 -m unittest discover -s scripts -p test_resolve_remote_rc_request.py
       - id: request
@@ -297,7 +301,15 @@ jobs:
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
           if ($env:RELEASE_TAG -eq 'v.2.0.0' -and $version -ne '2.0.0') { throw 'Stable release version mismatch.' }
           $existing = git ls-remote --tags origin "refs/tags/$env:RELEASE_TAG"
-          if ($LASTEXITCODE -ne 0 -or $existing) { throw 'Could not establish new tag identity.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not establish tag identity.' }
+          if ($existing) {
+            $request = Get-Content deploy/remote/rc-request.json -Raw | ConvertFrom-Json
+            if ($env:RELEASE_TAG -cne 'v.2.0.0' -or $request.tag -cne $env:RELEASE_TAG -or
+                $null -eq $request.replacement -or
+                ($existing -split '\s+')[0] -cne $request.replacement.oldTagSha) {
+              throw 'Existing release is not the explicitly authorized replacement.'
+            }
+          }
       - uses: actions/download-artifact@v4
         with:
           name: SkyRoof-2.0.0-Integrated-win-x64
