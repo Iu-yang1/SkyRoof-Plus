@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../SkyRoof/Rotator/Bearing.cs;../../SkyRoof/Rotator/Trig.cs;../../SkyRoof/Rotator/Trellis.cs;../../SkyRoof/Rotator/DpTable.cs;../../SkyRoof/Rotator/PathOptimizer.cs" Link="Legacy/Rotator/%(Filename)%(Extension)" />
+    <Compile Include="../../SkyRoof/Rotator/Native/NativeRotatorCodec.cs;../../SkyRoof/Rotator/Native/Rc3040sManagementService.cs" Link="Legacy/Rotator/%(Filename)%(Extension)" />
     <Compile Include="../../SkyRoof/Rotator/RotatorParkSequence.cs" Link="Legacy/RotatorParkSequence.cs" />
     <Compile Include="../../SkyRoof/CW/CwKeyerClient.cs" Link="Legacy/CwKeyerClient.cs" />
     <Compile Include="../../SkyRoof/CW/CwMessageTiming.cs" Link="Legacy/CwMessageTiming.cs" />
