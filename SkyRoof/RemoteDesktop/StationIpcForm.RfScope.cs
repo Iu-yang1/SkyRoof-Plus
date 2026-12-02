@@ -38,7 +38,34 @@ internal sealed partial class StationIpcForm
             if (scopeTuning) return;
             await RunAsync(DrainScopeTuneAsync);
         };
-        return Row(gpuScope, peak, hold, waterfall, "Zoom", zoom,
+        var display = new ComboBox { Width = 100, DropDownStyle = ComboBoxStyle.DropDownList };
+        IcomScope3DMenu.RefreshModes(display, nativeRfScope.DisplayMode);
+        bool changingLanguage = false;
+        display.SelectedIndexChanged += (_, _) =>
+        {
+            if (changingLanguage || display.SelectedIndex < 0) return;
+            var mode = (IcomScopeDisplayMode)display.SelectedIndex;
+            if (mode != IcomScopeDisplayMode.Classic) gpuScope.Checked = true;
+            nativeRfScope.SetDisplayMode(mode);
+        };
+        UiLocalizationService.Bind(display, () =>
+        {
+            changingLanguage = true;
+            try { IcomScope3DMenu.RefreshModes(display, nativeRfScope.DisplayMode); }
+            finally { changingLanguage = false; }
+        });
+        var more = new Button { Text = "MORE", AutoSize = true };
+        var menu = new ContextMenuStrip();
+        more.Disposed += (_, _) => menu.Dispose();
+        more.Click += (_, _) =>
+        {
+            foreach (ToolStripItem item in menu.Items.Cast<ToolStripItem>().ToArray()) item.Dispose();
+            menu.Items.Clear();
+            IcomScope3DMenu.Populate(menu.Items, nativeRfScope.Camera3D, value => nativeRfScope.SetCamera3D(value));
+            menu.Show(more, new Point(0, more.Height));
+        };
+        UiLocalizationService.Bind(more, () => more.Text = SettingsLanguage.Text("更多", "MORE"));
+        return Row(gpuScope, peak, hold, waterfall, "Zoom", zoom, display, more,
             ActionButton("RADIO PARAMETERS", OpenRadioParametersAsync), ActionButton("RESET RF SCOPE", () => { nativeRfScope.Clear(); nativeRfScope.ResetZoom(); return Task.CompletedTask; }));
     }
 

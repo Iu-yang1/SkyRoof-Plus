@@ -33,7 +33,7 @@ namespace SkyRoof
       float x = 2 * frequency - 1, y = (age - 0.5f) * 1.35f;
       float z = level / 160f * Height - 0.3f;
       float across = r.X * x - r.Y * y, away = r.Y * x + r.X * y;
-      float sx = Math.Min(0.76f, 0.76f / aspect), sy = Math.Min(0.9f, 0.76f * aspect);
+      float sx = Math.Min(0.76f, 1.5f / aspect), sy = Math.Min(0.9f, 0.76f * aspect);
       return new(across * sx * Zoom + PanX,
         (r.Z * z + r.W * away) * sy * Zoom + PanY,
         (r.Z * away - r.W * z) * 0.4f);
@@ -58,7 +58,8 @@ namespace SkyRoof
       if (source < row.First || source > row.End - 1) return false;
       int lo = (int)MathF.Floor(source), hi = Math.Min(lo + 1, row.End - 1);
       float f = source - lo;
-      level = DisplayLevel(row.Samples[lo] + (row.Samples[hi] - row.Samples[lo]) * f, row.Floor);
+      float a = DisplayLevel(row.Samples[lo], row.Floor), b = DisplayLevel(row.Samples[hi], row.Floor);
+      level = a + (b - a) * f;
       return true;
     }
 

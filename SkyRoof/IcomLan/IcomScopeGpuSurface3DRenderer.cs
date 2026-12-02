@@ -51,7 +51,7 @@ namespace SkyRoof
         gl.Uniform2(locations["uRange"], state.Start, state.End);
         gl.Uniform4(locations["uRotation"], r.X, r.Y, r.Z, r.W);
         gl.Uniform4(locations["uCamera"], camera.Zoom, camera.Height, camera.PanX, camera.PanY);
-        gl.Uniform2(locations["uScale"], Math.Min(0.76f, 0.76f / aspect), Math.Min(0.9f, 0.76f * aspect));
+        gl.Uniform2(locations["uScale"], Math.Min(0.76f, 1.5f / aspect), Math.Min(0.9f, 0.76f * aspect));
         gl.Uniform1(locations["uStyle"], (int)camera.Style);
         gl.Uniform1(locations["uGrid"], 1);
         gl.DrawArrays(OpenGL.GL_LINES, 0, 44);
@@ -124,10 +124,13 @@ namespace SkyRoof
         vec4 meta=texelFetch(uMeta,ivec2(0,sourceRow),0);
         float source=mix(uRange.x,uRange.y,x)*474.0-meta.x;
         vValid=(meta.z>meta.y && source>=meta.y && source<=meta.z-1.0)?1.0:0.0;
-        int lo=clamp(int(floor(source)),0,474), hi=min(lo+1,474);
-        float raw=mix(texelFetch(uRaw,ivec2(lo,sourceRow),0).r,
-          texelFetch(uRaw,ivec2(hi,sourceRow),0).r,fract(source))*255.0;
-        level=clamp(meta.w<=0.0?raw:62.0+(raw-meta.w)*2.25,0.0,160.0);
+        int lo=clamp(int(floor(source)),0,474), hi=min(lo+1,clamp(int(meta.z)-1,0,474));
+        float aRaw=texelFetch(uRaw,ivec2(lo,sourceRow),0).r*255.0;
+        float bRaw=texelFetch(uRaw,ivec2(hi,sourceRow),0).r*255.0;
+        float raw=mix(aRaw,bRaw,fract(source));
+        float aLevel=clamp(meta.w<=0.0?aRaw:62.0+(aRaw-meta.w)*2.25,0.0,160.0);
+        float bLevel=clamp(meta.w<=0.0?bRaw:62.0+(bRaw-meta.w)*2.25,0.0,160.0);
+        level=mix(aLevel,bLevel,fract(source));
         int a=clamp(int(floor(raw)),0,160),b=min(a+1,160),floorLevel=clamp(int(meta.w),0,160);
         vColor=mix(texelFetch(uColors,ivec2(a,floorLevel),0).rgb,
           texelFetch(uColors,ivec2(b,floorLevel),0).rgb,fract(raw));
