@@ -8,16 +8,16 @@ import re
 import shutil
 import xml.etree.ElementTree as ET
 
+NOTICE_PATTERN = re.compile(r"^(license|licence|copying|notice|thirdpartynotices)", re.I)
+
 
 def notices(source, target, package_id, license_file=None):
     if not source.is_dir():
         return []
-    files = [
-        p
-        for p in source.iterdir()
-        if p.is_file()
-        and re.match(r"^(license|licence|copying|notice|thirdpartynotices)", p.name, re.I)
-    ]
+    files = []
+    for path in source.iterdir():
+        if path.is_file() and NOTICE_PATTERN.match(path.name):
+            files.append(path)
     if license_file:
         candidate = (source / license_file).resolve()
         if candidate.is_relative_to(source.resolve()) and candidate.is_file():
@@ -107,9 +107,9 @@ def main():
         for r in document["nuget"] + document["npm"]
         if not r.get("license") and not r.get("licenseUrl") and not r.get("notices")
     ]
-    print(
-        f"Inventoried {len(document['nuget'])} NuGet and {len(document['npm'])} npm package records."
-    )
+    nuget_count = len(document["nuget"])
+    npm_count = len(document["npm"])
+    print(f"Inventoried {nuget_count} NuGet and {npm_count} npm package records.")
     if missing:
         print("Review missing license metadata: " + ", ".join(missing))
 
