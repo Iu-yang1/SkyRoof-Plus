@@ -642,8 +642,8 @@
           "SGP.NET": "[1.6.0, )",
           "SharpGL.WinForms": "[3.1.1, )",
           "skycatd": "[1.8.1, )",
-          "SkyRoof.Orbit.Contracts": "[1.90.0, )",
-          "SkyRoof.Remote.Ipc.Contracts": "[1.90.0, )",
+          "SkyRoof.Orbit.Contracts": "[2.0.0, )",
+          "SkyRoof.Remote.Ipc.Contracts": "[2.0.0, )",
           "System.IO.Ports": "[10.0.0, )",
           "System.Speech": "[10.0.5, )",
           "WsjtxUtils.WsjtxMessages": "[1.0.0.69, )"
