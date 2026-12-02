@@ -14,6 +14,10 @@ internal sealed partial class FakeNativeIcomRadio
     public void SeedOrphanedCw() => _catState.SeedOrphanedCw();
     public int CwStops => _catState.CwStops;
     public string LastCw => _catState.LastCw;
+    public int ToneWrites => _catState.ToneWrites;
+    public bool TxTone670 => _catState.TxTone670;
+    public bool RxToneUnchanged => _catState.RxToneUnchanged;
+    public bool TxToneOff => _catState.TxToneOff;
 
     public void FinishNativeCat() => _nativeCatDone.Cancel();
 
