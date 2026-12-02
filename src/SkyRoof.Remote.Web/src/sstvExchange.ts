@@ -10,7 +10,7 @@ function validateTemplate(template: SstvTemplate) {
   if (!template || typeof template.modeName !== 'string' || !template.modeName ||
       typeof template.call !== 'string' || template.call.length > 60 ||
       typeof template.cw !== 'boolean' || typeof template.fsk !== 'boolean' ||
-      (template.style !== undefined && !styles.includes(template.style)) ||
+      (template.style != null && !styles.includes(template.style)) ||
       !Array.isArray(template.layers) || template.layers.length !== 8)
     throw new Error('Invalid SSTV exchange template.');
   for (const [index, item] of template.layers.entries()) {
