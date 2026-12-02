@@ -11,6 +11,13 @@ internal static class FinalBatchChecks
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await HamlibAsync(deadline.Token);
         await MotorAsync(deadline.Token);
+        var calibration = new Rc3040sCalibration(2.5, -1.25);
+        var wire = calibration.ToWire(90, 30, 2.5, 450, 0, 178.75);
+        Check(wire.Azimuth == 88 && wire.Elevation == 31, "Calibrated inverse pointing");
+        var physical = calibration.ToPhysical(wire);
+        Check(physical.Azimuth == 90.5 && physical.Elevation == 29.75, "Calibrated feedback");
+        var boundary = calibration.ToWire(450, 0, 2.5, 450, 0, 178.75);
+        Check(boundary.Azimuth == 447 && boundary.Elevation == 2, "Quantized travel bounds");
         Check(Rc3040sManagementService.TryParse(
             "RC_3040S_67S_8H_260223_C 1234567890ABCD\nNET SETUP\nAT+AZ_SPD=01000\nAT+EL_SPD=02000\n",
             1, false, out var snapshot) && snapshot.AzRaw == 1000 && snapshot.ElRaw == 2000 &&
