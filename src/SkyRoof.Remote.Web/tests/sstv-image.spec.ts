@@ -47,8 +47,47 @@ test('SSTV waits for the current picture and encodes without requesting TX', asy
   await expect(encode).toBeEnabled();
   await page.getByLabel('ID callsign').fill('K1ABC');
   await page.getByLabel('CW ID', { exact: true }).check();
+  await page.getByText('SSTV PICTURES AND TEMPLATES', { exact: true }).click();
+  await page.getByLabel('Library name').fill('Fixture picture');
+  await page.getByRole('button', { name: 'SAVE PICTURE', exact: true }).click();
+  const library = page.getByLabel('Library entry');
+  await expect(library.locator('option').filter({ hasText: 'picture: Fixture picture' })).toHaveCount(1);
+  await page.getByLabel('Caption', { exact: true }).fill('CQ SSTV');
+  await page.getByLabel('Library name').fill('Fixture template');
+  await page.getByRole('button', { name: 'SAVE TEMPLATE', exact: true }).click();
+  await expect(library.locator('option').filter({ hasText: 'template: Fixture template' })).toHaveCount(1);
+  await page.getByLabel('ID callsign').fill('CHANGED');
+  await page.getByLabel('Caption', { exact: true }).fill('changed');
+  await page.getByLabel('CW ID', { exact: true }).uncheck();
+  await library.selectOption({ label: 'template: Fixture template' });
+  await page.getByRole('button', { name: 'LOAD ENTRY', exact: true }).click();
+  await expect(page.getByLabel('ID callsign')).toHaveValue('K1ABC');
+  await expect(page.getByLabel('Caption', { exact: true })).toHaveValue('CQ SSTV');
+  await expect(page.getByLabel('CW ID', { exact: true })).toBeChecked();
+  await picker.setInputFiles([]);
+  await expect(encode).toBeDisabled();
+  await library.selectOption({ label: 'picture: Fixture picture' });
+  await page.getByRole('button', { name: 'LOAD ENTRY', exact: true }).click();
+  await expect(encode).toBeEnabled();
+  expect(encoded).toBe(false);
+  expect(transmitted).toBe(false);
   await encode.click();
   await expect(page.getByText('Selected TX waveform: sstv-Robot 36.wav')).toBeVisible();
   expect(encoded).toBe(true);
   expect(transmitted).toBe(false);
+  // Query through a fresh database connection after the UI writes committed.
+  const stored = await page.evaluate(() => new Promise<string[]>((resolve, reject) => {
+    const request = indexedDB.open('skyroof-sstv-library', 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction('entries', 'readonly');
+      const read = tx.objectStore('entries').getAll();
+      tx.oncomplete = () => { resolve(read.result.map(item => item.name)); db.close(); };
+      tx.onabort = () => { reject(tx.error); db.close(); };
+    };
+  }));
+  expect(stored.sort()).toEqual(['Fixture picture', 'Fixture template']);
+  await page.getByRole('button', { name: 'DELETE ENTRY', exact: true }).click();
+  await expect(library.locator('option').filter({ hasText: 'picture: Fixture picture' })).toHaveCount(0);
 });
