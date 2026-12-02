@@ -4,6 +4,12 @@ namespace SkyRoof.Remote.Device;
 
 public sealed partial class StationDeviceService
 {
+    private async Task RefreshDuplexAsync(CancellationToken token)
+    {
+        if (cat is NativeIcomCatBackend native) await native.RefreshDuplexAsync(token);
+        else if (cat is RadioCatBackend tcp) await tcp.RefreshDuplexAsync(token);
+    }
+
     private async Task<(string Description, bool Changed)> SetDualWatchAsync(DeviceCommand command, CancellationToken token)
     {
         if (cat is not NativeIcomCatBackend native)
@@ -17,6 +23,7 @@ public sealed partial class StationDeviceService
         if (operation is not (DeviceOperation.DeviceRxFrequency or DeviceOperation.DeviceTxFrequency or
             DeviceOperation.DeviceRxMode or DeviceOperation.DeviceTxMode or DeviceOperation.DeviceSetDualwatch)) return;
         if (_owner is not { } active || active.TransactionId != _timedTransaction) return;
+        if (cat is RadioCatBackend) await RefreshDuplexAsync(token);
         if (operation is DeviceOperation.DeviceRxFrequency or DeviceOperation.DeviceRxMode && cat.SupportsDuplexFrequencies)
             return;
         var end = new DeviceCommand { TransactionId = active.TransactionId, SessionId = active.SessionId };
