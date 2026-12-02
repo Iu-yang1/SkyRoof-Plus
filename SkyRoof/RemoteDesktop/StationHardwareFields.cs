@@ -72,7 +72,7 @@ internal static class StationHardwareFields
                     throw new InvalidDataException("Enter a finite signed calibration offset in degrees.");
                 break;
             case "SKYROOF_CAT_DIALECT":
-                if (value is not ("skycat" or "rigctld" or "rigctld-split" or "icom-lan-satellite"))
+                if (value.ToLowerInvariant() is not ("skycat" or "rigctld" or "rigctld-split" or "icom-lan-satellite"))
                     throw new InvalidDataException("Unknown CAT dialect.");
                 break;
             case "SKYROOF_ROTATOR_DIALECT":
