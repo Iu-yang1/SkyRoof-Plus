@@ -5,10 +5,13 @@
 #ifndef OutputPath
   #define OutputPath "Output"
 #endif
+#ifndef StationAppVersion
+  #define StationAppVersion "1.7"
+#endif
 [Setup]
 AppId=SkyRoofRemoteStationAlpha
 AppName=SkyRoof Remote Station
-AppVersion=1.7
+AppVersion={#StationAppVersion}
 DefaultDirName={autopf}\SkyRoofRemote
 DefaultGroupName=SkyRoof Remote
 PrivilegesRequired=admin
@@ -19,7 +22,7 @@ OutputBaseFilename=SkyRoof-Remote-Station-Setup
 Compression=lzma2
 SolidCompression=yes
 DisableProgramGroupPage=yes
-UninstallDisplayName=SkyRoof Remote Station (alpha)
+UninstallDisplayName=SkyRoof Remote Station {#StationAppVersion} (alpha)
 [Files]
 Source: "{#PackageZip}"; DestDir: "{tmp}"; DestName: "station.zip"; Flags: deleteafterinstall
 Source: "*.ps1"; DestDir: "{app}\deployment"; Flags: ignoreversion
