@@ -12,5 +12,7 @@ if (!string.IsNullOrWhiteSpace(path))
 var serviceName = builder.Configuration["service-name"] ?? "SkyRoofRemote";
 builder.Services.AddWindowsService(options => options.ServiceName = serviceName);
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(60));
+if (builder.Configuration["foreground-parent"] is not null)
+    builder.Services.AddHostedService<ForegroundLifetime>();
 builder.Services.AddHostedService<ManagedProcessSupervisor>();
 await builder.Build().RunAsync();
