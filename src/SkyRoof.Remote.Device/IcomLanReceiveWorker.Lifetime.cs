@@ -20,7 +20,8 @@ internal sealed partial class IcomLanReceiveWorker
                     throw new IOException("Native satellite CAT requires an authenticated IC-9700 profile.");
                 var tx = control.NegotiatedTxRate == 0 ? null : new NativeIcomTxAudio(audio,
                     checked((int)control.NegotiatedTxRate), (IcomLanAudioCodec)control.NegotiatedTxCodec);
-                catSession.Attach(new IcomLanSatelliteCat(civ, radio.CivAddress), tx);
+                catSession.Attach(new IcomLanSatelliteCat(civ, radio.CivAddress,
+                    Environment.GetEnvironmentVariable("SKYROOF_ICOM_SPLIT_RX_VFO")), tx);
                 await device.RecoverAfterRestartAsync(ct);
             }
             if (string.Equals(Environment.GetEnvironmentVariable("SKYROOF_ICOM_LAN_RF_SCOPE"),
