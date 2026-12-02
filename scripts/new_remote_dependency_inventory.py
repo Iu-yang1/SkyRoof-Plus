@@ -1,6 +1,7 @@
 """Record actual package metadata and upstream notices for Remote distributions."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -83,6 +84,42 @@ def npm_inventory(web, target):
     return rows
 
 
+def binary_files(root):
+    suffixes = {".dll", ".exe", ".so", ".pyd", ".dylib"}
+    return sorted(
+        path for path in root.rglob("*")
+        if path.is_file() and path.suffix.lower() in suffixes
+    )
+
+
+def file_digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def binary_inventory(package, repository):
+    """Match shipped bytes to repository Vendor artifacts, without inferring licenses."""
+    sources = {}
+    for path in binary_files(repository / "Vendor"):
+        digest = file_digest(path)
+        sources.setdefault(digest, []).append(path.relative_to(repository).as_posix())
+    rows = []
+    for path in binary_files(package):
+        digest = file_digest(path)
+        matches = sources.get(digest, [])
+        row = {
+            "path": path.relative_to(package).as_posix(),
+            "sha256": digest,
+            "size": path.stat().st_size,
+            "repositoryVendorMatches": matches,
+            "provenance": "exact-vendor-bytes" if matches else "review-build-or-runtime-source",
+        }
+        if path.name.lower() == "sdrplay_api.dll":
+            row["redistributionReview"] = "vendor-version-specific-terms-required"
+        rows.append(row)
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
@@ -92,8 +129,9 @@ def main():
     target.mkdir(parents=True, exist_ok=True)
     cache = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget" / "packages"))
     document = {
-        "schema": 1,
-        "scope": "published managed package references and production npm dependencies",
+        "schema": 2,
+        "scope": "managed/npm package metadata and shipped executable binary hashes",
+        "binaries": binary_inventory(args.package, Path(__file__).resolve().parents[1]),
         "nuget": nuget_inventory(args.package, cache, target),
         "npm": npm_inventory(args.web, target),
     }
