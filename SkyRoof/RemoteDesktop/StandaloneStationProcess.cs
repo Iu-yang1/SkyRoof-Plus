@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Text.Json.Nodes;
+using System.IO.Pipes;
 using Serilog;
 
 namespace SkyRoof.RemoteDesktop;
@@ -32,6 +32,7 @@ internal sealed class StandaloneStationProcess : IDisposable
             ?? throw new InvalidDataException("Cannot locate Station package.");
         string executable = Path.Combine(root, "Supervisor", "SkyRoof.Remote.Supervisor.exe");
         if (!File.Exists(executable)) throw new FileNotFoundException("Install or extract the matching Station package.", executable);
+        VerifyNoStationListener(profile.StationPipe);
         // The foreground supervisor is deliberately local-only. Host-dependent
         // facilities remain available in ServerWorkspace/RemoteClient modes.
         var name = @"Local\SkyRoof-Standalone-Stop-" + Guid.NewGuid().ToString("N");
@@ -50,6 +51,14 @@ internal sealed class StandaloneStationProcess : IDisposable
             return new(signal, child);
         }
         catch { signal.Dispose(); throw; }
+    }
+
+    private static void VerifyNoStationListener(string pipe)
+    {
+        using var probe = new NamedPipeClientStream(".", pipe, PipeDirection.InOut);
+        try { probe.Connect(200); }
+        catch (TimeoutException) { return; }
+        throw new InvalidOperationException("A Station already owns this IPC endpoint. Stop the existing service or use Server Workspace.");
     }
 
     public void Dispose()
