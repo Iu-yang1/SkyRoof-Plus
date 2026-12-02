@@ -64,7 +64,7 @@ public sealed partial class RadioCatBackend(RigctldLink link, CatDialect dialect
     public Task SetRxFrequencyAsync(long hz, CancellationToken ct) =>
         link.WriteAsync("F " + hz.ToString(CultureInfo.InvariantCulture), ct);
     public async Task SetTxFrequencyAsync(long hz, CancellationToken ct) =>
-        await link.WriteAsync((await UseSplitAsync(ct) ? "I " : "F ") +
+        await link.WriteAsync((await UseSplitForWriteAsync(ct) ? "I " : "F ") +
             hz.ToString(CultureInfo.InvariantCulture), ct);
     public async Task<string> ReadModeAsync(bool uplink, CancellationToken ct)
     {
@@ -85,7 +85,7 @@ public sealed partial class RadioCatBackend(RigctldLink link, CatDialect dialect
     public Task SetRxModeAsync(string mode, CancellationToken ct) =>
         link.WriteAsync("M " + ModeToken(mode) + " 0", ct);
     public async Task SetTxModeAsync(string mode, CancellationToken ct) =>
-        await link.WriteAsync((await UseSplitAsync(ct) ? "X " : "M ") + ModeToken(mode) + " 0", ct);
+        await link.WriteAsync((await UseSplitForWriteAsync(ct) ? "X " : "M ") + ModeToken(mode) + " 0", ct);
     public Task SetPttAsync(bool on, CancellationToken ct) =>
         link.WriteAsync(on ? "T 1" : "T 0", ct);
 }
