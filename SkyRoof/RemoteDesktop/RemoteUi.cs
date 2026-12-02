@@ -23,6 +23,41 @@ internal static class RemoteUi
         return table.TryGetValue(source, out var value) ? value : source;
     }
 
+    private static readonly HashSet<Control> BoundControls = new();
+    private static readonly KeyValuePair<string, string>[] StatusPrefixes =
+        Catalog["prefixZh"].OrderByDescending(pair => pair.Key.Length).ToArray();
+
+    internal static string Status(string source)
+    {
+        string exact = Text(source);
+        if (exact != source || Language != UiLanguage.SimplifiedChinese) return exact;
+        foreach (var pair in StatusPrefixes)
+            if (source.StartsWith(pair.Key, StringComparison.Ordinal))
+                return pair.Value + source[pair.Key.Length..];
+        return source;
+    }
+
+    private static void BindControlCaption(Control control)
+    {
+        if (!BoundControls.Add(control)) return;
+        string source = control.Text;
+        bool applying = false;
+        void Refresh()
+        {
+            applying = true;
+            try { control.Text = Status(source); }
+            finally { applying = false; }
+        }
+        control.TextChanged += (_, _) =>
+        {
+            if (applying) return;
+            source = control.Text;
+            Refresh();
+        };
+        control.Disposed += (_, _) => BoundControls.Remove(control);
+        UiLocalizationService.Bind(control, Refresh);
+    }
+
     internal static void Initialize()
     {
         try
@@ -101,7 +136,7 @@ internal static class RemoteUi
     internal static void BindTree(Control root)
     {
         if (root is Label or ButtonBase or GroupBox or Form or TabPage)
-            BindCaption(root, () => root.Text, value => root.Text = value);
+            BindControlCaption(root);
         if (root is ListView list)
             foreach (ColumnHeader header in list.Columns)
                 BindCaption(list, () => header.Text, value => header.Text = value);
