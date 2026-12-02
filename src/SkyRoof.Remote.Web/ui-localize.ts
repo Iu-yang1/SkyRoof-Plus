@@ -45,7 +45,7 @@ export function localizeSource(code: string, fileName: string): string {
         return f.updateJsxAttribute(node, node.name, f.createJsxExpression(undefined, translate(node.initializer.text)));
       if (ts.isJsxExpression(node) && node.expression &&
           (!ts.isJsxAttribute(node.parent) || displayAttributes.has(node.parent.name.getText(source))))
-        return f.updateJsxExpression(node, node.dotDotDotToken, displayExpression(node.expression));
+        return f.updateJsxExpression(node, ts.visitNode(displayExpression(node.expression), visit, ts.isExpression));
       if (ts.isJsxElement(node)) return ts.visitEachChild(preserveOption(node), visit, context);
       if (ts.isFunctionDeclaration(node) && node.name && /^[A-Z]/.test(node.name.text) && node.body) {
         const body = ts.visitEachChild(node.body, visit, context);
