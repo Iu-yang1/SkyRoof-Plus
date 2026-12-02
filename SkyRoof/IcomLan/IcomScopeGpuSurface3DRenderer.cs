@@ -153,9 +153,9 @@ namespace SkyRoof
           column=left+((corner==1||corner==4||corner==5)?1:0);
           row=recent+((corner==2||corner==3||corner==5)?1:0);
           bool connected=texelFetch(uTime,ivec2(recent,0),0).g>0.5;
-          bool shared=validAt(recent,left+1)&&validAt(recent+1,left);
+          bool sharedValid=validAt(recent,left+1)&&validAt(recent+1,left);
           bool third=corner<3?validAt(recent,left):validAt(recent+1,left+1);
-          vValid=connected&&shared&&third?1:0;
+          vValid=connected&&sharedValid&&third?1:0;
         }
         x=float(column)/474.0;
         age=texelFetch(uTime,ivec2(row,0),0).r;
