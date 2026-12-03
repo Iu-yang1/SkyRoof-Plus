@@ -14,13 +14,15 @@ namespace SkyRoof
     private readonly ShaderProgram composite = new();
     private readonly VertexBufferArray vao = new();
     private Size size;
+    private readonly bool useDepth;
 
-    internal IcomScopeGpuDepthTarget(OpenGL gl)
+    internal IcomScopeGpuDepthTarget(OpenGL gl,bool useDepth=true)
     {
       this.gl = gl;
+      this.useDepth=useDepth;
       gl.GenFramebuffersEXT(1, framebuffer);
       gl.GenTextures(1, color);
-      gl.GenRenderbuffersEXT(1, depth);
+      if(useDepth) gl.GenRenderbuffersEXT(1, depth);
       composite.Create(gl, VertexShader, FragmentShader, null);
       composite.AssertValid(gl);
       composite.Bind(gl);
@@ -35,9 +37,12 @@ namespace SkyRoof
       if (size != requested) Resize(requested);
       gl.DrawBuffer(OpenGL.GL_COLOR_ATTACHMENT0_EXT);
       gl.Viewport(0, 0, size.Width, size.Height);
+      gl.Disable(OpenGL.GL_SCISSOR_TEST);
+      gl.Disable(OpenGL.GL_BLEND);
+      gl.Disable(OpenGL.GL_DEPTH_TEST);
       gl.ClearColor(5f / 255, 8f / 255, 14f / 255, 1);
-      gl.ClearDepth(1);
-      gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT);
+      if(useDepth) gl.ClearDepth(1);
+      gl.Clear(useDepth ? OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT : OpenGL.GL_COLOR_BUFFER_BIT);
     }
 
     private void Resize(Size requested)
@@ -52,18 +57,21 @@ namespace SkyRoof
         OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
       gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
         OpenGL.GL_TEXTURE_2D, color[0], 0);
-      gl.BindRenderbufferEXT(OpenGL.GL_RENDERBUFFER_EXT, depth[0]);
-      gl.RenderbufferStorageEXT(OpenGL.GL_RENDERBUFFER_EXT, OpenGL.GL_DEPTH_COMPONENT24,
-        requested.Width, requested.Height);
-      gl.FramebufferRenderbufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_DEPTH_ATTACHMENT_EXT,
-        OpenGL.GL_RENDERBUFFER_EXT, depth[0]);
-      gl.BindRenderbufferEXT(OpenGL.GL_RENDERBUFFER_EXT, 0);
+      if(useDepth)
+      {
+        gl.BindRenderbufferEXT(OpenGL.GL_RENDERBUFFER_EXT, depth[0]);
+        gl.RenderbufferStorageEXT(OpenGL.GL_RENDERBUFFER_EXT, OpenGL.GL_DEPTH_COMPONENT24,
+          requested.Width, requested.Height);
+        gl.FramebufferRenderbufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_DEPTH_ATTACHMENT_EXT,
+          OpenGL.GL_RENDERBUFFER_EXT, depth[0]);
+        gl.BindRenderbufferEXT(OpenGL.GL_RENDERBUFFER_EXT, 0);
+      }
       gl.DrawBuffer(OpenGL.GL_COLOR_ATTACHMENT0_EXT);
       uint status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
       if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
         throw new InvalidOperationException($"3D scope framebuffer incomplete: 0x{status:X}");
       size = requested;
-      Serilog.Log.Information("Icom Scope 3D framebuffer ready: {Width}x{Height}, depth24", size.Width, size.Height);
+      Serilog.Log.Information("Icom Scope framebuffer ready: {Width}x{Height}, depth={Depth}",size.Width,size.Height,useDepth?24:0);
     }
 
     internal void End()
@@ -75,6 +83,8 @@ namespace SkyRoof
     internal void Present(Rectangle rect, int surfaceHeight)
     {
       gl.Disable(OpenGL.GL_DEPTH_TEST);
+      gl.Disable(OpenGL.GL_BLEND);
+      gl.Disable(OpenGL.GL_SCISSOR_TEST);
       gl.Viewport(rect.X, surfaceHeight - rect.Bottom, rect.Width, rect.Height);
       gl.ActiveTexture(OpenGL.GL_TEXTURE0 + 4);
       gl.BindTexture(OpenGL.GL_TEXTURE_2D, color[0]);
@@ -91,7 +101,7 @@ namespace SkyRoof
       vao.Delete(gl);
       composite.Delete(gl);
       gl.DeleteFramebuffersEXT(1, framebuffer);
-      gl.DeleteRenderbuffersEXT(1, depth);
+      if(useDepth) gl.DeleteRenderbuffersEXT(1, depth);
       gl.DeleteTextures(1, color);
     }
 
