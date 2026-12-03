@@ -1,5 +1,5 @@
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Drawing.Text;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using SharpGL;
@@ -13,10 +13,11 @@ namespace SkyRoof
     internal int Dpi { get; init; } = 96;
   }
 
-  internal readonly record struct IcomScope3DLabel(string Text,Color Color,float Frequency,float Age,float Level);
+  internal readonly record struct IcomScope3DLabel(string Text,Color Color,float Frequency,float Age,float Level,int Priority=0);
 
   internal sealed class IcomScope3DAxisLabels : IDisposable
   {
+    private const int TuningPriority=100,PredictionPriority=80,TickPriority=10;
     private readonly OpenGL gl;
     private readonly uint[] texture = new uint[1];
     private int labelWidth=132,labelHeight=22;
@@ -57,18 +58,10 @@ namespace SkyRoof
       labelWidth=widths.Max();
       using var image = new Bitmap(labelWidth,labelHeight*values.Length,PixelFormat.Format32bppArgb);
       using (var graphics = Graphics.FromImage(image))
-      using (var background = new SolidBrush(Color.FromArgb(12,19,28)))
-      using (var format = new StringFormat { Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center })
       {
-        graphics.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
         graphics.Clear(Color.Transparent);
         for(int i=0;i<values.Length;i++)
-        {
-          var rect=new Rectangle(0,i*labelHeight,labelWidth,labelHeight);
-          graphics.FillRectangle(background,rect);
-          using var ink=new SolidBrush(colors[i]);
-          graphics.DrawString(values[i],font,ink,rect,format);
-        }
+          DrawOutlinedText(graphics,values[i],font,new Rectangle(0,i*labelHeight,labelWidth,labelHeight),colors[i],dpi);
       }
       var data=image.LockBits(new Rectangle(Point.Empty,image.Size),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
       try
@@ -82,26 +75,66 @@ namespace SkyRoof
       finally { image.UnlockBits(data); }
     }
 
+    internal static void DrawOutlinedText(Graphics graphics,string text,Font font,Rectangle rect,Color color,int dpi)
+    {
+      if(string.IsNullOrEmpty(text)) return;
+      using var path=new GraphicsPath();
+      using var format=new StringFormat { Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center };
+      float emSize=font.Unit==GraphicsUnit.Pixel?font.Size:graphics.DpiY*font.SizeInPoints/72f;
+      path.AddString(text,font.FontFamily,(int)font.Style,emSize,rect,format);
+      graphics.SmoothingMode=SmoothingMode.AntiAlias;
+      using var outline=new Pen(Color.FromArgb(232,8,12,18),2f*Math.Max(96,dpi)/96) { LineJoin=LineJoin.Round };
+      using var ink=new SolidBrush(color);
+      graphics.DrawPath(outline,path);
+      graphics.FillPath(ink,path);
+    }
+
     internal static IcomScope3DLabel[] Entries(IcomScope3DRenderOptions options,int intervals)
     {
       var entries=new List<IcomScope3DLabel>();
-      // RF labels first so they win collisions with ordinary tick labels.
-      foreach(var guide in options.Guides)
-        if(guide.Label is { } caption)
-          entries.Add(new(caption,guide.Tint,guide.StartX,0,160));
+      // Coincident tuning roles share a frequency readout; distinct RF
+      // frequencies retain independent guides even inside the tick tolerance.
+      foreach(var group in options.Guides.Where(g=>g.Label!=null).GroupBy(g=>options.Axis.Frequency(g.StartX)))
+      {
+        var guide=group.First();
+        var captions=group.Select(g=>g.Label!).Distinct().ToArray();
+        string caption=captions.Length==1?captions[0]:
+          string.Join("/",captions.Select(c=>c[..c.LastIndexOf(' ')]))+" "+
+          (group.Key/1e6).ToString("0.000000",CultureInfo.InvariantCulture);
+        entries.Add(new(caption,guide.Tint,guide.StartX,0,160,TuningPriority));
+      }
       if(options.Guides.Any(x=>x.EndAge<0))
-        entries.Add(new("Orekit +10 s",Color.LightSkyBlue,0.5f,-IcomScope3DOverlay.FutureDepth,0));
+        entries.Add(new("Orekit +10 s",Color.LightSkyBlue,0.5f,-IcomScope3DOverlay.FutureDepth,0,PredictionPriority));
+      double spanHz=Math.Abs(options.Axis.Frequency(1)-options.Axis.Frequency(0));
+      double toleranceHz=Math.Min(150,spanHz/(4*intervals));
       for(int i=0;i<=intervals;i++)
-        entries.Add(new((options.Axis.Frequency(i/(float)intervals)/1e6).ToString("0.000000",CultureInfo.InvariantCulture),
-          Color.FromArgb(240,246,252),i/(float)intervals,0,0));
+      {
+        float fraction=i/(float)intervals;
+        long hz=options.Axis.Frequency(fraction);
+        if(entries.Any(x=>x.Age==0 && Math.Abs(options.Axis.Frequency(x.Frequency)-hz)<=toleranceHz))
+          continue;
+        entries.Add(new((hz/1e6).ToString("0.000000",CultureInfo.InvariantCulture),
+          Color.FromArgb(240,246,252),fraction,0,0,TickPriority));
+      }
       return entries.ToArray();
     }
 
-    internal IEnumerable<(RectangleF Box,int Row,float WidthFraction)> Layout(Rectangle rect,IcomScope3DCamera camera,IReadOnlyList<IcomScope3DLabel> entries)
+    internal IEnumerable<(RectangleF Box,int Row,float WidthFraction)> Layout(Rectangle rect,IcomScope3DCamera camera,IReadOnlyList<IcomScope3DLabel> entries) =>
+      Layout(rect,camera,entries,widths,labelHeight,labelWidth);
+
+    internal static IEnumerable<(RectangleF Box,int Row,float WidthFraction)> Layout(Rectangle rect,IcomScope3DCamera camera,
+      IReadOnlyList<IcomScope3DLabel> entries,IReadOnlyList<int> widths,int labelHeight,int labelWidth)
     {
       var occupied=new List<Rectangle>();
+      int padding=Math.Max(1,labelHeight/12);
+      bool Collides(Rectangle box)
+      {
+        var padded=Rectangle.Inflate(box,padding,padding);
+        return occupied.Any(b=>b.IntersectsWith(padded));
+      }
       float aspect=rect.Width/(float)rect.Height;
-      for(int i=0;i<entries.Count;i++)
+      // Sort row indices, not the atlas entries: UV rows remain unchanged.
+      foreach(int i in Enumerable.Range(0,entries.Count).OrderByDescending(i=>entries[i].Priority))
       {
         var entry=entries[i];
         var p=camera.Project(entry.Frequency,entry.Age,entry.Level,aspect);
@@ -110,8 +143,9 @@ namespace SkyRoof
         int left=Math.Clamp((int)Math.Round((p.X+1)*rect.Width/2-w/2.0),0,rect.Width-w);
         int top=Math.Clamp((int)Math.Round((1-p.Y)*rect.Height/2),0,rect.Height-h);
         var box=new Rectangle(left,top,w,h);
-        while(entry.Level>0 && occupied.Any(b=>b.IntersectsWith(box)) && box.Top>=h) box.Offset(0,-h);
-        if(occupied.Any(b=>b.IntersectsWith(box))) continue;
+        while(entry.Priority==TuningPriority && Collides(box) && box.Top>=h+padding)
+          box.Offset(0,-h-padding);
+        if(Collides(box)) continue;
         occupied.Add(box);
         yield return (new RectangleF(2f*box.Left/rect.Width-1,1-2f*box.Bottom/rect.Height,
           2f*box.Width/rect.Width,2f*box.Height/rect.Height),i,w/(float)labelWidth);
