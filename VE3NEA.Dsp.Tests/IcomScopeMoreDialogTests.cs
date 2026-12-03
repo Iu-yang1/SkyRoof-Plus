@@ -65,6 +65,7 @@ public sealed class IcomScopeMoreDialogTests
       }
       catch(Exception ex) { failure=ex; }
     });
+    thread.IsBackground=true;
     thread.SetApartmentState(ApartmentState.STA);
     thread.Start();
     Assert.True(thread.Join(TimeSpan.FromSeconds(15)));

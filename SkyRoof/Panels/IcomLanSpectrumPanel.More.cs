@@ -95,8 +95,10 @@ namespace SkyRoof
     private void PopulateMoreHistory(IcomScopeMoreDialog dialog)
     {
       dialog.AddSection(T("历史回看", "History review"));
-      dialog.AddToggle(T("冻结观察（继续采集）", "Freeze view (keep capture)"),
-        SpectrumView.ReviewFrozen, SpectrumView.SetReviewFrozen);
+      dialog.AddAction(T("冻结观察（继续采集）", "Freeze view (keep capture)"), () =>
+      {
+        if (!SpectrumView.ReviewFrozen) SpectrumView.SetReviewFrozen(true);
+      });
       dialog.AddAction(T("后退 10 秒", "Back 10 s"), () => SpectrumView.SeekReview(-10));
       dialog.AddAction(T("前进 10 秒", "Forward 10 s"), () => SpectrumView.SeekReview(10));
       dialog.AddAction(T("后退 60 秒", "Back 60 s"), () => SpectrumView.SeekReview(-60));
