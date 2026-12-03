@@ -118,6 +118,14 @@ namespace SkyRoof
         float relative=clamp((delta-knee)/(headroom-knee),0.0,1.0);
         return atKnee+(160.0-atKnee)*pow(relative,0.7);
       }
+      float slope(float a,float b) { return a*b>0.0?2.0*a*b/(a+b):0.0; }
+      float interpolate(float p,float a,float b,float q,float t) {
+        float d=b-a,m0=slope(a-p,d),m1=slope(d,q-b),t2=t*t,t3=t2*t;
+        return clamp(a+(3.0*t2-2.0*t3)*d+(t3-2.0*t2+t)*m0+(t3-t2)*m1,min(a,b),max(a,b));
+      }
+      float rawAt(int i,int row,vec4 meta) {
+        return texelFetch(uRaw,ivec2(clamp(i,int(meta.y),int(meta.z)-1),row),0).r*255.0;
+      }
       void accept(float raw,float level,float floorLevel,inout vec4 best) {
         if(best.w>0.5 && level<=best.y) return;
         best=vec4(raw,level,floorLevel,1.0);
@@ -134,11 +142,13 @@ namespace SkyRoof
           if(meta.z<=meta.y) continue;
           if(source>=meta.y && source<=meta.z-1.0) {
             int lo=int(floor(source)),hi=min(lo+1,int(meta.z)-1);
-            float a=texelFetch(uRaw,ivec2(lo,srcRow),0).r*255.0;
-            float b=texelFetch(uRaw,ivec2(hi,srcRow),0).r*255.0;
-            accept(mix(a,b,fract(source)),mix(display(a,meta.w),display(b,meta.w),fract(source)),meta.w,best);
+            float p=rawAt(lo-1,srcRow,meta),a=rawAt(lo,srcRow,meta);
+            float b=rawAt(hi,srcRow,meta),q=rawAt(hi+1,srcRow,meta);
+            float t=fract(source);
+            accept(interpolate(p,a,b,q,t),
+              interpolate(display(p,meta.w),display(a,meta.w),display(b,meta.w),display(q,meta.w),t),meta.w,best);
           }
-          if(width>=0.999) {
+          {
             int first=max(int(meta.y),int(ceil(source-width*0.5)));
             int last=min(int(meta.z)-1,int(floor(source+width*0.5)));
             for(int i=first;i<=last;i++) {
