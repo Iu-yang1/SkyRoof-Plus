@@ -2098,6 +2098,26 @@ namespace SkyRoof
         LastScopeReadback,
         out scope);
 
+    private IcomRadioProfile ScopeFilterProfile => ctx.Settings.IcomLanSpectrum.RadioModel switch
+    {
+      IcomScopeRadioModel.Ic705 => IcomRadioProfiles.Ic705,
+      IcomScopeRadioModel.Ic905 => IcomRadioProfiles.Ic905,
+      _ => IcomRadioProfiles.Ic9700
+    };
+
+    private CatControlEngine? FilterBackend =>
+      ctx.CatControl.Rx?.SupportsIcomFilter(ScopeFilterProfile)==true ? ctx.CatControl.Rx :
+      ctx.CatControl.Tx?.SupportsIcomFilter(ScopeFilterProfile)==true ? ctx.CatControl.Tx : null;
+
+    private IcomScopeHardwareFilter? ReadHardwareFilter()
+    {
+      if(Capture==null) return null;
+      if(Capture.IsDirectLan) return Capture.HardwareFilter;
+      if(FilterBackend is { } cat) return cat.RequestIcomFilter(ScopeFilterProfile);
+      SkyCatScopeControl?.RequestFilter();
+      return SkyCatScopeControl?.HardwareFilter;
+    }
+
     private bool IsSkyCatScopeControlConfigured()
     {
       IcomLanSpectrumSettings settings =
@@ -2129,8 +2149,7 @@ namespace SkyRoof
       if (Capture == null || SkyCatScopeControl != null ||
           IcomScopeController.ResolveControlPath(
             settings.Source, settings.ControlPath) != IcomScopeControlPath.SkyCat ||
-          settings.RadioModel != IcomScopeRadioModel.Ic9700 ||
-          ctx.CatControl.HasIcomScopeControlBackend)
+          FilterBackend != null)
         return;
 
       // An embedded SkyCAT process may not have opened its listener yet.
@@ -2143,7 +2162,7 @@ namespace SkyRoof
         StatusLabel.Text = UiLocalizationService.Get("Spectrum.InvalidSkycatPort");
         return;
       }
-      SkyCatScopeControl = new IcomSkyCatScopeClient(port);
+      SkyCatScopeControl = new IcomSkyCatScopeClient(port,ScopeFilterProfile);
       SkyCatScopeControl.ReadbackReceived += CatControl_IcomScopeReadbackReceived;
       SkyCatScopeControl.FixedEdgeReceived += CatControl_IcomFixedEdgeReadbackReceived;
       SkyCatScopeControl.Start();
@@ -2784,7 +2803,7 @@ namespace SkyRoof
       }
 
       RefreshScopePrediction(link);
-      SpectrumView.SetHardwareFilter(Capture?.HardwareFilter);
+      SpectrumView.SetHardwareFilter(ReadHardwareFilter());
       SpectrumView.SetTuningOverlay(
         receiveHz,
         receiveMode,

@@ -14,7 +14,7 @@ namespace SkyRoof
   /// </summary>
   internal sealed class IcomSkyCatScopeClient : IDisposable
   {
-    private enum WorkKind { Write, Readback, FixedEdge }
+    private enum WorkKind { Write, Readback, FixedEdge, Filter }
     private sealed record Work(WorkKind Kind, string Command = "",
       int Range = 0, int Edge = 0, int Generation = 0);
 
@@ -28,6 +28,11 @@ namespace SkyRoof
     ];
 
     private readonly int Port;
+    private readonly IcomRadioProfile profile;
+    private IcomScopeFilterSurvey filterSurvey;
+    private int filterQueued;
+    private bool filterUnsupported;
+    internal IcomScopeHardwareFilter? HardwareFilter => filterSurvey.Latest;
     private readonly Channel<Work> Jobs =
       Channel.CreateBounded<Work>(new BoundedChannelOptions(64)
       {
@@ -55,16 +60,25 @@ namespace SkyRoof
     internal event Action<IcomScopeReadbackState>? ReadbackReceived;
     internal event Action<IcomFixedEdgeReadbackState>? FixedEdgeReceived;
 
-    internal IcomSkyCatScopeClient(int port)
+    internal IcomSkyCatScopeClient(int port,IcomRadioProfile? radioProfile=null)
     {
       if (port is < 1 or > 65535)
         throw new ArgumentOutOfRangeException(nameof(port));
       Port = port;
+      profile=radioProfile ?? IcomRadioProfiles.Ic9700;
+      filterSurvey=new(profile);
     }
 
     internal void Start()
     {
       Worker ??= Task.Run(() => RunAsync(StopToken.Token));
+    }
+
+    internal void RequestFilter()
+    {
+      if(!IsReady || Interlocked.Exchange(ref filterQueued,1)!=0) return;
+      if(!Jobs.Writer.TryWrite(new Work(WorkKind.Filter)))
+        Interlocked.Exchange(ref filterQueued,0);
     }
 
     internal bool RequestControl(IcomScopeControlRequest request)
@@ -127,11 +141,13 @@ namespace SkyRoof
 
           string? capabilities = await SendAsync("a", token);
           if (capabilities == null ||
-              !capabilities.Contains("IC-9700", StringComparison.OrdinalIgnoreCase))
+              !capabilities.Contains(profile.Model, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException(
-              $"TCP/{Port} is not an IC-9700 SkyCAT control server.");
+              $"TCP/{Port} is not the configured Icom SkyCAT control server.");
 
           LastFailure = null;
+          filterUnsupported=false;
+          filterSurvey=new(profile);
           Volatile.Write(ref ReadyValue, 1);
           while (!token.IsCancellationRequested)
           {
@@ -148,7 +164,7 @@ namespace SkyRoof
               // capability reply without touching radio frequency/PTT.
               string? health = await SendAsync("a", token);
               if (health == null ||
-                  !health.Contains("IC-9700", StringComparison.OrdinalIgnoreCase))
+                  !health.Contains(profile.Model, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("SkyCAT CAT capability heartbeat failed.");
               continue;
             }
@@ -176,6 +192,8 @@ namespace SkyRoof
           Socket = null;
           while (Jobs.Reader.TryRead(out _)) { }
           Interlocked.Exchange(ref SyncQueued, 0);
+          Interlocked.Exchange(ref filterQueued,0);
+          filterSurvey=new(profile);
           Volatile.Write(ref LastFieldCount, -1);
         }
 
@@ -186,6 +204,20 @@ namespace SkyRoof
 
     private async Task ExecuteAsync(Work work, CancellationToken token)
     {
+      if(work.Kind==WorkKind.Filter)
+      {
+        try
+        {
+          if(!filterUnsupported && filterSurvey.Next(profile.DefaultCivAddress,DateTime.UtcNow) is byte[] query)
+          {
+            string? reply=await SendAsync("U FILTER_READ "+Convert.ToHexString(query,4,query.Length-5),token);
+            if(reply is "RPRT -11" or "RPRT -1") filterUnsupported=true;
+            IcomScopeFilterSurvey.ObserveSerialReply(filterSurvey,reply,DateTime.UtcNow);
+          }
+        }
+        finally { Interlocked.Exchange(ref filterQueued,0); }
+        return;
+      }
       if (work.Kind == WorkKind.Readback)
       {
         Interlocked.Exchange(ref SyncQueued, 0);

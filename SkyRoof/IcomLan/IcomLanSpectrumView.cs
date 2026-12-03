@@ -1380,7 +1380,7 @@ namespace SkyRoof
       out Rectangle waterfall)
     {
       int headerHeight =
-        Math.Max(24, Font.Height + 8);
+        Math.Max(24, Font.Height + 8) + Font.Height + 4;
 
       if (EffectiveDisplayMode == IcomScopeDisplayMode.Surface3D ||
           (!WaterfallVisible && EffectiveDisplayMode == IcomScopeDisplayMode.Classic))
@@ -1573,7 +1573,11 @@ namespace SkyRoof
         if (IcomScopeRxPassbandEstimator.TryEstimate(mode, dial, RxPassbandPreferences, out var band))
           filter = $"{mode} · {SettingsLanguage.Text("估算通带", "estimated passband")} {band.WidthHz} Hz";
         if (hardwareFilter is { } hw && hw.Scope == (sub ? 1 : 0))
-          filter = $"CI-V {hw.ModeName} FIL{hw.Fil} · {hw.WidthHz} Hz · PBT {hw.Pbt1?.ToString() ?? "?"}/{hw.Pbt2?.ToString() ?? "?"} · " + SettingsLanguage.Text("标称边缘", "nominal edges");
+        {
+          string width=hw.WidthHz>0?$"{hw.WidthHz} Hz":SettingsLanguage.Text("带宽未提供","width unavailable");
+          filter=$"CI-V {hw.ModeName} FIL{hw.Fil} · {width} · PBT {hw.Pbt1?.ToString() ?? "?"}/{hw.Pbt2?.ToString() ?? "?"} · "+
+            SettingsLanguage.Text("标称边缘","nominal edges");
+        }
         string statusText = EffectiveDisplayMode == IcomScopeDisplayMode.Classic ? filter : $"Orekit: {prediction}  |  {filter}";
         TextRenderer.DrawText(graphics, statusText, Font, statusRect,
           tuning3DDetails.Forecast != null && !HoldEnabled && !ReviewFrozen ? Color.LightSkyBlue : textColor,

@@ -81,6 +81,18 @@ namespace SkyRoof
       return query;
     }
 
+    // The serial owner has already matched the configured CI-V address.
+    internal static void ObserveSerialReply(IcomScopeFilterSurvey survey,string? reply,DateTime now)
+    {
+      if(string.IsNullOrEmpty(reply) || reply.StartsWith("RPRT ",StringComparison.Ordinal)) return;
+      try
+      {
+        byte[] frame=Convert.FromHexString(reply);
+        if(frame.Length>=6) survey.Observe(frame,frame[3],now);
+      }
+      catch(FormatException) { }
+    }
+
     internal void Observe(ReadOnlySpan<byte> payload,byte address,DateTime now)
     {
       if(!pending || now-sent>=TimeSpan.FromMilliseconds(350)) return;
