@@ -280,9 +280,27 @@ namespace SkyRoof
       "Orekit: " + (HoldEnabled || ReviewFrozen
         ? SettingsLanguage.Text("暂停", "paused")
         : tuning3DDetails.PredictionStatus ?? SettingsLanguage.Text("轨道状态未提供", "orbit status unavailable"));
-    internal string FilterDiagnostics => hardwareFilter is { } hw
-      ? $"CI-V {hw.ModeName} FIL{hw.Fil} · {hw.WidthHz} Hz · scope={hw.Scope} · confirmed={hw.CapturedUtc:HH:mm:ss} UTC"
-      : SettingsLanguage.Text("CI-V 通带未确认", "CI-V passband not confirmed");
+    internal string FilterDiagnostics
+    {
+      get
+      {
+        var frame = (reviewSnapshot ?? renderWorker.Latest)?.Frame;
+        bool sub = frame?.Scope == 1;
+        if (hardwareFilter is { } hw && hw.Scope == (sub ? 1 : 0))
+        {
+          string effective = hw.TryBand(0, out var actual) ? $"{actual.WidthHz} Hz" : "—";
+          string edges = hw.HasModeledPbt
+            ? SettingsLanguage.Text("PBT模型边缘", "modeled PBT edges")
+            : SettingsLanguage.Text("标称边缘", "nominal edges");
+          return $"CI-V {hw.ModeName} FIL{hw.Fil} · IF {hw.WidthHz} Hz · {effective} · PBT {hw.Pbt1?.ToString() ?? "?"}/{hw.Pbt2?.ToString() ?? "?"} · {edges} · scope={hw.Scope} · confirmed={hw.CapturedUtc:HH:mm:ss} UTC";
+        }
+        var mode = sub ? TransmitMode : ReceiveMode;
+        long dial = sub ? TransmitFrequencyHz : ReceiveFrequencyHz;
+        return IcomScopeRxPassbandEstimator.TryEstimate(mode, dial, RxPassbandPreferences, out var band)
+          ? $"{mode} · {SettingsLanguage.Text("估算通带", "estimated passband")} {band.WidthHz} Hz"
+          : SettingsLanguage.Text("CI-V 通带未确认", "CI-V passband not confirmed");
+      }
+    }
     internal void SetHardwareFilter(IcomScopeHardwareFilter? value)
     {
       if (value is not { WidthHz: > 0 }) value=null;
@@ -1016,7 +1034,7 @@ namespace SkyRoof
       if (SplitterDragging)
       {
         int headerHeight =
-          Math.Max(24, Font.Height + 8) + Font.Height + 4;
+          Math.Max(24, Font.Height + 8);
         int available =
           Math.Max(
             1,
@@ -1387,7 +1405,7 @@ namespace SkyRoof
       out Rectangle waterfall)
     {
       int headerHeight =
-        Math.Max(24, Font.Height + 8) + Font.Height + 4;
+        Math.Max(24, Font.Height + 8);
 
       if (EffectiveDisplayMode == IcomScopeDisplayMode.Surface3D ||
           (!WaterfallVisible && EffectiveDisplayMode == IcomScopeDisplayMode.Classic))
@@ -1565,28 +1583,6 @@ namespace SkyRoof
       {
         string status = lockedFrequencyHz.HasValue ? SettingsLanguage.Text("锁定", "LOCK") : SettingsLanguage.Text("光标", "CURSOR");
         right = status + " · " + (scope3DReadout.Length != 0 ? scope3DReadout : FormatFrequency(selected));
-      }
-      {
-        int statusHeight = Font.Height + 4;
-        var statusRect = new Rectangle(bounds.Left + 6, bounds.Bottom - statusHeight,
-          Math.Max(1, bounds.Width - 12), statusHeight);
-        string filter = SettingsLanguage.Text("通带未提供", "passband unavailable");
-        bool sub = frame?.Scope == 1;
-        var mode = sub ? TransmitMode : ReceiveMode;
-        long dial = sub ? TransmitFrequencyHz : ReceiveFrequencyHz;
-        if (IcomScopeRxPassbandEstimator.TryEstimate(mode, dial, RxPassbandPreferences, out var band))
-          filter = $"{mode} · {SettingsLanguage.Text("估算通带", "estimated passband")} {band.WidthHz} Hz";
-        if (hardwareFilter is { } hw && hw.Scope == (sub ? 1 : 0))
-        {
-          string width=hw.WidthHz>0?$"{hw.WidthHz} Hz":SettingsLanguage.Text("带宽未提供","width unavailable");
-          string effective=hw.TryBand(0,out var effectiveBand) && effectiveBand.WidthHz!=hw.WidthHz
-            ? $" → {effectiveBand.WidthHz} Hz" : "";
-          filter=$"CI-V {hw.ModeName} FIL{hw.Fil} · {width}{effective} · PBT {hw.Pbt1?.ToString() ?? "?"}/{hw.Pbt2?.ToString() ?? "?"} · "+
-            (hw.HasModeledPbt?SettingsLanguage.Text("PBT模型边缘","modeled PBT edges"):SettingsLanguage.Text("标称边缘","nominal edges"));
-        }
-        TextRenderer.DrawText(graphics, filter, Font, statusRect, textColor,
-          TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-        bounds.Height -= statusHeight;
       }
       var flagsLeft =
         TextFormatFlags.Left |
