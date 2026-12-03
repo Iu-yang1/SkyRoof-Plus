@@ -1563,8 +1563,6 @@ namespace SkyRoof
         bool sub = frame?.Scope == 1;
         var mode = sub ? TransmitMode : ReceiveMode;
         long dial = sub ? TransmitFrequencyHz : ReceiveFrequencyHz;
-        if (frame is { } rf && rf.Geometry.IsValid && dial > 0)
-          dial = ResolveMarkerRawFrequency(rf.Geometry, dial, GetDisplayFrequencyOffset(frame)) + GetDisplayFrequencyOffset(frame);
         if (IcomScopeRxPassbandEstimator.TryEstimate(mode, dial, RxPassbandPreferences, out var band))
           filter = $"{mode} · {SettingsLanguage.Text("估算通带", "estimated passband")} {band.WidthHz} Hz";
         TextRenderer.DrawText(graphics, $"Orekit: {prediction}  |  {filter}", Font, statusRect,
@@ -1655,10 +1653,7 @@ namespace SkyRoof
           ? TransmitMode
           : ReceiveMode;
 
-      long passbandDial = geometry.IsValid && tunedFrequencyHz > 0
-        ? ResolveMarkerRawFrequency(geometry, tunedFrequencyHz, displayOffsetHz) + displayOffsetHz
-        : tunedFrequencyHz;
-      DrawPassband(graphics, plot, geometry, displayOffsetHz, passbandDial, tunedMode);
+      DrawPassband(graphics, plot, geometry, displayOffsetHz, tunedFrequencyHz, tunedMode);
 
       DrawFrequencyGrid(
         graphics,
@@ -1953,6 +1948,13 @@ namespace SkyRoof
           ? geometry.CenterFrequencyHz
           : checked(tunedFrequencyHz - displayOffsetHz);
 
+    // Scope CENTER can be the filter centre, not the suppressed carrier.
+    // Do not shift SSB passbands by confusing the two frequency references.
+    internal static long ResolveCarrierRawFrequency(IcomScopeGeometry geometry,
+      long tunedFrequencyHz, long displayOffsetHz) =>
+      tunedFrequencyHz > 0 ? checked(tunedFrequencyHz - displayOffsetHz) :
+      ResolveMarkerRawFrequency(geometry, tunedFrequencyHz, displayOffsetHz);
+
     private void DrawFrequencyMarker(
       Graphics graphics,
       Rectangle plot,
@@ -1975,8 +1977,7 @@ namespace SkyRoof
       if (!centerMode && tunedFrequencyHz <= 0)
         return;
 
-      long rawFrequency =
-        ResolveMarkerRawFrequency(geometry, tunedFrequencyHz, displayOffsetHz);
+      long rawFrequency = ResolveCarrierRawFrequency(geometry, tunedFrequencyHz, displayOffsetHz);
 
       if (!geometry.ContainsFrequency(
             rawFrequency))
