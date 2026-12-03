@@ -25,7 +25,7 @@ namespace SkyRoof
       shader.AssertValid(gl);
       shader.Bind(gl);
       foreach (string name in new[] { "uRaw", "uMeta", "uColors", "uTime", "uRows", "uHead", "uRange",
-        "uRotation", "uCamera", "uScale", "uStyle", "uGrid", "uColumns", "uLag", "uOverlay", "uOverlayColor" })
+        "uRotation", "uCamera", "uScale", "uStyle", "uGrid", "uColumns", "uLag", "uOverlay", "uOverlayColor", "uOverlayEndHeight", "uGridIntervals" })
         locations[name] = shader.GetUniformLocation(gl, name);
       gl.Uniform1(locations["uRaw"], 0);
       gl.Uniform1(locations["uMeta"], 1);
@@ -47,7 +47,7 @@ namespace SkyRoof
       var mesh = UploadTiming(history, rect, (state.Start,state.End));
       if (mesh.Groups.Length == 0) return;
       var timeline = IcomScope3DHistoryTimeline.Build(history);
-      float shift = (float)(timeline.LagSeconds(history,lag)/timeline.Seconds);
+      float shift = (float)(timeline.LagSeconds(lag)/timeline.Seconds);
       var r = camera.Rotation;
       float aspect = rect.Width / (float)rect.Height;
       gl.Viewport(rect.X, height - rect.Bottom, rect.Width, rect.Height);
@@ -67,8 +67,10 @@ namespace SkyRoof
         gl.Uniform1(locations["uColumns"], mesh.Columns);
         gl.Uniform1(locations["uLag"], shift);
         gl.Uniform1(locations["uStyle"], (int)camera.Style);
+        int intervals = rect.Width>=900 ? 5 : rect.Width>=600 ? 4 : 3;
+        gl.Uniform1(locations["uGridIntervals"], intervals);
         gl.Uniform1(locations["uGrid"], 1);
-        gl.DrawArrays(OpenGL.GL_LINES, 0, 44);
+        gl.DrawArrays(OpenGL.GL_LINES, 0, 2*(intervals+1+11));
         gl.Uniform1(locations["uGrid"], 0);
         if (camera.Style == IcomScopeSurfaceStyle.Ridges)
           gl.DrawArrays(OpenGL.GL_LINES, 0, (mesh.Columns-1) * mesh.Groups.Length * 2);
@@ -85,7 +87,8 @@ namespace SkyRoof
         foreach (var line in overlays)
         {
           gl.Uniform4(locations["uOverlay"], line.StartX, line.StartAge, line.EndX, line.EndAge);
-          gl.Uniform4(locations["uOverlayColor"], line.Color.R/255f, line.Color.G/255f, line.Color.B/255f, line.Height);
+          gl.Uniform4(locations["uOverlayColor"], line.Tint.R/255f, line.Tint.G/255f, line.Tint.B/255f, line.Height);
+          gl.Uniform1(locations["uOverlayEndHeight"],line.EndHeight??line.Height);
           gl.DrawArrays(OpenGL.GL_LINES, 0, 2);
         }
       }
@@ -134,8 +137,8 @@ namespace SkyRoof
     private const string VertexShader = """
       #version 330 core
       uniform sampler2D uRaw,uMeta,uColors,uTime;
-      uniform int uRows,uHead,uStyle,uGrid,uColumns;
-      uniform float uLag;
+      uniform int uRows,uHead,uStyle,uGrid,uColumns,uGridIntervals;
+      uniform float uLag,uOverlayEndHeight;
       uniform vec4 uOverlay,uOverlayColor;
       uniform vec2 uRange,uScale;
       uniform vec4 uRotation,uCamera;
@@ -183,13 +186,25 @@ namespace SkyRoof
         }
         return best;
       }
-      bool validAt(int row,int column) { return sampleAt(row,column).w>0.5; }
+      bool validAt(int row,int column) {
+        vec4 group=texelFetch(uTime,ivec2(row,0),0);
+        float bin=mix(uRange.x,uRange.y,float(column)/float(uColumns-1))*474.0;
+        float width=(uRange.y-uRange.x)*474.0/float(uColumns-1);
+        for(int j=0;j<int(group.w);j++) {
+          vec4 m=texelFetch(uMeta,ivec2(0,(uHead+int(group.z)+j)%uRows),0);
+          float source=bin-m.x;
+          if(m.z<=m.y) continue;
+          if(source>=m.y && source<=m.z-1.0) return true;
+          if(width>1.001 && max(m.y,ceil(source-width*0.5))<=min(m.z-1.0,floor(source+width*0.5))) return true;
+        }
+        return false;
+      }
       void main() {
         int id=gl_VertexID;
         float x,age,level;
         if(uGrid==2) {
           vec2 p=id%2==0?uOverlay.xy:uOverlay.zw;
-          vPosition=vec3(p.x*2.0-1.0,(p.y-0.5)*1.35,uOverlayColor.w);
+          vPosition=vec3(p.x*2.0-1.0,(p.y-0.5)*1.35,id%2==0?uOverlayColor.w:uOverlayEndHeight);
           vColor=uOverlayColor.rgb; vValid=1;
           gl_Position=vec4(project(vPosition),1);
           return;
@@ -197,8 +212,8 @@ namespace SkyRoof
         if(uGrid!=0) {
           int line=id/2;
           float end=float(id%2);
-          if(line<11) { x=float(line)/10.0; age=end; }
-          else { x=end; age=float(line-11)/10.0; }
+          if(line<=uGridIntervals) { x=float(line)/float(uGridIntervals); age=end; }
+          else { x=end; age=float(line-uGridIntervals-1)/10.0; }
           vPosition=vec3(x*2.0-1.0,(age-0.5)*1.35,-0.304);
           vColor=vec3(0.19,0.29,0.39); vValid=1;
           gl_Position=vec4(project(vPosition),1);

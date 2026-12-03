@@ -99,13 +99,20 @@ namespace SkyRoof
       if (!Capture) return false;
       int dx = e.X - last3D.X, dy = e.Y - last3D.Y;
       last3D = e.Location;
+      bool aligned=EffectiveDisplayMode is IcomScopeDisplayMode.Hybrid or IcomScopeDisplayMode.Triple;
       if (drag3D == MouseButtons.Left)
-        SetCamera3D(camera3D with { Azimuth = camera3D.Azimuth + dx * 0.35f,
+        SetCamera3D(camera3D with { Azimuth = aligned ? camera3D.Azimuth : camera3D.Azimuth + dx * 0.35f,
           Elevation = camera3D.Elevation - dy * 0.35f });
       else
       {
         var bounds = Get3DRect();
-        SetCamera3D(camera3D with { Pan = camera3D.Pan + new System.Numerics.Vector2(
+        if(aligned)
+        {
+          double half=0.5/HorizontalZoomFactor;
+          HorizontalZoomCenter=Math.Clamp(HorizontalZoomCenter-dx/(Math.Max(1,bounds.Width)*HorizontalZoomFactor),half,1-half);
+          Invalidate();
+        }
+        else SetCamera3D(camera3D with { Pan = camera3D.Pan + new System.Numerics.Vector2(
           2f * dx / Math.Max(1, bounds.Width), -2f * dy / Math.Max(1, bounds.Height)) });
       }
       return true;
@@ -197,7 +204,7 @@ namespace SkyRoof
       var plot = GetSpectrumPlotRectangle(spectrum);
       var axis = new Rectangle(spectrum.Left, plot.Bottom, spectrum.Width, spectrum.Bottom - plot.Bottom);
       TextRenderer.DrawText(graphics, SettingsLanguage.Text(
-        "频率 × 历史时间 × 相对幅度 · 双击调谐", "Frequency × history × relative level · Double-click to tune"),
+        "频率 × 历史时间 × 相对幅度 · 前缘外 +10 秒预测 · Alt+滚轮回看", "Frequency × history × relative level · forward +10 s forecast · Alt+wheel review"),
         Font, axis, color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
   }

@@ -11,7 +11,7 @@ namespace SkyRoof
       var connected = new bool[count];
       double horizon = Math.Max(1, (count - 1) / 30.0);
       if (history.Head < 0 || count == 0) return new(ages, connected, horizon);
-      double period = Math.Clamp(history.SweepPeriod, 0.008, 0.25);
+      const double period = 1.0 / 30;
       var newest = history.Rows[history.Head].CapturedUtc;
       double elapsed = 0;
       DateTime? previous = newest;
@@ -22,7 +22,7 @@ namespace SkyRoof
         var stamp = older.CapturedUtc;
         double delta = previous is DateTime a && stamp is DateTime b ? (a - b).TotalSeconds : period;
         connected[i - 1] = recent.First < recent.End && older.First < older.End &&
-          delta > 0 && delta <= Math.Max(0.25, 4 * period);
+          delta > 0 && delta <= 0.5;
         elapsed = newest is DateTime n && stamp is DateTime t
           ? Math.Max(elapsed + 0.000001, (n - t).TotalSeconds) : elapsed + period;
         ages[i] = (float)(elapsed / horizon);
@@ -31,7 +31,7 @@ namespace SkyRoof
       return new(ages, connected, horizon);
     }
 
-    internal double LagSeconds(IcomScopeWaterfallSnapshot history, double lag)
+    internal double LagSeconds(double lag)
     {
       double interval = Ages.Length > 1 && ConnectToOlder[0] ? Ages[1] * Seconds : 0;
       return Math.Clamp(lag, 0, 1) * interval;
@@ -50,15 +50,16 @@ namespace SkyRoof
       var timeline = IcomScope3DHistoryTimeline.Build(history);
       int columns = Math.Clamp(Math.Min((int)Math.Ceiling((range.End-range.Start)*474)+1,
         Math.Max(2, rect.Width)), 2, 475);
-      float shift = (float)(timeline.LagSeconds(history, lag) / timeline.Seconds);
+      float shift = (float)(timeline.LagSeconds(lag) / timeline.Seconds);
       if (history.Head < 0) return new(columns, [], timeline.Seconds, shift);
-      int rows = history.Rows.Length;
+      int rows = (int)Math.Min(history.Rows.Length,history.SweepNumber);
       int stride = 1, budget = Math.Clamp(rect.Height / 2, 48, 240);
-      while ((rows + stride - 1) / stride > budget) stride *= 2;
+      while ((history.Rows.Length + stride - 1) / stride > budget) stride *= 2;
       var groups = new List<IcomScope3DGroup>();
       for (int first = 0; first < rows;)
       {
-        if (timeline.Ages[first] - shift > 1 && (first == 0 || timeline.Ages[first-1] - shift > 1)) break;
+        // Include the first group beyond the history plane for edge clipping.
+        if (first > 0 && timeline.Ages[first-1] > 1.5f) break;
         int end = first+1;
         long bucket = (history.SweepNumber - first) / stride;
         while (end < rows && timeline.ConnectToOlder[end-1] &&

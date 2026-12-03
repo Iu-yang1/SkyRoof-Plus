@@ -10,9 +10,8 @@ ROOT = Path(__file__).resolve().parents[1] / "SkyRoof" / "IcomLan"
 
 def shader(path, name):
     source = (ROOT / path).read_text(encoding="utf-8")
-    match = re.search(
-        r"private const string " + name + r'\s*=\s*"""(.*?)"""', source, re.DOTALL
-    )
+    pattern = r"private const string " + name + r'\s*=\s*"""(.*?)"""'
+    match = re.search(pattern, source, re.DOTALL)
     if match is None:
         raise ValueError(f"Missing {name} in {path}")
     return match.group(1).strip() + "\n"
@@ -31,9 +30,8 @@ def main():
         for vertex_file, fragment_file in programs:
             vertex.write_text(shader(vertex_file, "VertexShader"), encoding="utf-8")
             fragment.write_text(shader(fragment_file, "FragmentShader"), encoding="utf-8")
-            subprocess.run(
-                ["glslangValidator", "-l", str(vertex), str(fragment)], check=True
-            )
+            command = ["glslangValidator", "-l", str(vertex), str(fragment)]
+            subprocess.run(command, check=True)
             print(f"GLSL 330 compile/link passed: {fragment_file}", flush=True)
 
 

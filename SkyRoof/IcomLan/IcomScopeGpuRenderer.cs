@@ -19,7 +19,7 @@ namespace SkyRoof
     private IcomScopeWaterfallRow[]? uploaded;
     private int[]? uploadedTable;
     private int[] metadata = [];
-    private int locStart, locEnd, locHead, locRows, locWidth, locHeight, locLag;
+    private int locStart, locEnd, locHead, locRows, locWidth, locHeight, locLag, locCursor;
     private readonly IcomScopeGpuPlotRenderer plot;
     private IcomScopeGpuSurface3DRenderer? surface3D;
     private IcomScopeGpuDepthTarget? depthTarget;
@@ -39,6 +39,7 @@ namespace SkyRoof
       locWidth = shader.GetUniformLocation(gl, "uWidth");
       locHeight = shader.GetUniformLocation(gl, "uHeight");
       locLag = shader.GetUniformLocation(gl, "uLag");
+      locCursor = shader.GetUniformLocation(gl, "uCursor");
       gl.Uniform1(shader.GetUniformLocation(gl, "uRaw"), 0);
       gl.Uniform1(shader.GetUniformLocation(gl, "uMeta"), 1);
       gl.Uniform1(shader.GetUniformLocation(gl, "uColors"), 2);
@@ -123,6 +124,7 @@ namespace SkyRoof
       gl.Uniform1(locWidth, rect.Width);
       gl.Uniform1(locHeight, rect.Height);
       gl.Uniform1(locLag, (float)lag);
+      gl.Uniform1(locCursor,state.CursorX);
       gl.DrawArrays(OpenGL.GL_TRIANGLE_STRIP, 0, 4);
       vao.Unbind(gl);
       shader.Unbind(gl);
@@ -241,7 +243,7 @@ namespace SkyRoof
       out vec4 color;
       uniform sampler2D uRaw, uMeta, uColors;
       uniform float uStart, uEnd, uLag;
-      uniform int uHead, uRows, uWidth, uHeight;
+      uniform int uHead, uRows, uWidth, uHeight, uCursor;
       int levelAt(int src, int row, vec4 meta) {
         if (src < int(meta.y) || src >= int(meta.z)) return 0;
         return clamp(int(round(texelFetch(uRaw, ivec2(src,row),0).r * 255.0)), 0, 160);
@@ -280,6 +282,8 @@ namespace SkyRoof
         }
         color=sum/max(step,0.000001);
         color.a=1.0;
+        if(uCursor>=0 && abs(uv.x*float(uWidth)-0.5-float(uCursor))<0.6 && mod(y,7.0)<4.0)
+          color.rgb=vec3(186,211,226)/255.0;
       }
       """;
   }

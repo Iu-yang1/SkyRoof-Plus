@@ -123,6 +123,39 @@ public sealed class IcomScope3DTests
     }
 
     [Fact]
+    public void ReviewArchiveEvictsOldCheckpointsAndClearsOnGenerationChange()
+    {
+        var archive=new IcomScopeReviewArchive();
+        var model=new IcomScopeRenderModel();
+        model.SetHistoryRows(40);
+        model.SetCpuRaster(false);
+        for(int i=0;i<305;i++)
+        {
+            model.Push(new IcomScopeFrame { TimestampUtc=DateTime.UnixEpoch.AddSeconds(i),
+                Mode=1,FrequencyAHz=432000000,FrequencyBHz=432050000,Samples=new byte[475] });
+            archive.Add(model.Snapshot());
+        }
+        Assert.Equal(DateTime.UnixEpoch.AddSeconds(5),archive.At(DateTime.UnixEpoch,0)?.Frame?.TimestampUtc);
+        Assert.Equal(DateTime.UnixEpoch.AddSeconds(100),archive.At(DateTime.UnixEpoch.AddSeconds(100),0)?.Frame?.TimestampUtc);
+        model.Clear(1);
+        archive.Add(model.Snapshot());
+        Assert.Null(archive.At(DateTime.UnixEpoch,0));
+    }
+
+    [Fact]
+    public void NarrowViewportKeepsSingleBinPeak()
+    {
+        var ring=new IcomScopeWaterfallRing();
+        ring.Resize(40);
+        var data=new byte[475]; data[213]=160;
+        ring.Append(data,0,DateTime.UnixEpoch);
+        var snapshot=ring.Snapshot();
+        var mesh=IcomScope3DMesh.Build(snapshot,new Rectangle(0,0,100,100),(0,1));
+        Assert.Equal(100,mesh.Columns);
+        Assert.Contains(Enumerable.Range(0,mesh.Columns),i=>mesh.TrySample(snapshot,0,i,(0,1),out float level)&&level==160);
+    }
+
+    [Fact]
     public void IcomPaletteHasBlackLowLevelAndRedPeak()
     {
         var palette = IcomLanSpectrumView.BuildPalette(IcomScopeWaterfallPalette.Icom);
