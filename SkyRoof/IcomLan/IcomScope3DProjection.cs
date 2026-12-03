@@ -67,8 +67,18 @@ namespace SkyRoof
       return atKnee+(160-atKnee)*MathF.Pow(relative,0.7f);
     }
 
-    // Linear interpolation is bounded by the two real bins. At integer
-    // coordinates it preserves the original sample exactly; no new RF data.
+    // Uniform-grid shape-preserving Hermite. Zero slope at extrema and
+    // clipped boundaries; harmonic mean otherwise. No synthetic RF peaks.
+    internal static float Interpolate(float before,float a,float b,float after,float t)
+    {
+      static float Slope(float left,float right) =>
+        left*right>0 ? 2*left*right/(left+right) : 0;
+      float delta=b-a, m0=Slope(a-before,delta), m1=Slope(delta,after-b);
+      float t2=t*t,t3=t2*t;
+      return Math.Clamp(a+(3*t2-2*t3)*delta+(t3-2*t2+t)*m0+(t3-t2)*m1,
+        Math.Min(a,b),Math.Max(a,b));
+    }
+
     internal static bool TrySample(IcomScopeWaterfallRow row, float bin, out float level)
     {
       level = 0;
@@ -76,9 +86,8 @@ namespace SkyRoof
       float source = bin - (float)row.EffectiveOffset;
       if (source < row.First || source > row.End - 1) return false;
       int lo = (int)MathF.Floor(source), hi = Math.Min(lo + 1, row.End - 1);
-      float f = source - lo;
-      float a = DisplayLevel(row.Samples[lo], row.Floor), b = DisplayLevel(row.Samples[hi], row.Floor);
-      level = a + (b - a) * f;
+      float Value(int i) => DisplayLevel(row.Samples[Math.Clamp(i,row.First,row.End-1)],row.Floor);
+      level=Interpolate(Value(lo-1),Value(lo),Value(hi),Value(hi+1),source-lo);
       return true;
     }
 
