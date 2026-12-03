@@ -252,9 +252,12 @@ namespace SkyRoof
         if (src < int(meta.y) || src >= int(meta.z)) return 0;
         return clamp(int(round(texelFetch(uRaw, ivec2(src,row),0).r * 255.0)), 0, 160);
       }
-      vec4 mapped(int level, int floor) {
-        return texelFetch(uColors, ivec2(level,clamp(floor,0,160)),0);
+      vec4 mapped(float level,int noiseFloor) {
+        float v=clamp(level,0.0,160.0);
+        int a=int(floor(v)),b=min(a+1,160),f=clamp(noiseFloor,0,160);
+        return mix(texelFetch(uColors,ivec2(a,f),0),texelFetch(uColors,ivec2(b,f),0),fract(v));
       }
+      float slope(float a,float b) { return a*b>0.0?2.0*a*b/(a+b):0.0; }
       vec4 rowColor(int row, float x, float binsPerPixel) {
         vec4 meta = texelFetch(uMeta,ivec2(0,row),0);
         float source = x-meta.x;
@@ -265,9 +268,14 @@ namespace SkyRoof
           for (int i=first;i<=last;i++) peak=max(peak,levelAt(i,row,meta));
           return mapped(peak,int(meta.w));
         }
-        int first = int(floor(source));
-        return mix(mapped(levelAt(first,row,meta),int(meta.w)),
-                   mapped(levelAt(first+1,row,meta),int(meta.w)),fract(source));
+        if(source<meta.y || source>meta.z-1.0 || meta.z<=meta.y) return mapped(0.0,int(meta.w));
+        int first=int(floor(source)),last=int(meta.z)-1;
+        float p=float(levelAt(max(int(meta.y),first-1),row,meta));
+        float a=float(levelAt(first,row,meta)),b=float(levelAt(min(first+1,last),row,meta));
+        float q=float(levelAt(min(first+2,last),row,meta));
+        float t=fract(source),d=b-a,m0=slope(a-p,d),m1=slope(d,q-b),t2=t*t,t3=t2*t;
+        float value=clamp(a+(3.0*t2-2.0*t3)*d+(t3-2.0*t2+t)*m0+(t3-t2)*m1,min(a,b),max(a,b));
+        return mapped(value,int(meta.w));
       }
       void main() {
         float xFraction = clamp((uv.x*float(uWidth)-0.5)/max(1.0,float(uWidth)-1.0),0.0,1.0);
