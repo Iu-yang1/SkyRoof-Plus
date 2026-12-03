@@ -42,7 +42,9 @@ namespace SkyRoof
       double start = center-half, end = center+half;
       float marker = MarkerFraction(geometry, tuned, offset, start, end);
       var band = (-1f, -1f);
-      if (IcomScopeRxPassbandEstimator.TryEstimate(mode, tuned, scene.Tuning.Preferences, out var passband) &&
+      long passbandDial = geometry.IsValid && tuned > 0
+        ? IcomLanSpectrumView.ResolveMarkerRawFrequency(geometry, tuned, offset) + offset : tuned;
+      if (IcomScopeRxPassbandEstimator.TryEstimate(mode, passbandDial, scene.Tuning.Preferences, out var passband) &&
           IcomLanSpectrumView.TryGetPassbandPlotBounds(geometry, offset, passband,
             new Rectangle(0, 0, scene.Plot.Width, scene.Plot.Height), zoom, center, out var bounds))
         band = (bounds.Left, bounds.Right);
