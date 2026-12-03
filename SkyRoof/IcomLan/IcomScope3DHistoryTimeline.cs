@@ -52,8 +52,10 @@ namespace SkyRoof
       (float Start, float End) range, double lag = 0)
     {
       var timeline = IcomScope3DHistoryTimeline.Build(history);
-      int columns = Math.Clamp(Math.Min((int)Math.Ceiling((range.End-range.Start)*474)+1,
-        Math.Max(2, rect.Width)), 2, 475);
+      int nativeIntervals=Math.Max(1,(int)Math.Ceiling((range.End-range.Start)*474));
+      int screenIntervals=Math.Max(1,rect.Width-1);
+      int columns=screenIntervals<nativeIntervals ? screenIntervals+1 :
+        nativeIntervals*Math.Clamp(screenIntervals/nativeIntervals,1,4)+1;
       float shift = (float)(timeline.LagSeconds(lag) / timeline.Seconds);
       if (history.Head < 0) return new(columns, [], timeline.Seconds, shift);
       int rows = (int)Math.Min(history.Rows.Length,history.SweepNumber);
@@ -66,9 +68,12 @@ namespace SkyRoof
         // Include the first group beyond the history plane for edge clipping.
         if (first > 0 && timeline.Ages[first-1] > 1.5f) break;
         int end = first+1;
-        long bucket = (history.SweepNumber - first) / stride;
-        while (first >= recentRows && end < rows && timeline.ConnectToOlder[end-1] &&
-               (history.SweepNumber-end)/stride == bucket) end++;
+        // Promote a bucket only after its newest member is old enough.
+        // Never progressively merge a partially exposed recent bucket.
+        long sweep=history.SweepNumber-first;
+        long bucket=(sweep-1)/stride;
+        while(first>=recentRows && sweep%stride==0 && end<rows && timeline.ConnectToOlder[end-1] &&
+              (history.SweepNumber-end-1)/stride==bucket) end++;
         groups.Add(new(first, end-first, timeline.Ages[first],
           end < rows && timeline.ConnectToOlder[end-1]));
         first=end;
@@ -91,7 +96,8 @@ namespace SkyRoof
         var row=history.Rows[(history.Head+item.First+j)%history.Rows.Length];
         if (IcomScope3DProjection.TrySample(row,bin,out float sample))
         { valid=true; level=Math.Max(level,sample); }
-        if (width < 0.999f) continue;
+        // Preserve a real bin peak at its nearest displayed vertex even
+        // when a fractional axis shift places it between cubic samples.
         int first=(int)Math.Ceiling(bin-width/2-row.EffectiveOffset);
         int last=(int)Math.Floor(bin+width/2-row.EffectiveOffset);
         for (int i=Math.Max(first,row.First);i<=Math.Min(last,row.End-1);i++)
