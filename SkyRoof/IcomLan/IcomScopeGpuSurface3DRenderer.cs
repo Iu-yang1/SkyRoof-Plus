@@ -186,9 +186,10 @@ namespace SkyRoof
           values[4*i+2]=BitConverter.SingleToInt32Bits(g.First);
           values[4*i+3]=BitConverter.SingleToInt32Bits(g.Count);
         }
-        if(timingCapacity!=history.Rows.Length)
+        int capacity=IcomScopeGpuCapacity.GrowAxis(timingCapacity,history.Rows.Length);
+        if(timingCapacity!=capacity)
         {
-          timingCapacity=history.Rows.Length;
+          timingCapacity=capacity;
           gl.TexImage2D(OpenGL.GL_TEXTURE_2D,0,0x8814,timingCapacity,1,0,
             OpenGL.GL_RGBA,OpenGL.GL_FLOAT,IntPtr.Zero);
         }

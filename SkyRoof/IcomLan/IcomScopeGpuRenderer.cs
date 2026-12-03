@@ -19,6 +19,7 @@ namespace SkyRoof
     private IcomScopeWaterfallRow[]? uploaded;
     private int[]? uploadedTable;
     private int[] metadata = [];
+    private int rawCapacity;
     private int locStart, locEnd, locHead, locRows, locWidth, locHeight, locLag, locCursor;
     private readonly IcomScopeGpuPlotRenderer plot;
     private IcomScopeGpuSurface3DRenderer? surface3D;
@@ -174,14 +175,22 @@ namespace SkyRoof
 
     private void AllocateRaw(IcomScopeWaterfallRow[] rows)
     {
+      int capacity = IcomScopeGpuCapacity.GrowAxis(rawCapacity, rows.Length);
+      if (capacity != rawCapacity)
+      {
+        BindTexture(0);
+        gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8229,
+          IcomScopeTextureTransfer.RowBytes, capacity, 0,
+          OpenGL.GL_RED, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+        BindTexture(1);
+        gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8814, 1, capacity, 0,
+          OpenGL.GL_RGBA, OpenGL.GL_FLOAT, IntPtr.Zero);
+        rawCapacity = capacity;
+      }
       BindTexture(0);
-      // GL_R8, padded to 476 bytes per row; bin 475 is never sampled.
-      gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8229,
-        IcomScopeTextureTransfer.RowBytes, rows.Length, 0,
+      gl.TexSubImage2D(OpenGL.GL_TEXTURE_2D, 0, 0, 0,
+        IcomScopeTextureTransfer.RowBytes, rows.Length,
         OpenGL.GL_RED, OpenGL.GL_UNSIGNED_BYTE, IcomScopeTextureTransfer.Pack(rows));
-      BindTexture(1);
-      gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8814, 1, rows.Length, 0,
-        OpenGL.GL_RGBA, OpenGL.GL_FLOAT, IntPtr.Zero);
       metadata = new int[4 * rows.Length];
     }
 

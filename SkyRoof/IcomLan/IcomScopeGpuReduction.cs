@@ -49,7 +49,8 @@ namespace SkyRoof
       try
       {
         var required=new Size(mesh.Columns,history.Rows.Length);
-        if(size!=required) Resize(required);
+        var capacity=IcomScopeGpuCapacity.Grow(size,required);
+        if(size!=capacity) Resize(capacity);
         gl.DrawBuffer(OpenGL.GL_COLOR_ATTACHMENT0_EXT);
         gl.Disable(OpenGL.GL_DEPTH_TEST);
         gl.Disable(OpenGL.GL_BLEND);

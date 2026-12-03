@@ -9,6 +9,7 @@ namespace SkyRoof
     private IcomScopeRenderSnapshot? latest;
     private int minimumGeneration;
     private IcomScopeGpuScene? scene;
+    private Size sceneSize;
     private Rectangle regionPlot, regionWaterfall, region3D;
 
     internal IcomScopeGpuSurface(Action<IcomScopeGpuSurface, string?> status)
@@ -61,6 +62,7 @@ namespace SkyRoof
     internal void SetScene(IcomScopeGpuScene value)
     {
       scene = value;
+      sceneSize = ClientSize;
       if (regionPlot != value.Plot || regionWaterfall != value.Waterfall || region3D != value.Surface3D)
       {
         regionPlot = value.Plot;
@@ -114,7 +116,9 @@ namespace SkyRoof
     private void UpdateViewport()
     {
       var size = Visible ? ClientSize : Size.Empty;
-      presenter?.SetViewport(new(size.Width, size.Height, scene));
+      // Bounds changes and SetScene are separate WinForms calls. Never
+      // submit the previous layout with the new native window dimensions.
+      presenter?.SetViewport(new(size.Width, size.Height, size == sceneSize ? scene : null));
     }
 
     protected override void WndProc(ref Message m)

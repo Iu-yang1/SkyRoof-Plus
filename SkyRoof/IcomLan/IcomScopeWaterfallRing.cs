@@ -215,7 +215,8 @@ namespace SkyRoof
     private IcomScopeWaterfallSnapshot Project(IcomScopeWaterfallSnapshot source, int rows)
     {
       if (projection is { } cached && cached.Rows.Length == rows &&
-          projectionSource is { } previous && previous.Head == source.Head &&
+          projectionSource is { } previous && previous.Head == source.Head && previous.Epoch == source.Epoch &&
+          previous.SweepNumber == source.SweepNumber &&
           ReferenceEquals(previous.Rows, source.Rows) &&
           ReferenceEquals(previous.Colors, source.Colors) &&
           ReferenceEquals(previous.ColorTable, source.ColorTable))

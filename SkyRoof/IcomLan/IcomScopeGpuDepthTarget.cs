@@ -13,7 +13,8 @@ namespace SkyRoof
     private readonly uint[] framebuffer = new uint[1], color = new uint[1], depth = new uint[1];
     private readonly ShaderProgram composite = new();
     private readonly VertexBufferArray vao = new();
-    private Size size;
+    private Size capacity, size;
+    private readonly int sourceSizeUniform;
     private readonly bool useDepth;
 
     internal IcomScopeGpuDepthTarget(OpenGL gl,bool useDepth=true)
@@ -27,6 +28,7 @@ namespace SkyRoof
       composite.AssertValid(gl);
       composite.Bind(gl);
       gl.Uniform1(composite.GetUniformLocation(gl, "uColor"), 4);
+      sourceSizeUniform = composite.GetUniformLocation(gl, "uSourceSize");
       composite.Unbind(gl);
       vao.Create(gl);
     }
@@ -34,7 +36,9 @@ namespace SkyRoof
     internal void Begin(Size requested)
     {
       gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, framebuffer[0]);
-      if (size != requested) Resize(requested);
+      Size next = IcomScopeGpuCapacity.Grow(capacity, requested);
+      if (next != capacity) Resize(next);
+      size = requested;
       gl.DrawBuffer(OpenGL.GL_COLOR_ATTACHMENT0_EXT);
       gl.Viewport(0, 0, size.Width, size.Height);
       gl.Disable(OpenGL.GL_SCISSOR_TEST);
@@ -47,6 +51,7 @@ namespace SkyRoof
 
     private void Resize(Size requested)
     {
+      Serilog.Log.Debug("Allocating scope framebuffer {Width}x{Height}, depth={Depth}",requested.Width,requested.Height,useDepth?24:0);
       gl.ActiveTexture(OpenGL.GL_TEXTURE0 + 4);
       gl.BindTexture(OpenGL.GL_TEXTURE_2D, color[0]);
       gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_NEAREST);
@@ -70,8 +75,8 @@ namespace SkyRoof
       uint status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
       if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
         throw new InvalidOperationException($"3D scope framebuffer incomplete: 0x{status:X}");
-      size = requested;
-      Serilog.Log.Information("Icom Scope framebuffer ready: {Width}x{Height}, depth={Depth}",size.Width,size.Height,useDepth?24:0);
+      capacity = requested;
+      Serilog.Log.Information("Icom Scope framebuffer capacity ready: {Width}x{Height}, depth={Depth}",capacity.Width,capacity.Height,useDepth?24:0);
     }
 
     internal void End()
@@ -89,6 +94,7 @@ namespace SkyRoof
       gl.ActiveTexture(OpenGL.GL_TEXTURE0 + 4);
       gl.BindTexture(OpenGL.GL_TEXTURE_2D, color[0]);
       composite.Bind(gl);
+      gl.Uniform2(sourceSizeUniform, (float)size.Width, (float)size.Height);
       vao.Bind(gl);
       gl.DrawArrays(OpenGL.GL_TRIANGLE_STRIP, 0, 4);
       vao.Unbind(gl);
@@ -119,7 +125,11 @@ namespace SkyRoof
       in vec2 uv;
       uniform sampler2D uColor;
       out vec4 color;
-      void main() { color=texture(uColor,uv); }
+      uniform vec2 uSourceSize;
+      void main() {
+        ivec2 pixel=clamp(ivec2(uv*uSourceSize),ivec2(0),ivec2(uSourceSize)-1);
+        color=texelFetch(uColor,pixel,0);
+      }
       """;
   }
 }
