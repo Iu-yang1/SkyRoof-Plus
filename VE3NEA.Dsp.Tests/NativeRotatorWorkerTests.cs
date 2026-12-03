@@ -372,7 +372,7 @@ public sealed class NativeRotatorWorkerTests
   {
     await using var server=new FakeGs232Bridge();
     using var engine=new NativeRotatorControlEngine(CreateSettings(server.Port));
-    await UntilAsync(()=>engine.LastReadBearing!=null);
+    await UntilAsync(()=>engine.HasLiveConnection && engine.LastReadBearing!=null);
     engine.RotateTo(new SkyRoof.Bearing(Math.PI/2,Math.PI/6));
     await UntilAsync(()=>server.Count("W090 030")>0);
     engine.StopRotation();
@@ -412,7 +412,7 @@ public sealed class NativeRotatorWorkerTests
     await using var server=new FakeGs232Bridge();
     var settings=CreateSettings(server.Port);
     using var engine=new NativeRotatorControlEngine(settings);
-    await UntilAsync(()=>engine.LastReadBearing!=null);
+    await UntilAsync(()=>engine.HasLiveConnection && engine.LastReadBearing!=null);
     engine.RotateTo(new SkyRoof.Bearing(Math.PI/2,Math.PI/6));
     await UntilAsync(()=>server.Count("W090 030")>0);
     await Task.Delay(1250);
@@ -444,7 +444,7 @@ public sealed class NativeRotatorWorkerTests
   {
     await using var server=new FakeGs232Bridge();
     using var engine=new NativeRotatorControlEngine(CreateSettings(server.Port));
-    await UntilAsync(()=>engine.LastReadBearing!=null);
+    await UntilAsync(()=>engine.HasLiveConnection && engine.LastReadBearing!=null);
     for(int i=0;i<100;i++)
       engine.RotateTo(new SkyRoof.Bearing((90+i%10)*Math.PI/180,Math.PI/6));
     engine.StopRotation();
@@ -470,7 +470,7 @@ public sealed class NativeRotatorWorkerTests
     Assert.Equal(0,server.Count("W090 030"));
 
     Volatile.Write(ref enabled,1);
-    await UntilAsync(()=>engine.LastReadBearing!=null);
+    await UntilAsync(()=>engine.HasLiveConnection && engine.LastReadBearing!=null);
     engine.RotateTo(new SkyRoof.Bearing(Math.PI/2,Math.PI/6));
     await UntilAsync(()=>server.Count("W090 030")>0);
   }
@@ -537,12 +537,17 @@ public sealed class NativeRotatorWorkerTests
     await using var server=new FakeGs232Bridge(dropFirstMove:true);
     var settings=CreateSettings(server.Port);
     using var engine=new NativeRotatorControlEngine(settings);
-    await UntilAsync(()=>engine.LastReadBearing!=null);
-    engine.RotateTo(new SkyRoof.Bearing(Math.PI/2,Math.PI/6));
-    await UntilAsync(()=>server.Count("W090 030")>0);
+    // LastReadBearing is published before the worker sets its ready flag.
+    // Wait for motion authorization, not merely the first C2 response.
+    await UntilAsync(()=>engine.HasLiveConnection && engine.LastReadBearing!=null);
+    engine.RotateTo(new SkyRoof.Bearing(100*Math.PI/180,Math.PI/6));
+    await UntilAsync(()=>server.Count("W100 030")>0);
     await UntilAsync(()=>engine.PositionFaulted);
-    await UntilAsync(()=>server.Count("S")>0);
-    Assert.Equal(1,server.Count("W090 030"));
+    await UntilAsync(()=>server.ConnectionCount>=2 && server.Count("S")>0);
+    var commands=server.Commands.ToArray();
+    Assert.True(Array.IndexOf(commands,"S")>Array.IndexOf(commands,"W100 030"));
+    Assert.Equal(1,server.Count("W100 030"));
+    Assert.True(engine.PositionFaulted);
   }
 
   [Fact]
