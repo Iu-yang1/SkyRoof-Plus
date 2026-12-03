@@ -8,14 +8,14 @@ namespace SkyRoof
   internal readonly record struct IcomScope3DCamera(float Azimuth, float Elevation, float Height,
     float Zoom, Vector2 Pan, IcomScopeSurfaceStyle Style)
   {
-    internal bool Aligned { get; init; }
-    internal IcomScope3DCamera ForMode(IcomScopeDisplayMode mode) =>
-      mode is IcomScopeDisplayMode.Hybrid or IcomScopeDisplayMode.Triple
-        ? this with { Aligned = true, Azimuth = 0, Zoom = 1, Pan = Vector2.Zero }
-        : this with { Aligned = false };
-    internal (float X, float Y) Scale(float aspect) =>
-      (Aligned ? 1f : Math.Min(0.76f, 1.5f/aspect), Math.Min(0.9f,0.76f*aspect));
-    internal static IcomScope3DCamera Default => new(-22, 34, 0.65f, 1, Vector2.Zero, IcomScopeSurfaceStyle.Solid);
+    internal IcomScope3DCamera AlignedView(float elevation = 34) =>
+      this with { Azimuth = 0, Elevation = elevation, Zoom = 1, Pan = Vector2.Zero };
+    internal (float X, float Y) Scale(float aspect)
+    {
+      var r = Rotation;
+      return (1 / Math.Max(1, Math.Abs(r.X) + 0.675f * Math.Abs(r.Y)), Math.Min(0.9f, 0.76f * aspect));
+    }
+    internal static IcomScope3DCamera Default => new(0, 34, 0.65f, 1, Vector2.Zero, IcomScopeSurfaceStyle.Solid);
     internal IcomScope3DCamera Normalize() => this with
     {
       Azimuth = Math.Clamp(Azimuth, -80, 80), Elevation = Math.Clamp(Elevation, 10, 90),
@@ -99,8 +99,8 @@ namespace SkyRoof
       hit = default;
       if (history.Head < 0 || history.Rows.Length < 2 || !rect.Contains(point) || rect.Width < 2 || rect.Height < 2)
         return false;
-      var target = new Vector2(2f * (point.X - rect.Left) / rect.Width - 1,
-        1 - 2f * (point.Y - rect.Top) / rect.Height);
+      var target = new Vector2(2f * (point.X - rect.Left + 0.5f) / rect.Width - 1,
+        1 - 2f * (point.Y - rect.Top + 0.5f) / rect.Height);
       float depth = float.PositiveInfinity;
       var mesh = IcomScope3DMesh.Build(history, rect, range, lag);
       if (mesh.Groups.Length < 2) return false;

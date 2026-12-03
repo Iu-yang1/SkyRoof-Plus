@@ -37,11 +37,6 @@ namespace SkyRoof
       Marker(scene.Tuning.TransmitHz,Color.OrangeRed);
       if(details.RitHz!=0) Marker(scene.Tuning.ReceiveHz-details.RitHz,Color.MediumSpringGreen);
       if(details.XitHz!=0) Marker(scene.Tuning.TransmitHz-details.XitHz,Color.Gold);
-      if(state.CursorX>=0 && scene.Plot.Width>1)
-      {
-        float x=state.CursorX/(scene.Plot.Width-1f);
-        result.Add(new(x,0,x,1,Color.White,-0.29f));
-      }
       Prediction(scene.Tuning.ReceiveHz,details.RxRate,Color.Cyan);
       Prediction(scene.Tuning.TransmitHz,details.TxRate,Color.OrangeRed);
       return result.ToArray();

@@ -511,6 +511,20 @@ namespace SkyRoof
       IcomScope3DMenu.Populate(camera.DropDownItems, SpectrumView.Camera3D,
         value => SpectrumView.SetCamera3D(value, true));
       items.Add(camera);
+      var opacity = new ToolStripMenuItem(SettingsLanguage.Text("等频率切片不透明度", "Frequency slice opacity"));
+      foreach (int percent in new[] { 0, 5, 12, 20, 35, 50, 75, 100 })
+      {
+        var item = new ToolStripMenuItem($"{percent}%")
+        { Checked = ctx.Settings.IcomLanSpectrum.SurfaceSliceOpacityPercent == percent };
+        item.Click += (_, _) =>
+        {
+          ctx.Settings.IcomLanSpectrum.SurfaceSliceOpacityPercent = percent;
+          SpectrumView.SetSliceOpacity(percent);
+          ctx.Settings.SaveToFile();
+        };
+        opacity.DropDownItems.Add(item);
+      }
+      camera.DropDownItems.Add(opacity);
       items.Add(SpectrumView.ReviewFrozen ? SettingsLanguage.Text("返回实时频谱", "Return to live") :
         SettingsLanguage.Text("冻结观察（继续采集）", "Freeze view (keep capture)"), null,
         (_, _) => SpectrumView.SetReviewFrozen(!SpectrumView.ReviewFrozen));
@@ -1461,6 +1475,7 @@ namespace SkyRoof
         SpectrumView.SetGpuWaterfall(settings.UseGpuWaterfall);
         SpectrumView.SetDisplayMode(settings.DisplayMode);
         SpectrumView.SetCamera3D(settings.Camera);
+        SpectrumView.SetSliceOpacity(settings.SurfaceSliceOpacityPercent);
         IcomScope3DMenu.RefreshModes(DisplayModeBox, settings.DisplayMode);
         SpectrumView.SetWaterfallDisplay(
           settings.WaterfallBrightness,

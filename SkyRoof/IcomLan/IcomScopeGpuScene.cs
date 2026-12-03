@@ -11,6 +11,7 @@ namespace SkyRoof
     IcomScopeGpuTuning Tuning, IcomScopeGpuPointer Pointer, IcomScopeGpuOptions Options)
   {
     internal IcomScope3DTuningDetails Details { get; init; }
+    internal IcomScopeFrequencySelection Selection { get; init; }
     internal bool Held { get; init; }
     internal IcomScopeRenderSnapshot? ReviewFrame { get; init; }
     internal Rectangle Surface3D { get; init; }
@@ -21,6 +22,7 @@ namespace SkyRoof
   internal readonly record struct IcomScopeGpuPlotState(float Start, float End,
     float Marker, (float Left, float Right) Band, (int X, string Text) CursorLabel, string MarkerText)
   {
+    internal float SliceFraction { get; init; } = -1;
     internal float BandLeft => Band.Left;
     internal float BandRight => Band.Right;
     internal int CursorX => CursorLabel.X;
@@ -43,8 +45,16 @@ namespace SkyRoof
           IcomLanSpectrumView.TryGetPassbandPlotBounds(geometry, offset, passband,
             new Rectangle(0, 0, scene.Plot.Width, scene.Plot.Height), zoom, center, out var bounds))
         band = (bounds.Left, bounds.Right);
+      var axis = new IcomScopeFrequencyAxis(geometry, offset, start, end);
       var cursor = Cursor(scene, geometry, tuned, offset, start, end);
-      return new((float)start, (float)end, marker, band, cursor, sub ? "TX" : "RX");
+      float slice = -1;
+      if (scene.DisplayMode != IcomScopeDisplayMode.Classic && scene.Selection.FrequencyHz is long hz)
+      {
+        slice = axis.Fraction(hz);
+        cursor = slice < 0 ? (-1, "") : ((int)Math.Round(slice * Math.Max(1, scene.Plot.Width - 1)),
+          IcomLanSpectrumView.FormatCursorText(hz, tuned));
+      }
+      return new((float)start, (float)end, marker, band, cursor, sub ? "TX" : "RX") { SliceFraction = slice };
     }
 
     private static float MarkerFraction(IcomScopeGeometry geometry, long tuned, long offset,

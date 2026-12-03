@@ -266,8 +266,8 @@ namespace SkyRoof
 
     [DisplayName("3D azimuth")]
     [Description("Horizontal camera rotation in degrees, from -80 to 80. Local display only.")]
-    [DefaultValue(-22f)]
-    public float SurfaceAzimuth { get; set; } = -22;
+    [DefaultValue(0f)]
+    public float SurfaceAzimuth { get; set; }
 
     [DisplayName("3D elevation")]
     [Description("Camera elevation in degrees, from 10 to 90. 90 is a top-down view.")]
@@ -283,6 +283,11 @@ namespace SkyRoof
     [Description("Choose filled surface, wireframe or frequency ridges.")]
     [DefaultValue(IcomScopeSurfaceStyle.Solid)]
     public IcomScopeSurfaceStyle SurfaceStyle { get; set; } = IcomScopeSurfaceStyle.Solid;
+
+    [DisplayName("3D frequency slice opacity (%)")]
+    [Description("Water-green frequency plane opacity, 0 to 100. Default 12% opacity (88% transparency). Local display only.")]
+    [DefaultValue(IcomScopeFrequencySelection.DefaultOpacity)]
+    public int SurfaceSliceOpacityPercent { get; set; } = IcomScopeFrequencySelection.DefaultOpacity;
 
     [Browsable(false)]
     public float SurfaceZoom { get; set; } = 1;

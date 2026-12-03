@@ -6,6 +6,33 @@ namespace SkyRoof
     private IcomScope3DCamera camera3D = IcomScope3DCamera.Default;
     private MouseButtons drag3D;
     private Point start3D, last3D;
+    private bool sharedPan3D;
+    private IcomScope3DCamera? beforeTopDown;
+    private long? hoverFrequencyHz, lockedFrequencyHz;
+    private int sliceOpacity = IcomScopeFrequencySelection.DefaultOpacity;
+    private readonly System.Windows.Forms.Timer hover3DTimer = new() { Interval = 100 };
+    internal void SetSliceOpacity(int percent)
+    {
+      sliceOpacity = Math.Clamp(percent, 0, 100);
+      Invalidate();
+    }
+    private void ClearSlice()
+    {
+      lockedFrequencyHz = hoverFrequencyHz = null;
+      scope3DReadout = "";
+      Invalidate();
+    }
+    private IcomScopeFrequencySelection Selection3D => new(lockedFrequencyHz ?? hoverFrequencyHz, sliceOpacity);
+    private void StartHoverTimer()
+    {
+      if (!hover3DTimer.Enabled) hover3DTimer.Start();
+    }
+    private void RefreshHover3D()
+    {
+      hover3DTimer.Stop();
+      if (PointerInside && drag3D == MouseButtons.None && Get3DRect().Contains(PointerLocation))
+        Inspect3D(PointerLocation, tune: false, hover: true);
+    }
     private string scope3DReadout = "";
     private IcomScopeRenderSnapshot? reviewSnapshot;
     private IcomScope3DTuningDetails tuning3DDetails;
@@ -50,7 +77,7 @@ namespace SkyRoof
       displayMode = Enum.IsDefined(mode) ? mode : IcomScopeDisplayMode.Classic;
       if (displayMode != IcomScopeDisplayMode.Classic && gpuRequested && gpuFailed)
         SetGpuWaterfall(true);
-      scope3DReadout = "";
+      ClearSlice();
       drag3D = MouseButtons.None;
       ApplyHistoryVisibility();
       Invalidate();
@@ -81,6 +108,7 @@ namespace SkyRoof
       {
         Focus();
         drag3D = e.Button;
+        sharedPan3D = e.Button == MouseButtons.Middle && ModifierKeys.HasFlag(Keys.Control);
         start3D = last3D = e.Location;
         Capture = true;
         Cursor = Cursors.Hand;
@@ -94,19 +122,19 @@ namespace SkyRoof
       {
         if (!Get3DRect().Contains(e.Location)) return false;
         Cursor = Cursors.Hand;
+        if (lockedFrequencyHz == null) StartHoverTimer();
         return true;
       }
       if (!Capture) return false;
       int dx = e.X - last3D.X, dy = e.Y - last3D.Y;
       last3D = e.Location;
-      bool aligned=EffectiveDisplayMode is IcomScopeDisplayMode.Hybrid or IcomScopeDisplayMode.Triple;
       if (drag3D == MouseButtons.Left)
-        SetCamera3D(camera3D with { Azimuth = aligned ? camera3D.Azimuth : camera3D.Azimuth + dx * 0.35f,
+        SetCamera3D(camera3D with { Azimuth = camera3D.Azimuth + dx * 0.35f,
           Elevation = camera3D.Elevation - dy * 0.35f });
       else
       {
         var bounds = Get3DRect();
-        if(aligned)
+        if(sharedPan3D)
         {
           double half=0.5/HorizontalZoomFactor;
           HorizontalZoomCenter=Math.Clamp(HorizontalZoomCenter-dx/(Math.Max(1,bounds.Width)*HorizontalZoomFactor),half,1-half);
@@ -139,8 +167,6 @@ namespace SkyRoof
         SetZoomFactor(Math.Clamp(e.Delta > 0 ? ZoomFactor * 2 : ZoomFactor / 2, 1, 16));
       else if (ModifierKeys.HasFlag(Keys.Shift))
         SetCamera3D(camera3D with { Height = camera3D.Height * factor }, true);
-      else if (EffectiveDisplayMode is IcomScopeDisplayMode.Hybrid or IcomScopeDisplayMode.Triple)
-        SetZoomFactor(Math.Clamp(e.Delta > 0 ? ZoomFactor * 2 : ZoomFactor / 2, 1, 16));
       else SetCamera3D(camera3D with { Zoom = camera3D.Zoom * factor }, true);
       return true;
     }
@@ -153,7 +179,7 @@ namespace SkyRoof
       return true;
     }
 
-    private void Inspect3D(Point point, bool tune)
+    private void Inspect3D(Point point, bool tune, bool hover = false)
     {
       if (gpuSurface is not { } gpu || gpu.LastPresented is not { } presented ||
           presented.Viewport.Scene is not { } scene || presented.Frame.Frame is not { } frame ||
@@ -164,19 +190,19 @@ namespace SkyRoof
       Rectangle area = scene.Surface3D;
       area.Offset(gpu.Left, gpu.Top);
       if (!IcomScope3DProjection.TryPick(snapshot.Waterfall, scene.Camera, area, point,
-        (state.Start, state.End), out var hit, presented.Lag)) return;
-      double fraction = state.Start + (state.End - state.Start) * hit.Fraction;
-      long offset = frame.Scope == 1 ? scene.Tuning.SubOffset : scene.Tuning.MainOffset;
-      long hz = checked(frame.Geometry.FrequencyAtFraction(fraction) + offset);
+        (state.Start, state.End), out var hit, presented.Lag))
+      {
+        if (hover) { hoverFrequencyHz = null; scope3DReadout = ""; Invalidate(); }
+        return;
+      }
+      long hz = IcomScopeFrequencyAxis.FromFrame(frame, scene, state).Frequency(hit.Fraction);
+      if (hover) hoverFrequencyHz = hz;
+      else lockedFrequencyHz = hz;
       var timeline=IcomScope3DHistoryTimeline.Build(snapshot.Waterfall);
       var newest=snapshot.Waterfall.Rows[snapshot.Waterfall.Head].CapturedUtc;
       string timestamp = newest?.AddSeconds(-hit.Age*timeline.Seconds).ToString("HH:mm:ss.fff") ?? "—";
       scope3DReadout = $"{FormatFrequency(hz)} · {timestamp} UTC · {hit.Level:F1}/160";
-      if (tune && !HoldEnabled && !ReviewFrozen && frame.Scope == 0)
-      {
-        TuneFrequencyRequested?.Invoke(hz, ModifierKeys.HasFlag(Keys.Control));
-        TuningCompleted?.Invoke();
-      }
+      if (tune) TuneSelectedFrequency(hz, frame.Scope);
       Invalidate();
     }
 
@@ -184,28 +210,63 @@ namespace SkyRoof
     {
       base.OnKeyDown(e);
       if (EffectiveDisplayMode == IcomScopeDisplayMode.Classic) return;
-      if (e.KeyCode is Keys.PageUp or Keys.PageDown)
+      if (e.KeyCode == Keys.Escape) { ClearSlice(); e.Handled = true; }
+      else if (e.KeyCode is Keys.PageUp or Keys.PageDown)
       { SeekReview(e.KeyCode==Keys.PageUp ? -10 : 10); e.Handled=true; }
       else if (e.KeyCode == Keys.End) { SetReviewFrozen(false); e.Handled=true; }
       else if (e.KeyCode == Keys.Home)
       {
-        SetCamera3D(IcomScope3DCamera.Default, true);
+        beforeTopDown = null;
+        SetCamera3D(camera3D.AlignedView(), true);
         e.Handled = true;
       }
       else if (e.KeyCode == Keys.F)
       {
-        SetCamera3D(camera3D with { Elevation = camera3D.Elevation >= 89 ? 34 : 90 }, true);
+        if (beforeTopDown is IcomScope3DCamera previous)
+        {
+          beforeTopDown = null;
+          SetCamera3D(previous, true);
+        }
+        else
+        {
+          beforeTopDown = camera3D;
+          SetCamera3D(camera3D.AlignedView(90), true);
+        }
         e.Handled = true;
       }
     }
 
-    private void Draw3DAxisCaption(Graphics graphics, Rectangle spectrum, Color color)
+    // 2D and waterfall hit testing uses the actual presented frame, not
+    // a more recent acquisition which may have a different CENTER axis.
+    private bool SelectFlatFrequency(Point point, bool locked, bool tune = false)
     {
-      var plot = GetSpectrumPlotRectangle(spectrum);
-      var axis = new Rectangle(spectrum.Left, plot.Bottom, spectrum.Width, spectrum.Bottom - plot.Bottom);
-      TextRenderer.DrawText(graphics, SettingsLanguage.Text(
-        "频率 × 历史时间 × 相对幅度 · 前缘外 +10 秒预测 · Alt+滚轮回看", "Frequency × history × relative level · forward +10 s forecast · Alt+wheel review"),
-        Font, axis, color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+      if (EffectiveDisplayMode == IcomScopeDisplayMode.Classic || Get3DRect().Contains(point)) return false;
+      if (gpuSurface is not { } gpu || gpu.LastPresented is not { } presented ||
+          presented.Viewport.Scene is not { } scene || presented.Frame.Frame is not { } frame ||
+          presented.Frame.Generation != renderGeneration || !frame.Geometry.IsValid || frame.OutOfRange ||
+          gpu.Width != presented.Viewport.Width || gpu.Height != presented.Viewport.Height) return false;
+      var local = new Point(point.X - gpu.Left, point.Y - gpu.Top);
+      Rectangle rect = scene.Plot.Contains(local) ? scene.Plot : scene.Waterfall;
+      if (!rect.Contains(local) || rect.Width < 2) return false;
+      var state = IcomScopeGpuPlotState.FromSnapshot(presented.Frame, scene);
+      long hz = IcomScopeFrequencyAxis.FromFrame(frame, scene, state).FrequencyAtPixel(local.X, rect);
+      if (locked) lockedFrequencyHz = hz;
+      else if (lockedFrequencyHz == null) hoverFrequencyHz = hz;
+      scope3DReadout = "";
+      if (tune) TuneSelectedFrequency(hz, frame.Scope);
+      Invalidate();
+      return true;
     }
+
+    private void TuneSelectedFrequency(long hz, byte scope)
+    {
+      if (HoldEnabled || ReviewFrozen || scope != 0) return;
+      TuneFrequencyRequested?.Invoke(hz, ModifierKeys.HasFlag(Keys.Control));
+      TuningCompleted?.Invoke();
+    }
+
+    protected override bool IsInputKey(Keys keyData) =>
+      (keyData & Keys.KeyCode) is Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown or Keys.Escape ||
+      base.IsInputKey(keyData);
   }
 }

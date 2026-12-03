@@ -37,6 +37,8 @@ namespace SkyRoof
         style.DropDownItems.Add(item);
       }
       items.Add(style);
+      items.Add(T("恢复频率预对齐视角", "Restore frequency-aligned view"), null, (_, _) => apply(camera.AlignedView()));
+      items.Add(T("正交俯视", "Orthographic top-down"), null, (_, _) => apply(camera.AlignedView(90)));
       items.Add(T("恢复默认视角", "Reset camera"), null, (_, _) => apply(IcomScope3DCamera.Default));
     }
 

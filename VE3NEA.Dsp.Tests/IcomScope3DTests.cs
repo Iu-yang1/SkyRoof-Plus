@@ -112,14 +112,50 @@ public sealed class IcomScope3DTests
           mesh.TrySample(snapshot,i,237,(0,1),out float level) && level==160);
     }
 
-    [Theory]
-    [InlineData(IcomScopeDisplayMode.Hybrid)]
-    [InlineData(IcomScopeDisplayMode.Triple)]
-    public void CombinedModesKeepFrequencyCoordinatesAligned(IcomScopeDisplayMode mode)
+    [Fact]
+    public void ResetAlignmentDoesNotChangeVerticalScaleOrSurfaceStyle()
     {
-        var camera=(IcomScope3DCamera.Default with { Azimuth=55,Zoom=2 }).ForMode(mode);
+        var camera=IcomScope3DCamera.Default with { Azimuth=55,Zoom=2,Height=1.1f,Style=IcomScopeSurfaceStyle.Ridges };
+        var aligned=camera.AlignedView();
         foreach(float age in new[]{0f,0.5f,1f})
-          Assert.Equal(-0.5f,camera.Project(0.25f,age,100,2).X,5);
+          Assert.Equal(-0.5f,aligned.Project(0.25f,age,100,2).X,5);
+        Assert.Equal(camera.Height,aligned.Height);
+        Assert.Equal(camera.Style,aligned.Style);
+        Assert.NotEqual(camera.Project(0.25f,0,100,2).X,camera.Project(0.25f,1,100,2).X);
+    }
+
+    [Theory]
+    [InlineData(-55, 30, 1.1)]
+    [InlineData(61, 37, 1.4)]
+    [InlineData(25, 75, 0.8)]
+    public void FreeCameraPickingRetainsPhysicalFrequency(float azimuth,float elevation,float zoom)
+    {
+        var ring=new IcomScopeWaterfallRing();
+        ring.Resize(40);
+        var data=Enumerable.Repeat((byte)70,475).ToArray();
+        for(int i=0;i<40;i++) ring.Append(data,0,DateTime.UnixEpoch.AddMilliseconds(i*33));
+        var camera=IcomScope3DCamera.Default with { Azimuth=azimuth,Elevation=elevation,Zoom=zoom,
+          Pan=new System.Numerics.Vector2(0.1f,-0.08f) };
+        var rect=new Rectangle(0,0,1200,800);
+        var p=camera.Project(0.42f,0.44f,70,1.5f);
+        var pixel=new Point((int)((p.X+1)*rect.Width/2),(int)((1-p.Y)*rect.Height/2));
+        Assert.True(IcomScope3DProjection.TryPick(ring.Snapshot(),camera,rect,pixel,(0.2f,0.8f),out var hit));
+        Assert.InRange(hit.Fraction,0.415f,0.425f);
+        Assert.InRange(hit.Age,0.435f,0.445f);
+    }
+
+    [Fact]
+    public void AbsoluteFrequencySelectionSurvivesZoomAndCenterChanges()
+    {
+        var frame=new IcomScopeFrame { Mode=1,FrequencyAHz=432000000,FrequencyBHz=432100000 };
+        var axis=new IcomScopeFrequencyAxis(frame.Geometry,1000000,0.25,0.75);
+        const long selected=433060000;
+        Assert.Equal(0.7f,axis.Fraction(selected),5);
+        Assert.Equal(selected,axis.Frequency(axis.Fraction(selected)));
+        Assert.Equal(selected,axis.FrequencyAtPixel(700,new Rectangle(0,0,1001,100)));
+        var moved=axis with { Start=0.5,End=1 };
+        Assert.Equal(0.2f,moved.Fraction(selected),5);
+        Assert.Equal(-1, moved.Fraction(433020000));
     }
 
     [Fact]

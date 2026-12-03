@@ -130,6 +130,7 @@ namespace SkyRoof
         GetLayout(out _, out _, out _, out Rectangle waterfall);
         Invalidate(waterfall);
       };
+      hover3DTimer.Tick += (_, _) => RefreshHover3D();
       renderWorker = new IcomScopeRenderWorker(RequestWorkerRepaint);
     }
 
@@ -352,7 +353,7 @@ namespace SkyRoof
     {
       LatestFrame = null;
       reviewSnapshot = null;
-      scope3DReadout = "";
+      ClearSlice();
       int generation = Interlocked.Increment(ref renderGeneration);
       gpuSurface?.Clear(generation);
       renderWorker.Reset(generation);
@@ -528,6 +529,7 @@ namespace SkyRoof
       {
         TuneCommitTimer.Stop();
         TuneCommitTimer.Dispose();
+        hover3DTimer.Dispose();
         waterfallTimer.Stop();
         waterfallTimer.Dispose();
         RemoveGpuSurface();
@@ -591,10 +593,7 @@ namespace SkyRoof
       if (usesGpu)
       {
         // The native region leaves the original frequency axis and splitter exposed.
-        if (EffectiveDisplayMode == IcomScopeDisplayMode.Surface3D)
-          Draw3DAxisCaption(e.Graphics, spectrumRect, textColor);
-        else
-          DrawFrequencyGrid(e.Graphics, (spectrumRect, GetSpectrumPlotRectangle(spectrumRect)),
+        DrawFrequencyGrid(e.Graphics, (spectrumRect, GetSpectrumPlotRectangle(spectrumRect)),
             frame?.Geometry ?? default, GetDisplayFrequencyOffset(frame), textColor, drawLines: false);
       }
       else
@@ -771,6 +770,7 @@ namespace SkyRoof
     {
       base.OnMouseDoubleClick(e);
       if (Handle3DDoubleClick(e)) return;
+      if (e.Button == MouseButtons.Left && SelectFlatFrequency(e.Location, locked: true, tune: true)) return;
 
       if (e.Button ==
           MouseButtons.Middle)
@@ -782,6 +782,7 @@ namespace SkyRoof
     {
       base.OnMouseDown(e);
       if (Handle3DDown(e)) return;
+      if (e.Button == MouseButtons.Left && SelectFlatFrequency(e.Location, locked: true)) { Focus(); return; }
 
       GetLayout(
         out _,
@@ -914,6 +915,10 @@ namespace SkyRoof
       PointerInside = true;
       PointerLocation = e.Location;
       if (Handle3DMove(e)) return;
+      if (EffectiveDisplayMode != IcomScopeDisplayMode.Classic && !Capture)
+      {
+        if (!SelectFlatFrequency(e.Location, locked: false)) { hoverFrequencyHz = null; Invalidate(); }
+      }
 
       if (HorizontalPanning &&
           Capture &&
@@ -1036,6 +1041,8 @@ namespace SkyRoof
           !FrequencyTuning)
       {
         PointerInside = false;
+        hoverFrequencyHz = null;
+        hover3DTimer.Stop();
         PointerLocation = new Point(-1, -1);
         Cursor = Cursors.Default;
         Invalidate();
@@ -2285,7 +2292,7 @@ namespace SkyRoof
       var tuning = new IcomScopeGpuTuning(ReceiveFrequencyHz, TransmitFrequencyHz,
         MainDisplayFrequencyOffsetHz, SubDisplayFrequencyOffsetHz, ReceiveMode, TransmitMode,
         RxPassbandPreferences);
-      Point? pointer = PointerInside && plot.Contains(PointerLocation)
+      Point? pointer = EffectiveDisplayMode == IcomScopeDisplayMode.Classic && PointerInside && plot.Contains(PointerLocation)
         ? new Point(PointerLocation.X - plot.Left, PointerLocation.Y - plot.Top) : null;
       GetVisibleFractionRange(TuneGestureZoomFactor, TuneGestureZoomCenter, out double start, out double end);
       var mouse = new IcomScopeGpuPointer(pointer, FrequencyTuning ? TuneGestureGeometry : default,
@@ -2302,7 +2309,7 @@ namespace SkyRoof
         waterfall.Height /= 3;
       return new(plot, waterfall, tuning, mouse, options)
       { Held = HoldEnabled || ReviewFrozen, Surface3D = surface3D, DisplayMode = mode,
-        Camera = camera3D.ForMode(mode), ReviewFrame = reviewSnapshot, Details = tuning3DDetails };
+        Camera = camera3D, ReviewFrame = reviewSnapshot, Details = tuning3DDetails, Selection = Selection3D };
     }
 
     private void GpuStatusChanged(IcomScopeGpuSurface sender, string? error)
