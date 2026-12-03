@@ -6,11 +6,11 @@ namespace SkyRoof
   internal sealed record IcomScopeGpuPointer(Point? Position, IcomScopeGeometry GestureGeometry,
     long GestureOffset, double GestureStart, double GestureEnd);
   internal sealed record IcomScopeGpuOptions(double Zoom, double Center, int Smoothing,
-    bool Peak, long ZoomRevision, string FontName, float FontSize, FontStyle FontStyle)
-  { internal int Dpi { get; init; } = 96; }
+    bool Peak, long ZoomRevision, string FontName, float FontSize, FontStyle FontStyle);
   internal sealed record IcomScopeGpuScene(Rectangle Plot, Rectangle Waterfall,
     IcomScopeGpuTuning Tuning, IcomScopeGpuPointer Pointer, IcomScopeGpuOptions Options)
   {
+    internal int Dpi { get; init; } = 96;
     internal IcomScope3DTuningDetails Details { get; init; }
     internal IcomScopeFrequencySelection Selection { get; init; }
     internal bool Held { get; init; }

@@ -2286,7 +2286,7 @@ namespace SkyRoof
       var mouse = new IcomScopeGpuPointer(pointer, FrequencyTuning ? TuneGestureGeometry : default,
         TuneGestureDisplayFrequencyOffsetHz, start, end);
       var options = new IcomScopeGpuOptions(HorizontalZoomFactor, HorizontalZoomCenter, SmoothingBins,
-        PeakEnabled, lastZoomRevision, Font.Name, Font.Size, Font.Style) { Dpi = DeviceDpi };
+        PeakEnabled, lastZoomRevision, Font.Name, Font.Size, Font.Style);
       plot.Offset(-surface.X, -surface.Y);
       if (waterfall.Height > 0) waterfall.Offset(-surface.X, -surface.Y);
       var mode = EffectiveDisplayMode;
@@ -2297,7 +2297,7 @@ namespace SkyRoof
         waterfall.Height /= 3;
       return new(plot, waterfall, tuning, mouse, options)
       { Held = HoldEnabled || ReviewFrozen, Surface3D = surface3D, DisplayMode = mode,
-        Camera = camera3D, ReviewFrame = reviewSnapshot, Details = tuning3DDetails, Selection = Selection3D };
+        Camera = camera3D, ReviewFrame = reviewSnapshot, Details = tuning3DDetails, Selection = Selection3D, Dpi=DeviceDpi };
     }
 
     private void GpuStatusChanged(IcomScopeGpuSurface sender, string? error)

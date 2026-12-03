@@ -15,6 +15,7 @@ namespace SkyRoof
     private readonly uint[] timingTexture = new uint[1];
     private IcomScopeWaterfallRow[]? timedRows;
     private Size timedSize;
+    private int timingCapacity;
     private (float Start, float End) timedRange;
     private IcomScope3DMesh? timedMesh;
     private readonly IcomScope3DAxisLabels labels;
@@ -152,7 +153,7 @@ namespace SkyRoof
       foreach (var label in labels.Layout(rect, options.Camera, entries))
       {
         gl.Uniform4(locations["uLabelBox"], label.Box.X, label.Box.Y, label.Box.Width, label.Box.Height);
-        gl.Uniform2(locations["uLabelRow"], label.Row / (float)entries.Length, 1f / entries.Length);
+        gl.Uniform3(locations["uLabelRow"], label.Row / (float)entries.Length, 1f / entries.Length,label.WidthFraction);
         gl.DrawArrays(OpenGL.GL_TRIANGLE_STRIP, 0, 4);
       }
       gl.Disable(OpenGL.GL_BLEND);
@@ -185,7 +186,13 @@ namespace SkyRoof
           values[4*i+2]=BitConverter.SingleToInt32Bits(g.First);
           values[4*i+3]=BitConverter.SingleToInt32Bits(g.Count);
         }
-        gl.TexImage2D(OpenGL.GL_TEXTURE_2D,0,0x8814,mesh.Groups.Length,1,0,
+        if(timingCapacity!=history.Rows.Length)
+        {
+          timingCapacity=history.Rows.Length;
+          gl.TexImage2D(OpenGL.GL_TEXTURE_2D,0,0x8814,timingCapacity,1,0,
+            OpenGL.GL_RGBA,OpenGL.GL_FLOAT,IntPtr.Zero);
+        }
+        gl.TexSubImage2D(OpenGL.GL_TEXTURE_2D,0,0,0,mesh.Groups.Length,1,
           OpenGL.GL_RGBA,OpenGL.GL_FLOAT,values);
       }
       timedRows=history.Rows; timedSize=rect.Size; timedRange=range; timedMesh=mesh;
@@ -207,7 +214,7 @@ namespace SkyRoof
       uniform int uStyle,uGrid,uColumns,uGridIntervals;
       uniform float uLag,uOverlayEndHeight,uSlice;
       uniform vec4 uGuide,uLabelBox;
-      uniform vec2 uLabelRow;
+      uniform vec3 uLabelRow;
       uniform vec4 uOverlay,uOverlayColor;
       uniform vec2 uScale;
       uniform vec4 uRotation,uCamera;
@@ -243,7 +250,7 @@ namespace SkyRoof
         }
         if(uGrid==6) {
           vec2 uv=vec2(float(id%2),float(id/2));
-          vLabelUv=vec2(uv.x,uLabelRow.x+(1.0-uv.y)*uLabelRow.y);
+          vLabelUv=vec2(0.5+(uv.x-0.5)*uLabelRow.z,uLabelRow.x+(1.0-uv.y)*uLabelRow.y);
           gl_Position=vec4(uLabelBox.xy+uv*uLabelBox.zw,0,1);
           vColor=vec3(1); vValid=1; vPosition=vec3(0);
           return;

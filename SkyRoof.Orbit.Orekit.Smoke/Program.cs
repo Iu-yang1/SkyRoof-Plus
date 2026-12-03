@@ -210,6 +210,8 @@ try
     Assert(orbitPasses.All(p => p.EndUtc > p.StartUtc),
         "Orekit observation-driven pass scan returned invalid intervals");
 
+    ScopeForecastSuite.Run(interfaceTrack, instantUtc);
+
     var sw = Stopwatch.StartNew();
     for (int i = 0; i < 1000; i++)
         _ = track.PredictTeme(instantUtc.AddSeconds(i));

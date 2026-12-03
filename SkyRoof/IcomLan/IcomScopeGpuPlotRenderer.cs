@@ -67,7 +67,7 @@ namespace SkyRoof
       height = scene.Plot.Height;
       if (width < 2 || height < 2) return;
       UploadTrace(frame, scene.Options.Smoothing);
-      UpdateLabels(state, scene.Options);
+      UpdateLabels(state, scene.Options, scene.Dpi);
       gl.Viewport(scene.Plot.X, surfaceHeight - scene.Plot.Bottom, width, height);
       shader.Bind(gl);
       vao.Bind(gl);
@@ -123,9 +123,9 @@ namespace SkyRoof
       uploadedSmoothing = smoothing;
     }
 
-    private void UpdateLabels(IcomScopeGpuPlotState state, IcomScopeGpuOptions options)
+    private void UpdateLabels(IcomScopeGpuPlotState state, IcomScopeGpuOptions options,int deviceDpi)
     {
-      int dpi=Math.Max(96,options.Dpi);
+      int dpi=Math.Max(96,deviceDpi);
       bool changed=labelDpi!=dpi;
       labelDpi=dpi;
       if (changed || markerText != state.MarkerText)

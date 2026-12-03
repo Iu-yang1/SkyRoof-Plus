@@ -48,12 +48,12 @@ namespace SkyRoof
       gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT,framebuffer[0]);
       try
       {
-        var required=new Size(mesh.Columns,mesh.Groups.Length);
+        var required=new Size(mesh.Columns,history.Rows.Length);
         if(size!=required) Resize(required);
         gl.DrawBuffer(OpenGL.GL_COLOR_ATTACHMENT0_EXT);
         gl.Disable(OpenGL.GL_DEPTH_TEST);
         gl.Disable(OpenGL.GL_BLEND);
-        gl.Viewport(0,0,size.Width,size.Height);
+        gl.Viewport(0,0,mesh.Columns,mesh.Groups.Length);
         shader.Bind(gl);
         vao.Bind(gl);
         gl.Uniform1(uniforms["uRows"],history.Rows.Length);

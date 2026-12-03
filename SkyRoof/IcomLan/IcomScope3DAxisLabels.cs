@@ -20,6 +20,7 @@ namespace SkyRoof
     private readonly OpenGL gl;
     private readonly uint[] texture = new uint[1];
     private int labelWidth=132,labelHeight=22;
+    private int[] widths=[];
     private int cachedDpi;
     private Color[] currentColors=[];
     private string[] current = [];
@@ -48,11 +49,14 @@ namespace SkyRoof
       var values=entries.Select(x=>x.Text).ToArray();
       var colors=entries.Select(x=>x.Color).ToArray();
       if(cachedDpi==dpi && current.SequenceEqual(values) && currentColors.SequenceEqual(colors)) return;
-      labelWidth=(int)Math.Ceiling(176.0*dpi/96);
       labelHeight=(int)Math.Ceiling(23.0*dpi/96);
+      using var font = new Font("Segoe UI",14f*dpi/96,FontStyle.Regular,GraphicsUnit.Pixel);
+      using(var measure=new Bitmap(1,1))
+      using(var graphics=Graphics.FromImage(measure))
+        widths=values.Select(value=>(int)Math.Ceiling(graphics.MeasureString(value,font).Width)+8*dpi/96).ToArray();
+      labelWidth=widths.Max();
       using var image = new Bitmap(labelWidth,labelHeight*values.Length,PixelFormat.Format32bppArgb);
       using (var graphics = Graphics.FromImage(image))
-      using (var font = new Font("Segoe UI",14f*dpi/96,FontStyle.Regular,GraphicsUnit.Pixel))
       using (var background = new SolidBrush(Color.FromArgb(12,19,28)))
       using (var format = new StringFormat { Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center })
       {
@@ -93,7 +97,7 @@ namespace SkyRoof
       return entries.ToArray();
     }
 
-    internal IEnumerable<(RectangleF Box,int Row)> Layout(Rectangle rect,IcomScope3DCamera camera,IReadOnlyList<IcomScope3DLabel> entries)
+    internal IEnumerable<(RectangleF Box,int Row,float WidthFraction)> Layout(Rectangle rect,IcomScope3DCamera camera,IReadOnlyList<IcomScope3DLabel> entries)
     {
       var occupied=new List<Rectangle>();
       float aspect=rect.Width/(float)rect.Height;
@@ -102,7 +106,7 @@ namespace SkyRoof
         var entry=entries[i];
         var p=camera.Project(entry.Frequency,entry.Age,entry.Level,aspect);
         if(Math.Abs(p.X)>1.01f || Math.Abs(p.Y)>1.01f) continue;
-        int w=Math.Min(rect.Width,labelWidth),h=Math.Min(rect.Height,labelHeight);
+        int w=Math.Min(rect.Width,widths[i]),h=Math.Min(rect.Height,labelHeight);
         int left=Math.Clamp((int)Math.Round((p.X+1)*rect.Width/2-w/2.0),0,rect.Width-w);
         int top=Math.Clamp((int)Math.Round((1-p.Y)*rect.Height/2),0,rect.Height-h);
         var box=new Rectangle(left,top,w,h);
@@ -110,7 +114,7 @@ namespace SkyRoof
         if(occupied.Any(b=>b.IntersectsWith(box))) continue;
         occupied.Add(box);
         yield return (new RectangleF(2f*box.Left/rect.Width-1,1-2f*box.Bottom/rect.Height,
-          2f*box.Width/rect.Width,2f*box.Height/rect.Height),i);
+          2f*box.Width/rect.Width,2f*box.Height/rect.Height),i,w/(float)labelWidth);
       }
     }
 

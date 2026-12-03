@@ -11,11 +11,7 @@ namespace SkyRoof
       (RxHz>0 ? RadioLinkMath.CorrectDownlink(RxHz,RxCorrection?factor:0,RitHz,RxManualHz) : 0,
        RadioLinkMath.CorrectUplink(TxHz,TxCorrection?factor:0,XitHz,TxManualHz));
 
-    internal static IcomScopeForecastTuning FromLink(RadioLink link) =>
-      new(link.DownlinkFrequency,link.UplinkFrequency,link.RitEnabled?link.RitOffset:0,link.XitOffset,
-        link.DownlinkManualCorrectionEnabled?link.DownlinkManualCorrection:0,
-        link.UplinkManualCorrectionEnabled?link.UplinkManualCorrection:0)
-      { RxCorrection=link.DownlinkDopplerCorrectionEnabled,TxCorrection=link.UplinkDopplerCorrectionEnabled };
+
   }
 
   internal sealed record IcomScopeForecastRequest(IOrbitTrack Track,GroundStationSpec Site,IcomScopeForecastTuning Tuning);
@@ -53,39 +49,4 @@ namespace SkyRoof
     }
   }
 
-  // Single in-flight calculation, no queue or UI-thread orbit propagation.
-  // Results from a replaced satellite, QTH or tuning state are discarded.
-  internal sealed class IcomScopeForecastWorker
-  {
-    private Task<IcomScopeOrbitForecast?>? pending;
-    private IcomScopeOrbitForecast? latest;
-    private DateTime lastStarted=DateTime.MinValue;
-    private IcomScopeForecastRequest? lastRequest;
-    internal IcomScopeOrbitForecast? Poll(IcomScopeForecastRequest? request,DateTime now)
-    {
-      if(pending is { IsCompleted:true } work)
-      {
-        latest=work.GetAwaiter().GetResult();
-        pending=null;
-      }
-      if(request==null) { latest=null; lastRequest=null; return null; }
-      if(pending==null && (lastRequest!=request || now-lastStarted>=TimeSpan.FromSeconds(1)))
-      {
-        lastRequest=request;
-        lastStarted=now;
-        pending=Task.Run(()=>Compute(request,now));
-      }
-      return latest?.Request==request && latest.TryAt(now,out _) ? latest : null;
-    }
-
-    private static IcomScopeOrbitForecast? Compute(IcomScopeForecastRequest request,DateTime now)
-    {
-      try { return IcomScopeOrbitForecast.Calculate(request,now); }
-      catch(Exception ex)
-      {
-        Serilog.Log.Debug(ex,"Scope Orekit prediction unavailable");
-        return null;
-      }
-    }
-  }
 }
