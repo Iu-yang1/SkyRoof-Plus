@@ -84,6 +84,10 @@ namespace SkyRoof
     {
       get { lock (DirectSessionSync) return DirectSession?.HardwareFilter; }
     }
+    internal void RefreshHardwareFilter()
+    {
+      lock (DirectSessionSync) DirectSession?.RefreshHardwareFilter();
+    }
     internal string TransportName =>
       UseDirectLan
         ? $"Direct authenticated Icom LAN {ConfiguredRadioAddress}:{DetectedCivPort?.ToString() ?? "negotiating"}"

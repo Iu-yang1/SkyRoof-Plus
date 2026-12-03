@@ -92,7 +92,9 @@ namespace SkyRoof
     private byte[] Command => step==11 && profile.Model=="IC-705" ? [0x1A,0x05,0x01,0x76] : Commands[step];
     private int step;
     private DateTime sent,next;
-    private bool pending;
+    private bool pending, reuseWidth, forceRefresh;
+    private int refreshRequested;
+    internal void RequestRefresh() => Interlocked.Exchange(ref refreshRequested,1);
     private IcomScopeHardwareFilter? latest;
     internal IcomScopeHardwareFilter? Latest => Volatile.Read(ref latest);
 
@@ -104,7 +106,12 @@ namespace SkyRoof
         Advance(now);
       }
       if(now<next) return null;
-      if(!profile.MayUseMainSubScope && step==0) step=1;
+      if(step==0)
+      {
+        forceRefresh=Interlocked.Exchange(ref refreshRequested,0)!=0;
+        reuseWidth=false;
+        if(!profile.MayUseMainSubScope) step=1;
+      }
       byte[] command=Command;
       byte[] query=new byte[command.Length+5];
       query[0]=query[1]=0xFE; query[2]=address; query[3]=0xE0;
@@ -153,9 +160,60 @@ namespace SkyRoof
     {
       pending=false; next=now.AddMilliseconds(80);
       step++;
+      if(step==3) SelectWidthRead();
+      if(reuseWidth && step==10) step=12;
       if(step<Commands.Length && (profile.MayUseMainSubScope || step!=12)) return;
-      Volatile.Write(ref latest,Complete(now));
-      Array.Clear(values); step=0; next=now.AddMilliseconds(400);
+      Finish(now);
+    }
+
+    private (byte Scope,byte Mode,byte Fil,bool Data)? Identity(bool end)
+    {
+      byte scope=0;
+      if(profile.MayUseMainSubScope)
+      {
+        if(values[end?12:0] is not {Length:1} receiver || receiver[0]>1) return null;
+        scope=receiver[0];
+      }
+      if(values[end?8:1] is not {Length:2} mode ||
+         values[end?9:2] is not {Length:2} data || data[0]>1) return null;
+      byte fil=data[0]==1?data[1]:mode[1];
+      if(mode[1] is <1 or >3 || fil is <1 or >3) return null;
+      return (scope,mode[0],fil,data[0]==1);
+    }
+
+    private static (byte Scope,byte Mode,byte Fil,bool Data) Key(IcomScopeHardwareFilter filter) =>
+      (filter.Scope,filter.Mode,filter.Fil,filter.Data);
+
+    private void SelectWidthRead()
+    {
+      if(Latest is not { WidthHz:>0 } old) return;
+      var identity=Identity(false);
+      if(identity.HasValue && identity.Value!=Key(old))
+      {
+        Volatile.Write(ref latest,null);
+        return;
+      }
+      // A missing identity reply cannot revoke an already confirmed IF width.
+      // Do not query width again until the receiver identity changes or SYNC.
+      if(!forceRefresh || !identity.HasValue)
+      {
+        reuseWidth=true;
+        step=7;
+      }
+    }
+
+    private void Finish(DateTime now)
+    {
+      var old=Latest;
+      var end=Identity(true);
+      if(old!=null && end.HasValue && end.Value!=Key(old))
+        Volatile.Write(ref latest,null);
+      var candidate=Complete(now);
+      if(candidate is { WidthHz:>0 })
+        Volatile.Write(ref latest,candidate);
+      Array.Clear(values); step=0;
+      next=now.AddMilliseconds(Latest is {WidthHz:>0}?2000:400);
+    }
     }
 
     private IcomScopeHardwareFilter? Complete(DateTime now)
@@ -180,6 +238,9 @@ namespace SkyRoof
         int? n=values[index] is byte[] v ? IcomScopeHardwareFilter.Bcd(v):null;
         return n is >=0 and <=255 ? n:null;
       }
+      if(reuseWidth && Latest is {WidthHz:>0} old &&
+        Key(old)==(scope,mode[0],fil,data[0]==1))
+        return old with { DialHz=hz };
       return new(scope,hz,mode[0],fil,data[0]==1,
         IcomScopeHardwareFilter.DecodeWidth(mode[0],fil,values[3]?[0]))
         { Pbt1=Level(4), Pbt2=Level(5), Pitch=Level(6), CapturedUtc=now,

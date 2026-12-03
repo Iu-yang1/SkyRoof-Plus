@@ -1134,7 +1134,7 @@ namespace SkyRoof
       ReadbackBtn.Margin =
         new Padding(0, 2, 6, 2);
       ReadbackBtn.Click +=
-        (_, _) => RequestScopeReadback(restart: true);
+        (_, _) => { RefreshHardwareFilter(); RequestScopeReadback(restart: true); };
       DisplayToolbar.Controls.Add(
         ReadbackBtn);
 
@@ -1163,6 +1163,9 @@ namespace SkyRoof
         "Spectrum diagnostics…",
         null,
         (_, _) => ShowSpectrumDiagnostics());
+      diagnosticsMenu.Items.Add(
+        SettingsLanguage.Text("刷新硬件滤波器读回", "Refresh hardware filter readback"),
+        null, (_, _) => RefreshHardwareFilter());
       diagnosticsMenu.Items.Add(
         "Copy spectrum diagnostics",
         null,
@@ -2116,6 +2119,14 @@ namespace SkyRoof
       if(FilterBackend is { } cat) return cat.RequestIcomFilter(ScopeFilterProfile);
       SkyCatScopeControl?.RequestFilter();
       return SkyCatScopeControl?.HardwareFilter;
+    }
+
+    private void RefreshHardwareFilter()
+    {
+      if(Capture==null) return;
+      if(Capture.IsDirectLan) Capture.RefreshHardwareFilter();
+      else if(FilterBackend is { } cat) cat.RefreshHardwareFilter();
+      else SkyCatScopeControl?.RefreshHardwareFilter();
     }
 
     private bool IsSkyCatScopeControlConfigured()
@@ -3252,7 +3263,9 @@ namespace SkyRoof
     }
 
     private IcomScopeDiagnosticsReport CreateDiagnosticsReport() =>
-      new(StatsLabel.Text, StatusLabel.Text, LastDiagnosticsText, ScopeToolbarDiagnostics());
+      new(StatsLabel.Text, StatusLabel.Text,
+         LastDiagnosticsText + Environment.NewLine + SpectrumView.PredictionDiagnostics +
+         Environment.NewLine + SpectrumView.FilterDiagnostics, ScopeToolbarDiagnostics());
 
     private void ShowSpectrumDiagnostics()
     {

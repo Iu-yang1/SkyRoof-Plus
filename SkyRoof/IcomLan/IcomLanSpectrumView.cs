@@ -276,9 +276,16 @@ namespace SkyRoof
     }
 
     private IcomScopeHardwareFilter? hardwareFilter;
+    internal string PredictionDiagnostics =>
+      "Orekit: " + (HoldEnabled || ReviewFrozen
+        ? SettingsLanguage.Text("暂停", "paused")
+        : tuning3DDetails.PredictionStatus ?? SettingsLanguage.Text("轨道状态未提供", "orbit status unavailable"));
+    internal string FilterDiagnostics => hardwareFilter is { } hw
+      ? $"CI-V {hw.ModeName} FIL{hw.Fil} · {hw.WidthHz} Hz · scope={hw.Scope} · confirmed={hw.CapturedUtc:HH:mm:ss} UTC"
+      : SettingsLanguage.Text("CI-V 通带未确认", "CI-V passband not confirmed");
     internal void SetHardwareFilter(IcomScopeHardwareFilter? value)
     {
-      if (value?.IsFresh(DateTime.UtcNow) != true) value=null;
+      if (value is not { WidthHz: > 0 }) value=null;
       if (hardwareFilter == value) return;
       hardwareFilter=value;
       Invalidate();
@@ -1563,9 +1570,6 @@ namespace SkyRoof
         int statusHeight = Font.Height + 4;
         var statusRect = new Rectangle(bounds.Left + 6, bounds.Bottom - statusHeight,
           Math.Max(1, bounds.Width - 12), statusHeight);
-        string prediction = HoldEnabled || ReviewFrozen
-          ? SettingsLanguage.Text("暂停", "paused")
-          : tuning3DDetails.PredictionStatus ?? SettingsLanguage.Text("轨道状态未提供", "orbit status unavailable");
         string filter = SettingsLanguage.Text("通带未提供", "passband unavailable");
         bool sub = frame?.Scope == 1;
         var mode = sub ? TransmitMode : ReceiveMode;
@@ -1580,9 +1584,7 @@ namespace SkyRoof
           filter=$"CI-V {hw.ModeName} FIL{hw.Fil} · {width}{effective} · PBT {hw.Pbt1?.ToString() ?? "?"}/{hw.Pbt2?.ToString() ?? "?"} · "+
             (hw.HasModeledPbt?SettingsLanguage.Text("PBT模型边缘","modeled PBT edges"):SettingsLanguage.Text("标称边缘","nominal edges"));
         }
-        string statusText = EffectiveDisplayMode == IcomScopeDisplayMode.Classic ? filter : $"Orekit: {prediction}  |  {filter}";
-        TextRenderer.DrawText(graphics, statusText, Font, statusRect,
-          tuning3DDetails.Forecast != null && !HoldEnabled && !ReviewFrozen ? Color.LightSkyBlue : textColor,
+        TextRenderer.DrawText(graphics, filter, Font, statusRect, textColor,
           TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         bounds.Height -= statusHeight;
       }

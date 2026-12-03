@@ -74,6 +74,8 @@ namespace SkyRoof
       Worker ??= Task.Run(() => RunAsync(StopToken.Token));
     }
 
+    internal void RefreshHardwareFilter() => filterSurvey.RequestRefresh();
+
     internal void RequestFilter()
     {
       if(!IsReady || Interlocked.Exchange(ref filterQueued,1)!=0) return;

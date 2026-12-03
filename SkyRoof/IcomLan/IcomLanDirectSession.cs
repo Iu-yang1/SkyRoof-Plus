@@ -238,6 +238,7 @@ namespace SkyRoof
     private readonly IcomRadioProfile ExpectedScopeProfile;
     private readonly IcomScopeFilterSurvey filterSurvey;
     internal IcomScopeHardwareFilter? HardwareFilter => filterSurvey.Latest;
+    internal void RefreshHardwareFilter() => filterSurvey.RequestRefresh();
     internal bool PreferFastScopeSweep { get; init; }
     private readonly IcomNativeCivSequenceTracker CivRxSequences = new();
     private long LastNativeScopeTicks;

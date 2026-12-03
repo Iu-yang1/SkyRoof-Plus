@@ -92,6 +92,75 @@ public sealed class IcomScopeHardwareFilterTests
     }
   }
 
+  [Theory]
+  [InlineData("IC-9700",0xA2)]
+  [InlineData("IC-705",0xA4)]
+  [InlineData("IC-905",0xAC)]
+  public void StableModeCachesWidthAcrossTimeoutsAndRefreshesOnChange(string model,byte address)
+  {
+    Assert.True(IcomRadioProfiles.TryGetByModel(model,out var profile));
+    var survey=new IcomScopeFilterSurvey(profile!);
+    var now=DateTime.UnixEpoch;
+    int widthReads=0;
+    byte mode=1,fil=2,scope=0,dataMode=0;
+    long dial=437808350;
+    bool omitMode=false;
+    void Poll(int count)
+    {
+      for(int i=0;i<count;i++,now=now.AddMilliseconds(100))
+      {
+        byte[]? q=survey.Next(address,now);
+        if(q==null) continue;
+        if(q[4]==4 && omitMode) continue;
+        byte[] data=q[4] switch
+        {
+          7=>[scope],4=>[mode,fil],0x1A when q[5]==6=>[dataMode,fil],
+          0x1A when q[5]==5=>[1],0x1A=>[0x28],0x14=>[0x01,0x28],
+          0x27=>[q[5]==0x1C?(byte)2:(byte)1],3=>Frequency(dial),
+          _=>throw new InvalidOperationException()
+        };
+        if(q[4]==0x1A && q[5]==3) widthReads++;
+        survey.Observe([0xFE,0xFE,0xE0,address,..q[4..^1],..data,0xFD],address,now.AddMilliseconds(5));
+      }
+    }
+    Poll(100);
+    Assert.Equal(1,widthReads);
+    Assert.Equal(2400,survey.Latest?.WidthHz);
+    var captured=survey.Latest?.CapturedUtc;
+    dial+=5000;
+    Poll(300);
+    Assert.Equal(1,widthReads);
+    Assert.Equal(dial,survey.Latest?.DialHz);
+    Assert.Equal(captured,survey.Latest?.CapturedUtc);
+    omitMode=true;
+    Poll(100);
+    Assert.Equal(1,widthReads);
+    Assert.Equal(2400,survey.Latest?.WidthHz);
+    omitMode=false; mode=0;
+    Poll(100);
+    Assert.Equal(2,widthReads);
+    Assert.Equal((byte)0,survey.Latest?.Mode);
+    fil=1;
+    Poll(100);
+    Assert.Equal(3,widthReads);
+    dataMode=1;
+    Poll(100);
+    Assert.Equal(4,widthReads);
+    Assert.True(survey.Latest?.Data==true);
+    if(profile!.MayUseMainSubScope)
+    {
+      scope=1;
+      Poll(100);
+      Assert.Equal(5,widthReads);
+      Assert.Equal((byte)1,survey.Latest?.Scope);
+    }
+    int before=widthReads;
+    survey.RequestRefresh();
+    Poll(100);
+    Assert.Equal(before+1,widthReads);
+    Assert.Equal(2400,survey.Latest?.WidthHz);
+  }
+
   private static byte[] Frequency(long hz)
   {
     Assert.True(IcomCivFrequencyCodec.TryEncode(hz,hz>=10000000000L?6:5,out var encoded));
