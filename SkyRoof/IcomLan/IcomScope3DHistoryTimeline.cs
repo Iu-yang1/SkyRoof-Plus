@@ -44,6 +44,10 @@ namespace SkyRoof
   // the moving head. A peak survives until its own bucket leaves the view.
   internal sealed record IcomScope3DMesh(int Columns, IcomScope3DGroup[] Groups, double Seconds, float Lag)
   {
+    internal double RecentInterval { get; init; }
+    internal float ShiftForLag(double lag) => (float)(Math.Clamp(lag,0,1)*RecentInterval/Seconds);
+    internal float RenderAge(int row) => Math.Max(0,Groups[row].Age-Lag);
+
     internal static IcomScope3DMesh Build(IcomScopeWaterfallSnapshot history, Rectangle rect,
       (float Start, float End) range, double lag = 0)
     {
@@ -54,6 +58,7 @@ namespace SkyRoof
       if (history.Head < 0) return new(columns, [], timeline.Seconds, shift);
       int rows = (int)Math.Min(history.Rows.Length,history.SweepNumber);
       int stride = 1, budget = Math.Clamp(rect.Height / 2, 48, 240);
+      const int recentRows=8;
       while ((history.Rows.Length + stride - 1) / stride > budget) stride *= 2;
       var groups = new List<IcomScope3DGroup>();
       for (int first = 0; first < rows;)
@@ -62,13 +67,14 @@ namespace SkyRoof
         if (first > 0 && timeline.Ages[first-1] > 1.5f) break;
         int end = first+1;
         long bucket = (history.SweepNumber - first) / stride;
-        while (end < rows && timeline.ConnectToOlder[end-1] &&
+        while (first >= recentRows && end < rows && timeline.ConnectToOlder[end-1] &&
                (history.SweepNumber-end)/stride == bucket) end++;
         groups.Add(new(first, end-first, timeline.Ages[first],
           end < rows && timeline.ConnectToOlder[end-1]));
         first=end;
       }
-      return new(columns, groups.ToArray(), timeline.Seconds, shift);
+      return new(columns, groups.ToArray(), timeline.Seconds, shift)
+      { RecentInterval=timeline.LagSeconds(1) };
     }
 
     internal bool TrySample(IcomScopeWaterfallSnapshot history, int group, int column,
@@ -85,7 +91,7 @@ namespace SkyRoof
         var row=history.Rows[(history.Head+item.First+j)%history.Rows.Length];
         if (IcomScope3DProjection.TrySample(row,bin,out float sample))
         { valid=true; level=Math.Max(level,sample); }
-        if (width <= 1.001f) continue;
+        if (width < 0.999f) continue;
         int first=(int)Math.Ceiling(bin-width/2-row.EffectiveOffset);
         int last=(int)Math.Floor(bin+width/2-row.EffectiveOffset);
         for (int i=Math.Max(first,row.First);i<=Math.Min(last,row.End-1);i++)

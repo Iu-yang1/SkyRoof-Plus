@@ -98,6 +98,7 @@ namespace SkyRoof
       var rect = scene.Surface3D;
       Upload(history);
       for (int i = 0; i < textures.Length; i++) BindTexture(i);
+      surface3D.Prepare(history,new Rectangle(Point.Empty,rect.Size),state);
       try
       {
         depthTarget.Begin(rect.Size);

@@ -217,6 +217,39 @@ public sealed class IcomScope3DTests
     }
 
     [Fact]
+    public void RecentBurstIsVisibleBeforeInterpolationSettles()
+    {
+        var ring=new IcomScopeWaterfallRing();
+        ring.Resize(240);
+        for(int i=0;i<240;i++)
+        {
+            var row=new byte[475];
+            if(i==239) row[213]=160;
+            ring.Append(row,0,DateTime.UnixEpoch.AddMilliseconds(i*33));
+        }
+        var snapshot=ring.Snapshot();
+        var mesh=IcomScope3DMesh.Build(snapshot,new Rectangle(0,0,475,80),(0,1),1);
+        Assert.Equal(0f,mesh.RenderAge(0));
+        Assert.All(mesh.Groups.Take(8),g=>Assert.Equal(1,g.Count));
+        Assert.True(mesh.TrySample(snapshot,0,213,(0,1),out float peak));
+        Assert.Equal(160,peak);
+        Assert.Equal(mesh.Lag,mesh.ShiftForLag(1),5);
+    }
+
+    [Fact]
+    public void ShiftedSingleBinPeakSurvivesFullBandwidthSampling()
+    {
+        var ring=new IcomScopeWaterfallRing();
+        ring.Resize(40);
+        var row=new byte[475]; row[213]=160;
+        ring.Append(row,0,DateTime.UnixEpoch);
+        var snapshot=ring.Snapshot();
+        snapshot.Rows[snapshot.Head]=snapshot.Rows[snapshot.Head].TranslateFractional(0.5);
+        var mesh=IcomScope3DMesh.Build(snapshot,new Rectangle(0,0,475,80),(0,1));
+        Assert.Contains(Enumerable.Range(0,mesh.Columns),i=>mesh.TrySample(snapshot,0,i,(0,1),out float peak)&&peak==160);
+    }
+
+    [Fact]
     public void IcomPaletteHasBlackLowLevelAndRedPeak()
     {
         var palette = IcomLanSpectrumView.BuildPalette(IcomScopeWaterfallPalette.Icom);

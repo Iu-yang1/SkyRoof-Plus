@@ -86,7 +86,7 @@ namespace SkyRoof
 
     private static Vertex At(PickScene scene, int row, int column)
     {
-      float x = column / (scene.Mesh.Columns - 1f), age = scene.Mesh.Groups[row].Age-scene.Mesh.Lag;
+      float x = column / (scene.Mesh.Columns - 1f), age = scene.Mesh.RenderAge(row);
       bool valid = scene.Mesh.TrySample(scene.History,row,column,scene.Range,out float level);
       return new(scene.Camera.Project(x, age, level, scene.Aspect), level, valid);
     }
@@ -119,8 +119,8 @@ namespace SkyRoof
       int left=Math.Max(0,(int)MathF.Floor(min.X*(mesh.Columns-1))-1);
       int right=Math.Min(mesh.Columns-1,(int)MathF.Ceiling(max.X*(mesh.Columns-1))+1);
       int first=0,last=mesh.Groups.Length-1;
-      while(first<last && mesh.Groups[first+1].Age-mesh.Lag<min.Y-0.00001f) first++;
-      while(last>first && mesh.Groups[last-1].Age-mesh.Lag>max.Y+0.00001f) last--;
+      while(first<last && mesh.RenderAge(first+1)<min.Y-0.00001f) first++;
+      while(last>first && mesh.RenderAge(last-1)>max.Y+0.00001f) last--;
       return Rectangle.FromLTRB(left,first,right,last);
     }
 
@@ -173,8 +173,10 @@ namespace SkyRoof
         float w = 1 - u - v;
         float z = a.Position.Z * w + b.Position.Z * u + c.Position.Z * v;
         if (z >= depth || z < -1 || z > 1) return;
-        float age = mesh.Groups[row].Age + (mesh.Groups[row+1].Age-mesh.Groups[row].Age)*(second ? w+v : v);
-        if (age-mesh.Lag < 0 || age-mesh.Lag > 1) return;
+        float t=second ? w+v : v;
+        float age=mesh.Groups[row].Age+(mesh.Groups[row+1].Age-mesh.Groups[row].Age)*t;
+        float renderAge=mesh.RenderAge(row)+(mesh.RenderAge(row+1)-mesh.RenderAge(row))*t;
+        if (renderAge > 1) return;
         depth = z;
         best = new((x + (second ? u + v : u)) / (columns - 1f), age,
           w * a.Level + u * b.Level + v * c.Level);

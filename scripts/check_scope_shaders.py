@@ -24,6 +24,7 @@ def main():
         ("IcomScopeGpuRenderer.cs", "IcomScopeGpuPlotRenderer.cs"),
         ("IcomScopeGpuSurface3DRenderer.cs", "IcomScopeGpuSurface3DRenderer.cs"),
         ("IcomScopeGpuDepthTarget.cs", "IcomScopeGpuDepthTarget.cs"),
+        ("IcomScopeGpuReduction.cs", "IcomScopeGpuReduction.cs"),
     ]
     with tempfile.TemporaryDirectory() as directory:
         vertex = Path(directory) / "scope.vert"
