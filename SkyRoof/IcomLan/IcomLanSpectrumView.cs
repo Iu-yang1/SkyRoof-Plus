@@ -1534,7 +1534,7 @@ namespace SkyRoof
         left += " · " + DisplayModeLabel(EffectiveDisplayMode);
       if (displayMode != IcomScopeDisplayMode.Classic && EffectiveDisplayMode == IcomScopeDisplayMode.Classic)
         left += SettingsLanguage.Text(" · 3D 不可用，已回退 2D", " · 3D unavailable, 2D fallback");
-      if (ReviewFrozen) left += SettingsLanguage.Text(" · 冻结回看", " · REVIEW FROZEN");
+      if (ReviewFrozen) left += SettingsLanguage.Text(" · 回看 ", " · REVIEW ") + reviewSnapshot?.Frame?.TimestampUtc.ToString("HH:mm:ss") + " UTC";
       if (scope3DReadout.Length != 0 && EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
         right = scope3DReadout;
       var flagsLeft =
@@ -2284,7 +2284,7 @@ namespace SkyRoof
     {
       var tuning = new IcomScopeGpuTuning(ReceiveFrequencyHz, TransmitFrequencyHz,
         MainDisplayFrequencyOffsetHz, SubDisplayFrequencyOffsetHz, ReceiveMode, TransmitMode,
-        RxPassbandPreferences);
+        RxPassbandPreferences) { Details = tuning3DDetails };
       Point? pointer = PointerInside && plot.Contains(PointerLocation)
         ? new Point(PointerLocation.X - plot.Left, PointerLocation.Y - plot.Top) : null;
       GetVisibleFractionRange(TuneGestureZoomFactor, TuneGestureZoomCenter, out double start, out double end);
@@ -2302,7 +2302,7 @@ namespace SkyRoof
         waterfall.Height /= 3;
       return new(plot, waterfall, tuning, mouse, options)
       { Held = HoldEnabled || ReviewFrozen, Surface3D = surface3D, DisplayMode = mode,
-        Camera = camera3D, ReviewFrame = reviewSnapshot };
+        Camera = camera3D.ForMode(mode), ReviewFrame = reviewSnapshot };
     }
 
     private void GpuStatusChanged(IcomScopeGpuSurface sender, string? error)

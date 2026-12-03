@@ -136,6 +136,7 @@ namespace SkyRoof
     // downlink offset doppler rate (Hz/s) for the Slicer's continuous correction; 0 when correction
     // is off. CorrectedDownlinkFrequency *= (1 - DopplerFactor), so the offset's doppler term is
     // -DownlinkFrequency * DopplerFactor and its time derivative is -DownlinkFrequency * factorRate.
+    internal double DopplerFactorRate => DopplerEstimator.FactorRate;
     public double DownlinkDopplerRate =>
       DownlinkDopplerCorrectionEnabled ? -DownlinkFrequency * DopplerEstimator.FactorRate : 0;
     public bool HasDownlink =>

@@ -81,6 +81,48 @@ public sealed class IcomScope3DTests
     }
 
     [Fact]
+    public void TimelineScaleDoesNotChangeWhenRingWrapsOrOldestGapExpires()
+    {
+        var ring=new IcomScopeWaterfallRing();
+        ring.Resize(40);
+        var data=new byte[475];
+        for(int i=0;i<80;i++)
+        {
+            ring.Append(data,0,DateTime.UnixEpoch.AddMilliseconds(i*33+(i>=3?2000:0)));
+            var timeline=IcomScope3DHistoryTimeline.Build(ring.Snapshot());
+            Assert.Equal(39/30.0,timeline.Seconds,8);
+        }
+    }
+
+    [Fact]
+    public void TemporalLodPreservesPeakAndUsesStableGroups()
+    {
+        var ring=new IcomScopeWaterfallRing();
+        ring.Resize(240);
+        for(int i=0;i<240;i++)
+        {
+            var data=new byte[475];
+            if(i==237) data[237]=160;
+            ring.Append(data,0,DateTime.UnixEpoch.AddMilliseconds(i*33));
+        }
+        var snapshot=ring.Snapshot();
+        var mesh=IcomScope3DMesh.Build(snapshot,new Rectangle(0,0,475,80),(0,1));
+        Assert.True(mesh.Groups.Length<240);
+        Assert.Contains(Enumerable.Range(0,mesh.Groups.Length),i=>
+          mesh.TrySample(snapshot,i,237,(0,1),out float level) && level==160);
+    }
+
+    [Theory]
+    [InlineData(IcomScopeDisplayMode.Hybrid)]
+    [InlineData(IcomScopeDisplayMode.Triple)]
+    public void CombinedModesKeepFrequencyCoordinatesAligned(IcomScopeDisplayMode mode)
+    {
+        var camera=(IcomScope3DCamera.Default with { Azimuth=55,Zoom=2 }).ForMode(mode);
+        foreach(float age in new[]{0f,0.5f,1f})
+          Assert.Equal(-0.5f,camera.Project(0.25f,age,100,2).X,5);
+    }
+
+    [Fact]
     public void IcomPaletteHasBlackLowLevelAndRedPeak()
     {
         var palette = IcomLanSpectrumView.BuildPalette(IcomScopeWaterfallPalette.Icom);

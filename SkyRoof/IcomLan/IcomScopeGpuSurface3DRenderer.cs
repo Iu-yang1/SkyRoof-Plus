@@ -14,6 +14,9 @@ namespace SkyRoof
     private readonly Dictionary<string, int> locations = new();
     private readonly uint[] timingTexture = new uint[1];
     private IcomScopeWaterfallRow[]? timedRows;
+    private Size timedSize;
+    private (float Start, float End) timedRange;
+    private IcomScope3DMesh? timedMesh;
 
     internal IcomScopeGpuSurface3DRenderer(OpenGL gl)
     {
@@ -22,7 +25,7 @@ namespace SkyRoof
       shader.AssertValid(gl);
       shader.Bind(gl);
       foreach (string name in new[] { "uRaw", "uMeta", "uColors", "uTime", "uRows", "uHead", "uRange",
-        "uRotation", "uCamera", "uScale", "uStyle", "uGrid" })
+        "uRotation", "uCamera", "uScale", "uStyle", "uGrid", "uColumns", "uLag", "uOverlay", "uOverlayColor" })
         locations[name] = shader.GetUniformLocation(gl, name);
       gl.Uniform1(locations["uRaw"], 0);
       gl.Uniform1(locations["uMeta"], 1);
@@ -38,10 +41,13 @@ namespace SkyRoof
     }
 
     internal void Draw(IcomScopeWaterfallSnapshot history, Rectangle rect, int height,
-      IcomScopeGpuPlotState state, IcomScope3DCamera camera)
+      IcomScopeGpuPlotState state, IcomScope3DCamera camera, double lag, IcomScope3DOverlay[] overlays)
     {
       if (rect.Width < 2 || rect.Height < 2 || history.Head < 0 || history.Rows.Length < 2) return;
-      UploadTiming(history);
+      var mesh = UploadTiming(history, rect, (state.Start,state.End));
+      if (mesh.Groups.Length == 0) return;
+      var timeline = IcomScope3DHistoryTimeline.Build(history);
+      float shift = (float)(timeline.LagSeconds(history,lag)/timeline.Seconds);
       var r = camera.Rotation;
       float aspect = rect.Width / (float)rect.Height;
       gl.Viewport(rect.X, height - rect.Bottom, rect.Width, rect.Height);
@@ -56,18 +62,31 @@ namespace SkyRoof
         gl.Uniform2(locations["uRange"], state.Start, state.End);
         gl.Uniform4(locations["uRotation"], r.X, r.Y, r.Z, r.W);
         gl.Uniform4(locations["uCamera"], camera.Zoom, camera.Height, camera.Pan.X, camera.Pan.Y);
-        gl.Uniform2(locations["uScale"], Math.Min(0.76f, 1.5f / aspect), Math.Min(0.9f, 0.76f * aspect));
+        var (sx,sy) = camera.Scale(aspect);
+        gl.Uniform2(locations["uScale"], sx, sy);
+        gl.Uniform1(locations["uColumns"], mesh.Columns);
+        gl.Uniform1(locations["uLag"], shift);
         gl.Uniform1(locations["uStyle"], (int)camera.Style);
         gl.Uniform1(locations["uGrid"], 1);
         gl.DrawArrays(OpenGL.GL_LINES, 0, 44);
         gl.Uniform1(locations["uGrid"], 0);
         if (camera.Style == IcomScopeSurfaceStyle.Ridges)
-          gl.DrawArrays(OpenGL.GL_LINES, 0, 474 * history.Rows.Length * 2);
+          gl.DrawArrays(OpenGL.GL_LINES, 0, (mesh.Columns-1) * mesh.Groups.Length * 2);
         else
         {
           if (camera.Style == IcomScopeSurfaceStyle.Wireframe)
             gl.PolygonMode(OpenGL.GL_FRONT_AND_BACK, OpenGL.GL_LINE);
-          gl.DrawArrays(OpenGL.GL_TRIANGLES, 0, 474 * (history.Rows.Length - 1) * 6);
+          gl.DrawArrays(OpenGL.GL_TRIANGLES, 0, (mesh.Columns-1) * (mesh.Groups.Length - 1) * 6);
+        }
+        gl.PolygonMode(OpenGL.GL_FRONT_AND_BACK, OpenGL.GL_FILL);
+        // Overlay guides are not RF samples. Draw over the surface.
+        gl.Disable(OpenGL.GL_DEPTH_TEST);
+        gl.Uniform1(locations["uGrid"], 2);
+        foreach (var line in overlays)
+        {
+          gl.Uniform4(locations["uOverlay"], line.StartX, line.StartAge, line.EndX, line.EndAge);
+          gl.Uniform4(locations["uOverlayColor"], line.Color.R/255f, line.Color.G/255f, line.Color.B/255f, line.Height);
+          gl.DrawArrays(OpenGL.GL_LINES, 0, 2);
         }
       }
       finally
@@ -79,21 +98,30 @@ namespace SkyRoof
       }
     }
 
-    private void UploadTiming(IcomScopeWaterfallSnapshot history)
+    private IcomScope3DMesh UploadTiming(IcomScopeWaterfallSnapshot history, Rectangle rect,
+      (float Start, float End) range)
     {
       gl.ActiveTexture(OpenGL.GL_TEXTURE0 + 3);
       gl.BindTexture(OpenGL.GL_TEXTURE_2D, timingTexture[0]);
-      if (ReferenceEquals(timedRows, history.Rows)) return;
-      var timing = IcomScope3DHistoryTimeline.Build(history);
-      var values = new int[history.Rows.Length * 2];
-      for (int i = 0; i < history.Rows.Length; i++)
+      if (ReferenceEquals(timedRows, history.Rows) && timedSize == rect.Size && timedRange == range && timedMesh != null)
+        return timedMesh;
+      var mesh = IcomScope3DMesh.Build(history,rect,range);
+      if (mesh.Groups.Length > 0)
       {
-        values[2 * i] = BitConverter.SingleToInt32Bits(timing.Ages[i]);
-        values[2 * i + 1] = BitConverter.SingleToInt32Bits(timing.ConnectToOlder[i] ? 1f : 0f);
+        var values = new int[mesh.Groups.Length * 4];
+        for (int i=0;i<mesh.Groups.Length;i++)
+        {
+          var g=mesh.Groups[i];
+          values[4*i]=BitConverter.SingleToInt32Bits(g.Age);
+          values[4*i+1]=BitConverter.SingleToInt32Bits(g.ConnectToOlder?1f:0f);
+          values[4*i+2]=BitConverter.SingleToInt32Bits(g.First);
+          values[4*i+3]=BitConverter.SingleToInt32Bits(g.Count);
+        }
+        gl.TexImage2D(OpenGL.GL_TEXTURE_2D,0,0x8814,mesh.Groups.Length,1,0,
+          OpenGL.GL_RGBA,OpenGL.GL_FLOAT,values);
       }
-      gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8230, history.Rows.Length, 1, 0,
-        0x8227, OpenGL.GL_FLOAT, values);
-      timedRows = history.Rows;
+      timedRows=history.Rows; timedSize=rect.Size; timedRange=range; timedMesh=mesh;
+      return mesh;
     }
 
     public void Dispose()
@@ -106,7 +134,9 @@ namespace SkyRoof
     private const string VertexShader = """
       #version 330 core
       uniform sampler2D uRaw,uMeta,uColors,uTime;
-      uniform int uRows,uHead,uStyle,uGrid;
+      uniform int uRows,uHead,uStyle,uGrid,uColumns;
+      uniform float uLag;
+      uniform vec4 uOverlay,uOverlayColor;
       uniform vec2 uRange,uScale;
       uniform vec4 uRotation,uCamera;
       out vec3 vColor;
@@ -119,14 +149,51 @@ namespace SkyRoof
           (uRotation.z*p.z+uRotation.w*away)*uScale.y*uCamera.x+uCamera.w,
           (uRotation.z*away-uRotation.w*p.z)*0.4);
       }
-      bool validAt(int row,int column) {
-        vec4 meta=texelFetch(uMeta,ivec2(0,(uHead+row)%uRows),0);
-        float source=mix(uRange.x,uRange.y,float(column)/474.0)*474.0-meta.x;
-        return meta.z>meta.y && source>=meta.y && source<=meta.z-1.0;
+      float display(float raw,float floorLevel) {
+        return clamp(floorLevel<=0.0?raw:62.0+(raw-floorLevel)*2.25,0.0,160.0);
       }
+      void accept(float raw,float level,float floorLevel,inout vec4 best) {
+        if(best.w>0.5 && level<=best.y) return;
+        best=vec4(raw,level,floorLevel,1.0);
+      }
+      vec4 sampleAt(int row,int column) {
+        vec4 group=texelFetch(uTime,ivec2(row,0),0);
+        float bin=mix(uRange.x,uRange.y,float(column)/float(uColumns-1))*474.0;
+        float width=(uRange.y-uRange.x)*474.0/float(uColumns-1);
+        vec4 best=vec4(0);
+        for(int j=0;j<int(group.w);j++) {
+          int srcRow=(uHead+int(group.z)+j)%uRows;
+          vec4 meta=texelFetch(uMeta,ivec2(0,srcRow),0);
+          float source=bin-meta.x;
+          if(meta.z<=meta.y) continue;
+          if(source>=meta.y && source<=meta.z-1.0) {
+            int lo=int(floor(source)),hi=min(lo+1,int(meta.z)-1);
+            float a=texelFetch(uRaw,ivec2(lo,srcRow),0).r*255.0;
+            float b=texelFetch(uRaw,ivec2(hi,srcRow),0).r*255.0;
+            accept(mix(a,b,fract(source)),mix(display(a,meta.w),display(b,meta.w),fract(source)),meta.w,best);
+          }
+          if(width>1.001) {
+            int first=max(int(meta.y),int(ceil(source-width*0.5)));
+            int last=min(int(meta.z)-1,int(floor(source+width*0.5)));
+            for(int i=first;i<=last;i++) {
+              float raw=texelFetch(uRaw,ivec2(i,srcRow),0).r*255.0;
+              accept(raw,display(raw,meta.w),meta.w,best);
+            }
+          }
+        }
+        return best;
+      }
+      bool validAt(int row,int column) { return sampleAt(row,column).w>0.5; }
       void main() {
         int id=gl_VertexID;
         float x,age,level;
+        if(uGrid==2) {
+          vec2 p=id%2==0?uOverlay.xy:uOverlay.zw;
+          vPosition=vec3(p.x*2.0-1.0,(p.y-0.5)*1.35,uOverlayColor.w);
+          vColor=uOverlayColor.rgb; vValid=1;
+          gl_Position=vec4(project(vPosition),1);
+          return;
+        }
         if(uGrid!=0) {
           int line=id/2;
           float end=float(id%2);
@@ -140,12 +207,12 @@ namespace SkyRoof
         int column,row;
         if(uStyle==2) {
           int segment=id/2;
-          int left=segment%474;
-          column=left+id%2; row=segment/474;
+          int left=segment%(uColumns-1);
+          column=left+id%2; row=segment/(uColumns-1);
           vValid=validAt(row,left)&&validAt(row,left+1)?1:0;
         } else {
           int cell=id/6, corner=id%6;
-          int left=cell%474, recent=cell/474;
+          int left=cell%(uColumns-1), recent=cell/(uColumns-1);
           column=left+((corner==1||corner==4||corner==5)?1:0);
           row=recent+((corner==2||corner==3||corner==5)?1:0);
           bool connected=texelFetch(uTime,ivec2(recent,0),0).g>0.5;
@@ -153,19 +220,12 @@ namespace SkyRoof
           bool third=corner<3?validAt(recent,left):validAt(recent+1,left+1);
           vValid=connected&&sharedValid&&third?1:0;
         }
-        x=float(column)/474.0;
-        age=texelFetch(uTime,ivec2(row,0),0).r;
-        int sourceRow=(uHead+row)%uRows;
-        vec4 meta=texelFetch(uMeta,ivec2(0,sourceRow),0);
-        float source=mix(uRange.x,uRange.y,x)*474.0-meta.x;
-        int lo=clamp(int(floor(source)),0,474), hi=min(lo+1,clamp(int(meta.z)-1,0,474));
-        float aRaw=texelFetch(uRaw,ivec2(lo,sourceRow),0).r*255.0;
-        float bRaw=texelFetch(uRaw,ivec2(hi,sourceRow),0).r*255.0;
-        float raw=mix(aRaw,bRaw,fract(source));
-        float aLevel=clamp(meta.w<=0.0?aRaw:62.0+(aRaw-meta.w)*2.25,0.0,160.0);
-        float bLevel=clamp(meta.w<=0.0?bRaw:62.0+(bRaw-meta.w)*2.25,0.0,160.0);
-        level=mix(aLevel,bLevel,fract(source));
-        int a=clamp(int(floor(raw)),0,160),b=min(a+1,160),floorLevel=clamp(int(meta.w),0,160);
+        x=float(column)/float(uColumns-1);
+        age=texelFetch(uTime,ivec2(row,0),0).r-uLag;
+        vec4 value=sampleAt(row,column);
+        float raw=value.x;
+        level=value.y;
+        int a=clamp(int(floor(raw)),0,160),b=min(a+1,160),floorLevel=clamp(int(value.z),0,160);
         vColor=mix(texelFetch(uColors,ivec2(a,floorLevel),0).rgb,
           texelFetch(uColors,ivec2(b,floorLevel),0).rgb,fract(raw));
         vPosition=vec3(x*2.0-1.0,(age-0.5)*1.35,level/160.0*uCamera.y-0.3);
@@ -180,7 +240,7 @@ namespace SkyRoof
       uniform int uGrid,uStyle;
       out vec4 color;
       void main() {
-        if(vValid==0) discard;
+        if(vValid==0 || (uGrid==0 && (vPosition.y < -0.675 || vPosition.y > 0.675))) discard;
         float light=1.0;
         if(uGrid==0 && uStyle==0) {
           vec3 n=cross(dFdx(vPosition),dFdy(vPosition));

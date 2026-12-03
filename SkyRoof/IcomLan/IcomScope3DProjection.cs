@@ -8,6 +8,13 @@ namespace SkyRoof
   internal readonly record struct IcomScope3DCamera(float Azimuth, float Elevation, float Height,
     float Zoom, Vector2 Pan, IcomScopeSurfaceStyle Style)
   {
+    internal bool Aligned { get; init; }
+    internal IcomScope3DCamera ForMode(IcomScopeDisplayMode mode) =>
+      mode is IcomScopeDisplayMode.Hybrid or IcomScopeDisplayMode.Triple
+        ? this with { Aligned = true, Azimuth = 0, Zoom = 1, Pan = Vector2.Zero }
+        : this with { Aligned = false };
+    internal (float X, float Y) Scale(float aspect) =>
+      (Aligned ? 1f : Math.Min(0.76f, 1.5f/aspect), Math.Min(0.9f,0.76f*aspect));
     internal static IcomScope3DCamera Default => new(-22, 34, 0.65f, 1, Vector2.Zero, IcomScopeSurfaceStyle.Solid);
     internal IcomScope3DCamera Normalize() => this with
     {
@@ -33,7 +40,7 @@ namespace SkyRoof
       float x = 2 * frequency - 1, y = (age - 0.5f) * 1.35f;
       float z = level / 160f * Height - 0.3f;
       float across = r.X * x - r.Y * y, away = r.Y * x + r.X * y;
-      float sx = Math.Min(0.76f, 1.5f / aspect), sy = Math.Min(0.9f, 0.76f * aspect);
+      var (sx, sy) = Scale(aspect);
       return new(across * sx * Zoom + Pan.X,
         (r.Z * z + r.W * away) * sy * Zoom + Pan.Y,
         (r.Z * away - r.W * z) * 0.4f);
@@ -75,21 +82,19 @@ namespace SkyRoof
 
     private readonly record struct Vertex(Vector3 Position, float Level, bool Valid);
     private readonly record struct PickScene(IcomScopeWaterfallSnapshot History, IcomScope3DCamera Camera,
-      IcomScope3DHistoryTimeline Timeline, (float Start, float End) Range, float Aspect);
+      IcomScope3DMesh Mesh, (float Start, float End) Range, float Aspect);
 
     private static Vertex At(PickScene scene, int row, int column)
     {
-      float x = column / (Columns - 1f), age = scene.Timeline.Ages[row];
-      var history = scene.History;
-      var source = history.Rows[(history.Head + row) % history.Rows.Length];
-      bool valid = TrySample(source, (scene.Range.Start + (scene.Range.End - scene.Range.Start) * x) * (Columns - 1), out float level);
+      float x = column / (scene.Mesh.Columns - 1f), age = scene.Mesh.Groups[row].Age-scene.Mesh.Lag;
+      bool valid = scene.Mesh.TrySample(scene.History,row,column,scene.Range,out float level);
       return new(scene.Camera.Project(x, age, level, scene.Aspect), level, valid);
     }
 
     // Select the frontmost actual triangle, not the screen X coordinate.
     // Work is done on a user click only; the render thread has no readback.
     internal static bool TryPick(IcomScopeWaterfallSnapshot history, IcomScope3DCamera camera,
-      Rectangle rect, Point point, (float Start, float End) range, out IcomScope3DHit hit)
+      Rectangle rect, Point point, (float Start, float End) range, out IcomScope3DHit hit, double lag = 0)
     {
       hit = default;
       if (history.Head < 0 || history.Rows.Length < 2 || !rect.Contains(point) || rect.Width < 2 || rect.Height < 2)
@@ -97,16 +102,19 @@ namespace SkyRoof
       var target = new Vector2(2f * (point.X - rect.Left) / rect.Width - 1,
         1 - 2f * (point.Y - rect.Top) / rect.Height);
       float depth = float.PositiveInfinity;
-      var scene = new PickScene(history, camera, IcomScope3DHistoryTimeline.Build(history), range, rect.Width / (float)rect.Height);
+      var mesh = IcomScope3DMesh.Build(history, rect, range, lag);
+      if (mesh.Groups.Length < 2) return false;
+      var scene = new PickScene(history, camera, mesh, range, rect.Width / (float)rect.Height);
       IcomScope3DHit best = default;
-      var previous = new Vertex[Columns];
-      var next = new Vertex[Columns];
-      for (int x = 0; x < Columns; x++) previous[x] = At(scene, 0, x);
-      for (int row = 0; row < history.Rows.Length - 1; row++)
+      int columns = mesh.Columns;
+      var previous = new Vertex[columns];
+      var next = new Vertex[columns];
+      for (int x = 0; x < columns; x++) previous[x] = At(scene, 0, x);
+      for (int row = 0; row < mesh.Groups.Length - 1; row++)
       {
-        for (int x = 0; x < Columns; x++) next[x] = At(scene, row + 1, x);
-        if (scene.Timeline.ConnectToOlder[row])
-        for (int x = 0; x < Columns - 1; x++)
+        for (int x = 0; x < columns; x++) next[x] = At(scene, row + 1, x);
+        if (mesh.Groups[row].ConnectToOlder)
+        for (int x = 0; x < columns - 1; x++)
         {
           Test(previous[x], previous[x+1], next[x], x, row, false);
           Test(next[x], previous[x+1], next[x+1], x, row, true);
@@ -131,9 +139,10 @@ namespace SkyRoof
         float w = 1 - u - v;
         float z = a.Position.Z * w + b.Position.Z * u + c.Position.Z * v;
         if (z >= depth || z < -1 || z > 1) return;
+        float age = mesh.Groups[row].Age + (mesh.Groups[row+1].Age-mesh.Groups[row].Age)*(second ? w+v : v);
+        if (age-mesh.Lag < 0 || age-mesh.Lag > 1) return;
         depth = z;
-        best = new((x + (second ? u + v : u)) / (Columns - 1f),
-          (row + (second ? w + v : v)) / (history.Rows.Length - 1f),
+        best = new((x + (second ? u + v : u)) / (columns - 1f), age,
           w * a.Level + u * b.Level + v * c.Level);
       }
     }

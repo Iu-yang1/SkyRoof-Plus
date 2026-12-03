@@ -8,6 +8,20 @@ namespace SkyRoof
     private Point start3D, last3D;
     private string scope3DReadout = "";
     private IcomScopeRenderSnapshot? reviewSnapshot;
+    private IcomScope3DTuningDetails tuning3DDetails;
+    internal void Set3DTuningDetails(IcomScope3DTuningDetails value)
+    {
+      if(tuning3DDetails==value) return;
+      tuning3DDetails=value; Invalidate();
+    }
+    internal void SeekReview(int seconds)
+    {
+      var current=reviewSnapshot ?? gpuSurface?.LastPresented?.Frame ?? renderWorker.Latest;
+      if(current?.Frame is not { } frame) return;
+      var target=renderWorker.ReviewAt(frame.TimestampUtc.AddSeconds(seconds),renderGeneration);
+      if(target==null) return;
+      reviewSnapshot=target; scope3DReadout=""; Invalidate();
+    }
     internal bool ReviewFrozen => reviewSnapshot != null;
 
     internal void SetReviewFrozen(bool value)
@@ -113,10 +127,13 @@ namespace SkyRoof
     {
       if (!Get3DRect().Contains(e.Location)) return false;
       float factor = e.Delta > 0 ? 1.12f : 1 / 1.12f;
+      if (ModifierKeys.HasFlag(Keys.Alt)) { SeekReview(e.Delta>0 ? 5 : -5); return true; }
       if (ModifierKeys.HasFlag(Keys.Control))
         SetZoomFactor(Math.Clamp(e.Delta > 0 ? ZoomFactor * 2 : ZoomFactor / 2, 1, 16));
       else if (ModifierKeys.HasFlag(Keys.Shift))
         SetCamera3D(camera3D with { Height = camera3D.Height * factor }, true);
+      else if (EffectiveDisplayMode is IcomScopeDisplayMode.Hybrid or IcomScopeDisplayMode.Triple)
+        SetZoomFactor(Math.Clamp(e.Delta > 0 ? ZoomFactor * 2 : ZoomFactor / 2, 1, 16));
       else SetCamera3D(camera3D with { Zoom = camera3D.Zoom * factor }, true);
       return true;
     }
@@ -140,13 +157,13 @@ namespace SkyRoof
       Rectangle area = scene.Surface3D;
       area.Offset(gpu.Left, gpu.Top);
       if (!IcomScope3DProjection.TryPick(snapshot.Waterfall, scene.Camera, area, point,
-        (state.Start, state.End), out var hit)) return;
+        (state.Start, state.End), out var hit, presented.Lag)) return;
       double fraction = state.Start + (state.End - state.Start) * hit.Fraction;
       long offset = frame.Scope == 1 ? scene.Tuning.SubOffset : scene.Tuning.MainOffset;
       long hz = checked(frame.Geometry.FrequencyAtFraction(fraction) + offset);
-      int age = Math.Clamp((int)Math.Round(hit.Age * (snapshot.Waterfall.Rows.Length - 1)), 0, snapshot.Waterfall.Rows.Length - 1);
-      var row = snapshot.Waterfall.Rows[(snapshot.Waterfall.Head + age) % snapshot.Waterfall.Rows.Length];
-      string timestamp = row.CapturedUtc?.ToString("HH:mm:ss.fff") ?? "—";
+      var timeline=IcomScope3DHistoryTimeline.Build(snapshot.Waterfall);
+      var newest=snapshot.Waterfall.Rows[snapshot.Waterfall.Head].CapturedUtc;
+      string timestamp = newest?.AddSeconds(-hit.Age*timeline.Seconds).ToString("HH:mm:ss.fff") ?? "—";
       scope3DReadout = $"{FormatFrequency(hz)} · {timestamp} UTC · {hit.Level:F1}/160";
       if (tune && !HoldEnabled && !ReviewFrozen && frame.Scope == 0)
       {
@@ -160,7 +177,10 @@ namespace SkyRoof
     {
       base.OnKeyDown(e);
       if (EffectiveDisplayMode == IcomScopeDisplayMode.Classic) return;
-      if (e.KeyCode == Keys.Home)
+      if (e.KeyCode is Keys.PageUp or Keys.PageDown)
+      { SeekReview(e.KeyCode==Keys.PageUp ? -10 : 10); e.Handled=true; }
+      else if (e.KeyCode == Keys.End) { SetReviewFrozen(false); e.Handled=true; }
+      else if (e.KeyCode == Keys.Home)
       {
         SetCamera3D(IcomScope3DCamera.Default, true);
         e.Handled = true;

@@ -83,14 +83,15 @@ namespace SkyRoof
         DrawWaterfall(frame.Waterfall, scene.Waterfall, viewport.Height, state, lag);
       if (scene.Surface3D.Width > 1 && scene.Surface3D.Height > 1 && frame.Waterfall.Head >= 0)
       {
-        DrawSurface3D(frame.Waterfall, scene, viewport.Height, state);
+        DrawSurface3D(frame, scene, viewport.Height, state, lag);
       }
       CheckError();
     }
 
-    private void DrawSurface3D(IcomScopeWaterfallSnapshot history, IcomScopeGpuScene scene,
-      int height, IcomScopeGpuPlotState state)
+    private void DrawSurface3D(IcomScopeRenderSnapshot frame, IcomScopeGpuScene scene,
+      int height, IcomScopeGpuPlotState state, double lag)
     {
+      var history = frame.Waterfall;
       surface3D ??= new IcomScopeGpuSurface3DRenderer(gl);
       depthTarget ??= new IcomScopeGpuDepthTarget(gl);
       var rect = scene.Surface3D;
@@ -99,7 +100,8 @@ namespace SkyRoof
       try
       {
         depthTarget.Begin(rect.Size);
-        surface3D.Draw(history, new Rectangle(Point.Empty, rect.Size), rect.Height, state, scene.Camera);
+        surface3D.Draw(history, new Rectangle(Point.Empty, rect.Size), rect.Height, state, scene.Camera, scene.Held ? 0 : lag,
+          IcomScope3DOverlay.Build(frame,scene,state));
       }
       finally { depthTarget.End(); }
       depthTarget.Present(rect, height);

@@ -11,6 +11,8 @@ namespace SkyRoof
     private readonly Action published;
     private readonly Thread thread;
     private IcomScopeRenderSnapshot? latest;
+    private readonly IcomScopeReviewArchive archive = new();
+    internal IcomScopeRenderSnapshot? ReviewAt(DateTime utc,int generation) => archive.At(utc,generation);
     private bool stopped;
     private int frameCount;
     private long droppedSweeps, droppedPartials, processedSweeps;
@@ -140,7 +142,9 @@ namespace SkyRoof
 
     private void Publish(IcomScopeRenderModel model)
     {
-      Volatile.Write(ref latest, model.Snapshot());
+      var snapshot = model.Snapshot();
+      archive.Add(snapshot);
+      Volatile.Write(ref latest, snapshot);
       published();
     }
 

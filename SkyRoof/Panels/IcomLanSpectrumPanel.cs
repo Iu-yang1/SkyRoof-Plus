@@ -514,6 +514,11 @@ namespace SkyRoof
       items.Add(SpectrumView.ReviewFrozen ? SettingsLanguage.Text("返回实时频谱", "Return to live") :
         SettingsLanguage.Text("冻结观察（继续采集）", "Freeze view (keep capture)"), null,
         (_, _) => SpectrumView.SetReviewFrozen(!SpectrumView.ReviewFrozen));
+      items.Add(SettingsLanguage.Text("历史后退 10 秒", "History back 10 s"), null, (_, _) => SpectrumView.SeekReview(-10));
+      items.Add(SettingsLanguage.Text("历史前进 10 秒", "History forward 10 s"), null, (_, _) => SpectrumView.SeekReview(10));
+      items.Add(SettingsLanguage.Text("历史后退 60 秒", "History back 60 s"), null, (_, _) => SpectrumView.SeekReview(-60));
+      items.Add(SettingsLanguage.Text("青 RX / 红 TX / 绿 RIT 基准 / 黄 XIT 基准；前缘外为 +10 秒线性预测",
+        "Cyan RX / red TX / green RIT base / gold XIT base; forward strip = +10 s linear forecast")).Enabled = false;
       items.Add(SettingsLanguage.Text("IC-9700 配色", "IC-9700 palette"), null, (_, _) =>
       {
         var preference = ctx.Settings.IcomLanSpectrum;
@@ -2894,6 +2899,13 @@ namespace SkyRoof
           ctx.Slicer.CurrentMode;
       }
 
+      bool orbit = !link.IsTerrestrial && link.HasObservation && link.IsAboveHorizon && link.SatCust != null;
+      bool rxCorrection=orbit && link.DownlinkDopplerCorrectionEnabled;
+      bool txCorrection=orbit && link.UplinkDopplerCorrectionEnabled;
+      double rit=link.RitEnabled ? link.RitOffset : 0;
+      SpectrumView.Set3DTuningDetails(new(rit*(rxCorrection?1-link.DopplerFactor:1),link.XitOffset,
+        rxCorrection?-(link.DownlinkFrequency+rit)*link.DopplerFactorRate:0,
+        txCorrection?link.UplinkFrequency*link.DopplerFactorRate:0,orbit && (rxCorrection||txCorrection)));
       SpectrumView.SetTuningOverlay(
         receiveHz,
         receiveMode,

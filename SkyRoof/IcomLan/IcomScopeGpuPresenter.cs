@@ -6,7 +6,8 @@ using SharpGL.Version;
 namespace SkyRoof
 {
   internal sealed record IcomScopeGpuViewport(int Width, int Height, IcomScopeGpuScene? Scene);
-  internal sealed record IcomScopePresentedFrame(IcomScopeRenderSnapshot Frame, IcomScopeGpuViewport Viewport);
+  internal sealed record IcomScopePresentedFrame(IcomScopeRenderSnapshot Frame, IcomScopeGpuViewport Viewport)
+  { internal double Lag { get; init; } }
 
   internal sealed record IcomScopeGpuPerf(long FreshCount, double FreshFps, IcomScopePaintMetrics.Summary Timing)
   {
@@ -146,11 +147,11 @@ namespace SkyRoof
             continue;
           }
           long startTick = Stopwatch.GetTimestamp();
-          double lag = clock.Lag(frame.Waterfall, startTick, size.Scene.Held);
-          animate = !size.Scene.Held && size.Scene.Waterfall.Height > 1 && lag > 0;
+          double lag = size.Scene.Held ? 0 : clock.Lag(frame.Waterfall, startTick);
+          animate = !size.Scene.Held && (size.Scene.Waterfall.Height > 1 || size.Scene.Surface3D.Height > 1) && lag > 0;
           drawing.Draw(frame, size, lag);
           SwapCurrentBuffers(context, dc);
-          Volatile.Write(ref lastPresented, new IcomScopePresentedFrame(frame, size));
+          Volatile.Write(ref lastPresented, new IcomScopePresentedFrame(frame, size) { Lag = lag });
           Interlocked.Increment(ref presentCount);
           RecordPresent(frame, startTick, lag);
           if (ready) continue;
