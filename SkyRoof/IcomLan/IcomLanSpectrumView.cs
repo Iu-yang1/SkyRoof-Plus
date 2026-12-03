@@ -2474,16 +2474,20 @@ namespace SkyRoof
       return palette;
     }
 
-    // IC-9700 RF waterfall order: black, blue, light blue, green, yellow, red.
-    private static readonly Color[] IcomColors = [Color.Black, Color.Blue, Color.DeepSkyBlue,
-      Color.Lime, Color.Yellow, Color.Red];
+    // Retain the IC-9700 landmark colors and route hue transitions
+    // through cyan and orange rather than mixing widely separated hues.
+    private static readonly (double Position,Color Color)[] IcomColors =
+      [(0,Color.Black),(0.2,Color.Blue),(0.4,Color.DeepSkyBlue),(0.45,Color.Cyan),
+       (0.55,Color.SpringGreen),(0.6,Color.Lime),(0.8,Color.Yellow),
+       (0.9,Color.DarkOrange),(1,Color.Red)];
 
     private static Color IcomColor(double t)
     {
-      double position = Math.Clamp(t, 0, 1) * (IcomColors.Length - 1);
-      int a = Math.Min((int)position, IcomColors.Length - 2);
-      double f = position - a;
-      Color lo = IcomColors[a], hi = IcomColors[a + 1];
+      t=Math.Clamp(t,0,1);
+      int a=0;
+      while(a<IcomColors.Length-2 && t>IcomColors[a+1].Position) a++;
+      double f=(t-IcomColors[a].Position)/(IcomColors[a+1].Position-IcomColors[a].Position);
+      Color lo=IcomColors[a].Color,hi=IcomColors[a+1].Color;
       return Color.FromArgb((int)Math.Round(lo.R + (hi.R - lo.R) * f),
         (int)Math.Round(lo.G + (hi.G - lo.G) * f), (int)Math.Round(lo.B + (hi.B - lo.B) * f));
     }
