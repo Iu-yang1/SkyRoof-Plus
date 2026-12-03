@@ -38,7 +38,6 @@ namespace SkyRoof
       ["CwConsole"] = "CW 控制台", ["Afc"] = "自动频率控制 AFC",
       ["Rotator"] = "天线旋转器", ["Cat"] = "CAT 电台控制",
       ["IcomLanSpectrum"] = "ICOM LAN 频谱",
-      ["3D frequency slice opacity (%)"] = "三维等频率切片不透明度 (%)",
        ["IcomDirectLan"] = "ICOM Direct LAN",
       // Common model labels used throughout the settings PropertyGrid.
       ["Enabled"] = "启用", ["Auto start"] = "自动启动", ["AutoStart"] = "自动启动",
@@ -285,8 +284,6 @@ namespace SkyRoof
         "CI-V 15 xx 仪表轮询间隔，100–2000 ms；按顺序读取，不会并行突发查询。",
       ["IcomLanSpectrumSettings.RadioModel"] =
         "指定解析 CI-V 27 00 频谱的电台型号；IC-705/IC-905 为单频谱接收机，不修改 CAT/PTT 设置。",
-      ["IcomLanSpectrumSettings.SurfaceSliceOpacityPercent"] =
-        "水绿色等频率平面不透明度，范围 0–100%，默认 12%（88% 透明）。仅影响本地显示，不改变射频数据。",
       ["IcomLanSpectrumSettings.DirectLanFastSweep"] =
         "Direct LAN 会话启动时发送一次 CI-V 27 1A FAST；会改变电台侧扫描速度，取消勾选可保留电台原有设置。",
       ["IcomLanSpectrumSettings.ScopeBand"] =

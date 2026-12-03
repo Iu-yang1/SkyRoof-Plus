@@ -2,7 +2,7 @@ using WeifenLuo.WinFormsUI.Docking;
 
 namespace SkyRoof
 {
-  public sealed class IcomLanSpectrumPanel : DockContent
+  public sealed partial class IcomLanSpectrumPanel : DockContent
   {
     private readonly Context ctx;
 
@@ -45,7 +45,7 @@ namespace SkyRoof
     private readonly FlowLayoutPanel DisplayToolbar = new();
     private readonly FlowLayoutPanel ScopeActionsToolbar = new();
     private readonly Button MoreScopeControlsBtn = new();
-    private readonly ScopeOwnedContextMenu MoreScopeMenu = new();
+
     private readonly Dictionary<string, FlowLayoutPanel> ScopeGroups = new();
     private readonly Dictionary<string, Control[]> ScopeGroupMembers = new();
     private TableLayoutPanel? SpectrumRootLayout;
@@ -174,9 +174,6 @@ namespace SkyRoof
       };
 
       FormClosing += IcomLanSpectrumPanel_FormClosing;
-      // The popup must outlive ToolStripDropDown's Closed/focus callbacks.
-      // Dispose it only with the owning form, never during menu.Closed.
-      Disposed += (_, _) => MoreScopeMenu.Dispose();
 
       UiTimer.Tick += (_, _) =>
       {
@@ -326,7 +323,7 @@ namespace SkyRoof
         ScopeTextWidth(MoreScopeControlsBtn.Text, MoreScopeControlsBtn.Font) + 18;
       MoreScopeControlsBtn.Height = Math.Max(27, MoreScopeControlsBtn.Font.Height + 9);
       MoreScopeControlsBtn.Margin = new Padding(0, 2, 3, 2);
-      MoreScopeControlsBtn.Click += (_, _) => ShowMoreScopeControlsMenu();
+      MoreScopeControlsBtn.Click += (_, _) => ShowMoreScopeControlsDialog();
       ScopeTips.SetToolTip(MoreScopeControlsBtn,
         "Additional scope controls, including those omitted in the compact layout.");
       ScopeActionsToolbar.Controls.Add(MoreScopeControlsBtn);
@@ -503,132 +500,6 @@ namespace SkyRoof
         SpectrumToolbarLayout.ResumeLayout(true);
         UpdatingScopeLayout = false;
       }
-    }
-
-    private void Add3DMoreControls(ToolStripItemCollection items)
-    {
-      var camera = new ToolStripMenuItem(SettingsLanguage.Text("三维频谱", "3D spectrum"));
-      IcomScope3DMenu.Populate(camera.DropDownItems, SpectrumView.Camera3D,
-        value => SpectrumView.SetCamera3D(value, true));
-      items.Add(camera);
-      var opacity = new ToolStripMenuItem(SettingsLanguage.Text("等频率切片不透明度", "Frequency slice opacity"));
-      foreach (int percent in new[] { 0, 5, 12, 20, 35, 50, 75, 100 })
-      {
-        var item = new ToolStripMenuItem($"{percent}%")
-        { Checked = ctx.Settings.IcomLanSpectrum.SurfaceSliceOpacityPercent == percent };
-        item.Click += (_, _) =>
-        {
-          ctx.Settings.IcomLanSpectrum.SurfaceSliceOpacityPercent = percent;
-          SpectrumView.SetSliceOpacity(percent);
-          ctx.Settings.SaveToFile();
-        };
-        opacity.DropDownItems.Add(item);
-      }
-      camera.DropDownItems.Add(opacity);
-      items.Add(SpectrumView.ReviewFrozen ? SettingsLanguage.Text("返回实时频谱", "Return to live") :
-        SettingsLanguage.Text("冻结观察（继续采集）", "Freeze view (keep capture)"), null,
-        (_, _) => SpectrumView.SetReviewFrozen(!SpectrumView.ReviewFrozen));
-      items.Add(SettingsLanguage.Text("历史后退 10 秒", "History back 10 s"), null, (_, _) => SpectrumView.SeekReview(-10));
-      items.Add(SettingsLanguage.Text("历史前进 10 秒", "History forward 10 s"), null, (_, _) => SpectrumView.SeekReview(10));
-      items.Add(SettingsLanguage.Text("历史后退 60 秒", "History back 60 s"), null, (_, _) => SpectrumView.SeekReview(-60));
-      items.Add(SettingsLanguage.Text("青 RX / 红 TX / 绿 RIT 基准 / 黄 XIT 基准；前缘外为 +10 秒线性预测",
-        "Cyan RX / red TX / green RIT base / gold XIT base; forward strip = +10 s linear forecast")).Enabled = false;
-      items.Add(SettingsLanguage.Text("IC-9700 配色", "IC-9700 palette"), null, (_, _) =>
-      {
-        var preference = ctx.Settings.IcomLanSpectrum;
-        preference.WaterfallPalette = IcomScopeWaterfallPalette.Icom;
-        SpectrumView.SetWaterfallDisplay(preference.WaterfallBrightness, preference.WaterfallContrast,
-          preference.WaterfallPalette);
-        ctx.Settings.SaveToFile();
-      });
-    }
-
-    private void ShowMoreScopeControlsMenu()
-    {
-      if (IsDisposed || Disposing || MoreScopeControlsBtn.IsDisposed ||
-          !MoreScopeControlsBtn.IsHandleCreated)
-        return;
-
-      // Build against the same panel-owned instance every time. A menu can
-      // be closed by focus changes during a ToolStrip event; disposing it
-      // synchronously in Closed was the source of ObjectDisposedException.
-      if (!MoreScopeMenu.Rebuild(menu =>
-      {
-        ToolStripMenuItem settings = new("Spectrum settings…");
-        settings.Click += (_, _) => SettingsBtn.PerformClick();
-        menu.Items.Add(settings);
-        Add3DMoreControls(menu.Items);
-        if (!ReadbackBtn.Visible)
-        {
-          var readback = menu.Items.Add("Read back from IC-9700", null,
-            (_, _) => RequestScopeReadback(restart: true));
-          readback.Enabled = ReadbackBtn.Enabled;
-        }
-        if (!ScopeGroups["d-clear"].Visible)
-          menu.Items.Add("Clear spectrum", null, (_, _) =>
-          {
-            FrameRouter.Clear(ClearScopeDisplay);
-            RefreshScopeGeometryUi();
-          });
-        if (!ScopeGroups["d-peak"].Visible)
-          menu.Items.Add("Toggle PEAK", null, (_, _) =>
-          {
-            PeakHold = !PeakHold;
-            SpectrumView.SetPeakHold(PeakHold);
-            UpdateDisplayButtons();
-          });
-        if (!ScopeGroups["d-wf"].Visible)
-          menu.Items.Add("Toggle WF", null, (_, _) =>
-          {
-            var settings = ctx.Settings.IcomLanSpectrum;
-            settings.ShowWaterfall = !settings.ShowWaterfall;
-            SpectrumView.SetWaterfallVisible(settings.ShowWaterfall);
-            ctx.Settings.SaveToFile();
-            UpdateDisplayButtons();
-          });
-        if (!ScopeGroups["r-band"].Visible)
-        {
-          var band = new ToolStripMenuItem("Scope band");
-          for (int i = 0; i < ScopeBandBox.Items.Count; i++)
-          {
-            int choice = i;
-            band.DropDownItems.Add(ScopeBandBox.Items[i].ToString(), null,
-              (_, _) => ScopeBandBox.SelectedIndex = choice);
-          }
-          band.Enabled = ScopeBandBox.Enabled;
-          menu.Items.Add(band);
-        }
-        void LocalChoices(string caption, ComboBox box)
-        {
-          var item = new ToolStripMenuItem(caption)
-          {
-            Enabled = box.Enabled
-          };
-          for (int i = 0; i < box.Items.Count; i++)
-          {
-            int choice = i;
-            var option = new ToolStripMenuItem(box.Items[i].ToString())
-            {
-              Checked = box.SelectedIndex == i
-            };
-            option.Click += (_, _) => box.SelectedIndex = choice;
-            item.DropDownItems.Add(option);
-          }
-          menu.Items.Add(item);
-        }
-        if (!ScopeGroups["d-view"].Visible) LocalChoices(SettingsLanguage.Text("显示模式", "Display mode"), DisplayModeBox);
-        if (!ScopeGroups["d-avg"].Visible) LocalChoices("AVG", AverageBox);
-        if (!ScopeGroups["d-smooth"].Visible) LocalChoices("SMOOTH", SmoothBox);
-        if (!ScopeGroups["d-zoom"].Visible) LocalChoices("ZOOM", ZoomBox);
-        if (!ScopeGroups["r-ref"].Visible || !ScopeGroups["r-speed"].Visible ||
-            !ScopeGroups["r-vbw"].Visible)
-          menu.Items.Add("REF / SPEED / VBW in Spectrum settings…", null,
-            (_, _) => SettingsBtn.PerformClick());
-        }))
-        return;
-
-      MoreScopeMenu.Menu.Show(MoreScopeControlsBtn,
-        new Point(0, MoreScopeControlsBtn.Height));
     }
 
     private string ScopeToolbarDiagnostics()
@@ -1270,11 +1141,7 @@ namespace SkyRoof
       SettingsBtn.Text = "SETS";
       SettingsBtn.AutoSize = true;
       SettingsBtn.Margin = new Padding(0, 2, 0, 2);
-      SettingsBtn.Click += (_, _) =>
-        new SettingsDialog(
-          ctx,
-          "SkyRoof.Settings.IcomLanSpectrum")
-          .ShowDialog(this);
+      SettingsBtn.Click += (_, _) => ShowScopeSettings(ScopeDialogOwner);
 
       ScopeTips.SetToolTip(ScopeBandBox, "选择自动/主接收机/副接收机。只读来源仍可本地切换。");
       ScopeTips.SetToolTip(ScopeModeBox, "电台频谱模式：CENTER / FIXED / SCROLL。需要可写 CAT 控制通道。");
@@ -3628,8 +3495,7 @@ namespace SkyRoof
 
     private void IcomLanSpectrumPanel_FormClosing(object? sender, FormClosingEventArgs e)
     {
-      if (!MoreScopeMenu.Menu.IsDisposed)
-        MoreScopeMenu.Menu.Close();
+      moreScopeDialog?.Close();
       ctx.CatControl.IcomScopeReadbackReceived -=
         CatControl_IcomScopeReadbackReceived;
       ctx.CatControl.IcomFixedEdgeReadbackReceived -=
