@@ -27,8 +27,11 @@ namespace SkyRoof
         result.Add(new(x,0,x,0,color,-0.295f)
         { EndHeight=scene.Camera.Height-0.3f,Label=$"{name} {hz/1e6:0.000000}" });
       }
-      Marker(scene.Tuning.ReceiveHz,Color.Cyan,"RX");
-      Marker(scene.Tuning.TransmitHz,Color.OrangeRed,"TX");
+      var hardware=scene.Tuning.HardwareFilter;
+      double rx=hardware is {Scope:0} && rf.Scope==0?hardware.LiveDial(g)+offset:scene.Tuning.ReceiveHz;
+      double tx=hardware is {Scope:1} && rf.Scope==1?hardware.LiveDial(g)+offset:scene.Tuning.TransmitHz;
+      Marker(rx,Color.Cyan,"RX");
+      Marker(tx,Color.OrangeRed,"TX");
       if(details.RitHz!=0 && scene.Tuning.ReceiveHz>0)
         Marker(scene.Tuning.ReceiveHz-details.RitHz,Color.MediumSpringGreen,"RIT base");
       if(details.XitHz!=0 && scene.Tuning.TransmitHz>0)

@@ -39,7 +39,11 @@ namespace SkyRoof
       long tuned = sub ? scene.Tuning.TransmitHz : scene.Tuning.ReceiveHz;
       var mode = sub ? scene.Tuning.TransmitMode : scene.Tuning.ReceiveMode;
       var hw = scene.Tuning.HardwareFilter is { } h && h.Scope == (sub ? 1 : 0) ? h : null;
-      if (hw != null) tuned=hw.DialHz+offset;
+      if (hw != null)
+      {
+        hw=hw with { DialHz=hw.LiveDial(geometry) };
+        tuned=hw.DialHz+offset;
+      }
       double zoom = frame.ZoomRevision == scene.Options.ZoomRevision ? scene.Options.Zoom : 1;
       double center = zoom == 1 ? 0.5 : scene.Options.Center;
       double half = 0.5 / Math.Max(1, zoom);

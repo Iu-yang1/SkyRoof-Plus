@@ -1575,8 +1575,10 @@ namespace SkyRoof
         if (hardwareFilter is { } hw && hw.Scope == (sub ? 1 : 0))
         {
           string width=hw.WidthHz>0?$"{hw.WidthHz} Hz":SettingsLanguage.Text("带宽未提供","width unavailable");
-          filter=$"CI-V {hw.ModeName} FIL{hw.Fil} · {width} · PBT {hw.Pbt1?.ToString() ?? "?"}/{hw.Pbt2?.ToString() ?? "?"} · "+
-            SettingsLanguage.Text("标称边缘","nominal edges");
+          string effective=hw.TryBand(0,out var effectiveBand) && effectiveBand.WidthHz!=hw.WidthHz
+            ? $" → {effectiveBand.WidthHz} Hz" : "";
+          filter=$"CI-V {hw.ModeName} FIL{hw.Fil} · {width}{effective} · PBT {hw.Pbt1?.ToString() ?? "?"}/{hw.Pbt2?.ToString() ?? "?"} · "+
+            (hw.HasModeledPbt?SettingsLanguage.Text("PBT模型边缘","modeled PBT edges"):SettingsLanguage.Text("标称边缘","nominal edges"));
         }
         string statusText = EffectiveDisplayMode == IcomScopeDisplayMode.Classic ? filter : $"Orekit: {prediction}  |  {filter}";
         TextRenderer.DrawText(graphics, statusText, Font, statusRect,
@@ -1668,7 +1670,11 @@ namespace SkyRoof
           : ReceiveMode;
 
       var hw = hardwareFilter is { } h && h.Scope == (frame?.Scope ?? 0) ? h : null;
-      if (hw != null) tunedFrequencyHz=hw.DialHz+displayOffsetHz;
+      if (hw != null)
+      {
+        hw=hw with { DialHz=hw.LiveDial(geometry) };
+        tunedFrequencyHz=hw.DialHz+displayOffsetHz;
+      }
       DrawPassband(graphics, plot, geometry, displayOffsetHz, tunedFrequencyHz, tunedMode, hw);
 
       DrawFrequencyGrid(

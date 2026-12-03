@@ -10,18 +10,42 @@ namespace SkyRoof
       5 => Data ? "FM-D" : "FM", 7 => "CW-R", 8 => "RTTY-R",
       0x17 => "DV", 0x22 => "DD", _ => $"MODE {Mode:X2}"
     };
+    internal byte? CenterType { get; init; }
+    internal byte? MarkerType { get; init; }
+    internal bool HasModeledPbt => Mode is 0 or 1 or 2 && Pbt1.HasValue && Pbt2.HasValue;
+    internal int? PitchHz => Pitch is int raw ? 300+5*(int)Math.Round(120.0*raw/255,MidpointRounding.AwayFromZero) : null;
     internal bool IsFresh(DateTime now) => now >= CapturedUtc && now-CapturedUtc <= TimeSpan.FromSeconds(4);
     internal bool TryBand(long offset, out IcomScopeRxPassband band)
     {
       band = default;
       if (WidthHz <= 0 || DialHz <= 0) return false;
-      // Nominal RF edges; PBT position is read but not converted to Hz
-      // without a verified model-specific transfer function.
       long center = DialHz + offset + (Mode == 0 ? -1500 : Mode == 1 ? 1500 : 0);
-      long low = center - WidthHz/2;
-      band = new(low, low+WidthHz);
-      return low > 0;
+      long low = center - WidthHz/2, high=low+WidthHz;
+      if(HasModeledPbt)
+      {
+        // The two shifted rectangular IF passbands intersect. This is an
+        // engineering model of the normalized control, not measured edges.
+        int quantum=Mode==2?200:50;
+        int Shift(int raw) => (Mode==0?-1:1)*quantum*(int)Math.Round(
+          (raw-128)*WidthHz/(254.0*quantum),MidpointRounding.AwayFromZero);
+        int a=Shift(Pbt1!.Value),b=Shift(Pbt2!.Value);
+        low+=Math.Max(a,b); high+=Math.Min(a,b);
+      }
+      if(low<=0 || high<=low) return false;
+      band = new(low, high);
+      return true;
     }
+    // CENTER is only reanchored when the scope explicitly reports carrier
+    // point, or its filter-center offset is known from the nominal model.
+    internal long LiveDial(IcomScopeGeometry geometry)
+    {
+      if(!geometry.IsValid || geometry.RawMode!=(byte)IcomScopeMode.Center) return DialHz;
+      if(CenterType==2) return geometry.CenterFrequencyHz;
+      if(CenterType==0 && Mode is 0 or 1 && Pbt1==128 && Pbt2==128)
+        return geometry.CenterFrequencyHz+(Mode==0?1500:-1500);
+      return DialHz;
+    }
+
     internal static int? Bcd(ReadOnlySpan<byte> bytes)
     {
       int result=0;
@@ -55,10 +79,11 @@ namespace SkyRoof
     [
       [0x07,0xD2], [0x04], [0x1A,0x06], [0x1A,0x03],
       [0x14,0x07], [0x14,0x08], [0x14,0x09], [0x03],
-      [0x04], [0x1A,0x06], [0x07,0xD2]
+      [0x04], [0x1A,0x06], [0x27,0x1C], [0x27,0x20], [0x07,0xD2]
     ];
-    private static readonly int[] Sizes=[1,2,2,1,2,2,2,5,2,2,1];
-    private readonly byte[]?[] values=new byte[]?[11];
+    private static readonly int[] Sizes=[1,2,2,1,2,2,2,5,2,2,1,1,1];
+    private readonly byte[]?[] values=new byte[]?[Commands.Length];
+    private byte[] Command => step==11 && profile.Model=="IC-705" ? [0x1A,0x05,0x01,0x76] : Commands[step];
     private int step;
     private DateTime sent,next;
     private bool pending;
@@ -74,9 +99,10 @@ namespace SkyRoof
       }
       if(now<next) return null;
       if(!profile.MayUseMainSubScope && step==0) step=1;
-      byte[] query=new byte[Commands[step].Length+5];
+      byte[] command=Command;
+      byte[] query=new byte[command.Length+5];
       query[0]=query[1]=0xFE; query[2]=address; query[3]=0xE0;
-      Commands[step].CopyTo(query,4); query[^1]=0xFD;
+      command.CopyTo(query,4); query[^1]=0xFD;
       sent=now; pending=true;
       return query;
     }
@@ -96,7 +122,7 @@ namespace SkyRoof
     internal void Observe(ReadOnlySpan<byte> payload,byte address,DateTime now)
     {
       if(!pending || now-sent>=TimeSpan.FromMilliseconds(350)) return;
-      byte[] command=Commands[step];
+      byte[] command=Command;
       int size=command.Length+Sizes[step]+5;
       while(payload.Length>=6)
       {
@@ -121,7 +147,7 @@ namespace SkyRoof
     {
       pending=false; next=now.AddMilliseconds(80);
       step++;
-      if(step<Commands.Length && (profile.MayUseMainSubScope || step!=10)) return;
+      if(step<Commands.Length && (profile.MayUseMainSubScope || step!=12)) return;
       Volatile.Write(ref latest,Complete(now));
       Array.Clear(values); step=0; next=now.AddMilliseconds(400);
     }
@@ -131,7 +157,7 @@ namespace SkyRoof
       byte scope=0;
       if(profile.MayUseMainSubScope)
       {
-        if(values[0] is not {Length:1} a || values[10] is not {Length:1} b ||
+        if(values[0] is not {Length:1} a || values[12] is not {Length:1} b ||
            a[0]>1 || a[0]!=b[0]) return null;
         scope=a[0];
       }
@@ -150,7 +176,9 @@ namespace SkyRoof
       }
       return new(scope,hz,mode[0],fil,data[0]==1,
         IcomScopeHardwareFilter.DecodeWidth(mode[0],fil,values[3]?[0]),
-        Level(4),Level(5),Level(6),now);
+        Level(4),Level(5),Level(6),now)
+        { CenterType=values[10] is {Length:1} c && c[0]<=2 ? c[0]:null,
+          MarkerType=values[11] is {Length:1} m && m[0]<=1 ? m[0]:null };
     }
   }
 }
