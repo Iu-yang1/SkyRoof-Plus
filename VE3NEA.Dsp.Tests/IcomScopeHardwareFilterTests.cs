@@ -31,7 +31,7 @@ public sealed class IcomScopeHardwareFilterTests
       {
         7=>[1],4=>[1,2],0x1A when q[5]==6=>[0,0],
         0x1A when q[5]==5=>[1],0x1A=>[0x28],0x14=>[0x01,0x28],
-        0x27=>[2],
+        0x27=>[q[5]==0x1C?(byte)2:(byte)1],
         3=>Frequency(hz),_=>throw new InvalidOperationException()
       };
       if(q[4]==7) Assert.True(profile.MayUseMainSubScope);
