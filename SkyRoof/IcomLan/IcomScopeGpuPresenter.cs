@@ -147,8 +147,11 @@ namespace SkyRoof
             continue;
           }
           long startTick = Stopwatch.GetTimestamp();
-          double lag = size.Scene.Held ? 0 : clock.Lag(frame.Waterfall, startTick);
-          animate = !size.Scene.Held && (size.Scene.Waterfall.Height > 1 || size.Scene.Surface3D.Height > 1) && lag > 0;
+          // 3D and mixed views use the same real sweep epoch for all
+          // panels; only classic 2D keeps the legacy fractional scroll.
+          double lag = size.Scene.Held || size.Scene.DisplayMode!=IcomScopeDisplayMode.Classic
+            ? 0 : clock.Lag(frame.Waterfall,startTick);
+          animate = !size.Scene.Held && size.Scene.Waterfall.Height>1 && lag>0;
           drawing.Draw(frame, size, lag);
           SwapCurrentBuffers(context, dc);
           Volatile.Write(ref lastPresented, new IcomScopePresentedFrame(frame, size) { Lag = lag });
