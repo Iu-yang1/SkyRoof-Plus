@@ -14,8 +14,13 @@ using Xunit;
 
 namespace VE3NEA.Dsp.Tests;
 
+// Keep real-time socket timeout tests separate from CPU-intensive DSP/UI tests.
+[CollectionDefinition("NativeRotatorTcpRecovery", DisableParallelization = true)]
+public sealed class NativeRotatorTcpRecoveryCollection { }
+
 // Exercise the real native TCP worker against a controller simulator. Real
 // motor STOP and bridge firmware bugs still require physical verification.
+[Collection("NativeRotatorTcpRecovery")]
 public sealed class NativeRotatorTcpRecoveryTests
 {
   [Theory]
@@ -250,7 +255,10 @@ public sealed class NativeRotatorTcpRecoveryTests
       this.commandObserver=commandObserver;
       listener.Start();
       Port=((IPEndPoint)listener.LocalEndpoint).Port;
-      worker=Task.Run(Serve);
+      // A dedicated blocking loop models an independent controller. Thread-pool
+      // starvation must not masquerade as a missing C2 response in these tests.
+      worker=Task.Factory.StartNew(Serve,CancellationToken.None,
+        TaskCreationOptions.LongRunning,TaskScheduler.Default);
     }
 
     public void DropCurrentClient()
@@ -262,14 +270,16 @@ public sealed class NativeRotatorTcpRecoveryTests
       try{client.Close();}catch{}
     }
 
-    private async Task Serve()
+    private void Serve()
     {
       try
       {
         while(!shutdown.IsCancellationRequested)
         {
-          using var client=await listener.AcceptTcpClientAsync(shutdown.Token);
+          using var client=listener.AcceptTcpClient();
           Volatile.Write(ref active,client);
+          if(shutdown.IsCancellationRequested)break;
+          client.NoDelay=true;
           int session=Interlocked.Increment(ref connections);
           var stream=client.GetStream();
           var buf=new byte[128];
@@ -278,7 +288,7 @@ public sealed class NativeRotatorTcpRecoveryTests
           while(!shutdown.IsCancellationRequested)
           {
             int length;
-            try{length=await stream.ReadAsync(buf,shutdown.Token);}
+            try{length=stream.Read(buf,0,buf.Length);}
             catch(IOException){break;}
             catch(ObjectDisposedException){break;}
             if(length==0)break;
@@ -297,7 +307,7 @@ public sealed class NativeRotatorTcpRecoveryTests
                 string? reply=responder(session,++sessionPoll);
                 if(reply!=null)
                 {
-                  try{await stream.WriteAsync(Encoding.ASCII.GetBytes(reply),shutdown.Token);}
+                  try{stream.Write(Encoding.ASCII.GetBytes(reply));}
                   catch(IOException){break;}
                   catch(ObjectDisposedException){break;}
                 }
@@ -311,6 +321,7 @@ public sealed class NativeRotatorTcpRecoveryTests
         }
       }
       catch(Exception ex) when(ex is OperationCanceledException or ObjectDisposedException or SocketException){}
+      finally{Volatile.Write(ref active,null);}
     }
     public async ValueTask DisposeAsync()
     {
