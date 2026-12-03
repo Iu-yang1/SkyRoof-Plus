@@ -21,6 +21,24 @@ void Reject(Action work)
     throw new InvalidOperationException("Expected invalid operation.");
 }
 
+Test("Dedicated monotonic PCM wait respects deadline and cancellation", () =>
+{
+    long target = StationMonotonicClock.Now + 40_000_000;
+    Task.Factory.StartNew(() =>
+    {
+        Check(!Thread.CurrentThread.IsThreadPoolThread);
+        StationMonotonicClock.WaitUntil(target, CancellationToken.None);
+        Check(StationMonotonicClock.Now >= target);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        try
+        {
+            StationMonotonicClock.WaitUntil(StationMonotonicClock.Now + 1_000_000_000, cancel.Token);
+            throw new InvalidOperationException("Cancelled wait returned normally.");
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).GetAwaiter().GetResult();
+});
 Test("Opt-in archive retention preserves unfinished and foreign data", ArchiveRetentionTests.Run);
 Test("IC-9700 radio parameters and scope readback", RadioParameterTests.Run);
 Test("SDR rational complex channelizer anti-aliasing", IqChannelizerProbe.Run);

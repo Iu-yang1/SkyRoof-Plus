@@ -11,6 +11,7 @@ internal sealed class TimedNativeWaveform
     private readonly IcomLanAudioCodec _codec;
     private readonly int _rate;
     private readonly short[] _samples;
+    private readonly short[] _frame;
     private int _offset, _remainder;
 
     public TimedNativeWaveform(IcomLanAudioSocket socket, int rate,
@@ -19,6 +20,7 @@ internal sealed class TimedNativeWaveform
         _socket = socket;
         _rate = rate;
         _codec = codec;
+        _frame = new short[(rate + 49) / 50];
         var resampler = new IcomLanAudioResampler(rate);
         int count = checked((int)Math.Round(pcm.Length / 2.0 * rate / 48000));
         // Complete the sinc tail using silence, retaining the requested duration.
@@ -37,10 +39,10 @@ internal sealed class TimedNativeWaveform
         int count = _rate / 50;
         _remainder += _rate % 50;
         if (_remainder >= 50) { count++; _remainder -= 50; }
-        var frame = new short[count];
         int remaining = Math.Min(count, _samples.Length - _offset);
-        _samples.AsSpan(_offset, remaining).CopyTo(frame);
-        await _socket.SendPcmAsync(frame, _codec, ct);
+        _samples.AsSpan(_offset, remaining).CopyTo(_frame);
+        _frame.AsSpan(remaining, count - remaining).Clear();
+        await _socket.SendPcmAsync(_frame.AsMemory(0, count), _codec, ct);
         _offset += remaining;
     }
 }

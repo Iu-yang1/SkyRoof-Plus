@@ -13,6 +13,24 @@ public static class StationMonotonicClock
         return new(utc, before + (Now - before) / 2);
     }
 
+    // For the dedicated PCM worker only: keep the final wait off the
+    // shared async continuation queue and retain the absolute deadline.
+    public static void WaitUntil(long target, CancellationToken ct)
+    {
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            long remaining = target - Now;
+            if (remaining <= 0) return;
+            if (remaining <= 2_000_000)
+                Thread.SpinWait(64);
+            else if (remaining <= 16_000_000)
+                Thread.Yield();
+            else
+                ct.WaitHandle.WaitOne((int)Math.Clamp(remaining / 1_000_000 - 15, 1, 1000));
+        }
+    }
+
     public static async Task WaitUntilAsync(long target, CancellationToken ct)
     {
         while (true)

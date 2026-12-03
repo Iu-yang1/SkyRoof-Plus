@@ -12,9 +12,11 @@ public sealed partial class StationDeviceService
         try
         {
             await KeyTimedTxAsync(tx, target, ct);
-            await StationMonotonicClock.WaitUntilAsync(target, ct);
-            tx.Scheduler.Start(tx.Job.Id, StationMonotonicClock.Now);
-            long first = await PlayTimedWaveformAsync(tx, target, ct);
+            // One dedicated worker for the sealed waveform, not a new
+            // thread per frame. Start it during the pre-key lead interval.
+            long first = await Task.Factory.StartNew(
+                () => PlayTimedWaveform(tx, target, ct), ct,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default);
             await StationMonotonicClock.WaitUntilAsync(StationMonotonicClock.Now + Tail.Ticks * 100, ct);
             await ReleaseTimedTxAsync(tx.Command);
             tx.Scheduler.Complete(tx.Job.Id);
@@ -46,27 +48,44 @@ public sealed partial class StationDeviceService
         finally { _commands.Release(); }
     }
 
-    private async Task<long> PlayTimedWaveformAsync(PreparedTimedTx tx, long target, CancellationToken ct)
+    private long PlayTimedWaveform(PreparedTimedTx tx, long target, CancellationToken ct)
     {
-        long first = 0;
-        long due = target;
+        // This is a dedicated thread, so raising its relative priority does
+        // not affect the server's thread pool or CAT command workers.
+        if (OperatingSystem.IsWindows()) Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
+        StationMonotonicClock.WaitUntil(target, ct);
+        tx.Scheduler.Start(tx.Job.Id, StationMonotonicClock.Now);
+        long first = 0, due = target, previousSendNs = 0, maxLateness = 0;
+        int frame = 0;
         while (!tx.Waveform.Completed)
         {
-            await StationMonotonicClock.WaitUntilAsync(due, ct);
-            await _commands.WaitAsync(ct);
+            StationMonotonicClock.WaitUntil(due, ct);
+            long awake = StationMonotonicClock.Now;
+            _commands.Wait(ct);
             try
             {
                 if (_owner is not { } owner || owner.TransactionId != tx.Command.TransactionId || owner.SessionId != tx.Command.SessionId ||
                     cat is not NativeIcomCatBackend native || !ReferenceEquals(native.Tx, tx.Audio))
                     throw new InvalidOperationException("Timed TX preempted or native session lost.");
-                if (StationMonotonicClock.Now - due > MaxLatenessNs)
+                long acquired = StationMonotonicClock.Now;
+                long lateness = acquired - due;
+                maxLateness = Math.Max(maxLateness, lateness);
+                if (lateness > MaxLatenessNs)
+                {
+                    logger.LogWarning("Timed TX {JobId} PCM frame {Frame} missed deadline: late={LateMs:F3}ms wake={WakeMs:F3}ms commandGate={GateMs:F3}ms previousSend={SendMs:F3}ms",
+                        tx.Job.Id, frame, lateness / 1e6, (awake - due) / 1e6,
+                        (acquired - awake) / 1e6, previousSendNs / 1e6);
                     throw new TimeoutException("Timed TX clock missed a PCM deadline; waveform aborted.");
+                }
                 if (first == 0) first = StationMonotonicClock.UtcNow;
-                await tx.Waveform.SendNextAsync(ct);
+                tx.Waveform.SendNextAsync(ct).GetAwaiter().GetResult();
+                previousSendNs = StationMonotonicClock.Now - acquired;
             }
             finally { _commands.Release(); }
             due += 20_000_000;
+            frame++;
         }
+        logger.LogInformation("Timed TX {JobId} sent {Frames} PCM frames; max deadline lateness {LateMs:F3}ms", tx.Job.Id, frame, maxLateness / 1e6);
         return first;
     }
 
