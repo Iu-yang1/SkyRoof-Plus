@@ -1,3 +1,11 @@
+# SkyRoof Fork v.2.0.1 / Native 3D Spectrum and Stability
+
+- Native 2D/3D/hybrid/triple spectrum, Orekit prediction, cached CI-V passband readback.
+- Collapsible controls without extra header space, extended retained history, fitted 3D projection and grow-only GPU buffer allocation.
+- Independent integrated Desktop / Station / Web release; WebGL 3D explicitly deferred.
+
+---
+
 # SkyRoof Fork v.2.0.0 / Integrated Desktop, Station and Web
 
 - 多进程 Station、统一本地 IPC、远程 Desktop 和 Web；保留 Legacy Standalone。

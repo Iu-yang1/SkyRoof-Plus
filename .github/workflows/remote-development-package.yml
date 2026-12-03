@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Optional new release tag v.2.0.0 or remote-v1.7-rc.N (empty: build artifacts only)'
+        description: 'Optional new release tag v.2.MINOR.PATCH or remote-v1.7-rc.N (empty: build artifacts only)'
         type: string
         default: ''
       expected_sha:
@@ -159,17 +159,20 @@ jobs:
         run: ./deploy/remote/windows/Test-RemoteServiceUpgrade.ps1 -PackageRoot artifacts/remote-v1
       - name: Compress after smoke passes
         shell: pwsh
-        run: Compress-Archive -Path artifacts/remote-v1/* -DestinationPath artifacts/SkyRoof-2.0.0-Station-win-x64.zip -Force
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          Compress-Archive -Path artifacts/remote-v1/* -DestinationPath "artifacts/SkyRoof-$version-Station-win-x64.zip" -Force
+          "PACKAGE_VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Verify first installation from final ZIP and state-preserving uninstall
         shell: pwsh
-        run: ./deploy/remote/windows/Test-RemoteStationInstall.ps1 -Archive artifacts/SkyRoof-2.0.0-Station-win-x64.zip
+        run: ./deploy/remote/windows/Test-RemoteStationInstall.ps1 -Archive "artifacts/SkyRoof-$env:PACKAGE_VERSION-Station-win-x64.zip"
       - name: Build and test Windows station installer
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
-          $zip = (Resolve-Path artifacts/SkyRoof-2.0.0-Station-win-x64.zip).Path
+          $zip = (Resolve-Path "artifacts/SkyRoof-$env:PACKAGE_VERSION-Station-win-x64.zip").Path
           $output = (Resolve-Path artifacts).Path
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
           & $iscc "/DPackageZip=$zip" "/DOutputPath=$output" "/DStationAppVersion=$version" deploy/remote/windows/RemoteStation.iss
@@ -184,8 +187,8 @@ jobs:
       - name: Upload development artifact, not a release
         uses: actions/upload-artifact@v4
         with:
-          name: SkyRoof-2.0.0-Station-win-x64
-          path: artifacts/SkyRoof-2.0.0-Station-win-x64.zip
+          name: SkyRoof-Station-win-x64
+          path: artifacts/SkyRoof-${{ env.PACKAGE_VERSION }}-Station-win-x64.zip
           retention-days: 5
 
   integrated-distribution:
@@ -220,12 +223,14 @@ jobs:
             }
           }
           $manifest | ConvertTo-Json -Depth 5 | Set-Content "$root/manifest.json" -Encoding utf8
-          Compress-Archive -Path "$root/*" -DestinationPath artifacts/SkyRoof-2.0.0-Integrated-win-x64.zip
-          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive artifacts/SkyRoof-2.0.0-Integrated-win-x64.zip -Revision $env:GITHUB_SHA
+          $version = $manifest.version
+          Compress-Archive -Path "$root/*" -DestinationPath "artifacts/SkyRoof-$version-Integrated-win-x64.zip"
+          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive "artifacts/SkyRoof-$version-Integrated-win-x64.zip" -Revision $env:GITHUB_SHA
+          "PACKAGE_VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - uses: actions/upload-artifact@v4
         with:
-          name: SkyRoof-2.0.0-Integrated-win-x64
-          path: artifacts/SkyRoof-2.0.0-Integrated-win-x64.zip
+          name: SkyRoof-Integrated-win-x64
+          path: artifacts/SkyRoof-${{ env.PACKAGE_VERSION }}-Integrated-win-x64.zip
           if-no-files-found: error
           retention-days: 5
 
@@ -296,10 +301,10 @@ jobs:
         shell: pwsh
         run: |
           if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Publish a release only from the merged master revision.' }
-          if ($env:RELEASE_TAG -cnotmatch '^(?:remote-v1\.7-rc\.[1-9][0-9]*|v\.2\.0\.0)$') { throw 'Invalid new integrated release tag.' }
+          if ($env:RELEASE_TAG -cnotmatch '^(?:remote-v1\.7-rc\.[1-9][0-9]*|v\.2\.[0-9]+\.[0-9]+)$') { throw 'Invalid new integrated release tag.' }
           if ($env:EXPECTED_SHA -cnotmatch '^[a-f0-9]{40}$' -or $env:EXPECTED_SHA -cne $env:GITHUB_SHA) { throw 'Expected revision mismatch.' }
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          if ($env:RELEASE_TAG -eq 'v.2.0.0' -and $version -ne '2.0.0') { throw 'Stable release version mismatch.' }
+          if ($env:RELEASE_TAG -match '^v\.2\.' -and $env:RELEASE_TAG -cne "v.$version") { throw 'Stable release version mismatch.' }
           $existing = git ls-remote --tags origin "refs/tags/$env:RELEASE_TAG"
           if ($LASTEXITCODE -ne 0) { throw 'Could not establish tag identity.' }
           if ($existing) {
@@ -312,7 +317,7 @@ jobs:
           }
       - uses: actions/download-artifact@v4
         with:
-          name: SkyRoof-2.0.0-Integrated-win-x64
+          name: SkyRoof-Integrated-win-x64
           path: artifacts/release
       - uses: actions/download-artifact@v4
         with:
@@ -324,7 +329,7 @@ jobs:
           path: artifacts/release
       - uses: actions/download-artifact@v4
         with:
-          name: SkyRoof-2.0.0-Station-win-x64
+          name: SkyRoof-Station-win-x64
           path: artifacts/release
       - name: Verify all assets and publish release
         shell: pwsh

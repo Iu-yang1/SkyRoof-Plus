@@ -1,3 +1,16 @@
+# SkyRoof-Plus v.2.0.1
+
+## 2026-12-03 — Desktop Icom LAN spectrum update
+
+- Windows 原生 OpenGL 2D / 3D、混合与三视图；保持 475 原始采样点，稳定时间分组、弱信号峰值保留及频率标签。
+- Orekit 逐历元预测及调谐标记；CI-V 硬件滤波器读回按模式和 FIL 缓存，手动刷新入口及诊断信息。
+- 上方控件整体折叠，箭头嵌入原有标题栏；无额外空白行，历史容量独立保留，3D 投影按固定 RF 体积适配可用高度。
+- GPU FBO、深度缓冲区和历史纹理按容量复用，避免连续 resize 引发逐像素重建；窗口尺寸与场景一致提交。
+- Web 保留现有功能；本次不实现 WebGL 3D 频谱。
+- 独立正式版本，不替换 2.0.0。发布需通过既有集成构建、自动化测试、pinned aislop、包完整性与资产哈希校验。安装器未签名；GPU 驱动、RF、机械与公网实机验收不由 CI 代替。
+
+---
+
 # SkyRoof-Plus v.2.0.0
 
 ## 2026-12-02 — Desktop / Station / Web unified major release

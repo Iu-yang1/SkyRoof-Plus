@@ -51,7 +51,17 @@ jobs:
           if (-not $releaseWorkflow.Contains('Verify versioned release notes before publication')) {
             throw 'Release workflow does not validate the published release notes'
           }
-          if ($version -eq '2.0.0') {
+          if ($version -match '^2\.[0-9]+\.[0-9]+ {
+            $request = Get-Content -LiteralPath 'deploy/remote/rc-request.json' -Raw | ConvertFrom-Json
+            if ($request.tag -cne "v.$version") { throw 'Integrated release request version mismatch.' }
+            $integrated = Get-Content -LiteralPath '.github/workflows/remote-development-package.yml' -Raw
+            $publisherPath = 'deploy/remote/windows/Publish-IntegratedRelease.ps1'
+            if (-not $integrated.Contains("./$publisherPath")) { throw 'Integrated release does not invoke the publisher.' }
+            $publisher = Get-Content -LiteralPath $publisherPath -Raw
+            if (-not $publisher.Contains('--notes-file $notesPath')) { throw 'Integrated release does not use versioned notes.' }
+          }
+          Write-Host "Release metadata verified for v.$version"
+) {
             $request = Get-Content -LiteralPath 'deploy/remote/rc-request.json' -Raw | ConvertFrom-Json
             if ($request.tag -cne "v.$version") { throw 'Integrated release request version mismatch.' }
             $integrated = Get-Content -LiteralPath '.github/workflows/remote-development-package.yml' -Raw

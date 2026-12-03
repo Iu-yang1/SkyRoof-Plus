@@ -39,7 +39,7 @@ jobs:
 
           version = ET.parse("Directory.Build.props").findtext(".//Version")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"integrated={str(version == '2.0.0').lower()}\n")
+              output.write(f"integrated={str(version.startswith('2.')).lower()}\n")
           PY
       - name: Setup Node 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
