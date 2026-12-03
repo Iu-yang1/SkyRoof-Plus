@@ -101,7 +101,7 @@ namespace SkyRoof
       try
       {
         depthTarget.Begin(rect.Size);
-        surface3D.Draw(history, new Rectangle(Point.Empty, rect.Size), rect.Height, state, scene.Camera, scene.Held ? 0 : lag,
+        surface3D.Draw(history, new Rectangle(Point.Empty, rect.Size), state, scene.Camera, scene.Held ? 0 : lag,
           IcomScope3DOverlay.Build(frame,scene,state));
       }
       finally { depthTarget.End(); }

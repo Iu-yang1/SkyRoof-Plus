@@ -2,10 +2,7 @@ namespace SkyRoof
 {
   internal sealed record IcomScopeGpuTuning(long ReceiveHz, long TransmitHz,
     long MainOffset, long SubOffset, Slicer.Mode? ReceiveMode, Slicer.Mode? TransmitMode,
-    IcomScopeRxPassbandPreferences Preferences)
-  {
-    internal IcomScope3DTuningDetails Details { get; init; }
-  }
+    IcomScopeRxPassbandPreferences Preferences);
   internal sealed record IcomScopeGpuPointer(Point? Position, IcomScopeGeometry GestureGeometry,
     long GestureOffset, double GestureStart, double GestureEnd);
   internal sealed record IcomScopeGpuOptions(double Zoom, double Center, int Smoothing,
@@ -13,6 +10,7 @@ namespace SkyRoof
   internal sealed record IcomScopeGpuScene(Rectangle Plot, Rectangle Waterfall,
     IcomScopeGpuTuning Tuning, IcomScopeGpuPointer Pointer, IcomScopeGpuOptions Options)
   {
+    internal IcomScope3DTuningDetails Details { get; init; }
     internal bool Held { get; init; }
     internal IcomScopeRenderSnapshot? ReviewFrame { get; init; }
     internal Rectangle Surface3D { get; init; }

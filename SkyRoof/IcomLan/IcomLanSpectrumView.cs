@@ -2284,7 +2284,7 @@ namespace SkyRoof
     {
       var tuning = new IcomScopeGpuTuning(ReceiveFrequencyHz, TransmitFrequencyHz,
         MainDisplayFrequencyOffsetHz, SubDisplayFrequencyOffsetHz, ReceiveMode, TransmitMode,
-        RxPassbandPreferences) { Details = tuning3DDetails };
+        RxPassbandPreferences);
       Point? pointer = PointerInside && plot.Contains(PointerLocation)
         ? new Point(PointerLocation.X - plot.Left, PointerLocation.Y - plot.Top) : null;
       GetVisibleFractionRange(TuneGestureZoomFactor, TuneGestureZoomCenter, out double start, out double end);
@@ -2302,7 +2302,7 @@ namespace SkyRoof
         waterfall.Height /= 3;
       return new(plot, waterfall, tuning, mouse, options)
       { Held = HoldEnabled || ReviewFrozen, Surface3D = surface3D, DisplayMode = mode,
-        Camera = camera3D.ForMode(mode), ReviewFrame = reviewSnapshot };
+        Camera = camera3D.ForMode(mode), ReviewFrame = reviewSnapshot, Details = tuning3DDetails };
     }
 
     private void GpuStatusChanged(IcomScopeGpuSurface sender, string? error)

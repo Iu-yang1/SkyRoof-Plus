@@ -40,7 +40,7 @@ namespace SkyRoof
       shader.Unbind(gl);
     }
 
-    internal void Draw(IcomScopeWaterfallSnapshot history, Rectangle rect, int height,
+    internal void Draw(IcomScopeWaterfallSnapshot history, Rectangle rect,
       IcomScopeGpuPlotState state, IcomScope3DCamera camera, double lag, IcomScope3DOverlay[] overlays)
     {
       if (rect.Width < 2 || rect.Height < 2 || history.Head < 0 || history.Rows.Length < 2) return;
@@ -50,7 +50,7 @@ namespace SkyRoof
       float shift = (float)(timeline.LagSeconds(lag)/timeline.Seconds);
       var r = camera.Rotation;
       float aspect = rect.Width / (float)rect.Height;
-      gl.Viewport(rect.X, height - rect.Bottom, rect.Width, rect.Height);
+      gl.Viewport(0, 0, rect.Width, rect.Height);
       gl.Enable(OpenGL.GL_DEPTH_TEST);
       gl.DepthFunc(OpenGL.GL_LEQUAL);
       shader.Bind(gl);

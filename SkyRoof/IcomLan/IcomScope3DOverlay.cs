@@ -11,7 +11,7 @@ namespace SkyRoof
       var g=rf.Geometry;
       long offset=rf.Scope==1?scene.Tuning.SubOffset:scene.Tuning.MainOffset;
       var result=new List<IcomScope3DOverlay>();
-      var details=scene.Tuning.Details;
+      var details=scene.Details;
       float X(double hz)=>(float)(((hz-offset-g.LowerFrequencyHz)/g.SpanHz-state.Start)/(state.End-state.Start));
       void Marker(double hz,Color color)
       {
