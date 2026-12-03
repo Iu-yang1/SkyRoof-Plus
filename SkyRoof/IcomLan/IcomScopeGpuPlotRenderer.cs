@@ -201,16 +201,32 @@ namespace SkyRoof
         vec2 q=p-a-d*clamp(dot(p-a,d)/max(dot(d,d),0.00001),0.0,1.0);
         return dot(q,q);
       }
-      float xValue(int i) { return (float(i)/474.0-uZoom.x)/max(0.000001,uZoom.y-uZoom.x)*(uSize.x-1.0); }
+      float xValue(float i) { return (i/474.0-uZoom.x)/max(0.000001,uZoom.y-uZoom.x)*(uSize.x-1.0); }
+      vec2 slope(vec2 a,vec2 b) {
+        return vec2(a.x*b.x>0.0?2.0*a.x*b.x/(a.x+b.x):0.0,
+                    a.y*b.y>0.0?2.0*a.y*b.y/(a.y+b.y):0.0);
+      }
+      vec2 curve(int i,float t) {
+        vec2 p=sampleBin(i-1),a=sampleBin(i),b=sampleBin(i+1),q=sampleBin(i+2);
+        vec2 d=b-a,m0=slope(a-p,d),m1=slope(d,q-b);
+        float t2=t*t,t3=t2*t;
+        return clamp(a+(3.0*t2-2.0*t3)*d+(t3-2.0*t2+t)*m0+(t3-t2)*m1,min(a,b),max(a,b));
+      }
       float traceDist(vec2 p,int bin,int ch) {
         float result=10000.0;
-        int first=max(0,bin-1);
-        vec2 a=vec2(xValue(first),yValue(sampleBin(first)[ch]));
-        for(int i=first; i<=min(473,bin+1);i++) {
-          vec2 b=vec2(xValue(i+1),yValue(sampleBin(i+1)[ch]));
-          if(p.y>=min(a.y,b.y)-2.0 && p.y<=max(a.y,b.y)+2.0)
-            result=min(result,segmentDist(p,a,b));
-          a=b;
+        for(int i=max(0,bin-1);i<=min(473,bin+1);i++) {
+          vec2 a=vec2(xValue(float(i)),yValue(sampleBin(i)[ch]));
+          vec2 b=vec2(xValue(float(i+1)),yValue(sampleBin(i+1)[ch]));
+          if(p.y<min(a.y,b.y)-2.0 || p.y>max(a.y,b.y)+2.0) continue;
+          if(p.x<a.x-2.0 || p.x>b.x+2.0) continue;
+          int steps=int(clamp(ceil((b.x-a.x)/2.0),1.0,16.0));
+          vec2 previous=a;
+          for(int j=1;j<=steps;j++) {
+            float t=float(j)/float(steps);
+            vec2 point=vec2(mix(a.x,b.x,t),yValue(curve(i,t)[ch]));
+            result=min(result,segmentDist(p,previous,point));
+            previous=point;
+          }
         }
         return sqrt(result);
       }
@@ -242,7 +258,7 @@ namespace SkyRoof
           a=abs(p.y-fillY); b=abs(p.y-yValue(peak.g));
         } else {
           int lo=int(floor(x));
-          fillY=yValue(mix(sampleBin(lo).r,sampleBin(lo+1).r,fract(x)));
+          fillY=yValue(curve(lo,fract(x)).r);
           a=traceDist(p,lo,0);
           b=uPeak!=0?traceDist(p,int(floor(x)),1):1000.0;
         }
