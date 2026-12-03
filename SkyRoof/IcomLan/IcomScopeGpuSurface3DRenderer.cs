@@ -143,14 +143,15 @@ namespace SkyRoof
           options.Standalone ? -1f : 1f, target.X, target.Y);
         gl.DrawArrays(OpenGL.GL_LINES, 0, 2);
       }
-      labels.Bind(options.Axis, intervals);
+      var entries=IcomScope3DAxisLabels.Entries(options,intervals);
+      labels.Bind(entries,options.Dpi);
       gl.Enable(OpenGL.GL_BLEND);
       gl.BlendFunc(OpenGL.GL_SRC_ALPHA, OpenGL.GL_ONE_MINUS_SRC_ALPHA);
       gl.Uniform1(locations["uGrid"], 6);
-      foreach (var label in labels.Layout(rect, options.Camera, intervals))
+      foreach (var label in labels.Layout(rect, options.Camera, entries))
       {
         gl.Uniform4(locations["uLabelBox"], label.Box.X, label.Box.Y, label.Box.Width, label.Box.Height);
-        gl.Uniform2(locations["uLabelRow"], label.Row / (float)(intervals + 1), 1f / (intervals + 1));
+        gl.Uniform2(locations["uLabelRow"], label.Row / (float)entries.Length, 1f / entries.Length);
         gl.DrawArrays(OpenGL.GL_TRIANGLE_STRIP, 0, 4);
       }
       gl.Disable(OpenGL.GL_BLEND);

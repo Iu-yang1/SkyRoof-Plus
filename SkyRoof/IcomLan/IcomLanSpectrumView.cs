@@ -2286,7 +2286,7 @@ namespace SkyRoof
       var mouse = new IcomScopeGpuPointer(pointer, FrequencyTuning ? TuneGestureGeometry : default,
         TuneGestureDisplayFrequencyOffsetHz, start, end);
       var options = new IcomScopeGpuOptions(HorizontalZoomFactor, HorizontalZoomCenter, SmoothingBins,
-        PeakEnabled, lastZoomRevision, Font.Name, Font.Size, Font.Style);
+        PeakEnabled, lastZoomRevision, Font.Name, Font.Size, Font.Style) { Dpi = DeviceDpi };
       plot.Offset(-surface.X, -surface.Y);
       if (waterfall.Height > 0) waterfall.Offset(-surface.X, -surface.Y);
       var mode = EffectiveDisplayMode;

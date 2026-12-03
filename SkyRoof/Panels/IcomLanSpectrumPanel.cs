@@ -2741,6 +2741,8 @@ namespace SkyRoof
         : $"{spanHz / 1_000.0:0.###} kHz";
     }
 
+    private readonly IcomScopeForecastWorker scopeForecast = new();
+
     private void RefreshTuningOverlay()
     {
       RadioLink link =
@@ -2781,13 +2783,7 @@ namespace SkyRoof
           ctx.Slicer.CurrentMode;
       }
 
-      bool orbit = !link.IsTerrestrial && link.HasObservation && link.IsAboveHorizon && link.SatCust != null;
-      bool rxCorrection=orbit && link.DownlinkDopplerCorrectionEnabled;
-      bool txCorrection=orbit && link.UplinkDopplerCorrectionEnabled;
-      double rit=link.RitEnabled ? link.RitOffset : 0;
-      SpectrumView.Set3DTuningDetails(new(rit*(rxCorrection?1-link.DopplerFactor:1),link.XitOffset,
-        rxCorrection?-(link.DownlinkFrequency+rit)*link.DopplerFactorRate:0,
-        txCorrection?link.UplinkFrequency*link.DopplerFactorRate:0,orbit && (rxCorrection||txCorrection)));
+      RefreshScopePrediction(link);
       SpectrumView.SetTuningOverlay(
         receiveHz,
         receiveMode,

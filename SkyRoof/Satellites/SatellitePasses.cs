@@ -294,6 +294,15 @@ namespace SkyRoof
       return new GroundStation(location);
     }
 
+    internal SkyRoof.Orbit.Contracts.GroundStationSpec PredictionSite
+    {
+      get
+      {
+        var geo = GroundStation.Location.ToGeodetic();
+        return new(geo.Latitude.Degrees, geo.Longitude.Degrees, geo.Altitude * 1000.0);
+      }
+    }
+
     internal TopocentricObservation? ObserveSatellite(SatnogsDbSatellite? satellite, DateTime utcNow)
     {
       return satellite?.Tracker.Observe(GroundStation, utcNow);

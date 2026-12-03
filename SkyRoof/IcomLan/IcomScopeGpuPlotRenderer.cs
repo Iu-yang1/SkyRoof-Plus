@@ -21,7 +21,7 @@ namespace SkyRoof
     private int uploadedSmoothing = -1;
     private string markerText = "", cursorKey = "";
     private Size markerSize, cursorSize;
-    private Font? cursorFont;
+    private int labelDpi;
     private int width, height;
 
     internal IcomScopeGpuPlotRenderer(OpenGL gl, VertexBufferArray vao, string vertex)
@@ -86,10 +86,10 @@ namespace SkyRoof
       gl.Uniform1(uniforms["uMarker"], state.Marker);
       gl.Uniform2(uniforms["uBand"], state.BandLeft, state.BandRight);
       gl.Uniform1(uniforms["uCursor"], state.CursorX);
-      int mx = Math.Max(0, (int)Math.Round(state.Marker * (width - 1)) - 18);
+      int mx = Math.Max(0, (int)Math.Round(state.Marker * (width - 1)) - markerSize.Width / 2);
       var marker = state.Marker < 0 ? Rectangle.Empty : new Rectangle(mx, 2, markerSize.Width, markerSize.Height);
       int cx = Math.Clamp(state.CursorX + 8, 3, Math.Max(3, width - cursorSize.Width - 1));
-      var cursor = state.CursorX < 0 ? Rectangle.Empty : new Rectangle(cx, 22, cursorSize.Width, cursorSize.Height);
+      var cursor = state.CursorX < 0 ? Rectangle.Empty : new Rectangle(cx, markerSize.Height + 4, cursorSize.Width, cursorSize.Height);
       Box("uMarkerBox", marker);
       Box("uCursorBox", cursor);
     }
@@ -125,21 +125,20 @@ namespace SkyRoof
 
     private void UpdateLabels(IcomScopeGpuPlotState state, IcomScopeGpuOptions options)
     {
-      if (markerText != state.MarkerText)
+      int dpi=Math.Max(96,options.Dpi);
+      bool changed=labelDpi!=dpi;
+      labelDpi=dpi;
+      if (changed || markerText != state.MarkerText)
       {
         markerText = state.MarkerText;
-        using var font = new Font("Segoe UI", 9f);
+        using var font = new Font("Segoe UI", 13f*dpi/96,FontStyle.Bold,GraphicsUnit.Pixel);
         markerSize = RenderLabel(1, markerText, font, true);
       }
       if (state.CursorX < 0) return;
-      string key = state.CursorText + "|" + options.FontName + "|" + options.FontSize + "|" + options.FontStyle;
+      string key = state.CursorText + "|" + options.FontName + "|" + options.FontSize + "|" + options.FontStyle + "|" + dpi;
       if (cursorKey == key) return;
-      if (cursorFont == null || cursorFont.Name != options.FontName ||
-          cursorFont.Size != options.FontSize || cursorFont.Style != options.FontStyle)
-      {
-        cursorFont?.Dispose();
-        cursorFont = new Font(options.FontName, options.FontSize, options.FontStyle);
-      }
+      using var cursorFont=new Font(options.FontName,Math.Max(14f,options.FontSize*96/72)*dpi/96,
+        FontStyle.Regular,GraphicsUnit.Pixel);
       cursorKey = key;
       cursorSize = RenderLabel(2, state.CursorText, cursorFont, false);
     }
@@ -151,15 +150,15 @@ namespace SkyRoof
       using (var graphics = Graphics.FromImage(measure))
       {
         var measured = graphics.MeasureString(value, font);
-        size = marker ? new Size(36, font.Height + 4)
+        size = marker ? new Size(Math.Max(36,(int)Math.Ceiling(measured.Width)+8), font.Height + 4)
           : new Size((int)Math.Ceiling(measured.Width) + 8, (int)Math.Ceiling(measured.Height) + 6);
       }
       using var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb);
       using (var graphics = Graphics.FromImage(bitmap))
       {
         graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        graphics.Clear(marker ? Color.Transparent : Color.FromArgb(243, 20, 27, 36));
-        using var brush = new SolidBrush(marker ? Color.FromArgb(255, 200, 204) : Color.FromArgb(224, 230, 235));
+        graphics.Clear(marker ? Color.Transparent : Color.FromArgb(14, 21, 30));
+        using var brush = new SolidBrush(marker ? Color.FromArgb(255, 200, 204) : Color.FromArgb(248, 251, 255));
         if (marker)
         {
           using var format = new StringFormat { Alignment = StringAlignment.Center };
@@ -194,7 +193,6 @@ namespace SkyRoof
 
     public void Dispose()
     {
-      cursorFont?.Dispose();
       gl.DeleteTextures(3, textures);
       shader.Delete(gl);
     }

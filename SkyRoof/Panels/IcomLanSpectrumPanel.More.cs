@@ -88,8 +88,8 @@ namespace SkyRoof
           SpectrumView.SetSliceOpacity(value);
           ctx.Settings.SaveToFile();
         });
-      dialog.AddNote(T("默认 12% 不透明度（88% 透明）。青 RX / 红 TX / 绿 RIT / 黄 XIT；前缘外为 +10 秒线性预测。",
-        "Default 12% opacity (88% transparency). Cyan RX / red TX / green RIT / gold XIT; forward strip: +10 s linear forecast."));
+      dialog.AddNote(T("默认 12% 不透明度（88% 透明）。青 RX / 红 TX / 绿 RIT / 黄 XIT；前缘外为 Orekit 逐历元 +10 秒预测。",
+        "Default 12% opacity (88% transparency). Cyan RX / red TX / green RIT / gold XIT; forward strip: +10 s Orekit epoch forecast."));
     }
 
     private void PopulateMoreHistory(IcomScopeMoreDialog dialog)
