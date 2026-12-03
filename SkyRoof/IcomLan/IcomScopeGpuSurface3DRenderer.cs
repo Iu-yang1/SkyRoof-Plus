@@ -359,6 +359,12 @@ namespace SkyRoof
         // Lookup in scalar amplitude space after rasterization. Fixed
         // brightness prevents changing mesh normals from pulsing history.
         vec3 rgb=uGrid==0?palette(vAmplitude):vColor;
+        // Compress only the presentation of noise, never modify captured samples.
+        // Use the floor stored with each sweep, so older colors remain immutable.
+        if(uGrid==0 && vAmplitude.y>0.0) {
+          float contrast=smoothstep(0.0,12.0,vAmplitude.x-vAmplitude.y);
+          rgb=mix(rgb*0.32,rgb,contrast);
+        }
         color=vec4(rgb,uGrid==3?uSliceAlpha:uGrid==7?min(1.0,2.0*uSliceAlpha):1.0);
       }
       """;
