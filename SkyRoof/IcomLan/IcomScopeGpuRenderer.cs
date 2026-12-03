@@ -22,7 +22,7 @@ namespace SkyRoof
     private int locStart, locEnd, locHead, locRows, locWidth, locHeight, locLag, locCursor;
     private readonly IcomScopeGpuPlotRenderer plot;
     private IcomScopeGpuSurface3DRenderer? surface3D;
-    private IcomScopeGpuDepthTarget? depthTarget;
+    private IcomScopeGpuDepthTarget? depthTarget,compositeTarget;
 
     internal IcomScopeGpuRenderer(OpenGL gl)
     {
@@ -75,22 +75,43 @@ namespace SkyRoof
     {
       if (viewport.Scene is not { } scene) return;
       var state = IcomScopeGpuPlotState.FromSnapshot(frame, scene);
-      gl.Viewport(0, 0, viewport.Width, viewport.Height);
-      gl.ClearColor(5f / 255, 8f / 255, 14f / 255, 1);
-      gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
-      if (scene.DisplayMode != IcomScopeDisplayMode.Surface3D)
-        plot.Draw(frame, scene, viewport.Height, state);
-      if (scene.Waterfall.Width > 1 && scene.Waterfall.Height > 1)
-        DrawWaterfall(frame.Waterfall, scene.Waterfall, viewport.Height, state, lag);
-      if (scene.Surface3D.Width > 1 && scene.Surface3D.Height > 1 && frame.Waterfall.Head >= 0)
+      bool has3D=scene.Surface3D.Width>1 && scene.Surface3D.Height>1 && frame.Waterfall.Head>=0;
+      if(scene.DisplayMode==IcomScopeDisplayMode.Classic)
       {
-        DrawSurface3D(frame, scene, viewport.Height, state, lag);
+        gl.Viewport(0,0,viewport.Width,viewport.Height);
+        gl.ClearColor(5f/255,8f/255,14f/255,1);
+        gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+        DrawPanels(frame,scene,viewport.Height,state,lag);
+      }
+      else
+      {
+        // Resolve all nested FBO passes before binding the complete frame.
+        // The native back buffer receives only one opaque composite.
+        if(has3D) RenderSurface3D(frame,scene,state,lag);
+        compositeTarget ??= new IcomScopeGpuDepthTarget(gl,useDepth:false);
+        try
+        {
+          compositeTarget.Begin(new Size(viewport.Width,viewport.Height));
+          DrawPanels(frame,scene,viewport.Height,state,lag);
+          if(has3D) depthTarget!.Present(scene.Surface3D,viewport.Height);
+        }
+        finally { compositeTarget.End(); }
+        compositeTarget.Present(new Rectangle(0,0,viewport.Width,viewport.Height),viewport.Height);
       }
       CheckError();
     }
 
-    private void DrawSurface3D(IcomScopeRenderSnapshot frame, IcomScopeGpuScene scene,
-      int height, IcomScopeGpuPlotState state, double lag)
+    private void DrawPanels(IcomScopeRenderSnapshot frame,IcomScopeGpuScene scene,int height,
+      IcomScopeGpuPlotState state,double lag)
+    {
+      if(scene.DisplayMode!=IcomScopeDisplayMode.Surface3D)
+        plot.Draw(frame,scene,height,state);
+      if(scene.Waterfall.Width>1 && scene.Waterfall.Height>1)
+        DrawWaterfall(frame.Waterfall,scene.Waterfall,height,state,lag);
+    }
+
+    private void RenderSurface3D(IcomScopeRenderSnapshot frame,IcomScopeGpuScene scene,
+      IcomScopeGpuPlotState state,double lag)
     {
       var history = frame.Waterfall;
       surface3D ??= new IcomScopeGpuSurface3DRenderer(gl);
@@ -109,7 +130,6 @@ namespace SkyRoof
         surface3D.Draw(history, new Rectangle(Point.Empty, rect.Size), state, options);
       }
       finally { depthTarget.End(); }
-      depthTarget.Present(rect, height);
     }
 
     private void DrawWaterfall(IcomScopeWaterfallSnapshot snapshot, Rectangle rect,
@@ -221,6 +241,7 @@ namespace SkyRoof
 
     public void Dispose()
     {
+      compositeTarget?.Dispose();
       depthTarget?.Dispose();
       surface3D?.Dispose();
       plot.Dispose();
@@ -266,7 +287,7 @@ namespace SkyRoof
           int last = min(474,int(floor(source+binsPerPixel*0.5)));
           int peak = 0;
           for (int i=first;i<=last;i++) peak=max(peak,levelAt(i,row,meta));
-          return mapped(peak,int(meta.w));
+          return mapped(float(peak),int(meta.w));
         }
         if(source<meta.y || source>meta.z-1.0 || meta.z<=meta.y) return mapped(0.0,int(meta.w));
         int first=int(floor(source)),last=int(meta.z)-1;
