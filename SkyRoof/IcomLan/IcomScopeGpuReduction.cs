@@ -110,11 +110,11 @@ namespace SkyRoof
       float display(float raw,float floorLevel) {
         if(floorLevel<=0.0) return clamp(raw,0.0,160.0);
         float headroom=max(1.0,160.0-floorLevel);
-        float knee=min(8.0,headroom*0.25);
+        float knee=min(6.0,headroom*0.25);
         float delta=raw-floorLevel;
         const float baseline=24.0;
-        if(delta<=knee) return clamp(baseline+delta*0.8,0.0,160.0);
-        float atKnee=baseline+knee*0.8;
+        if(delta<=knee) return clamp(baseline+delta*0.35,0.0,160.0);
+        float atKnee=baseline+knee*0.35;
         float relative=clamp((delta-knee)/(headroom-knee),0.0,1.0);
         return atKnee+(160.0-atKnee)*pow(relative,0.7);
       }
