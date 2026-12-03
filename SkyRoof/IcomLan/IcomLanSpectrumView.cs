@@ -48,7 +48,7 @@ namespace SkyRoof
     private IcomScopeFrame? LatestFrame;
     private int AverageSweepCount = 1;
     private int SmoothingBins = 1;
-    private int historyRows = 240;
+    private int historyRows = 240, retainedHistoryRows = 240, focusGain;
     private IcomScopeGdiHistoryBitmap? gdiHistory;
     private Bitmap? WaterfallBitmap => gdiHistory?.Image;
     private int WaterfallHead = -1;
@@ -137,9 +137,23 @@ namespace SkyRoof
     internal void SetHistoryRows(int rows)
     {
       int clamped = Math.Clamp(rows, 40, 800);
-      if (historyRows == clamped) return;
-      historyRows = clamped;
+      if (historyRows == clamped && retainedHistoryRows == clamped) return;
+      historyRows = retainedHistoryRows = clamped;
       renderWorker.Configure(model => model.SetHistoryRows(clamped));
+    }
+
+    internal void SetFocusHistory(IcomScopeFocusLayout layout, bool collapsed)
+    {
+      int visible = collapsed ? layout.ExtendedRows : layout.NormalRows;
+      int gain = collapsed ? layout.ExpandedHeight - layout.CollapsedHeight : 0;
+      bool changed = historyRows != visible || retainedHistoryRows != layout.ExtendedRows;
+      if (!changed && gain == focusGain) return;
+      historyRows = visible;
+      retainedHistoryRows = layout.ExtendedRows;
+      focusGain = gain;
+      if (changed)
+        renderWorker.Configure(model => model.SetHistoryWindow(visible, layout.ExtendedRows));
+      Invalidate();
     }
 
     internal void SetHold(bool enabled)
@@ -1059,7 +1073,7 @@ namespace SkyRoof
 
         SpectrumFraction =
           Math.Clamp(
-            desired / (double)available,
+            desired / (double)Math.Max(1, available - focusGain),
             0.20,
             0.80);
       }
@@ -1444,7 +1458,7 @@ namespace SkyRoof
           ? 0
           : Math.Clamp(
               (int)Math.Round(
-                available *
+                Math.Max(0, available - focusGain) *
                 SpectrumFraction),
               Math.Min(
                 MinimumSpectrumHeight,
@@ -2388,7 +2402,7 @@ namespace SkyRoof
     private void ApplyWaterfallSnapshot(IcomScopeRenderSnapshot? snapshot)
     {
       int[][]? rows = snapshot?.Colors;
-      if (rows == null || rows.Length != historyRows)
+      if (rows == null || rows.Length == 0)
       {
         WaterfallHead = -1;
         gdiHistory?.Dispose();

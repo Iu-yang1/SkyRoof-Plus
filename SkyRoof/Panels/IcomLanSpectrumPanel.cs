@@ -53,6 +53,7 @@ namespace SkyRoof
     private ScopeToolbarDensity ScopeLayoutDensity = ScopeToolbarDensity.Standard;
     private bool UpdatingScopeLayout;
     private int ScopeToolbarRowHeight;
+    private readonly Button ScopeFoldButton = new();
     private readonly IcomLanSpectrumView SpectrumView = new();
     private readonly System.Windows.Forms.Timer UiTimer = new() { Interval = 500 };
     private readonly IcomScopeFrameRouter FrameRouter = new();
@@ -383,8 +384,51 @@ namespace SkyRoof
       {
         SpectrumToolbarLayout.RowStyles[0].Height = ScopeToolbarRowHeight;
         SpectrumToolbarLayout.RowStyles[1].Height = ScopeToolbarRowHeight;
-        SpectrumRootLayout.RowStyles[0].Height = ScopeToolbarRowHeight * 2 + 4;
+        ApplyScopeFocusLayout();
       }
+    }
+
+    private void InitializeScopeFoldButton(TableLayoutPanel root, ScopeUiColors colors)
+    {
+      ScopeFoldButton.Name = "ScopeFoldButton";
+      ScopeFoldButton.Dock = DockStyle.Top;
+      ScopeFoldButton.Margin = Padding.Empty;
+      ScopeFoldButton.FlatStyle = FlatStyle.Flat;
+      ScopeFoldButton.FlatAppearance.BorderColor = colors.Border;
+      ScopeFoldButton.BackColor = colors.Surface;
+      ScopeFoldButton.ForeColor = colors.Text;
+      ScopeFoldButton.Click += (_, _) =>
+      {
+        var settings = ctx.Settings.IcomLanSpectrum;
+        settings.ToolbarCollapsed = !settings.ToolbarCollapsed;
+        ApplyScopeFocusLayout();
+        if (!settings.ToolbarCollapsed) FitToolbarsToWidth();
+        ctx.Settings.SaveToFile();
+      };
+      root.Controls.Add(ScopeFoldButton, 1, 0);
+    }
+
+    private void ApplyScopeFocusLayout()
+    {
+      if (SpectrumRootLayout is not { } root || SpectrumToolbarLayout is not { } toolbar) return;
+      var settings = ctx.Settings.IcomLanSpectrum;
+      var layout = IcomScopeFocusLayout.Calculate(ScopeToolbarRowHeight, DeviceDpi, settings.WaterfallRows);
+      root.SuspendLayout();
+      try
+      {
+        toolbar.Visible = !settings.ToolbarCollapsed;
+        root.ColumnStyles[1].Width = layout.ButtonWidth;
+        root.RowStyles[0].Height = settings.ToolbarCollapsed ? layout.CollapsedHeight : layout.ExpandedHeight;
+        ScopeFoldButton.Height = layout.CollapsedHeight;
+        ScopeFoldButton.Text = settings.ToolbarCollapsed ? "▼" : "▲";
+        string label = settings.ToolbarCollapsed
+          ? SettingsLanguage.Text("展开频谱控件", "Expand spectrum controls")
+          : SettingsLanguage.Text("折叠频谱控件", "Collapse spectrum controls");
+        ScopeFoldButton.AccessibleName = label;
+        ScopeTips.SetToolTip(ScopeFoldButton, label);
+        SpectrumView.SetFocusHistory(layout, settings.ToolbarCollapsed);
+      }
+      finally { root.ResumeLayout(true); }
     }
 
     private void ApplyThemeToToolbar()
@@ -416,7 +460,7 @@ namespace SkyRoof
 
     private void FitToolbarsToWidth()
     {
-      if (UpdatingScopeLayout || SpectrumRootLayout == null ||
+      if (UpdatingScopeLayout || ctx.Settings.IcomLanSpectrum.ToolbarCollapsed || SpectrumRootLayout == null ||
         SpectrumToolbarLayout == null || ScopeGroups.Count == 0 ||
         RadioToolbar.ClientSize.Width <= 0)
         return;
@@ -506,7 +550,7 @@ namespace SkyRoof
     {
       var lines = new List<string>
       {
-        $"Toolbar layout: {ScopeLayoutDensity}",
+        $"Toolbar layout: {ScopeLayoutDensity}; collapsed={ctx.Settings.IcomLanSpectrum.ToolbarCollapsed}",
         $"Toolbar DPI: {DeviceDpi}; MainForm DPI: {ctx.Presentation.Owner.DeviceDpi}",
         $"Toolbar font: {ScopeOperatorFontPt:0.0} pt (never width-scaled)",
         $"Dock client: {ClientSize.Width} × {ClientSize.Height} px",
@@ -541,13 +585,14 @@ namespace SkyRoof
       var root = new TableLayoutPanel
       {
         Dock = DockStyle.Fill,
-        ColumnCount = 1,
+        ColumnCount = 2,
         RowCount = 4,
         Padding = new Padding(8),
         BackColor = colors.Background,
         ForeColor = colors.Text
       };
       root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+      root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 28));
       root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
       root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
       root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
@@ -1209,6 +1254,7 @@ namespace SkyRoof
       DisplayToolbar.Controls.Add(SettingsBtn);
 
       root.Controls.Add(toolbar, 0, 0);
+      InitializeScopeFoldButton(root, colors);
       InitializeToolbarLayout();
       root.SizeChanged += (_, _) => FitToolbarsToWidth();
       Shown += (_, _) => FitToolbarsToWidth();
@@ -1285,6 +1331,7 @@ namespace SkyRoof
         };
 
       root.Controls.Add(SpectrumView, 0, 1);
+      root.SetColumnSpan(SpectrumView, 2);
 
       StatusLabel.Dock = DockStyle.Fill;
       StatusLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -1292,6 +1339,7 @@ namespace SkyRoof
       StatusLabel.ForeColor = colors.Muted;
       StatusLabel.Text = UiLocalizationService.Get("Spectrum.StoppedHint");
       root.Controls.Add(StatusLabel, 0, 2);
+      root.SetColumnSpan(StatusLabel, 2);
       StatusLabel.TextChanged += (_, _) => UpdateStatusRow();
       UpdateStatusRow();
 
@@ -1312,6 +1360,7 @@ namespace SkyRoof
       statusBar.Controls.Add(StatsLabel, 0, 0);
       statusBar.Controls.Add(DiagnosticsBtn, 1, 0);
       root.Controls.Add(statusBar, 0, 3);
+      root.SetColumnSpan(statusBar, 2);
       IcomScopeStatusBarLayout.Apply(root.RowStyles[3], statusBar, DeviceDpi);
       DpiChanged += (_, _) =>
         IcomScopeStatusBarLayout.Apply(root.RowStyles[3], statusBar, DeviceDpi);
@@ -1336,8 +1385,7 @@ namespace SkyRoof
         FrameRouter.Select((IcomLanScopeBand)ScopeBandBox.SelectedIndex,
           ClearScopeDisplay, SpectrumView.PushFrame);
 
-        SpectrumView.SetHistoryRows(
-          settings.WaterfallRows);
+        ApplyScopeFocusLayout();
         SpectrumView.SetSpectrumPercent(
           settings.SpectrumHeightPercent);
         SpectrumView.SetWaterfallVisible(
@@ -1501,7 +1549,7 @@ namespace SkyRoof
       }
 
       IcomLanSpectrumSettings settings = ctx.Settings.IcomLanSpectrum;
-      SpectrumView.SetHistoryRows(settings.WaterfallRows);
+      ApplyScopeFocusLayout();
       lock (meterStateSync) meterState = new IcomMeterSnapshot();
       NextCatMeterPollUtc = DateTime.MinValue;
       CatMeterPollIndex = 0;

@@ -228,6 +228,10 @@ namespace SkyRoof
     [DefaultValue(240)]
     public int WaterfallRows { get; set; } = 240;
 
+    [Browsable(false)]
+    [DefaultValue(false)]
+    public bool ToolbarCollapsed { get; set; }
+
     [DisplayName("Spectrum height")]
     [Description("Percentage of the spectrum/waterfall display allocated to the spectrum trace. Drag the divider in the spectrum view to change it.")]
     [DefaultValue(36)]
