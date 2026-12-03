@@ -30,7 +30,8 @@ def main():
         fragment = Path(directory) / "scope.frag"
         for vertex_file, fragment_file in programs:
             vertex.write_text(shader(vertex_file, "VertexShader"), encoding="utf-8")
-            fragment.write_text(shader(fragment_file, "FragmentShader"), encoding="utf-8")
+            fragment_source = shader(fragment_file, "FragmentShader")
+            fragment.write_text(fragment_source, encoding="utf-8")
             command = ["glslangValidator", "-l", str(vertex), str(fragment)]
             subprocess.run(command, check=True)
             print(f"GLSL 330 compile/link passed: {fragment_file}", flush=True)

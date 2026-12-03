@@ -212,29 +212,42 @@ namespace SkyRoof
     {
       base.OnKeyDown(e);
       if (EffectiveDisplayMode == IcomScopeDisplayMode.Classic) return;
-      if (e.KeyCode == Keys.Escape) { ClearSlice(); e.Handled = true; }
-      else if (e.KeyCode is Keys.PageUp or Keys.PageDown)
-      { SeekReview(e.KeyCode==Keys.PageUp ? -10 : 10); e.Handled=true; }
-      else if (e.KeyCode == Keys.End) { SetReviewFrozen(false); e.Handled=true; }
-      else if (e.KeyCode == Keys.Home)
+      switch (e.KeyCode)
+      {
+        case Keys.Escape:
+          ClearSlice();
+          break;
+        case Keys.PageUp:
+        case Keys.PageDown:
+          SeekReview(e.KeyCode == Keys.PageUp ? -10 : 10);
+          break;
+        case Keys.End:
+          SetReviewFrozen(false);
+          break;
+        case Keys.Home:
+          beforeTopDown = null;
+          SetCamera3D(camera3D.AlignedView(), true);
+          break;
+        case Keys.F:
+          ToggleTopDown();
+          break;
+        default:
+          return;
+      }
+      e.Handled = true;
+    }
+
+    private void ToggleTopDown()
+    {
+      if (beforeTopDown is IcomScope3DCamera previous)
       {
         beforeTopDown = null;
-        SetCamera3D(camera3D.AlignedView(), true);
-        e.Handled = true;
+        SetCamera3D(previous, true);
       }
-      else if (e.KeyCode == Keys.F)
+      else
       {
-        if (beforeTopDown is IcomScope3DCamera previous)
-        {
-          beforeTopDown = null;
-          SetCamera3D(previous, true);
-        }
-        else
-        {
-          beforeTopDown = camera3D;
-          SetCamera3D(camera3D.AlignedView(90), true);
-        }
-        e.Handled = true;
+        beforeTopDown = camera3D;
+        SetCamera3D(camera3D.AlignedView(90), true);
       }
     }
 
