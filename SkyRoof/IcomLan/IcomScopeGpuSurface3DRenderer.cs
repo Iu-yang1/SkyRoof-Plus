@@ -351,7 +351,7 @@ namespace SkyRoof
         if(uGrid==0 && uStyle==0) {
           vec3 n=cross(dFdx(vPosition),dFdy(vPosition));
           float len=length(n);
-          if(len>0.000001) light=0.62+0.38*abs(dot(n/len,normalize(vec3(-0.3,-0.4,1.0))));
+          if(len>0.000001) light=0.82+0.18*abs(dot(n/len,normalize(vec3(-0.3,-0.4,1.0))));
         }
         color=vec4(vColor*light,uGrid==3?uSliceAlpha:uGrid==7?min(1.0,2.0*uSliceAlpha):1.0);
       }

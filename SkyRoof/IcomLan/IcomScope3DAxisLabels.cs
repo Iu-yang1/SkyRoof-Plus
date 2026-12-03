@@ -53,7 +53,7 @@ namespace SkyRoof
       using var font = new Font("Segoe UI",14f*dpi/96,FontStyle.Regular,GraphicsUnit.Pixel);
       using(var measure=new Bitmap(1,1))
       using(var graphics=Graphics.FromImage(measure))
-        widths=values.Select(value=>(int)Math.Ceiling(graphics.MeasureString(value,font).Width)+8*dpi/96).ToArray();
+        widths=values.Select(value=>2*(int)Math.Ceiling((graphics.MeasureString(value,font).Width+8*dpi/96)/2)).ToArray();
       labelWidth=widths.Max();
       using var image = new Bitmap(labelWidth,labelHeight*values.Length,PixelFormat.Format32bppArgb);
       using (var graphics = Graphics.FromImage(image))

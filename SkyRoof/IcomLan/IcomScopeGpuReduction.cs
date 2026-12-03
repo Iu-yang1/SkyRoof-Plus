@@ -108,7 +108,15 @@ namespace SkyRoof
       uniform vec2 uRange;
       out vec4 color;
       float display(float raw,float floorLevel) {
-        return clamp(floorLevel<=0.0?raw:62.0+(raw-floorLevel)*2.25,0.0,160.0);
+        if(floorLevel<=0.0) return clamp(raw,0.0,160.0);
+        float headroom=max(1.0,160.0-floorLevel);
+        float knee=min(8.0,headroom*0.25);
+        float delta=raw-floorLevel;
+        const float baseline=24.0;
+        if(delta<=knee) return clamp(baseline+delta*0.8,0.0,160.0);
+        float atKnee=baseline+knee*0.8;
+        float relative=clamp((delta-knee)/(headroom-knee),0.0,1.0);
+        return atKnee+(160.0-atKnee)*pow(relative,0.7);
       }
       void accept(float raw,float level,float floorLevel,inout vec4 best) {
         if(best.w>0.5 && level<=best.y) return;

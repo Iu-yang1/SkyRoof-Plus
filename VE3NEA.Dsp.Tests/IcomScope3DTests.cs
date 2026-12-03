@@ -216,6 +216,25 @@ public sealed class IcomScope3DTests
         Assert.Contains(Enumerable.Range(0,mesh.Columns),i=>mesh.TrySample(snapshot,0,i,(0,1),out float level)&&level==160);
     }
 
+    [Theory]
+    [InlineData(40)]
+    [InlineData(80)]
+    [InlineData(140)]
+    public void HeightMappingCompressesFloorButPreservesFullScalePeak(int floor)
+    {
+        Assert.Equal(24f,IcomScope3DProjection.DisplayLevel(floor,floor));
+        Assert.Equal(160f,IcomScope3DProjection.DisplayLevel(160,floor),4);
+        Assert.InRange(IcomScope3DProjection.DisplayLevel(floor+2,floor)-24f,0,2);
+        float previous=0;
+        for(int raw=0;raw<=160;raw++)
+        {
+            float height=IcomScope3DProjection.DisplayLevel(raw,floor);
+            Assert.True(height>=previous);
+            previous=height;
+        }
+        Assert.True(IcomScope3DProjection.DisplayLevel(Math.Min(160,floor+16),floor)>32);
+    }
+
     [Fact]
     public void RecentBurstIsVisibleBeforeInterpolationSettles()
     {

@@ -52,8 +52,20 @@ namespace SkyRoof
   internal static class IcomScope3DProjection
   {
     internal const int Columns = IcomScopeWaterfallRing.Points;
-    internal static float DisplayLevel(float raw, int floor) =>
-      Math.Clamp(floor <= 0 ? raw : 62 + (raw - floor) * 2.25f, 0, 160);
+    // Display height only: compress noise-floor ripples, then expand
+    // above-knee signals using remaining raw headroom. No RF recalibration.
+    internal static float DisplayLevel(float raw, int floor)
+    {
+      if(floor<=0) return Math.Clamp(raw,0,160);
+      float headroom=Math.Max(1,160-floor);
+      float knee=Math.Min(8,headroom*0.25f);
+      float delta=raw-floor;
+      const float baseline=24;
+      if(delta<=knee) return Math.Clamp(baseline+delta*0.8f,0,160);
+      float atKnee=baseline+knee*0.8f;
+      float relative=Math.Clamp((delta-knee)/(headroom-knee),0,1);
+      return atKnee+(160-atKnee)*MathF.Pow(relative,0.7f);
+    }
 
     // Linear interpolation is bounded by the two real bins. At integer
     // coordinates it preserves the original sample exactly; no new RF data.
