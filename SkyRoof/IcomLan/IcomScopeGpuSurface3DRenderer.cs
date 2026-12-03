@@ -220,6 +220,7 @@ namespace SkyRoof
       uniform vec4 uRotation,uCamera;
       out vec2 vLabelUv;
       out vec3 vColor;
+      out vec2 vAmplitude;
       flat out int vValid;
       out vec3 vPosition;
       vec3 project(vec3 p) {
@@ -327,9 +328,8 @@ namespace SkyRoof
         vec4 value=sampleAt(row,column);
         float raw=value.x;
         level=value.y;
-        int a=clamp(int(floor(raw)),0,160),b=min(a+1,160),floorLevel=clamp(int(value.z),0,160);
-        vColor=mix(texelFetch(uColors,ivec2(a,floorLevel),0).rgb,
-          texelFetch(uColors,ivec2(b,floorLevel),0).rgb,fract(raw));
+        vAmplitude=vec2(raw,value.z);
+        vColor=vec3(1);
         vPosition=vec3(x*2.0-1.0,(age-0.5)*1.35,level/160.0*uCamera.y-0.3);
         gl_Position=vec4(project(vPosition),1);
       }
@@ -339,21 +339,27 @@ namespace SkyRoof
       #version 330 core
       in vec2 vLabelUv;
       in vec3 vColor,vPosition;
+      in vec2 vAmplitude;
       flat in int vValid;
       uniform int uGrid,uStyle;
       uniform float uSliceAlpha;
-      uniform sampler2D uLabel;
+      uniform sampler2D uLabel,uColors;
       out vec4 color;
+      vec3 palette(vec2 value) {
+        vec2 q=clamp(value,vec2(0),vec2(160));
+        ivec2 a=ivec2(floor(q)),b=min(a+ivec2(1),ivec2(160));
+        vec2 t=fract(q);
+        vec3 lo=mix(texelFetch(uColors,a,0).rgb,texelFetch(uColors,ivec2(b.x,a.y),0).rgb,t.x);
+        vec3 hi=mix(texelFetch(uColors,ivec2(a.x,b.y),0).rgb,texelFetch(uColors,b,0).rgb,t.x);
+        return mix(lo,hi,t.y);
+      }
       void main() {
         if(uGrid==6) { color=texture(uLabel,vLabelUv); return; }
         if(vValid==0 || ((uGrid==0 || uGrid==4) && (vPosition.y < -0.675 || vPosition.y > 0.675))) discard;
-        float light=1.0;
-        if(uGrid==0 && uStyle==0) {
-          vec3 n=cross(dFdx(vPosition),dFdy(vPosition));
-          float len=length(n);
-          if(len>0.000001) light=0.82+0.18*abs(dot(n/len,normalize(vec3(-0.3,-0.4,1.0))));
-        }
-        color=vec4(vColor*light,uGrid==3?uSliceAlpha:uGrid==7?min(1.0,2.0*uSliceAlpha):1.0);
+        // Lookup in scalar amplitude space after rasterization. Fixed
+        // brightness prevents changing mesh normals from pulsing history.
+        vec3 rgb=uGrid==0?palette(vAmplitude):vColor;
+        color=vec4(rgb,uGrid==3?uSliceAlpha:uGrid==7?min(1.0,2.0*uSliceAlpha):1.0);
       }
       """;
   }
