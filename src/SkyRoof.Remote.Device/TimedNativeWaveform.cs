@@ -34,7 +34,7 @@ internal sealed class TimedNativeWaveform
 
     public bool Completed => _offset >= _samples.Length;
 
-    public async Task SendNextAsync(CancellationToken ct)
+    public void SendNext(CancellationToken ct)
     {
         int count = _rate / 50;
         _remainder += _rate % 50;
@@ -42,7 +42,7 @@ internal sealed class TimedNativeWaveform
         int remaining = Math.Min(count, _samples.Length - _offset);
         _samples.AsSpan(_offset, remaining).CopyTo(_frame);
         _frame.AsSpan(remaining, count - remaining).Clear();
-        await _socket.SendPcmAsync(_frame.AsMemory(0, count), _codec, ct);
+        _socket.SendPcm(_frame.AsSpan(0, count), _codec, ct);
         _offset += remaining;
     }
 }

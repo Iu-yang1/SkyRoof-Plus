@@ -78,7 +78,7 @@ public sealed partial class StationDeviceService
                     throw new TimeoutException("Timed TX clock missed a PCM deadline; waveform aborted.");
                 }
                 if (first == 0) first = StationMonotonicClock.UtcNow;
-                tx.Waveform.SendNextAsync(ct).GetAwaiter().GetResult();
+                tx.Waveform.SendNext(ct);
                 previousSendNs = StationMonotonicClock.Now - acquired;
             }
             finally { _commands.Release(); }

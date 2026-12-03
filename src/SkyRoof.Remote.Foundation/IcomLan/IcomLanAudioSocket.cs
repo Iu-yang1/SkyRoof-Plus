@@ -23,6 +23,7 @@ public sealed partial class IcomLanAudioSocket : IAsyncDisposable
     private IcomLanAudioSocket(UdpClient socket, uint localSid)
     {
         _socket = socket;
+        _socket.Client.SendTimeout = PcmSendTimeoutMilliseconds;
         LocalSid = localSid;
     }
 
