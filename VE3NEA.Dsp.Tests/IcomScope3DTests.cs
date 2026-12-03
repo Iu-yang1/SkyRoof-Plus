@@ -338,6 +338,101 @@ public sealed class IcomScope3DTests
         Assert.Contains(pixels,p=>p.A==0);
     }
 
+    [Theory]
+    [InlineData(100,100)]
+    [InlineData(475,475)]
+    [InlineData(950,949)]
+    [InlineData(1440,1423)]
+    [InlineData(1920,1897)]
+    public void MeshDensityUsesAvailableDisplayPixelsWithoutChangingNativeBins(int width,int expected)
+    {
+        var ring=new IcomScopeWaterfallRing();
+        ring.Resize(40);
+        var data=new byte[475];
+        data[213]=160;
+        ring.Append(data,0,DateTime.UnixEpoch);
+        var history=ring.Snapshot();
+        var mesh=IcomScope3DMesh.Build(history,new Rectangle(0,0,width,400),(0,1));
+        Assert.Equal(expected,mesh.Columns);
+        Assert.Equal(475,history.Rows[history.Head].Samples.Length);
+        Assert.Contains(Enumerable.Range(0,mesh.Columns),
+            i=>mesh.TrySample(history,0,i,(0,1),out float value)&&value==160);
+    }
+
+    [Fact]
+    public void CubicInterpolationIsMonotoneAndDoesNotOvershootAtSharpPeaks()
+    {
+        float previous=0;
+        for(int i=0;i<=100;i++)
+        {
+            float t=i/100f;
+            float v=IcomScope3DProjection.Interpolate(0,0,160,0,t);
+            Assert.InRange(v,previous,160);
+            Assert.Equal(20+20*t,IcomScope3DProjection.Interpolate(0,20,40,60,t),4);
+            previous=v;
+        }
+        Assert.Equal(160,previous);
+        Assert.Equal(80,IcomScope3DProjection.Interpolate(0,0,160,0,0.5f));
+    }
+
+    [Fact]
+    public void SupersampledFractionallyShiftedPeakKeepsItsOriginalHeight()
+    {
+        var ring=new IcomScopeWaterfallRing();
+        ring.Resize(40);
+        var data=new byte[475];
+        data[213]=160;
+        ring.Append(data,0,DateTime.UnixEpoch);
+        ring.ShiftFractional(0.37);
+        var history=ring.Snapshot();
+        var mesh=IcomScope3DMesh.Build(history,new Rectangle(0,0,1920,600),(0,1));
+        Assert.Contains(Enumerable.Range(0,mesh.Columns),
+            i=>mesh.TrySample(history,0,i,(0,1),out float value)&&value==160);
+    }
+
+    [Fact]
+    public void ClosedLodBucketDoesNotChangeWhenNextSweepArrives()
+    {
+        var ring=new IcomScopeWaterfallRing();
+        ring.Resize(240);
+        for(int i=0;i<240;i++)
+        {
+            var data=new byte[475];
+            data[237]=(byte)(i%160);
+            ring.Append(data,0,DateTime.UnixEpoch.AddMilliseconds(i*33));
+        }
+        var before=ring.Snapshot();
+        var rect=new Rectangle(0,0,475,80);
+        var a=IcomScope3DMesh.Build(before,rect,(0,1));
+        int index=Array.FindIndex(a.Groups,g=>g.First==16);
+        Assert.True(index>=0);
+        var group=a.Groups[index];
+        Assert.Equal(8,group.Count);
+        Assert.True(a.TrySample(before,index,237,(0,1),out float peak));
+        ring.Append(new byte[475],0,DateTime.UnixEpoch.AddMilliseconds(240*33));
+        var after=ring.Snapshot();
+        var b=IcomScope3DMesh.Build(after,rect,(0,1));
+        int next=Array.FindIndex(b.Groups,g=>after.SweepNumber-g.First==before.SweepNumber-group.First);
+        Assert.True(next>=0);
+        Assert.Equal(group.Count,b.Groups[next].Count);
+        Assert.True(b.TrySample(after,next,237,(0,1),out float nextPeak));
+        Assert.Equal(peak,nextPeak);
+        Assert.Equal(0.033,(b.Groups[next].Age-group.Age)*b.Seconds,5);
+    }
+
+    [Fact]
+    public void ParentPaintRegionPreservesGapsBetweenGpuPanels()
+    {
+        using var region=IcomScopePaintOwnership.CreateChromeRegion(new Rectangle(0,0,400,400),
+            new Point(10,10),new Rectangle(0,0,100,30),new Rectangle(0,50,100,40),
+            new Rectangle(0,110,100,80));
+        Assert.False(region.IsVisible(20,20));
+        Assert.False(region.IsVisible(20,70));
+        Assert.False(region.IsVisible(20,130));
+        Assert.True(region.IsVisible(20,50));
+        Assert.True(region.IsVisible(20,110));
+    }
+
     [Fact]
     public void IcomPaletteHasBlackLowLevelAndRedPeak()
     {
@@ -346,5 +441,7 @@ public sealed class IcomScope3DTests
         Assert.Equal(Color.Red.ToArgb(), palette[160]);
         Assert.True(Color.FromArgb(palette[32]).B > 200);
         Assert.True(Color.FromArgb(palette[128]).R > 200);
+        Assert.Equal(Color.Cyan.ToArgb(),palette[72]);
+        Assert.Equal(Color.DarkOrange.ToArgb(),palette[144]);
     }
 }
