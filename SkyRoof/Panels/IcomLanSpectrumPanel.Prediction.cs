@@ -13,7 +13,13 @@ namespace SkyRoof
         (rxCorrection||txCorrection) && link.Sat?.Tracker.PredictionTrack is { } track)
         request=new(track,ctx.GroupPasses.PredictionSite,CaptureForecastTuning(link));
       var forecast=scopeForecast.Poll(request,DateTime.UtcNow);
-      SpectrumView.Set3DTuningDetails(new(rit*(rxCorrection?1-link.DopplerFactor:1),link.XitOffset,forecast));
+      string status = !satellite ? SettingsLanguage.Text("未跟踪卫星", "no satellite tracking") :
+        !rxCorrection && !txCorrection ? SettingsLanguage.Text("多普勒补偿关闭", "Doppler correction off") :
+        request == null ? SettingsLanguage.Text("轨道未就绪", "orbit not ready") :
+        forecast == null ? SettingsLanguage.Text("等待有效预测", "waiting for valid forecast") :
+        SettingsLanguage.Text("预测就绪 +10 s", "forecast ready +10 s");
+      SpectrumView.Set3DTuningDetails(new(rit*(rxCorrection?1-link.DopplerFactor:1),link.XitOffset,forecast)
+        { PredictionStatus = status });
     }
 
     private static IcomScopeForecastTuning CaptureForecastTuning(RadioLink link) =>
