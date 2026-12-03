@@ -1,5 +1,4 @@
 using System.Drawing.Imaging;
-using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using SharpGL;
 using SharpGL.Shaders;
@@ -156,20 +155,9 @@ namespace SkyRoof
       using var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb);
       using (var graphics = Graphics.FromImage(bitmap))
       {
-        graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        graphics.Clear(marker ? Color.Transparent : Color.FromArgb(14, 21, 30));
-        using var brush = new SolidBrush(marker ? Color.FromArgb(255, 200, 204) : Color.FromArgb(248, 251, 255));
-        if (marker)
-        {
-          using var format = new StringFormat { Alignment = StringAlignment.Center };
-          graphics.DrawString(value, font, brush, new RectangleF(0, 0, size.Width, size.Height), format);
-        }
-        else
-        {
-          using var border = new Pen(Color.FromArgb(105, 125, 138));
-          graphics.DrawRectangle(border, 0, 0, size.Width - 1, size.Height - 1);
-          graphics.DrawString(value, font, brush, 4, 3);
-        }
+        graphics.Clear(Color.Transparent);
+        IcomScope3DAxisLabels.DrawOutlinedText(graphics,value,font,
+          new Rectangle(Point.Empty,size),marker ? Color.FromArgb(255,200,204) : Color.FromArgb(248,251,255),labelDpi);
       }
       UploadLabel(texture, bitmap);
       return size;
