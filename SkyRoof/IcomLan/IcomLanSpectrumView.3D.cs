@@ -203,7 +203,7 @@ namespace SkyRoof
       var timeline=IcomScope3DHistoryTimeline.Build(snapshot.Waterfall);
       var newest=snapshot.Waterfall.Rows[snapshot.Waterfall.Head].CapturedUtc;
       string timestamp = newest?.AddSeconds(-hit.Age*timeline.Seconds).ToString("HH:mm:ss.fff") ?? "—";
-      scope3DReadout = $"{FormatFrequency(hz)} · {timestamp} UTC · {hit.Level:F1}/160";
+      scope3DReadout = $"{FormatFrequency(hz)} · {timestamp} UTC · {hit.Level:F1}/160 display";
       if (tune) TuneSelectedFrequency(hz, frame.Scope);
       Invalidate();
     }
