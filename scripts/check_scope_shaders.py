@@ -1,17 +1,18 @@
 """Compile/link the exact embedded scope GLSL with glslangValidator."""
 
-from pathlib import Path
 import re
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "SkyRoof" / "IcomLan"
 
 
 def shader(path, name):
     source = (ROOT / path).read_text(encoding="utf-8")
-    pattern = r"private const string " + name + r'\s*=\s*"""(.*?)"""'
-    match = re.search(pattern, source, re.DOTALL)
+    quote = '"' * 3
+    pattern = r"private const string " + name + r"\s*=\s*" + quote
+    match = re.search(pattern + "(.*?)" + quote, source, re.DOTALL)
     if match is None:
         raise ValueError(f"Missing {name} in {path}")
     return match.group(1).strip() + "\n"

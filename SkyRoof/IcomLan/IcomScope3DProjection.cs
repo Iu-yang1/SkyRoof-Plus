@@ -91,8 +91,40 @@ namespace SkyRoof
       return new(scene.Camera.Project(x, age, level, scene.Aspect), level, valid);
     }
 
+    // Orthographic ray bounds: solve the inverse projection at the two
+    // extremal heights. All possible surface hits lie between them.
+    private static (Vector2 Min, Vector2 Max) RayBounds(IcomScope3DCamera camera, Vector2 point, float aspect)
+    {
+      var r = camera.Rotation;
+      var (sx,sy) = camera.Scale(aspect);
+      float across = (point.X-camera.Pan.X)/(sx*camera.Zoom);
+      float screenY = (point.Y-camera.Pan.Y)/(sy*camera.Zoom);
+      Vector2 AtHeight(float z)
+      {
+        float away = (screenY-r.Z*z)/r.W;
+        float x = r.X*across+r.Y*away;
+        float y = -r.Y*across+r.X*away;
+        return new((x+1)/2, y/1.35f+0.5f);
+      }
+      var a=AtHeight(-0.3f);
+      var b=AtHeight(camera.Height-0.3f);
+      return (Vector2.Min(a,b),Vector2.Max(a,b));
+    }
+
+    private static Rectangle CandidateCells(PickScene scene, Vector2 point)
+    {
+      var (min,max)=RayBounds(scene.Camera,point,scene.Aspect);
+      var mesh=scene.Mesh;
+      if(max.X<0 || min.X>1 || max.Y<0 || min.Y>1) return Rectangle.Empty;
+      int left=Math.Max(0,(int)MathF.Floor(min.X*(mesh.Columns-1))-1);
+      int right=Math.Min(mesh.Columns-1,(int)MathF.Ceiling(max.X*(mesh.Columns-1))+1);
+      int first=0,last=mesh.Groups.Length-1;
+      while(first<last && mesh.Groups[first+1].Age-mesh.Lag<min.Y-0.00001f) first++;
+      while(last>first && mesh.Groups[last-1].Age-mesh.Lag>max.Y+0.00001f) last--;
+      return Rectangle.FromLTRB(left,first,right,last);
+    }
+
     // Select the frontmost actual triangle, not the screen X coordinate.
-    // Work is done on a user click only; the render thread has no readback.
     internal static bool TryPick(IcomScopeWaterfallSnapshot history, IcomScope3DCamera camera,
       Rectangle rect, Point point, (float Start, float End) range, out IcomScope3DHit hit, double lag = 0)
     {
@@ -107,14 +139,16 @@ namespace SkyRoof
       var scene = new PickScene(history, camera, mesh, range, rect.Width / (float)rect.Height);
       IcomScope3DHit best = default;
       int columns = mesh.Columns;
+      var candidates=CandidateCells(scene,target);
+      if(candidates.Width<=0 || candidates.Height<=0) return false;
       var previous = new Vertex[columns];
       var next = new Vertex[columns];
-      for (int x = 0; x < columns; x++) previous[x] = At(scene, 0, x);
-      for (int row = 0; row < mesh.Groups.Length - 1; row++)
+      for (int x = candidates.Left; x <= candidates.Right; x++) previous[x] = At(scene, candidates.Top, x);
+      for (int row = candidates.Top; row < candidates.Bottom; row++)
       {
-        for (int x = 0; x < columns; x++) next[x] = At(scene, row + 1, x);
+        for (int x = candidates.Left; x <= candidates.Right; x++) next[x] = At(scene, row + 1, x);
         if (mesh.Groups[row].ConnectToOlder)
-        for (int x = 0; x < columns - 1; x++)
+        for (int x = candidates.Left; x < candidates.Right; x++)
         {
           Test(previous[x], previous[x+1], next[x], x, row, false);
           Test(next[x], previous[x+1], next[x+1], x, row, true);

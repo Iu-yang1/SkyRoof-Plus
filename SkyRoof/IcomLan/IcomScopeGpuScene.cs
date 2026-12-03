@@ -48,7 +48,8 @@ namespace SkyRoof
       var axis = new IcomScopeFrequencyAxis(geometry, offset, start, end);
       var cursor = Cursor(scene, geometry, tuned, offset, start, end);
       float slice = -1;
-      if (scene.DisplayMode != IcomScopeDisplayMode.Classic && scene.Selection.FrequencyHz is long hz)
+      if (scene.DisplayMode != IcomScopeDisplayMode.Classic && frame.Frame is { OutOfRange: false } &&
+          scene.Selection.FrequencyHz is long hz)
       {
         slice = axis.Fraction(hz);
         cursor = slice < 0 ? (-1, "") : ((int)Math.Round(slice * Math.Max(1, scene.Plot.Width - 1)),

@@ -30,7 +30,7 @@ namespace SkyRoof
     private void RefreshHover3D()
     {
       hover3DTimer.Stop();
-      if (PointerInside && drag3D == MouseButtons.None && Get3DRect().Contains(PointerLocation))
+      if (lockedFrequencyHz == null && PointerInside && drag3D == MouseButtons.None && Get3DRect().Contains(PointerLocation))
         Inspect3D(PointerLocation, tune: false, hover: true);
     }
     private string scope3DReadout = "";
@@ -77,7 +77,9 @@ namespace SkyRoof
       displayMode = Enum.IsDefined(mode) ? mode : IcomScopeDisplayMode.Classic;
       if (displayMode != IcomScopeDisplayMode.Classic && gpuRequested && gpuFailed)
         SetGpuWaterfall(true);
-      ClearSlice();
+      hoverFrequencyHz = null;
+      hover3DTimer.Stop();
+      scope3DReadout = "";
       drag3D = MouseButtons.None;
       ApplyHistoryVisibility();
       Invalidate();
@@ -197,7 +199,7 @@ namespace SkyRoof
       }
       long hz = IcomScopeFrequencyAxis.FromFrame(frame, scene, state).Frequency(hit.Fraction);
       if (hover) hoverFrequencyHz = hz;
-      else lockedFrequencyHz = hz;
+      else { lockedFrequencyHz = hz; hover3DTimer.Stop(); }
       var timeline=IcomScope3DHistoryTimeline.Build(snapshot.Waterfall);
       var newest=snapshot.Waterfall.Rows[snapshot.Waterfall.Head].CapturedUtc;
       string timestamp = newest?.AddSeconds(-hit.Age*timeline.Seconds).ToString("HH:mm:ss.fff") ?? "—";
@@ -256,6 +258,30 @@ namespace SkyRoof
       if (tune) TuneSelectedFrequency(hz, frame.Scope);
       Invalidate();
       return true;
+    }
+
+    private bool IsFlatSelectionArea(Point point)
+    {
+      if (EffectiveDisplayMode == IcomScopeDisplayMode.Classic || Get3DRect().Contains(point)) return false;
+      GetLayout(out _,out var spectrum,out _,out var waterfall);
+      return GetSpectrumPlotRectangle(spectrum).Contains(point) || waterfall.Contains(point);
+    }
+
+    private IcomScopeFrequencyAxis CurrentFrequencyAxis(IcomScopeFrame? frame)
+    {
+      GetVisibleFractionRange(HorizontalZoomFactor,HorizontalZoomCenter,out double start,out double end);
+      return new(frame?.Geometry ?? default,GetDisplayFrequencyOffset(frame),start,end);
+    }
+
+    private IcomScopeFrequencyAxis PresentedFrequencyAxis(IcomScopeFrame? fallback)
+    {
+      if (gpuSurface?.LastPresented is { } presented && presented.Frame.Generation == renderGeneration &&
+          presented.Frame.Frame is { } frame && presented.Viewport.Scene is { } scene)
+      {
+        var state=IcomScopeGpuPlotState.FromSnapshot(presented.Frame,scene);
+        return IcomScopeFrequencyAxis.FromFrame(frame,scene,state);
+      }
+      return CurrentFrequencyAxis(fallback);
     }
 
     private void TuneSelectedFrequency(long hz, byte scope)

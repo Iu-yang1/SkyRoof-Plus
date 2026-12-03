@@ -103,7 +103,8 @@ namespace SkyRoof
         depthTarget.Begin(rect.Size);
         var axis = frame.Frame is { } rf ? IcomScopeFrequencyAxis.FromFrame(rf, scene, state) : default;
         var options = new IcomScope3DRenderOptions(scene.Camera, scene.Held ? 0 : lag,
-          IcomScope3DOverlay.Build(frame,scene,state),axis,scene.Selection.Alpha);
+          IcomScope3DOverlay.Build(frame,scene,state),axis,scene.Selection.Alpha)
+        { Standalone = scene.DisplayMode == IcomScopeDisplayMode.Surface3D };
         surface3D.Draw(history, new Rectangle(Point.Empty, rect.Size), state, options);
       }
       finally { depthTarget.End(); }

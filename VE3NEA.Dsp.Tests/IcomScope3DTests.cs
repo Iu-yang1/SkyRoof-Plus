@@ -158,6 +158,31 @@ public sealed class IcomScope3DTests
         Assert.Equal(-1, moved.Fraction(433020000));
     }
 
+    [Theory]
+    [InlineData(IcomScopeDisplayMode.Hybrid)]
+    [InlineData(IcomScopeDisplayMode.Triple)]
+    [InlineData(IcomScopeDisplayMode.Surface3D)]
+    public void SceneSelectionUsesAbsoluteFrequencyRegardlessOfCamera(IcomScopeDisplayMode mode)
+    {
+        var model=new IcomScopeRenderModel();
+        model.Push(new IcomScopeFrame { Mode=1, FrequencyAHz=432000000, FrequencyBHz=432100000,
+          Samples=new byte[475] });
+        var frame=model.Snapshot();
+        var scene=new IcomScopeGpuScene(new Rectangle(0,0,1001,100),new Rectangle(0,100,1001,100),
+          new(432080000,0,0,0,null,null,new(2400,1200,500,15000)),
+          new(null,default,0,0,1),new(2,0.5,1,false,frame.ZoomRevision,"Segoe UI",9,FontStyle.Regular))
+        {
+          DisplayMode=mode,Camera=IcomScope3DCamera.Default with { Azimuth=61,Elevation=37,Zoom=1.4f },
+          Selection=new(432060000,12)
+        };
+        var state=IcomScopeGpuPlotState.FromSnapshot(frame,scene);
+        Assert.Equal(0.7f,state.SliceFraction,5);
+        Assert.Equal(700,state.CursorX);
+        var shifted=scene with { Camera=scene.Camera with { Azimuth=-55,Pan=new(0.2f,-0.1f) } };
+        Assert.Equal(state,IcomScopeGpuPlotState.FromSnapshot(frame,shifted));
+        Assert.Equal(-1f,IcomScopeGpuPlotState.FromSnapshot(frame,scene with { Selection=new(433000000,12) }).SliceFraction);
+    }
+
     [Fact]
     public void ReviewArchiveEvictsOldCheckpointsAndClearsOnGenerationChange()
     {

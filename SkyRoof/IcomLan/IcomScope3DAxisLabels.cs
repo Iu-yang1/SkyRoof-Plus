@@ -6,7 +6,8 @@ using SharpGL;
 namespace SkyRoof
 {
   internal sealed record IcomScope3DRenderOptions(IcomScope3DCamera Camera, double Lag,
-    IcomScope3DOverlay[] Guides, IcomScopeFrequencyAxis Axis, float Alpha);
+    IcomScope3DOverlay[] Guides, IcomScopeFrequencyAxis Axis, float Alpha)
+  { internal bool Standalone { get; init; } }
 
   internal sealed class IcomScope3DAxisLabels : IDisposable
   {

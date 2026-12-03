@@ -594,7 +594,7 @@ namespace SkyRoof
       {
         // The native region leaves the original frequency axis and splitter exposed.
         DrawFrequencyGrid(e.Graphics, (spectrumRect, GetSpectrumPlotRectangle(spectrumRect)),
-            frame?.Geometry ?? default, GetDisplayFrequencyOffset(frame), textColor, drawLines: false);
+            PresentedFrequencyAxis(frame), textColor, drawLines: false);
       }
       else
       {
@@ -770,7 +770,8 @@ namespace SkyRoof
     {
       base.OnMouseDoubleClick(e);
       if (Handle3DDoubleClick(e)) return;
-      if (e.Button == MouseButtons.Left && SelectFlatFrequency(e.Location, locked: true, tune: true)) return;
+      if (e.Button == MouseButtons.Left && IsFlatSelectionArea(e.Location))
+      { SelectFlatFrequency(e.Location, locked: true, tune: true); return; }
 
       if (e.Button ==
           MouseButtons.Middle)
@@ -782,7 +783,8 @@ namespace SkyRoof
     {
       base.OnMouseDown(e);
       if (Handle3DDown(e)) return;
-      if (e.Button == MouseButtons.Left && SelectFlatFrequency(e.Location, locked: true)) { Focus(); return; }
+      if (e.Button == MouseButtons.Left && IsFlatSelectionArea(e.Location))
+      { Focus(); SelectFlatFrequency(e.Location, locked: true); return; }
 
       GetLayout(
         out _,
@@ -1042,6 +1044,7 @@ namespace SkyRoof
       {
         PointerInside = false;
         hoverFrequencyHz = null;
+        if (lockedFrequencyHz == null) scope3DReadout = "";
         hover3DTimer.Stop();
         PointerLocation = new Point(-1, -1);
         Cursor = Cursors.Default;
@@ -1542,8 +1545,11 @@ namespace SkyRoof
       if (displayMode != IcomScopeDisplayMode.Classic && EffectiveDisplayMode == IcomScopeDisplayMode.Classic)
         left += SettingsLanguage.Text(" · 3D 不可用，已回退 2D", " · 3D unavailable, 2D fallback");
       if (ReviewFrozen) left += SettingsLanguage.Text(" · 回看 ", " · REVIEW ") + reviewSnapshot?.Frame?.TimestampUtc.ToString("HH:mm:ss") + " UTC";
-      if (scope3DReadout.Length != 0 && EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
-        right = scope3DReadout;
+      if (EffectiveDisplayMode != IcomScopeDisplayMode.Classic && Selection3D.FrequencyHz is long selected)
+      {
+        string status = lockedFrequencyHz.HasValue ? SettingsLanguage.Text("锁定", "LOCK") : SettingsLanguage.Text("光标", "CURSOR");
+        right = status + " · " + (scope3DReadout.Length != 0 ? scope3DReadout : FormatFrequency(selected));
+      }
       var flagsLeft =
         TextFormatFlags.Left |
         TextFormatFlags.VerticalCenter |
@@ -1638,8 +1644,7 @@ namespace SkyRoof
       DrawFrequencyGrid(
         graphics,
         (bounds, plot),
-        geometry,
-        displayOffsetHz,
+        CurrentFrequencyAxis(frame),
         textColor);
 
       DrawLevelGrid(
@@ -1685,8 +1690,7 @@ namespace SkyRoof
     private void DrawFrequencyGrid(
       Graphics graphics,
       (Rectangle Bounds, Rectangle Plot) layout,
-      IcomScopeGeometry geometry,
-      long displayOffsetHz,
+      IcomScopeFrequencyAxis axis,
       Color textColor, bool drawLines = true)
     {
       var (spectrumBounds, plot) = layout;
@@ -1710,18 +1714,6 @@ namespace SkyRoof
         double plotFraction =
           i / (double)intervals;
 
-        GetVisibleFractionRange(
-          HorizontalZoomFactor,
-          HorizontalZoomCenter,
-          out double visibleStart,
-          out double visibleEnd);
-
-        double fraction =
-          visibleStart +
-          plotFraction *
-          (visibleEnd -
-           visibleStart);
-
         int x =
           plot.Left +
           (int)Math.Round(
@@ -1732,16 +1724,12 @@ namespace SkyRoof
 
         if (drawLines) graphics.DrawLine(gridPen, x, plot.Top, x, plot.Bottom);
 
-        if (!geometry.IsValid ||
+        if (!axis.Geometry.IsValid ||
             spectrumBounds.Height <=
               plot.Height)
           continue;
 
-        long frequency =
-          checked(
-            geometry.FrequencyAtFraction(
-              fraction) +
-            displayOffsetHz);
+        long frequency = axis.Frequency((float)plotFraction);
 
         string label =
           FormatAxisFrequency(

@@ -111,6 +111,8 @@ namespace SkyRoof
         gl.BlendFunc(OpenGL.GL_SRC_ALPHA, OpenGL.GL_ONE_MINUS_SRC_ALPHA);
         gl.Uniform1(locations["uGrid"], 3);
         gl.DrawArrays(OpenGL.GL_TRIANGLE_STRIP, 0, 4);
+        gl.Uniform1(locations["uGrid"], 7);
+        gl.DrawArrays(OpenGL.GL_LINE_LOOP, 0, 4);
         gl.Disable(OpenGL.GL_BLEND);
       }
       gl.Uniform1(locations["uGrid"], 4);
@@ -137,7 +139,8 @@ namespace SkyRoof
       {
         var target = options.Camera.Project(slice, 0, 0, aspect);
         gl.Uniform1(locations["uGrid"], 5);
-        gl.Uniform4(locations["uGuide"], (slice * 2 - 1) * (rect.Width - 1f) / rect.Width, 1f, target.X, target.Y);
+        gl.Uniform4(locations["uGuide"], (slice * 2 - 1) * (rect.Width - 1f) / rect.Width,
+          options.Standalone ? -1f : 1f, target.X, target.Y);
         gl.DrawArrays(OpenGL.GL_LINES, 0, 2);
       }
       labels.Bind(options.Axis, intervals);
@@ -270,9 +273,10 @@ namespace SkyRoof
           vPosition=vec3(0); vColor=vec3(0.28,0.8,0.7); vValid=1;
           return;
         }
-        if(uGrid==3) {
-          float age=float(id%2);
-          float height=float(id/2)*uCamera.y-0.3;
+        if(uGrid==3 || uGrid==7) {
+          int corner=uGrid==7?(id==2?3:id==3?2:id):id;
+          float age=float(corner%2);
+          float height=float(corner/2)*uCamera.y-0.3;
           vPosition=vec3(2.0*uSlice-1.0,(age-0.5)*1.35,height);
           vColor=vec3(0.25,0.9,0.76); vValid=1;
           gl_Position=vec4(project(vPosition),1);
@@ -362,7 +366,7 @@ namespace SkyRoof
           float len=length(n);
           if(len>0.000001) light=0.62+0.38*abs(dot(n/len,normalize(vec3(-0.3,-0.4,1.0))));
         }
-        color=vec4(vColor*light,uGrid==3?uSliceAlpha:1.0);
+        color=vec4(vColor*light,uGrid==3?uSliceAlpha:uGrid==7?min(1.0,2.0*uSliceAlpha):1.0);
       }
       """;
   }
