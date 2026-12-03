@@ -2,7 +2,7 @@ using WeifenLuo.WinFormsUI.Docking;
 
 namespace SkyRoof
 {
-  public sealed class IcomLanSpectrumPanel : DockContent
+  public sealed partial class IcomLanSpectrumPanel : DockContent
   {
     private readonly Context ctx;
 
@@ -35,6 +35,7 @@ namespace SkyRoof
     private readonly ComboBox AverageBox = new();
     private readonly ComboBox SmoothBox = new();
     private readonly ComboBox ZoomBox = new();
+    private readonly ComboBox DisplayModeBox = new();
     private readonly Button SettingsBtn = new();
     private readonly Label StatusLabel = new();
     private readonly Label StatsLabel = new();
@@ -44,7 +45,7 @@ namespace SkyRoof
     private readonly FlowLayoutPanel DisplayToolbar = new();
     private readonly FlowLayoutPanel ScopeActionsToolbar = new();
     private readonly Button MoreScopeControlsBtn = new();
-    private readonly ScopeOwnedContextMenu MoreScopeMenu = new();
+
     private readonly Dictionary<string, FlowLayoutPanel> ScopeGroups = new();
     private readonly Dictionary<string, Control[]> ScopeGroupMembers = new();
     private TableLayoutPanel? SpectrumRootLayout;
@@ -52,6 +53,7 @@ namespace SkyRoof
     private ScopeToolbarDensity ScopeLayoutDensity = ScopeToolbarDensity.Standard;
     private bool UpdatingScopeLayout;
     private int ScopeToolbarRowHeight;
+    private readonly Button ScopeFoldButton = new();
     private readonly IcomLanSpectrumView SpectrumView = new();
     private readonly System.Windows.Forms.Timer UiTimer = new() { Interval = 500 };
     private readonly IcomScopeFrameRouter FrameRouter = new();
@@ -173,9 +175,6 @@ namespace SkyRoof
       };
 
       FormClosing += IcomLanSpectrumPanel_FormClosing;
-      // The popup must outlive ToolStripDropDown's Closed/focus callbacks.
-      // Dispose it only with the owning form, never during menu.Closed.
-      Disposed += (_, _) => MoreScopeMenu.Dispose();
 
       UiTimer.Tick += (_, _) =>
       {
@@ -307,6 +306,7 @@ namespace SkyRoof
       AddScopeGroup("d-avg", DisplayToolbar, D("AVG"), AverageBox);
       AddScopeGroup("d-smooth", DisplayToolbar, D("SMOOTH"), SmoothBox);
       AddScopeGroup("d-zoom", DisplayToolbar, D("ZOOM"), ZoomBox);
+      AddScopeGroup("d-view", DisplayToolbar, DisplayModeBox);
 
       // The frequency geometry is already shown in SpectrumView's heading.
       // Retain its data source and make it available from the SPAN tooltip.
@@ -324,7 +324,7 @@ namespace SkyRoof
         ScopeTextWidth(MoreScopeControlsBtn.Text, MoreScopeControlsBtn.Font) + 18;
       MoreScopeControlsBtn.Height = Math.Max(27, MoreScopeControlsBtn.Font.Height + 9);
       MoreScopeControlsBtn.Margin = new Padding(0, 2, 3, 2);
-      MoreScopeControlsBtn.Click += (_, _) => ShowMoreScopeControlsMenu();
+      MoreScopeControlsBtn.Click += (_, _) => ShowMoreScopeControlsDialog();
       ScopeTips.SetToolTip(MoreScopeControlsBtn,
         "Additional scope controls, including those omitted in the compact layout.");
       ScopeActionsToolbar.Controls.Add(MoreScopeControlsBtn);
@@ -384,8 +384,63 @@ namespace SkyRoof
       {
         SpectrumToolbarLayout.RowStyles[0].Height = ScopeToolbarRowHeight;
         SpectrumToolbarLayout.RowStyles[1].Height = ScopeToolbarRowHeight;
-        SpectrumRootLayout.RowStyles[0].Height = ScopeToolbarRowHeight * 2 + 4;
+        ApplyScopeFocusLayout();
       }
+    }
+
+    private void InitializeScopeFoldButton(ScopeUiColors colors)
+    {
+      ScopeFoldButton.Name = "ScopeFoldButton";
+      ScopeFoldButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+      ScopeFoldButton.TabStop = true;
+      ScopeFoldButton.Margin = Padding.Empty;
+      ScopeFoldButton.FlatStyle = FlatStyle.Flat;
+      ScopeFoldButton.FlatAppearance.BorderColor = colors.Border;
+      ScopeFoldButton.BackColor = Color.FromArgb(5, 8, 14);
+      ScopeFoldButton.ForeColor = Color.Gainsboro;
+      ScopeFoldButton.Click += (_, _) =>
+      {
+        var settings = ctx.Settings.IcomLanSpectrum;
+        settings.ToolbarCollapsed = !settings.ToolbarCollapsed;
+        ApplyScopeFocusLayout();
+        if (!settings.ToolbarCollapsed) FitToolbarsToWidth();
+        ctx.Settings.SaveToFile();
+      };
+      SpectrumView.Controls.Add(ScopeFoldButton);
+      SpectrumView.Resize += (_, _) => PositionScopeFoldButton();
+      SpectrumView.FontChanged += (_, _) => PositionScopeFoldButton();
+      PositionScopeFoldButton();
+    }
+
+    private void PositionScopeFoldButton()
+    {
+      int width = (int)Math.Ceiling(30d * DeviceDpi / 96);
+      int height = Math.Max(24, SpectrumView.Font.Height + 8);
+      ScopeFoldButton.SetBounds(Math.Max(0, SpectrumView.ClientSize.Width - width), 0, width, height);
+      ScopeFoldButton.BringToFront();
+      SpectrumView.SetHeaderActionWidth(width);
+    }
+
+    private void ApplyScopeFocusLayout()
+    {
+      if (SpectrumRootLayout is not { } root || SpectrumToolbarLayout is not { } toolbar) return;
+      var settings = ctx.Settings.IcomLanSpectrum;
+      var layout = IcomScopeFocusLayout.Calculate(ScopeToolbarRowHeight, DeviceDpi, settings.WaterfallRows);
+      root.SuspendLayout();
+      try
+      {
+        toolbar.Visible = !settings.ToolbarCollapsed;
+        root.RowStyles[0].Height = settings.ToolbarCollapsed ? layout.CollapsedHeight : layout.ExpandedHeight;
+        PositionScopeFoldButton();
+        ScopeFoldButton.Text = settings.ToolbarCollapsed ? "▼" : "▲";
+        string label = settings.ToolbarCollapsed
+          ? SettingsLanguage.Text("展开频谱控件", "Expand spectrum controls")
+          : SettingsLanguage.Text("折叠频谱控件", "Collapse spectrum controls");
+        ScopeFoldButton.AccessibleName = label;
+        ScopeTips.SetToolTip(ScopeFoldButton, label);
+        SpectrumView.SetFocusHistory(layout, settings.ToolbarCollapsed);
+      }
+      finally { root.ResumeLayout(true); }
     }
 
     private void ApplyThemeToToolbar()
@@ -417,7 +472,7 @@ namespace SkyRoof
 
     private void FitToolbarsToWidth()
     {
-      if (UpdatingScopeLayout || SpectrumRootLayout == null ||
+      if (UpdatingScopeLayout || ctx.Settings.IcomLanSpectrum.ToolbarCollapsed || SpectrumRootLayout == null ||
         SpectrumToolbarLayout == null || ScopeGroups.Count == 0 ||
         RadioToolbar.ClientSize.Width <= 0)
         return;
@@ -434,15 +489,15 @@ namespace SkyRoof
           RadioToolbar.ClientSize.Width, SpectrumToolbarLayout.ClientSize.Width) - 6;
 
         const string R = "r-band,r-mode,r-span,r-ref,r-speed,r-vbw";
-        const string D = "d-start,d-clear,d-hold,d-peak,d-wf,d-avg,d-smooth,d-zoom";
+        const string D = "d-start,d-clear,d-hold,d-peak,d-wf,d-avg,d-smooth,d-zoom,d-view";
         string[] standardRadio = R.Split(',');
         string[] standardDisplay = D.Split(',');
         string[] compactRadio = "r-band,r-mode,r-span,r-ref".Split(',');
-        string[] compactDisplay = "d-start,d-clear,d-hold,d-peak,d-wf,d-avg".Split(',');
+        string[] compactDisplay = "d-start,d-clear,d-hold,d-peak,d-wf,d-view".Split(',');
         string[] restrictedRadio = "r-band,r-mode,r-span".Split(',');
-        string[] restrictedDisplay = "d-start,d-hold,d-wf".Split(',');
+        string[] restrictedDisplay = "d-start,d-hold,d-view".Split(',');
         string[] minimalRadio = "r-mode,r-span".Split(',');
-        string[] minimalDisplay = "d-start,d-hold".Split(',');
+        string[] minimalDisplay = "d-start,d-view".Split(',');
 
         int actionStandard = ReadbackBtn.Width + ReadbackBtn.Margin.Horizontal +
           SettingsBtn.Width + SettingsBtn.Margin.Horizontal + 4;
@@ -456,7 +511,7 @@ namespace SkyRoof
         var plan = IcomScopeToolbarLayout.Pick(
           available,
           GroupBudget(standardRadio) + groupPadding,
-          GroupBudget(standardDisplay) + displayPadding + actionStandard,
+          GroupBudget(standardDisplay) + displayPadding + actionMore,
           GroupBudget(compactRadio) + groupPadding,
           GroupBudget(compactDisplay) + displayPadding + actionMore,
           GroupBudget(restrictedRadio) + groupPadding,
@@ -485,12 +540,10 @@ namespace SkyRoof
           group.Visible = name.StartsWith("r-", StringComparison.Ordinal)
             ? rVisible.Contains(name) : dVisible.Contains(name);
 
-        bool more = plan != ScopeToolbarDensity.Standard;
-        MoreScopeControlsBtn.Visible = more;
+        MoreScopeControlsBtn.Visible = true;
         ReadbackBtn.Visible = plan != ScopeToolbarDensity.Minimal;
         SpectrumToolbarLayout.ColumnStyles[1].Width =
-          more ? plan == ScopeToolbarDensity.Minimal ? actionMinimal : actionMore
-            : actionStandard;
+          plan == ScopeToolbarDensity.Minimal ? actionMinimal : actionMore;
         // Do not leave previous panel widths when changing DockPanel tabs.
         // Explicit right-side reservation is recomputed on each resize.
         ScopeActionsToolbar.PerformLayout();
@@ -505,97 +558,11 @@ namespace SkyRoof
       }
     }
 
-    private void ShowMoreScopeControlsMenu()
-    {
-      if (IsDisposed || Disposing || MoreScopeControlsBtn.IsDisposed ||
-          !MoreScopeControlsBtn.IsHandleCreated)
-        return;
-
-      // Build against the same panel-owned instance every time. A menu can
-      // be closed by focus changes during a ToolStrip event; disposing it
-      // synchronously in Closed was the source of ObjectDisposedException.
-      if (!MoreScopeMenu.Rebuild(menu =>
-      {
-        ToolStripMenuItem settings = new("Spectrum settings…");
-        settings.Click += (_, _) => SettingsBtn.PerformClick();
-        menu.Items.Add(settings);
-        if (!ReadbackBtn.Visible)
-        {
-          var readback = menu.Items.Add("Read back from IC-9700", null,
-            (_, _) => RequestScopeReadback(restart: true));
-          readback.Enabled = ReadbackBtn.Enabled;
-        }
-        if (!ScopeGroups["d-clear"].Visible)
-          menu.Items.Add("Clear spectrum", null, (_, _) =>
-          {
-            FrameRouter.Clear(ClearScopeDisplay);
-            RefreshScopeGeometryUi();
-          });
-        if (!ScopeGroups["d-peak"].Visible)
-          menu.Items.Add("Toggle PEAK", null, (_, _) =>
-          {
-            PeakHold = !PeakHold;
-            SpectrumView.SetPeakHold(PeakHold);
-            UpdateDisplayButtons();
-          });
-        if (!ScopeGroups["d-wf"].Visible)
-          menu.Items.Add("Toggle WF", null, (_, _) =>
-          {
-            var settings = ctx.Settings.IcomLanSpectrum;
-            settings.ShowWaterfall = !settings.ShowWaterfall;
-            SpectrumView.SetWaterfallVisible(settings.ShowWaterfall);
-            ctx.Settings.SaveToFile();
-            UpdateDisplayButtons();
-          });
-        if (!ScopeGroups["r-band"].Visible)
-        {
-          var band = new ToolStripMenuItem("Scope band");
-          for (int i = 0; i < ScopeBandBox.Items.Count; i++)
-          {
-            int choice = i;
-            band.DropDownItems.Add(ScopeBandBox.Items[i].ToString(), null,
-              (_, _) => ScopeBandBox.SelectedIndex = choice);
-          }
-          band.Enabled = ScopeBandBox.Enabled;
-          menu.Items.Add(band);
-        }
-        void LocalChoices(string caption, ComboBox box)
-        {
-          var item = new ToolStripMenuItem(caption)
-          {
-            Enabled = box.Enabled
-          };
-          for (int i = 0; i < box.Items.Count; i++)
-          {
-            int choice = i;
-            var option = new ToolStripMenuItem(box.Items[i].ToString())
-            {
-              Checked = box.SelectedIndex == i
-            };
-            option.Click += (_, _) => box.SelectedIndex = choice;
-            item.DropDownItems.Add(option);
-          }
-          menu.Items.Add(item);
-        }
-        if (!ScopeGroups["d-avg"].Visible) LocalChoices("AVG", AverageBox);
-        if (!ScopeGroups["d-smooth"].Visible) LocalChoices("SMOOTH", SmoothBox);
-        if (!ScopeGroups["d-zoom"].Visible) LocalChoices("ZOOM", ZoomBox);
-        if (!ScopeGroups["r-ref"].Visible || !ScopeGroups["r-speed"].Visible ||
-            !ScopeGroups["r-vbw"].Visible)
-          menu.Items.Add("REF / SPEED / VBW in Spectrum settings…", null,
-            (_, _) => SettingsBtn.PerformClick());
-        }))
-        return;
-
-      MoreScopeMenu.Menu.Show(MoreScopeControlsBtn,
-        new Point(0, MoreScopeControlsBtn.Height));
-    }
-
     private string ScopeToolbarDiagnostics()
     {
       var lines = new List<string>
       {
-        $"Toolbar layout: {ScopeLayoutDensity}",
+        $"Toolbar layout: {ScopeLayoutDensity}; collapsed={ctx.Settings.IcomLanSpectrum.ToolbarCollapsed}",
         $"Toolbar DPI: {DeviceDpi}; MainForm DPI: {ctx.Presentation.Owner.DeviceDpi}",
         $"Toolbar font: {ScopeOperatorFontPt:0.0} pt (never width-scaled)",
         $"Dock client: {ClientSize.Width} × {ClientSize.Height} px",
@@ -1196,24 +1163,41 @@ namespace SkyRoof
             factor);
         };
       DisplayToolbar.Controls.Add(ZoomBox);
+      DisplayModeBox.DropDownStyle = ComboBoxStyle.DropDownList;
+      IcomScope3DMenu.RefreshModes(DisplayModeBox, ctx.Settings.IcomLanSpectrum.DisplayMode);
+      DisplayModeBox.SelectedIndexChanged += (_, _) =>
+      {
+        if (UpdatingScopeControlUi || DisplayModeBox.SelectedIndex < 0) return;
+        var settings = ctx.Settings.IcomLanSpectrum;
+        settings.DisplayMode = (IcomScopeDisplayMode)DisplayModeBox.SelectedIndex;
+        if (settings.DisplayMode != IcomScopeDisplayMode.Classic)
+        {
+          settings.UseGpuWaterfall = true;
+          SpectrumView.SetGpuWaterfall(true);
+        }
+        SpectrumView.SetDisplayMode(settings.DisplayMode);
+        ctx.Settings.SaveToFile();
+      };
+      SpectrumView.Camera3DChanged += camera =>
+      {
+        ctx.Settings.IcomLanSpectrum.StoreCamera(camera);
+        ctx.Settings.SaveToFile();
+      };
+      DisplayToolbar.Controls.Add(DisplayModeBox);
 
       ReadbackBtn.Text = "SYNC";
       ReadbackBtn.AutoSize = true;
       ReadbackBtn.Margin =
         new Padding(0, 2, 6, 2);
       ReadbackBtn.Click +=
-        (_, _) => RequestScopeReadback(restart: true);
+        (_, _) => { RefreshHardwareFilter(); RequestScopeReadback(restart: true); };
       DisplayToolbar.Controls.Add(
         ReadbackBtn);
 
       SettingsBtn.Text = "SETS";
       SettingsBtn.AutoSize = true;
       SettingsBtn.Margin = new Padding(0, 2, 0, 2);
-      SettingsBtn.Click += (_, _) =>
-        new SettingsDialog(
-          ctx,
-          "SkyRoof.Settings.IcomLanSpectrum")
-          .ShowDialog(this);
+      SettingsBtn.Click += (_, _) => ShowScopeSettings(ScopeDialogOwner);
 
       ScopeTips.SetToolTip(ScopeBandBox, "选择自动/主接收机/副接收机。只读来源仍可本地切换。");
       ScopeTips.SetToolTip(ScopeModeBox, "电台频谱模式：CENTER / FIXED / SCROLL。需要可写 CAT 控制通道。");
@@ -1236,6 +1220,9 @@ namespace SkyRoof
         null,
         (_, _) => ShowSpectrumDiagnostics());
       diagnosticsMenu.Items.Add(
+        SettingsLanguage.Text("刷新硬件滤波器读回", "Refresh hardware filter readback"),
+        null, (_, _) => RefreshHardwareFilter());
+      diagnosticsMenu.Items.Add(
         "Copy spectrum diagnostics",
         null,
         (_, _) =>
@@ -1257,6 +1244,13 @@ namespace SkyRoof
         diagnosticsMenu;
       StatsLabel.DoubleClick += (_, _) => ShowSpectrumDiagnostics();
       DiagnosticsBtn.Text = UiLocalizationService.Get("Spectrum.Diagnostics");
+      var previousUpdating = UpdatingScopeControlUi;
+      UpdatingScopeControlUi = true;
+      try { IcomScope3DMenu.RefreshModes(DisplayModeBox, ctx.Settings.IcomLanSpectrum.DisplayMode); }
+      finally { UpdatingScopeControlUi = previousUpdating; }
+      ScopeTips.SetToolTip(DisplayModeBox, SettingsLanguage.Text("切换二维／三维频谱；不重启采集。", "Switch 2D/3D without restarting capture."));
+      RefreshScopeDynamicWidths();
+      FitToolbarsToWidth();
       DiagnosticsBtn.Width = 64;
       DiagnosticsBtn.Height = 24;
       DiagnosticsBtn.Dock = DockStyle.Fill;
@@ -1271,6 +1265,7 @@ namespace SkyRoof
       DisplayToolbar.Controls.Add(SettingsBtn);
 
       root.Controls.Add(toolbar, 0, 0);
+      InitializeScopeFoldButton(colors);
       InitializeToolbarLayout();
       root.SizeChanged += (_, _) => FitToolbarsToWidth();
       Shown += (_, _) => FitToolbarsToWidth();
@@ -1398,13 +1393,16 @@ namespace SkyRoof
         FrameRouter.Select((IcomLanScopeBand)ScopeBandBox.SelectedIndex,
           ClearScopeDisplay, SpectrumView.PushFrame);
 
-        SpectrumView.SetHistoryRows(
-          settings.WaterfallRows);
+        ApplyScopeFocusLayout();
         SpectrumView.SetSpectrumPercent(
           settings.SpectrumHeightPercent);
         SpectrumView.SetWaterfallVisible(
           settings.ShowWaterfall);
         SpectrumView.SetGpuWaterfall(settings.UseGpuWaterfall);
+        SpectrumView.SetDisplayMode(settings.DisplayMode);
+        SpectrumView.SetCamera3D(settings.Camera);
+        SpectrumView.SetSliceOpacity(settings.SurfaceSliceOpacityPercent);
+        IcomScope3DMenu.RefreshModes(DisplayModeBox, settings.DisplayMode);
         SpectrumView.SetWaterfallDisplay(
           settings.WaterfallBrightness,
           settings.WaterfallContrast,
@@ -1559,7 +1557,7 @@ namespace SkyRoof
       }
 
       IcomLanSpectrumSettings settings = ctx.Settings.IcomLanSpectrum;
-      SpectrumView.SetHistoryRows(settings.WaterfallRows);
+      ApplyScopeFocusLayout();
       lock (meterStateSync) meterState = new IcomMeterSnapshot();
       NextCatMeterPollUtc = DateTime.MinValue;
       CatMeterPollIndex = 0;
@@ -2159,6 +2157,34 @@ namespace SkyRoof
         LastScopeReadback,
         out scope);
 
+    private IcomRadioProfile ScopeFilterProfile => ctx.Settings.IcomLanSpectrum.RadioModel switch
+    {
+      IcomScopeRadioModel.Ic705 => IcomRadioProfiles.Ic705,
+      IcomScopeRadioModel.Ic905 => IcomRadioProfiles.Ic905,
+      _ => IcomRadioProfiles.Ic9700
+    };
+
+    private CatControlEngine? FilterBackend =>
+      ctx.CatControl.Rx?.SupportsIcomFilter(ScopeFilterProfile)==true ? ctx.CatControl.Rx :
+      ctx.CatControl.Tx?.SupportsIcomFilter(ScopeFilterProfile)==true ? ctx.CatControl.Tx : null;
+
+    private IcomScopeHardwareFilter? ReadHardwareFilter()
+    {
+      if(Capture==null) return null;
+      if(Capture.IsDirectLan) return Capture.HardwareFilter;
+      if(FilterBackend is { } cat) return cat.RequestIcomFilter(ScopeFilterProfile);
+      SkyCatScopeControl?.RequestFilter();
+      return SkyCatScopeControl?.HardwareFilter;
+    }
+
+    private void RefreshHardwareFilter()
+    {
+      if(Capture==null) return;
+      if(Capture.IsDirectLan) Capture.RefreshHardwareFilter();
+      else if(FilterBackend is { } cat) cat.RefreshHardwareFilter();
+      else SkyCatScopeControl?.RefreshHardwareFilter();
+    }
+
     private bool IsSkyCatScopeControlConfigured()
     {
       IcomLanSpectrumSettings settings =
@@ -2190,8 +2216,7 @@ namespace SkyRoof
       if (Capture == null || SkyCatScopeControl != null ||
           IcomScopeController.ResolveControlPath(
             settings.Source, settings.ControlPath) != IcomScopeControlPath.SkyCat ||
-          settings.RadioModel != IcomScopeRadioModel.Ic9700 ||
-          ctx.CatControl.HasIcomScopeControlBackend)
+          FilterBackend != null)
         return;
 
       // An embedded SkyCAT process may not have opened its listener yet.
@@ -2204,7 +2229,7 @@ namespace SkyRoof
         StatusLabel.Text = UiLocalizationService.Get("Spectrum.InvalidSkycatPort");
         return;
       }
-      SkyCatScopeControl = new IcomSkyCatScopeClient(port);
+      SkyCatScopeControl = new IcomSkyCatScopeClient(port,ScopeFilterProfile);
       SkyCatScopeControl.ReadbackReceived += CatControl_IcomScopeReadbackReceived;
       SkyCatScopeControl.FixedEdgeReceived += CatControl_IcomFixedEdgeReadbackReceived;
       SkyCatScopeControl.Start();
@@ -2802,6 +2827,8 @@ namespace SkyRoof
         : $"{spanHz / 1_000.0:0.###} kHz";
     }
 
+    private readonly IcomScopeForecastWorker scopeForecast = new();
+
     private void RefreshTuningOverlay()
     {
       RadioLink link =
@@ -2842,6 +2869,8 @@ namespace SkyRoof
           ctx.Slicer.CurrentMode;
       }
 
+      RefreshScopePrediction(link);
+      SpectrumView.SetHardwareFilter(ReadHardwareFilter());
       SpectrumView.SetTuningOverlay(
         receiveHz,
         receiveMode,
@@ -3290,7 +3319,9 @@ namespace SkyRoof
     }
 
     private IcomScopeDiagnosticsReport CreateDiagnosticsReport() =>
-      new(StatsLabel.Text, StatusLabel.Text, LastDiagnosticsText, ScopeToolbarDiagnostics());
+      new(StatsLabel.Text, StatusLabel.Text,
+         LastDiagnosticsText + Environment.NewLine + SpectrumView.PredictionDiagnostics +
+         Environment.NewLine + SpectrumView.FilterDiagnostics, ScopeToolbarDiagnostics());
 
     private void ShowSpectrumDiagnostics()
     {
@@ -3549,8 +3580,7 @@ namespace SkyRoof
 
     private void IcomLanSpectrumPanel_FormClosing(object? sender, FormClosingEventArgs e)
     {
-      if (!MoreScopeMenu.Menu.IsDisposed)
-        MoreScopeMenu.Menu.Close();
+      moreScopeDialog?.Close();
       ctx.CatControl.IcomScopeReadbackReceived -=
         CatControl_IcomScopeReadbackReceived;
       ctx.CatControl.IcomFixedEdgeReadbackReceived -=

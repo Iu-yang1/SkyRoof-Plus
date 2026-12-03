@@ -11,7 +11,7 @@ namespace SkyRoof
     private readonly byte[] peak = new byte[Points];
     private readonly IcomScopeRollingAverage average = new();
     private readonly IcomScopeWaterfallRing history = new();
-    private int generation;
+    private int generation, historyWindow;
     private long sequence, zoomRevision;
     private int noiseFloor;
     private int averageCount = 1;
@@ -23,10 +23,17 @@ namespace SkyRoof
 
     internal void SetHistoryRows(int rows)
     {
+      historyWindow = 0;
       if (history.Rows == rows) return;
       history.Resize(rows);
       anchor = null;
       shiftResidual = 0;
+    }
+
+    internal void SetHistoryWindow(int visibleRows, int retainedRows)
+    {
+      if (history.Rows != retainedRows) history.ResizePreserving(retainedRows);
+      historyWindow = Math.Clamp(visibleRows, 1, retainedRows);
     }
 
     internal void SetWaterfallVisible(bool value) => history.SetVisible(value);
@@ -91,7 +98,7 @@ namespace SkyRoof
         noiseFloor = floor == 0 || noiseFloor == 0 ? floor : (3 * noiseFloor + floor + 2) / 4;
       }
       UpdateTrace(next);
-      if (next.SweepComplete) history.Append(next.Samples, noiseFloor, next.TimestampUtc);
+      if (next.SweepComplete) history.Append(next.Samples, noiseFloor, next.TimestampUtc, next.Geometry, !next.OutOfRange);
     }
 
     private void AdvanceGeometry(IcomScopeFrame next)
@@ -157,7 +164,7 @@ namespace SkyRoof
 
     internal IcomScopeRenderSnapshot Snapshot()
     {
-      var waterfall = history.Snapshot();
+      var waterfall = history.Snapshot(historyWindow);
       return new(generation, ++sequence, zoomRevision, frame, (byte[])samples.Clone(), (byte[])peak.Clone(),
         peakValid, noiseFloor, waterfall.Head, waterfall.Colors, waterfall);
     }

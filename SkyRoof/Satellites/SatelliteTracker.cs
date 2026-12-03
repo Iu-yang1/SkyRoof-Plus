@@ -22,6 +22,7 @@ namespace SkyRoof
     private readonly string? orbitElementKey;
     public bool Enabled { get; private set; }
     internal bool IsCelestialEphemeris => EphemerisBody.HasValue;
+    internal IOrbitTrack? PredictionTrack => Enabled ? orbitTrack : null;
 
     public SatelliteTracker(SatnogsDbTle? tle)
     {

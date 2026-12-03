@@ -14,11 +14,12 @@ class ResolveTests(unittest.TestCase):
             resolve("workflow_dispatch", "refs/heads/master", SHA, "", TAG, BEFORE)
 
     def test_integrated_stable_version(self):
-        tag = "v.2.0.0"
-        self.assertEqual(
-            resolve("workflow_dispatch", "refs/heads/master", SHA, "", tag, SHA),
-            (tag, SHA),
-        )
+        for tag in ("v.2.0.0", "v.2.0.1", "v.2.1.0"):
+            with self.subTest(tag=tag):
+                self.assertEqual(
+                    resolve("workflow_dispatch", "refs/heads/master", SHA, "", tag, SHA),
+                    (tag, SHA),
+                )
 
     def test_non_master_and_empty(self):
         self.assertIsNone(resolve("push", "refs/heads/feature", SHA, BEFORE, "", ""))

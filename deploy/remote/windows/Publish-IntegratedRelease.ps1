@@ -1,8 +1,9 @@
 $ErrorActionPreference = 'Stop'
 $root = 'artifacts/release'
-$integrated = Join-Path $root 'SkyRoof-2.0.0-Integrated-win-x64.zip'
+$version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+$integrated = Join-Path $root "SkyRoof-$version-Integrated-win-x64.zip"
 ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive $integrated -Revision $env:GITHUB_SHA -ExternalInstallerDirectory $root
-$raw = Join-Path $root 'SkyRoof-2.0.0-Station-win-x64.zip'
+$raw = Join-Path $root "SkyRoof-$version-Station-win-x64.zip"
 $expanded = Join-Path $env:RUNNER_TEMP 'remote-release-payload'
 Expand-Archive -Path $raw -DestinationPath $expanded
 $revision = ./deploy/remote/windows/Test-RemotePackage.ps1 -PackageRoot $expanded
@@ -13,7 +14,7 @@ $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA
 $notes = "SkyRoof Plus integrated release $env:RELEASE_TAG. Source: $env:GITHUB_SHA. Passed Windows desktop tests, packaged Station/Host/Media/DSP integration, Chromium, Device CAT simulation and pinned aislop. Unsigned installers; real RF, mechanical rotator and Internet deployment require operator acceptance."
 $assets = @(Get-ChildItem $root -File | Sort-Object Name)
 # Keep a failed upload private. Never expose a partially populated release.
-$stable = $env:RELEASE_TAG -eq 'v.2.0.0'
+$stable = $env:RELEASE_TAG -ceq "v.$version" -and $version -match '^2\.[0-9]+\.[0-9]+$'
 $kind = if ($stable) { '--prerelease=false' } else { '--prerelease' }
 $notesPath = Join-Path $env:RUNNER_TEMP 'skyroof-release-notes.md'
 if ($stable) {
@@ -25,7 +26,7 @@ if ($stable) {
   $notes | Set-Content -LiteralPath $notesPath -Encoding utf8NoBOM
 }
 $request = Get-Content deploy/remote/rc-request.json -Raw | ConvertFrom-Json
-if ($stable -and $null -ne $request.replacement) {
+if ($env:RELEASE_TAG -ceq 'v.2.0.0' -and $request.tag -ceq $env:RELEASE_TAG -and $null -ne $request.replacement) {
   ./deploy/remote/windows/Replace-IntegratedRelease.ps1 -Authorization $request.replacement -Assets $assets -NotesPath $notesPath
   return
 }

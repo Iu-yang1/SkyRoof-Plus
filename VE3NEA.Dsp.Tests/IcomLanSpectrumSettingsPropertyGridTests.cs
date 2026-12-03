@@ -139,6 +139,21 @@ public sealed class IcomLanSpectrumSettingsPropertyGridTests
   }
 
   [Fact]
+  public void SliceOpacityIsVisibleAndPersistsWithLowDefault()
+  {
+    var settings=new IcomLanSpectrumSettings();
+    Assert.Equal(12,settings.SurfaceSliceOpacityPercent);
+    Assert.Contains(nameof(IcomLanSpectrumSettings.SurfaceSliceOpacityPercent),Visible(settings));
+    settings.SurfaceSliceOpacityPercent=27;
+    var restored=JsonConvert.DeserializeObject<IcomLanSpectrumSettings>(JsonConvert.SerializeObject(settings));
+    Assert.NotNull(restored);
+    Assert.Equal(27,restored.SurfaceSliceOpacityPercent);
+    Assert.Equal(0.12f,new IcomScopeFrequencySelection(432080000,12).Alpha,5);
+    Assert.Equal(0f,new IcomScopeFrequencySelection(null,-10).Alpha);
+    Assert.Equal(1f,new IcomScopeFrequencySelection(null,110).Alpha);
+  }
+
+  [Fact]
   public void SwitchingSourceKeepsHiddenCredentialsAndOriginalJsonValues()
   {
     var settings = new IcomLanSpectrumSettings

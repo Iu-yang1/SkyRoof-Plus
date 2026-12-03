@@ -27,6 +27,22 @@ namespace VE3NEA.Dsp.Tests
       result.UpperHz.Should().Be(Dial + highHz);
     }
 
+    [Theory]
+    [InlineData(Slicer.Mode.USB, 1500)]
+    [InlineData(Slicer.Mode.LSB, -1500)]
+    public void FilterCenterIsNotTheSuppressedCarrier(Slicer.Mode mode, long centerOffset)
+    {
+      var frame = new IcomScopeFrame { Mode = (byte)IcomScopeMode.Center,
+        FrequencyAHz = Dial + centerOffset, FrequencyBHz = 25000 };
+      var geometry = frame.Geometry;
+      IcomLanSpectrumView.ResolveCarrierRawFrequency(geometry, Dial, 0).Should().Be(Dial);
+      IcomScopeRxPassbandEstimator.TryEstimate(mode, Dial, new IcomLanSpectrumSettings(), out var band).Should().BeTrue();
+      (band.LowerHz + band.UpperHz).Should().Be(2 * geometry.CenterFrequencyHz);
+      IcomLanSpectrumView.TryGetPassbandPlotBounds(geometry, 0, band,
+        new Rectangle(0, 0, 1001, 100), 1, 0.5, out var bounds).Should().BeTrue();
+      (bounds.Left + bounds.Right).Should().BeInRange(999, 1001);
+    }
+
     [Fact]
     public void FilterOverride_ChangesEstimatedWidthAndPreservesSidebandSense()
     {

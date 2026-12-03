@@ -37,7 +37,8 @@ namespace SkyRoof
     Classic = 0,
     Grayscale = 1,
     Blue = 2,
-    Heat = 3
+    Heat = 3,
+    Icom = 4
   }
 
   public sealed class IcomScopeFixedEdgePreset
@@ -227,6 +228,10 @@ namespace SkyRoof
     [DefaultValue(240)]
     public int WaterfallRows { get; set; } = 240;
 
+    [Browsable(false)]
+    [DefaultValue(false)]
+    public bool ToolbarCollapsed { get; set; }
+
     [DisplayName("Spectrum height")]
     [Description("Percentage of the spectrum/waterfall display allocated to the spectrum trace. Drag the divider in the spectrum view to change it.")]
     [DefaultValue(36)]
@@ -254,9 +259,60 @@ namespace SkyRoof
 
     [DisplayName("Waterfall palette")]
     [Description("Color palette used by the local SkyRoof waterfall renderer.")]
-    [DefaultValue(IcomScopeWaterfallPalette.Classic)]
+    [DefaultValue(IcomScopeWaterfallPalette.Icom)]
     public IcomScopeWaterfallPalette WaterfallPalette { get; set; } =
-      IcomScopeWaterfallPalette.Classic;
+      IcomScopeWaterfallPalette.Icom;
+
+    [DisplayName("Spectrum display mode")]
+    [Description("Local 2D, 3D, hybrid or triple display. Does not change radio scope mode.")]
+    [DefaultValue(IcomScopeDisplayMode.Classic)]
+    public IcomScopeDisplayMode DisplayMode { get; set; } = IcomScopeDisplayMode.Classic;
+
+    [DisplayName("3D azimuth")]
+    [Description("Horizontal camera rotation in degrees, from -80 to 80. Local display only.")]
+    [DefaultValue(0f)]
+    public float SurfaceAzimuth { get; set; }
+
+    [DisplayName("3D elevation")]
+    [Description("Camera elevation in degrees, from 10 to 90. 90 is a top-down view.")]
+    [DefaultValue(34f)]
+    public float SurfaceElevation { get; set; } = 34;
+
+    [DisplayName("3D height")]
+    [Description("Relative surface height scale, from 0.2 to 1.2. Does not change measured RF levels.")]
+    [DefaultValue(0.65f)]
+    public float SurfaceHeight { get; set; } = 0.65f;
+
+    [DisplayName("3D surface style")]
+    [Description("Choose filled surface, wireframe or frequency ridges.")]
+    [DefaultValue(IcomScopeSurfaceStyle.Solid)]
+    public IcomScopeSurfaceStyle SurfaceStyle { get; set; } = IcomScopeSurfaceStyle.Solid;
+
+    [DisplayName("3D frequency slice opacity (%)")]
+    [Description("Water-green frequency plane opacity, 0 to 100. Default 12% opacity (88% transparency). Local display only.")]
+    [DefaultValue(IcomScopeFrequencySelection.DefaultOpacity)]
+    public int SurfaceSliceOpacityPercent { get; set; } = IcomScopeFrequencySelection.DefaultOpacity;
+
+    [Browsable(false)]
+    public float SurfaceZoom { get; set; } = 1;
+    [Browsable(false)]
+    public float SurfacePanX { get; set; }
+    [Browsable(false)]
+    public float SurfacePanY { get; set; }
+
+    internal IcomScope3DCamera Camera => new IcomScope3DCamera(SurfaceAzimuth, SurfaceElevation,
+      SurfaceHeight, SurfaceZoom, new System.Numerics.Vector2(SurfacePanX, SurfacePanY), SurfaceStyle).Normalize();
+
+    internal void StoreCamera(IcomScope3DCamera value)
+    {
+      SurfaceAzimuth = value.Azimuth;
+      SurfaceElevation = value.Elevation;
+      SurfaceHeight = value.Height;
+      SurfaceZoom = value.Zoom;
+      SurfacePanX = value.Pan.X;
+      SurfacePanY = value.Pan.Y;
+      SurfaceStyle = value.Style;
+    }
 
     public override string ToString() => string.Empty;
   }

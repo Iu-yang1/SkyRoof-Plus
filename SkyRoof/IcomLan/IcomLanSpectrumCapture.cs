@@ -80,6 +80,14 @@ namespace SkyRoof
     internal bool IsRunning { get; private set; }
     internal bool IsSkyCatStream => UseSkyCatStream;
     internal bool IsDirectLan => UseDirectLan;
+    internal IcomScopeHardwareFilter? HardwareFilter
+    {
+      get { lock (DirectSessionSync) return DirectSession?.HardwareFilter; }
+    }
+    internal void RefreshHardwareFilter()
+    {
+      lock (DirectSessionSync) DirectSession?.RefreshHardwareFilter();
+    }
     internal string TransportName =>
       UseDirectLan
         ? $"Direct authenticated Icom LAN {ConfiguredRadioAddress}:{DetectedCivPort?.ToString() ?? "negotiating"}"

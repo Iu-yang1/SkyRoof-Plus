@@ -372,28 +372,46 @@ namespace VE3NEA.Dsp.Tests
           factory,
           interlock);
 
+      var stopStarted = new TaskCompletionSource<bool>(
+        TaskCreationOptions.RunContinuationsAsynchronously);
+      var stopCompletion = new TaskCompletionSource<bool>(
+        TaskCreationOptions.RunContinuationsAsynchronously);
+      factory.Session.StopStarted = stopStarted;
+      factory.Session.StopCompletion = stopCompletion.Task;
+
       controller.Arm();
       await controller.SendAsync(
         "CQ TEST");
 
-      interlock.FailDuringSend =
-        true;
+      try
+      {
+        interlock.FailDuringSend = true;
+        await stopStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-      // Disarm can become visible before the mock keyer's asynchronous
-      // STOP call finishes. Await the observable safety effect as well.
-      await WaitUntilAsync(
-        () =>
-          !controller.State.Sending &&
-          !controller.State.Armed &&
-          factory.Session.StopCalls == 1);
+        // STOP has been requested, but the keyer has not acknowledged it.
+        // CAT must remain frozen even though logical sending is cleared.
+        controller.State.Armed.Should().BeFalse();
+        controller.State.Sending.Should().BeFalse();
+        controller.TxCatWritesFrozen.Should().BeTrue();
+        factory.Session.DisposeCalls.Should().Be(0);
+      }
+      finally
+      {
+        stopCompletion.TrySetResult(true);
+      }
 
-      factory.Session.StopCalls
-        .Should().Be(1);
-      controller.TxCatWritesFrozen
-        .Should().BeFalse();
-      controller.State.LastError
-        .Should().Contain(
-          "satellite TX interlock");
+      // Wait for the final monitor publication, not merely STOP invocation.
+      await WaitUntilAsync(() =>
+        !controller.State.Sending &&
+        !controller.State.Armed &&
+        !controller.TxCatWritesFrozen &&
+        controller.State.LastError?.Contains("satellite TX interlock",
+          StringComparison.Ordinal) == true);
+
+      factory.Session.StopCalls.Should().Be(1);
+      factory.Session.DisposeCalls.Should().Be(1);
+      controller.TxCatWritesFrozen.Should().BeFalse();
+      controller.State.LastError.Should().Contain("satellite TX interlock");
     }
 
     [Fact]
@@ -561,8 +579,14 @@ namespace VE3NEA.Dsp.Tests
     {
       private readonly CwTransmitInterlockSnapshot snapshot;
 
-      public bool TxWritesFrozen { get; private set; }
-      public bool FailDuringSend { get; set; }
+      private volatile bool txWritesFrozen;
+      private volatile bool failDuringSend;
+      public bool TxWritesFrozen => txWritesFrozen;
+      public bool FailDuringSend
+      {
+        get => failDuringSend;
+        set => failDuringSend = value;
+      }
       public int ValidateHardwareCalls { get; private set; }
 
       public FakeInterlock(
@@ -608,7 +632,7 @@ namespace VE3NEA.Dsp.Tests
 
       public void SetTxWritesFrozen(
         bool frozen) =>
-        TxWritesFrozen = frozen;
+        txWritesFrozen = frozen;
     }
 
     private sealed class FakeFactory :
@@ -699,6 +723,9 @@ namespace VE3NEA.Dsp.Tests
         set;
       }
 
+      public TaskCompletionSource<bool>? StopStarted { get; set; }
+      public Task? StopCompletion { get; set; }
+
       public Task<CwKeyerStatus>
         GetStatusAsync(
           CancellationToken cancellationToken = default) =>
@@ -758,12 +785,13 @@ namespace VE3NEA.Dsp.Tests
         CancellationToken cancellationToken = default)
       {
         StopCalls++;
+        StopStarted?.TrySetResult(true);
 
         if (StopError != null)
           return Task.FromException(
             StopError);
 
-        return Task.CompletedTask;
+        return StopCompletion ?? Task.CompletedTask;
       }
 
       public ValueTask DisposeAsync()

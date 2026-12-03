@@ -14,6 +14,12 @@ namespace SkyRoof
   {
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
     {
+      ["Spectrum display mode"] = "频谱显示模式",
+      ["3D azimuth"] = "三维观察方位角",
+      ["3D elevation"] = "三维观察俯角",
+      ["3D height"] = "三维纵向比例",
+      ["3D surface style"] = "三维曲面样式",
+      ["3D frequency slice opacity (%)"] = "三维等频率切片不透明度 (%)",
       ["12 kHz IF → AF / WSJT-X"] = "12 kHz 中频解调为音频 / WSJT-X",
       ["Telemetry RX Input"] = "遥测接收输入",
       ["Save Decoded BIN + LOG"] = "保存遥测 BIN + LOG",
@@ -93,6 +99,12 @@ namespace SkyRoof
     // instead of leaving an empty help panel in the PropertyGrid.
     private static readonly Dictionary<string, string> Descriptions = new(StringComparer.Ordinal)
     {
+      ["IcomLanSpectrumSettings.DisplayMode"] = "本地二维、三维、混合或三视图显示；不改变电台频谱模式和采集连接。",
+      ["IcomLanSpectrumSettings.SurfaceAzimuth"] = "三维观察相机的水平旋转角度，范围 -80° 至 80°，仅影响本地显示。",
+      ["IcomLanSpectrumSettings.SurfaceElevation"] = "三维观察相机俯角，范围 10° 至 90°；90° 为正交俯视。",
+      ["IcomLanSpectrumSettings.SurfaceHeight"] = "三维曲面纵向比例，范围 0.2 至 1.2；不改变实测射频幅度。",
+      ["IcomLanSpectrumSettings.SurfaceStyle"] = "选择实体填充曲面、网格或逐行线框瀑布显示。",
+      ["IcomLanSpectrumSettings.SurfaceSliceOpacityPercent"] = "水绿色等频率平面不透明度，范围 0–100%，默认 12%（88% 透明）。仅影响本地显示，不改变射频数据。",
       ["Settings.Audio"] = "录音来源、声卡采集和本地监听设置；与电台的 12 kHz IF→AF 解调输入分开配置。",
       ["Settings.OutputStream"] = "将 SDR 的 IQ 或音频输出到虚拟声卡或 UDP；不等于 IF→AF 接收机的独立虚拟音频输出。",
       ["Settings.Telemetry"] = "选择 SDR IQ、真实 12 kHz IF 或 AF 音频进行遥测解码，并配置文件归档、KISS 和 SatNOGS。",
@@ -177,6 +189,13 @@ namespace SkyRoof
 
     private static readonly Dictionary<string, string> Enums = new(StringComparer.Ordinal)
     {
+      ["IcomScopeDisplayMode.Classic"] = "二维",
+      ["IcomScopeDisplayMode.Surface3D"] = "三维",
+      ["IcomScopeDisplayMode.Hybrid"] = "二维＋三维",
+      ["IcomScopeDisplayMode.Triple"] = "三视图",
+      ["IcomScopeSurfaceStyle.Solid"] = "实体曲面",
+      ["IcomScopeSurfaceStyle.Wireframe"] = "网格",
+      ["IcomScopeSurfaceStyle.Ridges"] = "线框瀑布",
       ["AudioChannelChoice.Mix"] = "混合左右声道",
       ["AudioChannelChoice.Left"] = "左声道",
       ["AudioChannelChoice.Right"] = "右声道",

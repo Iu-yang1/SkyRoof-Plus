@@ -22,12 +22,12 @@ public sealed class ScopeOwnedContextMenuTests
   }
 
   [Fact]
-  public void SpectrumPanelUsesOwnedReusableMenu()
+  public void SpectrumPanelUsesOwnedCenteredDialog()
   {
-    var field = typeof(IcomLanSpectrumPanel).GetField("MoreScopeMenu",
+    var field = typeof(IcomLanSpectrumPanel).GetField("moreScopeDialog",
       BindingFlags.Instance | BindingFlags.NonPublic);
     Assert.NotNull(field);
-    Assert.Equal(typeof(ScopeOwnedContextMenu), field!.FieldType);
+    Assert.Equal(typeof(IcomScopeMoreDialog), field!.FieldType);
   }
 
   [Fact]

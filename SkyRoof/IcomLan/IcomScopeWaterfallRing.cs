@@ -8,6 +8,9 @@ namespace SkyRoof
     int First, int End, int Floor)
   {
     internal double SubBinOffset { get; init; }
+    internal DateTime? CapturedUtc { get; init; }
+    internal long LowerHz { get; init; }
+    internal long UpperHz { get; init; }
     internal double EffectiveOffset => Offset + SubBinOffset;
 
     internal int At(int x)
@@ -63,10 +66,11 @@ namespace SkyRoof
     private IcomScopeWaterfallRow[] published = [];
     private int[][] colors = [];
     private int[][] publishedColors = [];
-    private int[] table = MakeColorTable(0, 100, IcomScopeWaterfallPalette.Classic);
+    private int[] table = MakeColorTable(0, 100, IcomScopeWaterfallPalette.Icom);
     private bool changed = true, recolor = true, colorChanged = true;
     private bool cpuRaster = true, visible = true;
     private int head = -1;
+    private IcomScopeWaterfallSnapshot? projectionSource, projection;
     private long epoch, sweepNumber, sweepTick;
     private DateTime? lastCapture;
     private double sweepPeriod = 1.0 / 30;
@@ -79,6 +83,28 @@ namespace SkyRoof
       colors = new int[rows][];
       Clear();
     }
+
+    // Change reserve capacity without restarting the sweep clock or dropping
+    // any retained row that fits. Reuse immutable samples and RF geometry.
+    internal void ResizePreserving(int rows)
+    {
+      if (rows == raw.Length) return;
+      if (head < 0) { Resize(rows); return; }
+      var next = new IcomScopeWaterfallRow[rows];
+      Array.Fill(next, new IcomScopeWaterfallRow(Blank, 0, 0, 0, 0));
+      int nextHead = HeadFor(sweepNumber, rows);
+      int count = (int)Math.Min(sweepNumber, Math.Min(raw.Length, rows));
+      for (int age = 0; age < count; age++)
+        next[(nextHead + age) % rows] = raw[(head + age) % raw.Length];
+      raw = next;
+      colors = new int[rows][];
+      head = nextHead;
+      changed = recolor = colorChanged = true;
+      publishedColors = [];
+    }
+
+    private static int HeadFor(long sweep, int rows) =>
+      (int)((rows - (sweep - 1) % rows) % rows);
 
     internal void Clear()
     {
@@ -126,7 +152,8 @@ namespace SkyRoof
       changed = recolor = true;
     }
 
-    internal void Append(byte[] samples, int floor, DateTime? captured = null)
+    internal void Append(byte[] samples, int floor, DateTime? captured = null,
+      IcomScopeGeometry geometry = default, bool valid = true)
     {
       if (captured is DateTime time)
       {
@@ -140,7 +167,8 @@ namespace SkyRoof
       sweepNumber++;
       sweepTick = Stopwatch.GetTimestamp();
       head = head < 0 ? 0 : (head + raw.Length - 1) % raw.Length;
-      var row = new IcomScopeWaterfallRow(samples.AsSpan(0, Points).ToArray(), 0, 0, Points, floor);
+      var row = new IcomScopeWaterfallRow(samples.AsSpan(0, Points).ToArray(), 0, 0, valid ? Points : 0, floor)
+      { CapturedUtc = captured, LowerHz = geometry.LowerFrequencyHz, UpperHz = geometry.UpperFrequencyHz };
       raw[head] = row;
       changed = true;
       if (!visible) recolor = true;
@@ -151,7 +179,7 @@ namespace SkyRoof
       }
     }
 
-    internal IcomScopeWaterfallSnapshot Snapshot()
+    internal IcomScopeWaterfallSnapshot Snapshot(int visibleRows = 0)
     {
       if (visible && recolor)
       {
@@ -177,8 +205,34 @@ namespace SkyRoof
         publishedColors = (int[][])colors.Clone();
         colorChanged = false;
       }
-      return new(head, published, table, visible && cpuRaster ? publishedColors : [])
+      var snapshot = new IcomScopeWaterfallSnapshot(head, published, table, visible && cpuRaster ? publishedColors : [])
       { Epoch = epoch, SweepNumber = sweepNumber, SweepTick = sweepTick, SweepPeriod = sweepPeriod };
+      return visibleRows > 0 && visibleRows < raw.Length ? Project(snapshot, visibleRows) : snapshot;
+    }
+
+    // The projected ring has its own stable physical indices. New sweeps
+    // replace one row rather than rotating every texture row on each frame.
+    private IcomScopeWaterfallSnapshot Project(IcomScopeWaterfallSnapshot source, int rows)
+    {
+      if (projection is { } cached && cached.Rows.Length == rows &&
+          projectionSource is { } previous && previous.Head == source.Head && previous.Epoch == source.Epoch &&
+          previous.SweepNumber == source.SweepNumber &&
+          ReferenceEquals(previous.Rows, source.Rows) &&
+          ReferenceEquals(previous.Colors, source.Colors) &&
+          ReferenceEquals(previous.ColorTable, source.ColorTable))
+        return cached;
+      var selected = new IcomScopeWaterfallRow[rows];
+      int[][] selectedColors = source.Colors.Length == source.Rows.Length ? new int[rows][] : [];
+      int projectedHead = source.Head < 0 ? -1 : HeadFor(source.SweepNumber, rows);
+      for (int age = 0; age < rows; age++)
+      {
+        int src = (Math.Max(0, source.Head) + age) % source.Rows.Length;
+        int dst = (Math.Max(0, projectedHead) + age) % rows;
+        selected[dst] = source.Rows[src];
+        if (selectedColors.Length != 0) selectedColors[dst] = source.Colors[src];
+      }
+      projectionSource = source;
+      return projection = source with { Head = projectedHead, Rows = selected, Colors = selectedColors };
     }
 
     private int[] BlankColor(IcomScopeWaterfallRow row, Dictionary<int, int[]> cache)

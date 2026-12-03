@@ -9,11 +9,12 @@ namespace SkyRoof
     internal const int EraseBackground = 0x0014; // WM_ERASEBKGND
 
     internal static Region CreateChromeRegion(Rectangle client, Point origin,
-      Rectangle plot, Rectangle waterfall)
+      Rectangle plot, Rectangle waterfall,Rectangle surface3D=default)
     {
       var result = new Region(client);
       Exclude(result, origin, plot);
       Exclude(result, origin, waterfall);
+      Exclude(result, origin, surface3D);
       return result;
     }
 

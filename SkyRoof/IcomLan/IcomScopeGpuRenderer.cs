@@ -19,8 +19,11 @@ namespace SkyRoof
     private IcomScopeWaterfallRow[]? uploaded;
     private int[]? uploadedTable;
     private int[] metadata = [];
-    private int locStart, locEnd, locHead, locRows, locWidth, locHeight, locLag;
+    private int rawCapacity;
+    private int locStart, locEnd, locHead, locRows, locWidth, locHeight, locLag, locCursor;
     private readonly IcomScopeGpuPlotRenderer plot;
+    private IcomScopeGpuSurface3DRenderer? surface3D;
+    private IcomScopeGpuDepthTarget? depthTarget,compositeTarget;
 
     internal IcomScopeGpuRenderer(OpenGL gl)
     {
@@ -37,6 +40,7 @@ namespace SkyRoof
       locWidth = shader.GetUniformLocation(gl, "uWidth");
       locHeight = shader.GetUniformLocation(gl, "uHeight");
       locLag = shader.GetUniformLocation(gl, "uLag");
+      locCursor = shader.GetUniformLocation(gl, "uCursor");
       gl.Uniform1(shader.GetUniformLocation(gl, "uRaw"), 0);
       gl.Uniform1(shader.GetUniformLocation(gl, "uMeta"), 1);
       gl.Uniform1(shader.GetUniformLocation(gl, "uColors"), 2);
@@ -72,13 +76,62 @@ namespace SkyRoof
     {
       if (viewport.Scene is not { } scene) return;
       var state = IcomScopeGpuPlotState.FromSnapshot(frame, scene);
-      gl.Viewport(0, 0, viewport.Width, viewport.Height);
-      gl.ClearColor(5f / 255, 8f / 255, 14f / 255, 1);
-      gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
-      plot.Draw(frame, scene, viewport.Height, state);
-      if (scene.Waterfall.Width > 1 && scene.Waterfall.Height > 1)
-        DrawWaterfall(frame.Waterfall, scene.Waterfall, viewport.Height, state, lag);
+      bool has3D=scene.Surface3D.Width>1 && scene.Surface3D.Height>1 && frame.Waterfall.Head>=0;
+      if(scene.DisplayMode==IcomScopeDisplayMode.Classic)
+      {
+        gl.Viewport(0,0,viewport.Width,viewport.Height);
+        gl.ClearColor(5f/255,8f/255,14f/255,1);
+        gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+        DrawPanels(frame,scene,viewport.Height,state,lag);
+      }
+      else
+      {
+        // Resolve all nested FBO passes before binding the complete frame.
+        // The native back buffer receives only one opaque composite.
+        if(has3D) RenderSurface3D(frame,scene,state,lag);
+        compositeTarget ??= new IcomScopeGpuDepthTarget(gl,useDepth:false);
+        try
+        {
+          compositeTarget.Begin(new Size(viewport.Width,viewport.Height));
+          DrawPanels(frame,scene,viewport.Height,state,lag);
+          if(has3D) (depthTarget ?? throw new InvalidOperationException("Missing 3D depth target"))
+            .Present(scene.Surface3D,viewport.Height);
+        }
+        finally { compositeTarget.End(); }
+        compositeTarget.Present(new Rectangle(0,0,viewport.Width,viewport.Height),viewport.Height);
+      }
       CheckError();
+    }
+
+    private void DrawPanels(IcomScopeRenderSnapshot frame,IcomScopeGpuScene scene,int height,
+      IcomScopeGpuPlotState state,double lag)
+    {
+      if(scene.DisplayMode!=IcomScopeDisplayMode.Surface3D)
+        plot.Draw(frame,scene,height,state);
+      if(scene.Waterfall.Width>1 && scene.Waterfall.Height>1)
+        DrawWaterfall(frame.Waterfall,scene.Waterfall,height,state,lag);
+    }
+
+    private void RenderSurface3D(IcomScopeRenderSnapshot frame,IcomScopeGpuScene scene,
+      IcomScopeGpuPlotState state,double lag)
+    {
+      var history = frame.Waterfall;
+      surface3D ??= new IcomScopeGpuSurface3DRenderer(gl);
+      depthTarget ??= new IcomScopeGpuDepthTarget(gl);
+      var rect = scene.Surface3D;
+      Upload(history);
+      for (int i = 0; i < textures.Length; i++) BindTexture(i);
+      surface3D.Prepare(history,new Rectangle(Point.Empty,rect.Size),state);
+      try
+      {
+        depthTarget.Begin(rect.Size);
+        var axis = frame.Frame is { } rf ? IcomScopeFrequencyAxis.FromFrame(rf, scene, state) : default;
+        var options = new IcomScope3DRenderOptions(scene.Camera, scene.Held ? 0 : lag,
+          IcomScope3DOverlay.Build(frame,scene,state),axis,scene.Selection.Alpha)
+        { Standalone = scene.DisplayMode == IcomScopeDisplayMode.Surface3D, Dpi=scene.Dpi };
+        surface3D.Draw(history, new Rectangle(Point.Empty, rect.Size), state, options);
+      }
+      finally { depthTarget.End(); }
     }
 
     private void DrawWaterfall(IcomScopeWaterfallSnapshot snapshot, Rectangle rect,
@@ -97,6 +150,7 @@ namespace SkyRoof
       gl.Uniform1(locWidth, rect.Width);
       gl.Uniform1(locHeight, rect.Height);
       gl.Uniform1(locLag, (float)lag);
+      gl.Uniform1(locCursor,state.CursorX);
       gl.DrawArrays(OpenGL.GL_TRIANGLE_STRIP, 0, 4);
       vao.Unbind(gl);
       shader.Unbind(gl);
@@ -121,14 +175,22 @@ namespace SkyRoof
 
     private void AllocateRaw(IcomScopeWaterfallRow[] rows)
     {
+      int capacity = IcomScopeGpuCapacity.GrowAxis(rawCapacity, rows.Length);
+      if (capacity != rawCapacity)
+      {
+        BindTexture(0);
+        gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8229,
+          IcomScopeTextureTransfer.RowBytes, capacity, 0,
+          OpenGL.GL_RED, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+        BindTexture(1);
+        gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8814, 1, capacity, 0,
+          OpenGL.GL_RGBA, OpenGL.GL_FLOAT, IntPtr.Zero);
+        rawCapacity = capacity;
+      }
       BindTexture(0);
-      // GL_R8, padded to 476 bytes per row; bin 475 is never sampled.
-      gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8229,
-        IcomScopeTextureTransfer.RowBytes, rows.Length, 0,
+      gl.TexSubImage2D(OpenGL.GL_TEXTURE_2D, 0, 0, 0,
+        IcomScopeTextureTransfer.RowBytes, rows.Length,
         OpenGL.GL_RED, OpenGL.GL_UNSIGNED_BYTE, IcomScopeTextureTransfer.Pack(rows));
-      BindTexture(1);
-      gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8814, 1, rows.Length, 0,
-        OpenGL.GL_RGBA, OpenGL.GL_FLOAT, IntPtr.Zero);
       metadata = new int[4 * rows.Length];
     }
 
@@ -189,6 +251,9 @@ namespace SkyRoof
 
     public void Dispose()
     {
+      compositeTarget?.Dispose();
+      depthTarget?.Dispose();
+      surface3D?.Dispose();
       plot.Dispose();
       gl.DeleteTextures(3, textures);
       // SharpGL 3.1.1 exposes no VertexBuffer.Delete; WGL context teardown
@@ -213,14 +278,17 @@ namespace SkyRoof
       out vec4 color;
       uniform sampler2D uRaw, uMeta, uColors;
       uniform float uStart, uEnd, uLag;
-      uniform int uHead, uRows, uWidth, uHeight;
+      uniform int uHead, uRows, uWidth, uHeight, uCursor;
       int levelAt(int src, int row, vec4 meta) {
         if (src < int(meta.y) || src >= int(meta.z)) return 0;
         return clamp(int(round(texelFetch(uRaw, ivec2(src,row),0).r * 255.0)), 0, 160);
       }
-      vec4 mapped(int level, int floor) {
-        return texelFetch(uColors, ivec2(level,clamp(floor,0,160)),0);
+      vec4 mapped(float level,int noiseFloor) {
+        float v=clamp(level,0.0,160.0);
+        int a=int(floor(v)),b=min(a+1,160),f=clamp(noiseFloor,0,160);
+        return mix(texelFetch(uColors,ivec2(a,f),0),texelFetch(uColors,ivec2(b,f),0),fract(v));
       }
+      float slope(float a,float b) { return a*b>0.0?2.0*a*b/(a+b):0.0; }
       vec4 rowColor(int row, float x, float binsPerPixel) {
         vec4 meta = texelFetch(uMeta,ivec2(0,row),0);
         float source = x-meta.x;
@@ -229,11 +297,16 @@ namespace SkyRoof
           int last = min(474,int(floor(source+binsPerPixel*0.5)));
           int peak = 0;
           for (int i=first;i<=last;i++) peak=max(peak,levelAt(i,row,meta));
-          return mapped(peak,int(meta.w));
+          return mapped(float(peak),int(meta.w));
         }
-        int first = int(floor(source));
-        return mix(mapped(levelAt(first,row,meta),int(meta.w)),
-                   mapped(levelAt(first+1,row,meta),int(meta.w)),fract(source));
+        if(source<meta.y || source>meta.z-1.0 || meta.z<=meta.y) return mapped(0.0,int(meta.w));
+        int first=int(floor(source)),last=int(meta.z)-1;
+        float p=float(levelAt(max(int(meta.y),first-1),row,meta));
+        float a=float(levelAt(first,row,meta)),b=float(levelAt(min(first+1,last),row,meta));
+        float q=float(levelAt(min(first+2,last),row,meta));
+        float t=fract(source),d=b-a,m0=slope(a-p,d),m1=slope(d,q-b),t2=t*t,t3=t2*t;
+        float value=clamp(a+(3.0*t2-2.0*t3)*d+(t3-2.0*t2+t)*m0+(t3-t2)*m1,min(a,b),max(a,b));
+        return mapped(value,int(meta.w));
       }
       void main() {
         float xFraction = clamp((uv.x*float(uWidth)-0.5)/max(1.0,float(uWidth)-1.0),0.0,1.0);
@@ -252,6 +325,8 @@ namespace SkyRoof
         }
         color=sum/max(step,0.000001);
         color.a=1.0;
+        if(uCursor>=0 && abs(uv.x*float(uWidth)-0.5-float(uCursor))<0.6 && mod(y,7.0)<4.0)
+          color.rgb=vec3(186,211,226)/255.0;
       }
       """;
   }

@@ -6,6 +6,8 @@ using SharpGL.Version;
 namespace SkyRoof
 {
   internal sealed record IcomScopeGpuViewport(int Width, int Height, IcomScopeGpuScene? Scene);
+  internal sealed record IcomScopePresentedFrame(IcomScopeRenderSnapshot Frame, IcomScopeGpuViewport Viewport)
+  { internal double Lag { get; init; } }
 
   internal sealed record IcomScopeGpuPerf(long FreshCount, double FreshFps, IcomScopePaintMetrics.Summary Timing)
   {
@@ -22,6 +24,8 @@ namespace SkyRoof
     private readonly AutoResetEvent wake = new(false);
     private readonly Thread thread;
     private IcomScopeRenderSnapshot? latest;
+    private IcomScopePresentedFrame? lastPresented;
+    internal IcomScopePresentedFrame? LastPresented => Volatile.Read(ref lastPresented);
     private IcomScopeGpuViewport viewport = new(0, 0, null);
     private bool stopped, started;
     private int minimumGeneration;
@@ -96,7 +100,6 @@ namespace SkyRoof
     {
       var gl = new OpenGL();
       IcomScopeGpuRenderer? drawing = null;
-      bool ready = false;
       try
       {
         if (!gl.Create(OpenGLVersion.OpenGL3_3, RenderContextType.NativeWindow, 1, 1, 32, window))
@@ -110,51 +113,7 @@ namespace SkyRoof
         gl.DrawBuffer(OpenGL.GL_BACK);
         Volatile.Write(ref renderer, gl.GetString(OpenGL.GL_RENDERER) ?? "unknown renderer");
         drawing = new IcomScopeGpuRenderer(gl);
-        var clock = new IcomScopeWaterfallClock();
-        using var cadence = new IcomScopePresentTimer();
-        bool animate = false;
-        long nextDraw = 0;
-        while (true)
-        {
-          if (!animate) wake.WaitOne();
-          cadence.WaitUntil(nextDraw);
-          // Coalesce only the presentation wake; the worker has already
-          // processed each complete scan. Read the latest snapshot after waiting.
-          wake.WaitOne(0);
-          IcomScopeRenderSnapshot? frame;
-          IcomScopeGpuViewport size;
-          lock (gate)
-          {
-            if (stopped) return;
-            frame = latest;
-            size = viewport;
-          }
-          animate = false;
-          if (size.Width < 2 || size.Height < 2 || size.Scene == null) continue;
-          long now = Stopwatch.GetTimestamp();
-          long period = Stopwatch.Frequency / 60;
-          nextDraw = nextDraw == 0 || now - nextDraw >= period ? now + period : nextDraw + period;
-          gl.MakeCurrent();
-          VerifyCurrentContext(context, dc);
-          if (frame == null)
-          {
-            gl.Viewport(0, 0, size.Width, size.Height);
-            gl.ClearColor(0.02f, 0.03f, 0.055f, 1f);
-            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
-            SwapCurrentBuffers(context, dc);
-            continue;
-          }
-          long startTick = Stopwatch.GetTimestamp();
-          double lag = clock.Lag(frame.Waterfall, startTick, size.Scene.Held);
-          animate = !size.Scene.Held && size.Scene.Waterfall.Height > 1 && lag > 0;
-          drawing.Draw(frame, size, lag);
-          SwapCurrentBuffers(context, dc);
-          Interlocked.Increment(ref presentCount);
-          RecordPresent(frame, startTick, lag);
-          if (ready) continue;
-          ready = true;
-          status(null);
-        }
+        PresentLoop(gl,drawing,context,dc);
       }
       catch (Exception ex)
       {
@@ -179,6 +138,67 @@ namespace SkyRoof
           wake.Dispose();
         }
       }
+    }
+
+    private void PresentLoop(OpenGL gl,IcomScopeGpuRenderer drawing,IntPtr context,IntPtr dc)
+    {
+      bool ready = false;
+      var clock = new IcomScopeWaterfallClock();
+      using var cadence = new IcomScopePresentTimer();
+      bool animate = false;
+      long nextDraw = 0;
+      while (true)
+      {
+        if (!animate) wake.WaitOne();
+        cadence.WaitUntil(nextDraw);
+        // Coalesce only the presentation wake; the worker has already
+        // processed each complete scan. Read the latest snapshot after waiting.
+        wake.WaitOne(0);
+        IcomScopeRenderSnapshot? frame;
+        IcomScopeGpuViewport size;
+        lock (gate)
+        {
+          if (stopped) return;
+          size = viewport;
+          frame = size.Scene?.ReviewFrame is { } review && review.Generation >= minimumGeneration
+            ? review : latest;
+        }
+        animate = false;
+        if (size.Width < 2 || size.Height < 2 || size.Scene == null) continue;
+        long now = Stopwatch.GetTimestamp();
+        long period = Stopwatch.Frequency / 60;
+        nextDraw = nextDraw == 0 || now - nextDraw >= period ? now + period : nextDraw + period;
+        gl.MakeCurrent();
+        VerifyCurrentContext(context, dc);
+        if (frame == null)
+        {
+          PresentBlank(gl, size, context, dc);
+          continue;
+        }
+        long startTick = Stopwatch.GetTimestamp();
+        // 3D and mixed views use the same real sweep epoch for all
+        // panels; only classic 2D keeps the legacy fractional scroll.
+        double lag = size.Scene.Held || size.Scene.DisplayMode!=IcomScopeDisplayMode.Classic
+          ? 0 : clock.Lag(frame.Waterfall,startTick);
+        animate = !size.Scene.Held && size.Scene.Waterfall.Height>1 && lag>0;
+        drawing.Draw(frame, size, lag);
+        SwapCurrentBuffers(context, dc);
+        Volatile.Write(ref lastPresented, new IcomScopePresentedFrame(frame, size) { Lag = lag });
+        Interlocked.Increment(ref presentCount);
+        RecordPresent(frame, startTick, lag);
+        if (ready) continue;
+        ready = true;
+        status(null);
+      }
+    }
+
+    private void PresentBlank(OpenGL gl, IcomScopeGpuViewport size, IntPtr context, IntPtr dc)
+    {
+      gl.Viewport(0, 0, size.Width, size.Height);
+      gl.ClearColor(0.02f, 0.03f, 0.055f, 1f);
+      gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+      SwapCurrentBuffers(context, dc);
+      Volatile.Write(ref lastPresented, null);
     }
 
     [DllImport("opengl32.dll", EntryPoint = "wglGetCurrentContext")]

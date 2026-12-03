@@ -54,6 +54,7 @@ namespace SkyRoof
 
       TryReadIcomNetworkField();
       TryReadIcomMeter(urgentCatWork);
+      TryReadIcomFilter(urgentCatWork);
 
       if (IcomScopeReadbackPending)
         TryReadIcomScopeState();
@@ -75,6 +76,8 @@ namespace SkyRoof
       try
       {
         SelectOperatingMode();
+        filterUnsupported=false;
+        Volatile.Write(ref filterSurvey,null);
 
         switch (CatMode)
         {

@@ -9,7 +9,8 @@ namespace SkyRoof
     private IcomScopeRenderSnapshot? latest;
     private int minimumGeneration;
     private IcomScopeGpuScene? scene;
-    private Rectangle regionPlot, regionWaterfall;
+    private Size sceneSize;
+    private Rectangle regionPlot, regionWaterfall, region3D;
 
     internal IcomScopeGpuSurface(Action<IcomScopeGpuSurface, string?> status)
     {
@@ -32,9 +33,10 @@ namespace SkyRoof
     }
 
     internal Region CreateParentChromeRegion(Rectangle client) =>
-      IcomScopePaintOwnership.CreateChromeRegion(client, Bounds.Location, regionPlot, regionWaterfall);
+      IcomScopePaintOwnership.CreateChromeRegion(client,Bounds.Location,regionPlot,regionWaterfall,region3D);
 
     internal long PresentCount => presenter?.PresentCount ?? 0;
+    internal IcomScopePresentedFrame? LastPresented => presenter?.LastPresented;
     internal IcomScopeGpuPerf Perf => presenter?.Perf ?? IcomScopeGpuPerf.Empty;
     internal string Renderer => presenter?.Renderer ?? "starting";
 
@@ -60,12 +62,15 @@ namespace SkyRoof
     internal void SetScene(IcomScopeGpuScene value)
     {
       scene = value;
-      if (regionPlot != value.Plot || regionWaterfall != value.Waterfall)
+      sceneSize = ClientSize;
+      if (regionPlot != value.Plot || regionWaterfall != value.Waterfall || region3D != value.Surface3D)
       {
         regionPlot = value.Plot;
         regionWaterfall = value.Waterfall;
+        region3D = value.Surface3D;
         var region = new Region(regionPlot);
         if (!regionWaterfall.IsEmpty) region.Union(regionWaterfall);
+        if (!region3D.IsEmpty) region.Union(region3D);
         var old = Region;
         Region = region;
         old?.Dispose();
@@ -111,7 +116,9 @@ namespace SkyRoof
     private void UpdateViewport()
     {
       var size = Visible ? ClientSize : Size.Empty;
-      presenter?.SetViewport(new(size.Width, size.Height, scene));
+      // Bounds changes and SetScene are separate WinForms calls. Never
+      // submit the previous layout with the new native window dimensions.
+      presenter?.SetViewport(new(size.Width, size.Height, size == sceneSize ? scene : null));
     }
 
     protected override void WndProc(ref Message m)

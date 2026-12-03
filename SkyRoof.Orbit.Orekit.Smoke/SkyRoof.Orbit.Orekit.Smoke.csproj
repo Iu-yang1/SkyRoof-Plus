@@ -10,5 +10,6 @@
     <ProjectReference Include="..\SkyRoof.Orbit.Orekit\SkyRoof.Orbit.Orekit.csproj" />
     <ProjectReference Include="../SkyRoof.Orbit.SgpNet/SkyRoof.Orbit.SgpNet.csproj" />
     <Compile Include="../src/SkyRoof.Remote.Station/IssOemCacheRefresh.cs" Link="IssOemCacheRefresh.cs" />
+    <Compile Include="../SkyRoof/IcomLan/IcomScopeOrbitForecast.cs" Link="IcomScopeOrbitForecast.cs" />
   </ItemGroup>
 </Project>

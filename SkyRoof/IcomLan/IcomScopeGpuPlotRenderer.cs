@@ -1,5 +1,4 @@
 using System.Drawing.Imaging;
-using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using SharpGL;
 using SharpGL.Shaders;
@@ -21,7 +20,7 @@ namespace SkyRoof
     private int uploadedSmoothing = -1;
     private string markerText = "", cursorKey = "";
     private Size markerSize, cursorSize;
-    private Font? cursorFont;
+    private int labelDpi;
     private int width, height;
 
     internal IcomScopeGpuPlotRenderer(OpenGL gl, VertexBufferArray vao, string vertex)
@@ -67,7 +66,7 @@ namespace SkyRoof
       height = scene.Plot.Height;
       if (width < 2 || height < 2) return;
       UploadTrace(frame, scene.Options.Smoothing);
-      UpdateLabels(state, scene.Options);
+      UpdateLabels(state, scene.Options, scene.Dpi);
       gl.Viewport(scene.Plot.X, surfaceHeight - scene.Plot.Bottom, width, height);
       shader.Bind(gl);
       vao.Bind(gl);
@@ -86,10 +85,10 @@ namespace SkyRoof
       gl.Uniform1(uniforms["uMarker"], state.Marker);
       gl.Uniform2(uniforms["uBand"], state.BandLeft, state.BandRight);
       gl.Uniform1(uniforms["uCursor"], state.CursorX);
-      int mx = Math.Max(0, (int)Math.Round(state.Marker * (width - 1)) - 18);
+      int mx = Math.Max(0, (int)Math.Round(state.Marker * (width - 1)) - markerSize.Width / 2);
       var marker = state.Marker < 0 ? Rectangle.Empty : new Rectangle(mx, 2, markerSize.Width, markerSize.Height);
       int cx = Math.Clamp(state.CursorX + 8, 3, Math.Max(3, width - cursorSize.Width - 1));
-      var cursor = state.CursorX < 0 ? Rectangle.Empty : new Rectangle(cx, 22, cursorSize.Width, cursorSize.Height);
+      var cursor = state.CursorX < 0 ? Rectangle.Empty : new Rectangle(cx, markerSize.Height + 4, cursorSize.Width, cursorSize.Height);
       Box("uMarkerBox", marker);
       Box("uCursorBox", cursor);
     }
@@ -123,23 +122,22 @@ namespace SkyRoof
       uploadedSmoothing = smoothing;
     }
 
-    private void UpdateLabels(IcomScopeGpuPlotState state, IcomScopeGpuOptions options)
+    private void UpdateLabels(IcomScopeGpuPlotState state, IcomScopeGpuOptions options,int deviceDpi)
     {
-      if (markerText != state.MarkerText)
+      int dpi=Math.Max(96,deviceDpi);
+      bool changed=labelDpi!=dpi;
+      labelDpi=dpi;
+      if (changed || markerText != state.MarkerText)
       {
         markerText = state.MarkerText;
-        using var font = new Font("Segoe UI", 9f);
+        using var font = new Font("Segoe UI", 13f*dpi/96,FontStyle.Bold,GraphicsUnit.Pixel);
         markerSize = RenderLabel(1, markerText, font, true);
       }
       if (state.CursorX < 0) return;
-      string key = state.CursorText + "|" + options.FontName + "|" + options.FontSize + "|" + options.FontStyle;
+      string key = state.CursorText + "|" + options.FontName + "|" + options.FontSize + "|" + options.FontStyle + "|" + dpi;
       if (cursorKey == key) return;
-      if (cursorFont == null || cursorFont.Name != options.FontName ||
-          cursorFont.Size != options.FontSize || cursorFont.Style != options.FontStyle)
-      {
-        cursorFont?.Dispose();
-        cursorFont = new Font(options.FontName, options.FontSize, options.FontStyle);
-      }
+      using var cursorFont=new Font(options.FontName,Math.Max(14f,options.FontSize*96/72)*dpi/96,
+        FontStyle.Regular,GraphicsUnit.Pixel);
       cursorKey = key;
       cursorSize = RenderLabel(2, state.CursorText, cursorFont, false);
     }
@@ -151,26 +149,15 @@ namespace SkyRoof
       using (var graphics = Graphics.FromImage(measure))
       {
         var measured = graphics.MeasureString(value, font);
-        size = marker ? new Size(36, font.Height + 4)
+        size = marker ? new Size(Math.Max(36,(int)Math.Ceiling(measured.Width)+8), font.Height + 4)
           : new Size((int)Math.Ceiling(measured.Width) + 8, (int)Math.Ceiling(measured.Height) + 6);
       }
       using var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb);
       using (var graphics = Graphics.FromImage(bitmap))
       {
-        graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        graphics.Clear(marker ? Color.Transparent : Color.FromArgb(243, 20, 27, 36));
-        using var brush = new SolidBrush(marker ? Color.FromArgb(255, 200, 204) : Color.FromArgb(224, 230, 235));
-        if (marker)
-        {
-          using var format = new StringFormat { Alignment = StringAlignment.Center };
-          graphics.DrawString(value, font, brush, new RectangleF(0, 0, size.Width, size.Height), format);
-        }
-        else
-        {
-          using var border = new Pen(Color.FromArgb(105, 125, 138));
-          graphics.DrawRectangle(border, 0, 0, size.Width - 1, size.Height - 1);
-          graphics.DrawString(value, font, brush, 4, 3);
-        }
+        graphics.Clear(Color.Transparent);
+        IcomScope3DAxisLabels.DrawOutlinedText(graphics,value,font,
+          new Rectangle(Point.Empty,size),marker ? Color.FromArgb(255,200,204) : Color.FromArgb(248,251,255),labelDpi);
       }
       UploadLabel(texture, bitmap);
       return size;
@@ -194,7 +181,6 @@ namespace SkyRoof
 
     public void Dispose()
     {
-      cursorFont?.Dispose();
       gl.DeleteTextures(3, textures);
       shader.Delete(gl);
     }
@@ -215,16 +201,32 @@ namespace SkyRoof
         vec2 q=p-a-d*clamp(dot(p-a,d)/max(dot(d,d),0.00001),0.0,1.0);
         return dot(q,q);
       }
-      float xValue(int i) { return (float(i)/474.0-uZoom.x)/max(0.000001,uZoom.y-uZoom.x)*(uSize.x-1.0); }
+      float xValue(float i) { return (i/474.0-uZoom.x)/max(0.000001,uZoom.y-uZoom.x)*(uSize.x-1.0); }
+      vec2 slope(vec2 a,vec2 b) {
+        return vec2(a.x*b.x>0.0?2.0*a.x*b.x/(a.x+b.x):0.0,
+                    a.y*b.y>0.0?2.0*a.y*b.y/(a.y+b.y):0.0);
+      }
+      vec2 curve(int i,float t) {
+        vec2 p=sampleBin(i-1),a=sampleBin(i),b=sampleBin(i+1),q=sampleBin(i+2);
+        vec2 d=b-a,m0=slope(a-p,d),m1=slope(d,q-b);
+        float t2=t*t,t3=t2*t;
+        return clamp(a+(3.0*t2-2.0*t3)*d+(t3-2.0*t2+t)*m0+(t3-t2)*m1,min(a,b),max(a,b));
+      }
       float traceDist(vec2 p,int bin,int ch) {
         float result=10000.0;
-        int first=max(0,bin-1);
-        vec2 a=vec2(xValue(first),yValue(sampleBin(first)[ch]));
-        for(int i=first; i<=min(473,bin+1);i++) {
-          vec2 b=vec2(xValue(i+1),yValue(sampleBin(i+1)[ch]));
-          if(p.y>=min(a.y,b.y)-2.0 && p.y<=max(a.y,b.y)+2.0)
-            result=min(result,segmentDist(p,a,b));
-          a=b;
+        for(int i=max(0,bin-1);i<=min(473,bin+1);i++) {
+          vec2 a=vec2(xValue(float(i)),yValue(sampleBin(i)[ch]));
+          vec2 b=vec2(xValue(float(i+1)),yValue(sampleBin(i+1)[ch]));
+          if(p.y<min(a.y,b.y)-2.0 || p.y>max(a.y,b.y)+2.0) continue;
+          if(p.x<a.x-2.0 || p.x>b.x+2.0) continue;
+          int steps=int(clamp(ceil((b.x-a.x)/2.0),1.0,16.0));
+          vec2 previous=a;
+          for(int j=1;j<=steps;j++) {
+            float t=float(j)/float(steps);
+            vec2 point=vec2(mix(a.x,b.x,t),yValue(curve(i,t)[ch]));
+            result=min(result,segmentDist(p,previous,point));
+            previous=point;
+          }
         }
         return sqrt(result);
       }
@@ -246,19 +248,24 @@ namespace SkyRoof
         float x=clamp(mix(uZoom.x,uZoom.y,p.x/max(1.0,uSize.x-1.0))*474.0,0.0,474.0);
         float binWidth=(uZoom.y-uZoom.x)*474.0/max(1.0,uSize.x-1.0);
         float a,b;
+        float fillY;
         if(binWidth>1.0) {
           vec2 peak=vec2(0);
           int lo=clamp(int(ceil(x-binWidth/2.0)),0,474);
           int hi=clamp(int(floor(x+binWidth/2.0)),lo,474);
           for(int i=lo;i<=hi;i++) peak=max(peak,sampleBin(i));
-          a=abs(p.y-yValue(peak.r)); b=abs(p.y-yValue(peak.g));
+          fillY=yValue(peak.r);
+          a=abs(p.y-fillY); b=abs(p.y-yValue(peak.g));
         } else {
-          a=traceDist(p,int(floor(x)),0);
+          int lo=int(floor(x));
+          fillY=yValue(curve(lo,fract(x)).r);
+          a=traceDist(p,lo,0);
           b=uPeak!=0?traceDist(p,int(floor(x)),1):1000.0;
         }
-        c=mix(c,vec3(44,219,88)/255.0,1.0-smoothstep(0.3,1.3,a));
+        if(p.y>=fillY) c=mix(c,vec3(172,191,191)/255.0,0.39);
+        c=mix(c,vec3(172,191,191)/255.0,1.0-smoothstep(0.3,1.3,a));
         if(uPeak!=0 && mod(p.x,4.0)<2.0)
-          c=mix(c,vec3(255,203,74)/255.0,1.0-smoothstep(0.2,1.1,b));
+          c=mix(c,vec3(45,86,115)/255.0,1.0-smoothstep(0.2,1.1,b));
         if(uMarker>=0.0 && abs(p.x-uMarker*(uSize.x-1.0))<0.8) c=vec3(235,68,76)/255.0;
         if(uCursor>=0 && abs(p.x-float(uCursor))<0.6 && mod(p.y,7.0)<4.0) c=vec3(186,211,226)/255.0;
         c=label(c,uMarkerText,uMarkerBox,p);

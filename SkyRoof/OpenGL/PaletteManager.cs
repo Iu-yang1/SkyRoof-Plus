@@ -4,14 +4,18 @@ namespace VE3NEA
 {
   internal class PaletteManager
   {
+    private static readonly object InitializationGate = new();
     private readonly string PaletteFolder;
     public Palette[] Palettes;
 
     public PaletteManager()
     {
       PaletteFolder = Path.Combine(Utils.GetUserDataFolder(), "Palettes");
-      Directory.CreateDirectory(PaletteFolder);
-      LoadPalettes();
+      lock (InitializationGate)
+      {
+        Directory.CreateDirectory(PaletteFolder);
+        LoadPalettes();
+      }
     }
 
     private void LoadPalettes()
