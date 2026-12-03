@@ -1000,7 +1000,8 @@ namespace SkyRoof
       if (SplitterDragging)
       {
         int headerHeight =
-          Math.Max(24, Font.Height + 8);
+          Math.Max(24, Font.Height + 8) +
+        (EffectiveDisplayMode == IcomScopeDisplayMode.Classic ? 0 : Font.Height + 4);
         int available =
           Math.Max(
             1,
@@ -1550,6 +1551,27 @@ namespace SkyRoof
         string status = lockedFrequencyHz.HasValue ? SettingsLanguage.Text("锁定", "LOCK") : SettingsLanguage.Text("光标", "CURSOR");
         right = status + " · " + (scope3DReadout.Length != 0 ? scope3DReadout : FormatFrequency(selected));
       }
+      if (EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
+      {
+        int statusHeight = Font.Height + 4;
+        var statusRect = new Rectangle(bounds.Left + 6, bounds.Bottom - statusHeight,
+          Math.Max(1, bounds.Width - 12), statusHeight);
+        string prediction = HoldEnabled || ReviewFrozen
+          ? SettingsLanguage.Text("暂停", "paused")
+          : tuning3DDetails.PredictionStatus ?? SettingsLanguage.Text("轨道状态未提供", "orbit status unavailable");
+        string filter = SettingsLanguage.Text("通带未提供", "passband unavailable");
+        bool sub = frame?.Scope == 1;
+        var mode = sub ? TransmitMode : ReceiveMode;
+        long dial = sub ? TransmitFrequencyHz : ReceiveFrequencyHz;
+        if (frame is { } rf && rf.Geometry.IsValid && dial > 0)
+          dial = ResolveMarkerRawFrequency(rf.Geometry, dial, GetDisplayFrequencyOffset(frame)) + GetDisplayFrequencyOffset(frame);
+        if (IcomScopeRxPassbandEstimator.TryEstimate(mode, dial, RxPassbandPreferences, out var band))
+          filter = $"{mode} · {SettingsLanguage.Text("估算通带", "estimated passband")} {band.WidthHz} Hz";
+        TextRenderer.DrawText(graphics, $"Orekit: {prediction}  |  {filter}", Font, statusRect,
+          tuning3DDetails.Forecast != null && !HoldEnabled && !ReviewFrozen ? Color.LightSkyBlue : textColor,
+          TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        bounds.Height -= statusHeight;
+      }
       var flagsLeft =
         TextFormatFlags.Left |
         TextFormatFlags.VerticalCenter |
@@ -1633,13 +1655,10 @@ namespace SkyRoof
           ? TransmitMode
           : ReceiveMode;
 
-      DrawPassband(
-        graphics,
-        plot,
-        geometry,
-        displayOffsetHz,
-        tunedFrequencyHz,
-        tunedMode);
+      long passbandDial = geometry.IsValid && tunedFrequencyHz > 0
+        ? ResolveMarkerRawFrequency(geometry, tunedFrequencyHz, displayOffsetHz) + displayOffsetHz
+        : tunedFrequencyHz;
+      DrawPassband(graphics, plot, geometry, displayOffsetHz, passbandDial, tunedMode);
 
       DrawFrequencyGrid(
         graphics,
@@ -2294,7 +2313,7 @@ namespace SkyRoof
       if (mode == IcomScopeDisplayMode.Hybrid || mode == IcomScopeDisplayMode.Surface3D)
         waterfall = Rectangle.Empty;
       else if (mode == IcomScopeDisplayMode.Triple)
-        waterfall.Height /= 3;
+        waterfall.Height = IcomScope3DProjection.TripleWaterfallHeight(waterfall.Height);
       return new(plot, waterfall, tuning, mouse, options)
       { Held = HoldEnabled || ReviewFrozen, Surface3D = surface3D, DisplayMode = mode,
         Camera = camera3D, ReviewFrame = reviewSnapshot, Details = tuning3DDetails, Selection = Selection3D, Dpi=DeviceDpi };
