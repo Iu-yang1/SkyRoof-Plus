@@ -104,7 +104,7 @@ namespace SkyRoof
         entries.Add(new(caption,guide.Tint,guide.StartX,0,160,TuningPriority));
       }
       if(options.Guides.Any(x=>x.EndAge<0))
-        entries.Add(new("Orekit +10 s",Color.LightSkyBlue,0.5f,-IcomScope3DOverlay.FutureDepth,0,PredictionPriority));
+        entries.Add(new("Orekit +10 s",Color.LightSkyBlue,0.5f,-IcomScope3DOverlay.FutureDepth,56,PredictionPriority));
       double spanHz=Math.Abs(options.Axis.Frequency(1)-options.Axis.Frequency(0));
       double toleranceHz=Math.Min(150,spanHz/(4*intervals));
       for(int i=0;i<=intervals;i++)
