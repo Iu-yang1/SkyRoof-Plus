@@ -103,8 +103,13 @@ namespace SkyRoof
           (group.Key/1e6).ToString("0.000000",CultureInfo.InvariantCulture);
         entries.Add(new(caption,guide.Tint,guide.StartX,0,160,TuningPriority));
       }
-      if(options.Guides.Any(x=>x.EndAge<0))
-        entries.Add(new("Orekit +10 s",Color.LightSkyBlue,0.5f,-IcomScope3DOverlay.FutureDepth,56,PredictionPriority));
+      var prediction=options.Guides.Where(x=>x.EndAge<0).OrderBy(x=>x.EndAge).FirstOrDefault();
+      if(prediction.EndAge<0)
+      {
+        float level=(prediction.Height+0.3f)*160/options.Camera.Height;
+        float seconds=-prediction.EndAge/IcomScope3DOverlay.FutureDepth*IcomScopeOrbitForecast.HorizonSeconds;
+        entries.Add(new($"Orekit +{seconds:0.#} s",Color.LightSkyBlue,prediction.EndX,prediction.EndAge,level,PredictionPriority));
+      }
       double spanHz=Math.Abs(options.Axis.Frequency(1)-options.Axis.Frequency(0));
       double toleranceHz=Math.Min(150,spanHz/(4*intervals));
       for(int i=0;i<=intervals;i++)
