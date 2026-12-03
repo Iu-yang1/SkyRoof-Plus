@@ -58,11 +58,11 @@ namespace SkyRoof
     {
       if(floor<=0) return Math.Clamp(raw,0,160);
       float headroom=Math.Max(1,160-floor);
-      float knee=Math.Min(8,headroom*0.25f);
+      float knee=Math.Min(6,headroom*0.25f);
       float delta=raw-floor;
       const float baseline=24;
-      if(delta<=knee) return Math.Clamp(baseline+delta*0.8f,0,160);
-      float atKnee=baseline+knee*0.8f;
+      if(delta<=knee) return Math.Clamp(baseline+delta*0.35f,0,160);
+      float atKnee=baseline+knee*0.35f;
       float relative=Math.Clamp((delta-knee)/(headroom-knee),0,1);
       return atKnee+(160-atKnee)*MathF.Pow(relative,0.7f);
     }
@@ -91,13 +91,15 @@ namespace SkyRoof
       return true;
     }
 
+    internal static int TripleWaterfallHeight(int historyHeight) => historyHeight * 2 / 5;
+
     internal static Rectangle SurfaceBounds(IcomScopeDisplayMode mode, Rectangle plot, Rectangle history) =>
       mode switch
       {
         IcomScopeDisplayMode.Surface3D => plot,
         IcomScopeDisplayMode.Hybrid => history,
-        IcomScopeDisplayMode.Triple => new(history.X, history.Y + history.Height / 3,
-          history.Width, history.Height - history.Height / 3),
+        IcomScopeDisplayMode.Triple => new(history.X, history.Y + TripleWaterfallHeight(history.Height),
+          history.Width, history.Height - TripleWaterfallHeight(history.Height)),
         _ => Rectangle.Empty
       };
 
