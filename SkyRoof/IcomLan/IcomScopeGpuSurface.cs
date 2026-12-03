@@ -32,8 +32,7 @@ namespace SkyRoof
     }
 
     internal Region CreateParentChromeRegion(Rectangle client) =>
-      IcomScopePaintOwnership.CreateChromeRegion(client, Bounds.Location, regionPlot,
-        region3D.IsEmpty ? regionWaterfall : Rectangle.Union(region3D, regionWaterfall.IsEmpty ? region3D : regionWaterfall));
+      IcomScopePaintOwnership.CreateChromeRegion(client,Bounds.Location,regionPlot,regionWaterfall,region3D);
 
     internal long PresentCount => presenter?.PresentCount ?? 0;
     internal IcomScopePresentedFrame? LastPresented => presenter?.LastPresented;
