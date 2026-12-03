@@ -1,0 +1,115 @@
+using SharpGL;
+using SharpGL.Shaders;
+using SharpGL.VertexBuffers;
+
+namespace SkyRoof
+{
+  // The native WGL window may have zero depth bits. A dedicated color
+  // texture and depth renderbuffer guarantee depth testing independently
+  // of its pixel format; only the 3D viewport is composited to GL_BACK.
+  internal sealed class IcomScopeGpuDepthTarget : IDisposable
+  {
+    private readonly OpenGL gl;
+    private readonly uint[] framebuffer = new uint[1], color = new uint[1], depth = new uint[1];
+    private readonly ShaderProgram composite = new();
+    private readonly VertexBufferArray vao = new();
+    private Size size;
+
+    internal IcomScopeGpuDepthTarget(OpenGL gl)
+    {
+      this.gl = gl;
+      gl.GenFramebuffersEXT(1, framebuffer);
+      gl.GenTextures(1, color);
+      gl.GenRenderbuffersEXT(1, depth);
+      composite.Create(gl, VertexShader, FragmentShader, null);
+      composite.AssertValid(gl);
+      composite.Bind(gl);
+      gl.Uniform1(composite.GetUniformLocation(gl, "uColor"), 4);
+      composite.Unbind(gl);
+      vao.Create(gl);
+    }
+
+    internal void Begin(Size requested)
+    {
+      gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, framebuffer[0]);
+      if (size != requested) Resize(requested);
+      gl.DrawBuffer(OpenGL.GL_COLOR_ATTACHMENT0_EXT);
+      gl.Viewport(0, 0, size.Width, size.Height);
+      gl.ClearColor(5f / 255, 8f / 255, 14f / 255, 1);
+      gl.ClearDepth(1);
+      gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT);
+    }
+
+    private void Resize(Size requested)
+    {
+      gl.ActiveTexture(OpenGL.GL_TEXTURE0 + 4);
+      gl.BindTexture(OpenGL.GL_TEXTURE_2D, color[0]);
+      gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_NEAREST);
+      gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_NEAREST);
+      gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+      gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+      gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA8, requested.Width, requested.Height, 0,
+        OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+      gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+        OpenGL.GL_TEXTURE_2D, color[0], 0);
+      gl.BindRenderbufferEXT(OpenGL.GL_RENDERBUFFER_EXT, depth[0]);
+      gl.RenderbufferStorageEXT(OpenGL.GL_RENDERBUFFER_EXT, OpenGL.GL_DEPTH_COMPONENT24,
+        requested.Width, requested.Height);
+      gl.FramebufferRenderbufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_DEPTH_ATTACHMENT_EXT,
+        OpenGL.GL_RENDERBUFFER_EXT, depth[0]);
+      gl.BindRenderbufferEXT(OpenGL.GL_RENDERBUFFER_EXT, 0);
+      gl.DrawBuffer(OpenGL.GL_COLOR_ATTACHMENT0_EXT);
+      uint status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+      if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+        throw new InvalidOperationException($"3D scope framebuffer incomplete: 0x{status:X}");
+      size = requested;
+      Serilog.Log.Information("Icom Scope 3D framebuffer ready: {Width}x{Height}, depth24", size.Width, size.Height);
+    }
+
+    internal void End()
+    {
+      gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, 0);
+      gl.DrawBuffer(OpenGL.GL_BACK);
+    }
+
+    internal void Present(Rectangle rect, int surfaceHeight)
+    {
+      gl.Disable(OpenGL.GL_DEPTH_TEST);
+      gl.Viewport(rect.X, surfaceHeight - rect.Bottom, rect.Width, rect.Height);
+      gl.ActiveTexture(OpenGL.GL_TEXTURE0 + 4);
+      gl.BindTexture(OpenGL.GL_TEXTURE_2D, color[0]);
+      composite.Bind(gl);
+      vao.Bind(gl);
+      gl.DrawArrays(OpenGL.GL_TRIANGLE_STRIP, 0, 4);
+      vao.Unbind(gl);
+      composite.Unbind(gl);
+    }
+
+    public void Dispose()
+    {
+      End();
+      vao.Delete(gl);
+      composite.Delete(gl);
+      gl.DeleteFramebuffersEXT(1, framebuffer);
+      gl.DeleteRenderbuffersEXT(1, depth);
+      gl.DeleteTextures(1, color);
+    }
+
+    private const string VertexShader = """
+      #version 330 core
+      out vec2 uv;
+      void main() {
+        uv=vec2(float(gl_VertexID/2),float(gl_VertexID%2));
+        gl_Position=vec4(uv*2.0-1.0,0,1);
+      }
+      """;
+
+    private const string FragmentShader = """
+      #version 330 core
+      in vec2 uv;
+      uniform sampler2D uColor;
+      out vec4 color;
+      void main() { color=texture(uColor,uv); }
+      """;
+  }
+}

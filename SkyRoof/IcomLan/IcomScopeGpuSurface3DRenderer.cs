@@ -18,9 +18,6 @@ namespace SkyRoof
     internal IcomScopeGpuSurface3DRenderer(OpenGL gl)
     {
       this.gl = gl;
-      int[] depth = new int[1];
-      gl.GetInteger(OpenGL.GL_DEPTH_BITS, depth);
-      if (depth[0] == 0) throw new InvalidOperationException("Native scope surface has no depth buffer.");
       shader.Create(gl, VertexShader, FragmentShader, null);
       shader.AssertValid(gl);
       shader.Bind(gl);
@@ -50,7 +47,6 @@ namespace SkyRoof
       gl.Viewport(rect.X, height - rect.Bottom, rect.Width, rect.Height);
       gl.Enable(OpenGL.GL_DEPTH_TEST);
       gl.DepthFunc(OpenGL.GL_LEQUAL);
-      gl.Clear(OpenGL.GL_DEPTH_BUFFER_BIT);
       shader.Bind(gl);
       vao.Bind(gl);
       try

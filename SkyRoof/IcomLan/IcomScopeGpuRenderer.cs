@@ -22,6 +22,7 @@ namespace SkyRoof
     private int locStart, locEnd, locHead, locRows, locWidth, locHeight, locLag;
     private readonly IcomScopeGpuPlotRenderer plot;
     private IcomScopeGpuSurface3DRenderer? surface3D;
+    private IcomScopeGpuDepthTarget? depthTarget;
 
     internal IcomScopeGpuRenderer(OpenGL gl)
     {
@@ -82,12 +83,26 @@ namespace SkyRoof
         DrawWaterfall(frame.Waterfall, scene.Waterfall, viewport.Height, state, lag);
       if (scene.Surface3D.Width > 1 && scene.Surface3D.Height > 1 && frame.Waterfall.Head >= 0)
       {
-        surface3D ??= new IcomScopeGpuSurface3DRenderer(gl);
-        Upload(frame.Waterfall);
-        for (int i = 0; i < textures.Length; i++) BindTexture(i);
-        surface3D.Draw(frame.Waterfall, scene.Surface3D, viewport.Height, state, scene.Camera);
+        DrawSurface3D(frame.Waterfall, scene, viewport.Height, state);
       }
       CheckError();
+    }
+
+    private void DrawSurface3D(IcomScopeWaterfallSnapshot history, IcomScopeGpuScene scene,
+      int height, IcomScopeGpuPlotState state)
+    {
+      surface3D ??= new IcomScopeGpuSurface3DRenderer(gl);
+      depthTarget ??= new IcomScopeGpuDepthTarget(gl);
+      var rect = scene.Surface3D;
+      Upload(history);
+      for (int i = 0; i < textures.Length; i++) BindTexture(i);
+      try
+      {
+        depthTarget.Begin(rect.Size);
+        surface3D.Draw(history, new Rectangle(Point.Empty, rect.Size), rect.Height, state, scene.Camera);
+      }
+      finally { depthTarget.End(); }
+      depthTarget.Present(rect, height);
     }
 
     private void DrawWaterfall(IcomScopeWaterfallSnapshot snapshot, Rectangle rect,
@@ -198,6 +213,7 @@ namespace SkyRoof
 
     public void Dispose()
     {
+      depthTarget?.Dispose();
       surface3D?.Dispose();
       plot.Dispose();
       gl.DeleteTextures(3, textures);

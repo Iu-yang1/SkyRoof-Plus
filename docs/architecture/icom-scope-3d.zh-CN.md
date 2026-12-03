@@ -15,3 +15,7 @@
 Windows CI 单元测试覆盖投影、插值、环形历史、时间缺口和配色。GLSL 工作流编译/链接实际嵌入 Shader。真实 IC-9700、WGL 显卡呈现和 GPU 帧耗时需在 Windows 实机测量，不能由模拟测试代替。
 
 未完成：时间方向峰值保留 LOD、长历史滚动回看、多普勒/RadioLink 预测轨迹与补偿坐标、WebGL 2 浏览器端、远程帧 UTC/序号协议增强。当前为开发分支，不改变 2.0.0 发行资产。
+
+## 实机回归修复：零深度位 WGL 窗口
+
+2026-12-03 实机日志确认原生窗口 `GL_DEPTH_BITS=0` 导致 3D 初始化异常并回退二维。改用独立 RGBA8 颜色纹理 + DEPTH_COMPONENT24 renderbuffer 的 FBO，检查 framebuffer completeness 后绘制，最后仅合成对应 3D 视口至原生 back buffer。尺寸变化重新分配，2D 不使用该 FBO。回退显示明确提示；重新选择三维模式允许重试 GPU。GLSL 编译验证同时纳入合成 Shader；实际 WGL 呈现仍需实机复验。

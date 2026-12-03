@@ -34,6 +34,8 @@ namespace SkyRoof
     internal void SetDisplayMode(IcomScopeDisplayMode mode)
     {
       displayMode = Enum.IsDefined(mode) ? mode : IcomScopeDisplayMode.Classic;
+      if (displayMode != IcomScopeDisplayMode.Classic && gpuRequested && gpuFailed)
+        SetGpuWaterfall(true);
       scope3DReadout = "";
       drag3D = MouseButtons.None;
       ApplyHistoryVisibility();

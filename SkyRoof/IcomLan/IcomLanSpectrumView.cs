@@ -1532,6 +1532,8 @@ namespace SkyRoof
 
       if (EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
         left += " · " + DisplayModeLabel(EffectiveDisplayMode);
+      if (displayMode != IcomScopeDisplayMode.Classic && EffectiveDisplayMode == IcomScopeDisplayMode.Classic)
+        left += SettingsLanguage.Text(" · 3D 不可用，已回退 2D", " · 3D unavailable, 2D fallback");
       if (ReviewFrozen) left += SettingsLanguage.Text(" · 冻结回看", " · REVIEW FROZEN");
       if (scope3DReadout.Length != 0 && EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
         right = scope3DReadout;
@@ -2231,7 +2233,7 @@ namespace SkyRoof
 
     internal void SetGpuWaterfall(bool enabled)
     {
-      if (gpuRequested == enabled) return;
+      if (gpuRequested == enabled && !(enabled && gpuFailed)) return;
       gpuRequested = enabled;
       gpuFailed = false;
       ApplyHistoryVisibility();
