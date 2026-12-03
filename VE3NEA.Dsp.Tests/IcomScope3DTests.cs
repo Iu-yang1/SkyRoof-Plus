@@ -343,6 +343,7 @@ public sealed class IcomScope3DTests
     [Theory]
     [InlineData(100,100)]
     [InlineData(475,475)]
+    [InlineData(864,949)]
     [InlineData(950,949)]
     [InlineData(1440,1423)]
     [InlineData(1920,1897)]
