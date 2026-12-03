@@ -97,7 +97,7 @@ namespace SkyRoof
       foreach(var group in options.Guides.Where(g=>g.Label!=null).GroupBy(g=>options.Axis.Frequency(g.StartX)))
       {
         var guide=group.First();
-        var captions=group.Select(g=>g.Label!).Distinct().ToArray();
+        var captions=group.Select(g=>g.Label).OfType<string>().Distinct().ToArray();
         string caption=captions.Length==1?captions[0]:
           string.Join("/",captions.Select(c=>c[..c.LastIndexOf(' ')]))+" "+
           (group.Key/1e6).ToString("0.000000",CultureInfo.InvariantCulture);

@@ -1,8 +1,12 @@
 namespace SkyRoof
 {
   internal sealed record IcomScopeHardwareFilter(byte Scope, long DialHz, byte Mode, byte Fil,
-    bool Data, int WidthHz, int? Pbt1, int? Pbt2, int? Pitch, DateTime CapturedUtc)
+    bool Data, int WidthHz)
   {
+    internal int? Pbt1 { get; init; }
+    internal int? Pbt2 { get; init; }
+    internal int? Pitch { get; init; }
+    internal DateTime CapturedUtc { get; init; }
     internal string ModeName => Mode switch
     {
       0 => Data ? "LSB-D" : "LSB", 1 => Data ? "USB-D" : "USB",
@@ -21,14 +25,14 @@ namespace SkyRoof
       if (WidthHz <= 0 || DialHz <= 0) return false;
       long center = DialHz + offset + (Mode == 0 ? -1500 : Mode == 1 ? 1500 : 0);
       long low = center - WidthHz/2, high=low+WidthHz;
-      if(HasModeledPbt)
+      if(HasModeledPbt && Pbt1 is int first && Pbt2 is int second)
       {
         // The two shifted rectangular IF passbands intersect. This is an
         // engineering model of the normalized control, not measured edges.
         int quantum=Mode==2?200:50;
         int Shift(int raw) => (Mode==0?-1:1)*quantum*(int)Math.Round(
           (raw-128)*WidthHz/(254.0*quantum),MidpointRounding.AwayFromZero);
-        int a=Shift(Pbt1!.Value),b=Shift(Pbt2!.Value);
+        int a=Shift(first),b=Shift(second);
         low+=Math.Max(a,b); high+=Math.Min(a,b);
       }
       if(low<=0 || high<=low) return false;
@@ -73,8 +77,10 @@ namespace SkyRoof
   // Single outstanding read on the existing authenticated LAN owner.
   // Never select a different VFO or send a filter write. Identity is
   // checked at both ends of the survey before publishing a snapshot.
-  internal sealed class IcomScopeFilterSurvey(IcomRadioProfile profile)
+  internal sealed class IcomScopeFilterSurvey
   {
+    private readonly IcomRadioProfile profile;
+    internal IcomScopeFilterSurvey(IcomRadioProfile profile) => this.profile=profile;
     private static readonly byte[][] Commands =
     [
       [0x07,0xD2], [0x04], [0x1A,0x06], [0x1A,0x03],
@@ -116,7 +122,7 @@ namespace SkyRoof
         byte[] frame=Convert.FromHexString(reply);
         if(frame.Length>=6) survey.Observe(frame,frame[3],now);
       }
-      catch(FormatException) { }
+      catch(FormatException ex) { Serilog.Log.Debug(ex,"Invalid filter reply from SkyCAT"); }
     }
 
     internal void Observe(ReadOnlySpan<byte> payload,byte address,DateTime now)
@@ -175,9 +181,9 @@ namespace SkyRoof
         return n is >=0 and <=255 ? n:null;
       }
       return new(scope,hz,mode[0],fil,data[0]==1,
-        IcomScopeHardwareFilter.DecodeWidth(mode[0],fil,values[3]?[0]),
-        Level(4),Level(5),Level(6),now)
-        { CenterType=values[10] is {Length:1} c && c[0]<=2 ? c[0]:null,
+        IcomScopeHardwareFilter.DecodeWidth(mode[0],fil,values[3]?[0]))
+        { Pbt1=Level(4), Pbt2=Level(5), Pitch=Level(6), CapturedUtc=now,
+          CenterType=values[10] is {Length:1} c && c[0]<=2 ? c[0]:null,
           MarkerType=values[11] is {Length:1} m && m[0]<=1 ? m[0]:null };
     }
   }

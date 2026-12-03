@@ -1675,7 +1675,7 @@ namespace SkyRoof
         hw=hw with { DialHz=hw.LiveDial(geometry) };
         tunedFrequencyHz=hw.DialHz+displayOffsetHz;
       }
-      DrawPassband(graphics, plot, geometry, displayOffsetHz, tunedFrequencyHz, tunedMode, hw);
+      DrawPassband(graphics, plot, geometry, displayOffsetHz, tunedFrequencyHz, (tunedMode,hw));
 
       DrawFrequencyGrid(
         graphics,
@@ -1940,14 +1940,14 @@ namespace SkyRoof
       IcomScopeGeometry geometry,
       long displayOffsetHz,
       long tunedFrequencyHz,
-      Slicer.Mode? tunedMode, IcomScopeHardwareFilter? hw)
+      (Slicer.Mode? Mode,IcomScopeHardwareFilter? Hardware) source)
     {
       // Scope CI-V 27 00 has no FIL1/FIL2/FIL3, actual IF BW or Twin
       // PBT information. This is an operator-configurable estimate,
       // never the independent SkyRoof SDR Slicer bandwidth.
       IcomScopeRxPassband passband;
-      bool available = hw != null ? hw.TryBand(displayOffsetHz, out passband) :
-        IcomScopeRxPassbandEstimator.TryEstimate(tunedMode,tunedFrequencyHz,RxPassbandPreferences,out passband);
+      bool available = source.Hardware is { } hw ? hw.TryBand(displayOffsetHz, out passband) :
+        IcomScopeRxPassbandEstimator.TryEstimate(source.Mode,tunedFrequencyHz,RxPassbandPreferences,out passband);
       if (!available ||
           !TryGetPassbandPlotBounds(
             geometry, displayOffsetHz, passband, plot,
@@ -2321,8 +2321,8 @@ namespace SkyRoof
     private IcomScopeGpuScene CreateGpuScene(Rectangle plot, Rectangle waterfall, Rectangle surface)
     {
       var tuning = new IcomScopeGpuTuning(ReceiveFrequencyHz, TransmitFrequencyHz,
-        MainDisplayFrequencyOffsetHz, SubDisplayFrequencyOffsetHz, ReceiveMode, TransmitMode,
-        RxPassbandPreferences) { HardwareFilter=hardwareFilter };
+        MainDisplayFrequencyOffsetHz, SubDisplayFrequencyOffsetHz, ReceiveMode, TransmitMode)
+        { Preferences=RxPassbandPreferences, HardwareFilter=hardwareFilter };
       Point? pointer = EffectiveDisplayMode == IcomScopeDisplayMode.Classic && PointerInside && plot.Contains(PointerLocation)
         ? new Point(PointerLocation.X - plot.Left, PointerLocation.Y - plot.Top) : null;
       GetVisibleFractionRange(TuneGestureZoomFactor, TuneGestureZoomCenter, out double start, out double end);

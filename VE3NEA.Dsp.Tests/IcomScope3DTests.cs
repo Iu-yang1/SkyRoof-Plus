@@ -171,7 +171,7 @@ public sealed class IcomScope3DTests
           Samples=new byte[475] });
         var frame=model.Snapshot();
         var scene=new IcomScopeGpuScene(new Rectangle(0,0,1001,100),new Rectangle(0,100,1001,100),
-          new(432080000,0,0,0,null,null,new(2400,1200,500,15000)),
+          new(432080000,0,0,0,null,null),
           new(null,default,0,0,1),new(2,0.5,1,false,frame.ZoomRevision,"Segoe UI",9,FontStyle.Regular))
         {
           DisplayMode=mode,Camera=IcomScope3DCamera.Default with { Azimuth=61,Elevation=37,Zoom=1.4f },

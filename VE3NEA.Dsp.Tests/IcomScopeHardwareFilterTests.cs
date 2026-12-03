@@ -60,7 +60,8 @@ public sealed class IcomScopeHardwareFilterTests
   public void ModeledTwinPbtIntersection(byte mode,int pbt1,int pbt2,int low,int high)
   {
     const long hz=437808350;
-    var filter=new IcomScopeHardwareFilter(0,hz,mode,2,false,2400,pbt1,pbt2,null,DateTime.UnixEpoch);
+    var filter=new IcomScopeHardwareFilter(0,hz,mode,2,false,2400)
+      { Pbt1=pbt1,Pbt2=pbt2,CapturedUtc=DateTime.UnixEpoch };
     Assert.True(filter.TryBand(0,out var band));
     Assert.Equal(hz+low,band.LowerHz);
     Assert.Equal(hz+high,band.UpperHz);

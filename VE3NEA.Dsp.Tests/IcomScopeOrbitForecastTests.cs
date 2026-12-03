@@ -60,7 +60,7 @@ public sealed class IcomScopeOrbitForecastTests
           TimestampUtc=DateTime.UnixEpoch,Samples=new byte[475] });
         var frame=model.Snapshot();
         var scene=new IcomScopeGpuScene(new Rectangle(0,0,1001,100),Rectangle.Empty,
-          new(432080100,432089950,0,0,null,null,new(2400,1200,500,15000)),
+          new(432080100,432089950,0,0,null,null),
           new(null,default,0,0,1),new(1,0.5,1,false,frame.ZoomRevision,"Segoe UI",9,FontStyle.Regular))
         { DisplayMode=IcomScopeDisplayMode.Hybrid, Details=new(100,-50,forecast) };
         var state=IcomScopeGpuPlotState.FromSnapshot(frame,scene);

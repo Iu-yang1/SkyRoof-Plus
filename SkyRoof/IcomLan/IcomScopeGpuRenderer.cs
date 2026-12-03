@@ -93,7 +93,8 @@ namespace SkyRoof
         {
           compositeTarget.Begin(new Size(viewport.Width,viewport.Height));
           DrawPanels(frame,scene,viewport.Height,state,lag);
-          if(has3D) depthTarget!.Present(scene.Surface3D,viewport.Height);
+          if(has3D) (depthTarget ?? throw new InvalidOperationException("Missing 3D depth target"))
+            .Present(scene.Surface3D,viewport.Height);
         }
         finally { compositeTarget.End(); }
         compositeTarget.Present(new Rectangle(0,0,viewport.Width,viewport.Height),viewport.Height);

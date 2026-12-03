@@ -1,9 +1,9 @@
 namespace SkyRoof
 {
   internal sealed record IcomScopeGpuTuning(long ReceiveHz, long TransmitHz,
-    long MainOffset, long SubOffset, Slicer.Mode? ReceiveMode, Slicer.Mode? TransmitMode,
-    IcomScopeRxPassbandPreferences Preferences)
+    long MainOffset, long SubOffset, Slicer.Mode? ReceiveMode, Slicer.Mode? TransmitMode)
   {
+    internal IcomScopeRxPassbandPreferences Preferences { get; init; } = new(2400,1200,500,15000);
     internal IcomScopeHardwareFilter? HardwareFilter { get; init; }
   }
   internal sealed record IcomScopeGpuPointer(Point? Position, IcomScopeGeometry GestureGeometry,
