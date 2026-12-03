@@ -236,6 +236,8 @@ namespace SkyRoof
     private byte RadioCivAddress;
     private string RadioName = string.Empty;
     private readonly IcomRadioProfile ExpectedScopeProfile;
+    private readonly IcomScopeFilterSurvey filterSurvey;
+    internal IcomScopeHardwareFilter? HardwareFilter => filterSurvey.Latest;
     internal bool PreferFastScopeSweep { get; init; }
     private readonly IcomNativeCivSequenceTracker CivRxSequences = new();
     private long LastNativeScopeTicks;
@@ -305,6 +307,7 @@ namespace SkyRoof
 
       RadioAddress = address;
       ExpectedScopeProfile = expectedScopeProfile ?? IcomRadioProfiles.Ic9700;
+      filterSurvey = new(ExpectedScopeProfile);
       ControlPort = Math.Clamp(controlPort, 1, 65535);
       Username = username.Trim();
       Password = password;
@@ -908,6 +911,8 @@ namespace SkyRoof
 
       await PollMetersAsync(civ, now, token);
       await PollModInputAsync(civ, now, token);
+      if (IsPttActive?.Invoke() != true && filterSurvey.Next(RadioCivAddress, now) is byte[] filterQuery)
+        await SendCivDataAsync(civ, filterQuery, token);
       ReportAudioDiagnostics(now);
 
       // Do not invalidate an authenticated audio stream merely because
@@ -1215,6 +1220,7 @@ namespace SkyRoof
           }
         }
       }
+      filterSurvey.Observe(payload, RadioCivAddress, DateTime.UtcNow);
       await ApplyRadioModReadbackAsync(civ, payload, token);
       CivDataReceived?.Invoke(payload);
     }

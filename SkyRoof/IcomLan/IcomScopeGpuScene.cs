@@ -2,7 +2,10 @@ namespace SkyRoof
 {
   internal sealed record IcomScopeGpuTuning(long ReceiveHz, long TransmitHz,
     long MainOffset, long SubOffset, Slicer.Mode? ReceiveMode, Slicer.Mode? TransmitMode,
-    IcomScopeRxPassbandPreferences Preferences);
+    IcomScopeRxPassbandPreferences Preferences)
+  {
+    internal IcomScopeHardwareFilter? HardwareFilter { get; init; }
+  }
   internal sealed record IcomScopeGpuPointer(Point? Position, IcomScopeGeometry GestureGeometry,
     long GestureOffset, double GestureStart, double GestureEnd);
   internal sealed record IcomScopeGpuOptions(double Zoom, double Center, int Smoothing,
@@ -35,6 +38,8 @@ namespace SkyRoof
       long offset = sub ? scene.Tuning.SubOffset : scene.Tuning.MainOffset;
       long tuned = sub ? scene.Tuning.TransmitHz : scene.Tuning.ReceiveHz;
       var mode = sub ? scene.Tuning.TransmitMode : scene.Tuning.ReceiveMode;
+      var hw = scene.Tuning.HardwareFilter is { } h && h.Scope == (sub ? 1 : 0) ? h : null;
+      if (hw != null) tuned=hw.DialHz+offset;
       double zoom = frame.ZoomRevision == scene.Options.ZoomRevision ? scene.Options.Zoom : 1;
       double center = zoom == 1 ? 0.5 : scene.Options.Center;
       double half = 0.5 / Math.Max(1, zoom);
@@ -42,7 +47,10 @@ namespace SkyRoof
       double start = center-half, end = center+half;
       float marker = MarkerFraction(geometry, tuned, offset, start, end);
       var band = (-1f, -1f);
-      if (IcomScopeRxPassbandEstimator.TryEstimate(mode, tuned, scene.Tuning.Preferences, out var passband) &&
+      IcomScopeRxPassband passband;
+      bool available=hw != null ? hw.TryBand(offset,out passband) :
+        IcomScopeRxPassbandEstimator.TryEstimate(mode,tuned,scene.Tuning.Preferences,out passband);
+      if (available &&
           IcomLanSpectrumView.TryGetPassbandPlotBounds(geometry, offset, passband,
             new Rectangle(0, 0, scene.Plot.Width, scene.Plot.Height), zoom, center, out var bounds))
         band = (bounds.Left, bounds.Right);

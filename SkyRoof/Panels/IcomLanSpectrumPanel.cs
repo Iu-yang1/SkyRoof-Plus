@@ -2784,6 +2784,7 @@ namespace SkyRoof
       }
 
       RefreshScopePrediction(link);
+      SpectrumView.SetHardwareFilter(Capture?.HardwareFilter);
       SpectrumView.SetTuningOverlay(
         receiveHz,
         receiveMode,

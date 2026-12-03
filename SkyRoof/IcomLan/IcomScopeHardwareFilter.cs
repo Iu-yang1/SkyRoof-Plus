@@ -1,0 +1,144 @@
+namespace SkyRoof
+{
+  internal sealed record IcomScopeHardwareFilter(byte Scope, long DialHz, byte Mode, byte Fil,
+    bool Data, int WidthHz, int? Pbt1, int? Pbt2, int? Pitch, DateTime CapturedUtc)
+  {
+    internal string ModeName => Mode switch
+    {
+      0 => Data ? "LSB-D" : "LSB", 1 => Data ? "USB-D" : "USB",
+      2 => Data ? "AM-D" : "AM", 3 => "CW", 4 => "RTTY",
+      5 => Data ? "FM-D" : "FM", 7 => "CW-R", 8 => "RTTY-R",
+      0x17 => "DV", 0x22 => "DD", _ => $"MODE {Mode:X2}"
+    };
+    internal bool IsFresh(DateTime now) => now >= CapturedUtc && now-CapturedUtc <= TimeSpan.FromSeconds(4);
+    internal bool TryBand(long offset, out IcomScopeRxPassband band)
+    {
+      band = default;
+      if (WidthHz <= 0 || DialHz <= 0) return false;
+      // Nominal RF edges; PBT position is read but not converted to Hz
+      // without a verified model-specific transfer function.
+      long center = DialHz + offset + (Mode == 0 ? -1500 : Mode == 1 ? 1500 : 0);
+      long low = center - WidthHz/2;
+      band = new(low, low+WidthHz);
+      return low > 0;
+    }
+    internal static int? Bcd(ReadOnlySpan<byte> bytes)
+    {
+      int result=0;
+      foreach(byte b in bytes)
+      {
+        if ((b>>4)>9 || (b&15)>9) return null;
+        result=result*100+(b>>4)*10+(b&15);
+      }
+      return result;
+    }
+    internal static int DecodeWidth(byte mode, byte fil, byte? code)
+    {
+      if (fil is <1 or >3) return 0;
+      // Fixed FM IF settings, not a measured frequency response.
+      if (mode==5) return fil switch {1=>15000,2=>10000,_=>7000};
+      if (code is not byte raw) return 0;
+      int? decoded=Bcd(new byte[]{raw});
+      if (decoded is not int n) return 0;
+      if (mode==2) return n<=49 ? 200*(n+1) : 0;
+      if (mode is not (0 or 1 or 3 or 4 or 7 or 8) || n>(mode is 4 or 8 ? 31:40)) return 0;
+      return n<10 ? 50*(n+1) : 600+100*(n-10);
+    }
+  }
+
+  // Single outstanding read on the existing authenticated LAN owner.
+  // Never select a different VFO or send a filter write. Identity is
+  // checked at both ends of the survey before publishing a snapshot.
+  internal sealed class IcomScopeFilterSurvey(IcomRadioProfile profile)
+  {
+    private static readonly byte[][] Commands =
+    [
+      [0x07,0xD2], [0x04], [0x1A,0x06], [0x1A,0x03],
+      [0x14,0x07], [0x14,0x08], [0x14,0x09], [0x03],
+      [0x04], [0x1A,0x06], [0x07,0xD2]
+    ];
+    private static readonly int[] Sizes=[1,2,2,1,2,2,2,5,2,2,1];
+    private readonly byte[]?[] values=new byte[]?[11];
+    private int step;
+    private DateTime sent,next;
+    private bool pending;
+    private IcomScopeHardwareFilter? latest;
+    internal IcomScopeHardwareFilter? Latest => Volatile.Read(ref latest);
+
+    internal byte[]? Next(byte address,DateTime now)
+    {
+      if(pending)
+      {
+        if(now-sent<TimeSpan.FromMilliseconds(350)) return null;
+        Advance(now);
+      }
+      if(now<next) return null;
+      if(!profile.MayUseMainSubScope && step==0) step=1;
+      byte[] query=new byte[Commands[step].Length+5];
+      query[0]=query[1]=0xFE; query[2]=address; query[3]=0xE0;
+      Commands[step].CopyTo(query,4); query[^1]=0xFD;
+      sent=now; pending=true;
+      return query;
+    }
+
+    internal void Observe(ReadOnlySpan<byte> payload,byte address,DateTime now)
+    {
+      if(!pending || now-sent>=TimeSpan.FromMilliseconds(350)) return;
+      byte[] command=Commands[step];
+      int size=command.Length+Sizes[step]+5;
+      while(payload.Length>=6)
+      {
+        int start=payload.IndexOf((byte)0xFE);
+        if(start<0) return;
+        payload=payload[start..];
+        if(payload.Length<6) return;
+        if(payload[1]!=0xFE) {payload=payload[1..];continue;}
+        int end=payload.IndexOf((byte)0xFD);
+        if(end<0) return;
+        var frame=payload[..(end+1)]; payload=payload[(end+1)..];
+        bool extended=step==7 && profile.Model=="IC-905" && frame.Length==size+1;
+        if((frame.Length!=size && !extended) || frame[2]!=0xE0 || frame[3]!=address ||
+           !frame.Slice(4,command.Length).SequenceEqual(command)) continue;
+        values[step]=frame.Slice(4+command.Length,frame.Length-5-command.Length).ToArray();
+        Advance(now);
+        return;
+      }
+    }
+
+    private void Advance(DateTime now)
+    {
+      pending=false; next=now.AddMilliseconds(80);
+      step++;
+      if(step<Commands.Length && (profile.MayUseMainSubScope || step!=10)) return;
+      Volatile.Write(ref latest,Complete(now));
+      Array.Clear(values); step=0; next=now.AddMilliseconds(400);
+    }
+
+    private IcomScopeHardwareFilter? Complete(DateTime now)
+    {
+      byte scope=0;
+      if(profile.MayUseMainSubScope)
+      {
+        if(values[0] is not {Length:1} a || values[10] is not {Length:1} b ||
+           a[0]>1 || a[0]!=b[0]) return null;
+        scope=a[0];
+      }
+      if(values[1] is not {Length:2} mode || values[8] is not {Length:2} endMode ||
+         !mode.AsSpan().SequenceEqual(endMode) || mode[1] is <1 or >3 ||
+         values[2] is not {Length:2} data || values[9] is not {Length:2} endData ||
+         !data.AsSpan().SequenceEqual(endData) || data[0]>1 ||
+         values[7] is not byte[] freq || !IcomCivFrequencyCodec.TryDecode(freq,out long hz) || hz<=0)
+        return null;
+      byte fil=data[0]==1 ? data[1]:mode[1];
+      if(fil is <1 or >3) return null;
+      int? Level(int index)
+      {
+        int? n=values[index] is byte[] v ? IcomScopeHardwareFilter.Bcd(v):null;
+        return n is >=0 and <=255 ? n:null;
+      }
+      return new(scope,hz,mode[0],fil,data[0]==1,
+        IcomScopeHardwareFilter.DecodeWidth(mode[0],fil,values[3]?[0]),
+        Level(4),Level(5),Level(6),now);
+    }
+  }
+}

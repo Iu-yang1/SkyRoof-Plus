@@ -275,6 +275,15 @@ namespace SkyRoof
       Invalidate();
     }
 
+    private IcomScopeHardwareFilter? hardwareFilter;
+    internal void SetHardwareFilter(IcomScopeHardwareFilter? value)
+    {
+      if (value?.IsFresh(DateTime.UtcNow) != true) value=null;
+      if (hardwareFilter == value) return;
+      hardwareFilter=value;
+      Invalidate();
+    }
+
     internal void SetTuningOverlay(
       long receiveFrequencyHz,
       Slicer.Mode? receiveMode,
@@ -1000,8 +1009,7 @@ namespace SkyRoof
       if (SplitterDragging)
       {
         int headerHeight =
-          Math.Max(24, Font.Height + 8) +
-        (EffectiveDisplayMode == IcomScopeDisplayMode.Classic ? 0 : Font.Height + 4);
+          Math.Max(24, Font.Height + 8) + Font.Height + 4;
         int available =
           Math.Max(
             1,
@@ -1551,7 +1559,6 @@ namespace SkyRoof
         string status = lockedFrequencyHz.HasValue ? SettingsLanguage.Text("锁定", "LOCK") : SettingsLanguage.Text("光标", "CURSOR");
         right = status + " · " + (scope3DReadout.Length != 0 ? scope3DReadout : FormatFrequency(selected));
       }
-      if (EffectiveDisplayMode != IcomScopeDisplayMode.Classic)
       {
         int statusHeight = Font.Height + 4;
         var statusRect = new Rectangle(bounds.Left + 6, bounds.Bottom - statusHeight,
@@ -1565,7 +1572,10 @@ namespace SkyRoof
         long dial = sub ? TransmitFrequencyHz : ReceiveFrequencyHz;
         if (IcomScopeRxPassbandEstimator.TryEstimate(mode, dial, RxPassbandPreferences, out var band))
           filter = $"{mode} · {SettingsLanguage.Text("估算通带", "estimated passband")} {band.WidthHz} Hz";
-        TextRenderer.DrawText(graphics, $"Orekit: {prediction}  |  {filter}", Font, statusRect,
+        if (hardwareFilter is { } hw && hw.Scope == (sub ? 1 : 0))
+          filter = $"CI-V {hw.ModeName} FIL{hw.Fil} · {hw.WidthHz} Hz · PBT {hw.Pbt1?.ToString() ?? "?"}/{hw.Pbt2?.ToString() ?? "?"} · " + SettingsLanguage.Text("标称边缘", "nominal edges");
+        string statusText = EffectiveDisplayMode == IcomScopeDisplayMode.Classic ? filter : $"Orekit: {prediction}  |  {filter}";
+        TextRenderer.DrawText(graphics, statusText, Font, statusRect,
           tuning3DDetails.Forecast != null && !HoldEnabled && !ReviewFrozen ? Color.LightSkyBlue : textColor,
           TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         bounds.Height -= statusHeight;
@@ -1653,7 +1663,9 @@ namespace SkyRoof
           ? TransmitMode
           : ReceiveMode;
 
-      DrawPassband(graphics, plot, geometry, displayOffsetHz, tunedFrequencyHz, tunedMode);
+      var hw = hardwareFilter is { } h && h.Scope == (frame?.Scope ?? 0) ? h : null;
+      if (hw != null) tunedFrequencyHz=hw.DialHz+displayOffsetHz;
+      DrawPassband(graphics, plot, geometry, displayOffsetHz, tunedFrequencyHz, tunedMode, hw);
 
       DrawFrequencyGrid(
         graphics,
@@ -1918,14 +1930,15 @@ namespace SkyRoof
       IcomScopeGeometry geometry,
       long displayOffsetHz,
       long tunedFrequencyHz,
-      Slicer.Mode? tunedMode)
+      Slicer.Mode? tunedMode, IcomScopeHardwareFilter? hw)
     {
       // Scope CI-V 27 00 has no FIL1/FIL2/FIL3, actual IF BW or Twin
       // PBT information. This is an operator-configurable estimate,
       // never the independent SkyRoof SDR Slicer bandwidth.
-      if (!IcomScopeRxPassbandEstimator.TryEstimate(
-            tunedMode, tunedFrequencyHz,
-            RxPassbandPreferences, out IcomScopeRxPassband passband) ||
+      IcomScopeRxPassband passband;
+      bool available = hw != null ? hw.TryBand(displayOffsetHz, out passband) :
+        IcomScopeRxPassbandEstimator.TryEstimate(tunedMode,tunedFrequencyHz,RxPassbandPreferences,out passband);
+      if (!available ||
           !TryGetPassbandPlotBounds(
             geometry, displayOffsetHz, passband, plot,
             HorizontalZoomFactor, HorizontalZoomCenter,
@@ -2299,7 +2312,7 @@ namespace SkyRoof
     {
       var tuning = new IcomScopeGpuTuning(ReceiveFrequencyHz, TransmitFrequencyHz,
         MainDisplayFrequencyOffsetHz, SubDisplayFrequencyOffsetHz, ReceiveMode, TransmitMode,
-        RxPassbandPreferences);
+        RxPassbandPreferences) { HardwareFilter=hardwareFilter };
       Point? pointer = EffectiveDisplayMode == IcomScopeDisplayMode.Classic && PointerInside && plot.Contains(PointerLocation)
         ? new Point(PointerLocation.X - plot.Left, PointerLocation.Y - plot.Top) : null;
       GetVisibleFractionRange(TuneGestureZoomFactor, TuneGestureZoomCenter, out double start, out double end);
