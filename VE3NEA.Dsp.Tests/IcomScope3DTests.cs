@@ -27,12 +27,14 @@ public sealed class IcomScope3DTests
     [InlineData(IcomScopeDisplayMode.Classic, 0)]
     [InlineData(IcomScopeDisplayMode.Surface3D, 120)]
     [InlineData(IcomScopeDisplayMode.Hybrid, 300)]
-    [InlineData(IcomScopeDisplayMode.Triple, 200)]
+    [InlineData(IcomScopeDisplayMode.Triple, 180)]
     public void ModeGeometrySharesHistoryWithoutChangingTheRing(IcomScopeDisplayMode mode, int expectedHeight)
     {
         var rect = IcomScope3DProjection.SurfaceBounds(mode, new Rectangle(0, 20, 800, 120),
           new Rectangle(0, 160, 800, 300));
         Assert.Equal(expectedHeight, rect.Height);
+        if (mode == IcomScopeDisplayMode.Triple)
+            Assert.Equal(160 + IcomScope3DProjection.TripleWaterfallHeight(300), rect.Top);
     }
 
     [Fact]
