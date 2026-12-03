@@ -13,8 +13,8 @@ public sealed class IcomScopeFocusLayoutTests
   public void FoldReclaimsSpaceAndExtendsHistory(int dpi,int rowHeight)
   {
     var layout = IcomScopeFocusLayout.Calculate(rowHeight,dpi,240);
-    Assert.True(layout.CollapsedHeight < layout.ExpandedHeight);
-    Assert.InRange(layout.ExtendedRows, 292, 294);
+    Assert.Equal(0,layout.CollapsedHeight);
+    Assert.InRange(layout.ExtendedRows, 314, 316);
     Assert.Equal(240,layout.NormalRows);
     Assert.Equal(800,IcomScopeFocusLayout.Calculate(rowHeight,dpi,800).ExtendedRows);
   }

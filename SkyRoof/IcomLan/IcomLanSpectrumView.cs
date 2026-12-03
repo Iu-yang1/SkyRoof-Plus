@@ -48,7 +48,7 @@ namespace SkyRoof
     private IcomScopeFrame? LatestFrame;
     private int AverageSweepCount = 1;
     private int SmoothingBins = 1;
-    private int historyRows = 240, retainedHistoryRows = 240, focusGain;
+    private int historyRows = 240, retainedHistoryRows = 240, focusGain, headerActionWidth;
     private IcomScopeGdiHistoryBitmap? gdiHistory;
     private Bitmap? WaterfallBitmap => gdiHistory?.Image;
     private int WaterfallHead = -1;
@@ -140,6 +140,13 @@ namespace SkyRoof
       if (historyRows == clamped && retainedHistoryRows == clamped) return;
       historyRows = retainedHistoryRows = clamped;
       renderWorker.Configure(model => model.SetHistoryRows(clamped));
+    }
+
+    internal void SetHeaderActionWidth(int width)
+    {
+      if (headerActionWidth == width) return;
+      headerActionWidth = width;
+      Invalidate();
     }
 
     internal void SetFocusHistory(IcomScopeFocusLayout layout, bool collapsed)
@@ -1610,23 +1617,24 @@ namespace SkyRoof
         TextFormatFlags.EndEllipsis |
         TextFormatFlags.NoPrefix;
 
+      int textWidth = Math.Max(0, bounds.Width - headerActionWidth);
       var leftRect =
         new Rectangle(
           bounds.Left + 6,
           bounds.Top,
           Math.Max(
             1,
-            bounds.Width / 2 - 8),
+            textWidth / 2 - 8),
           bounds.Height);
 
       var rightRect =
         new Rectangle(
           bounds.Left +
-          bounds.Width / 2,
+          textWidth / 2,
           bounds.Top,
           Math.Max(
             1,
-            bounds.Width / 2 - 6),
+            textWidth - textWidth / 2 - 6),
           bounds.Height);
 
       TextRenderer.DrawText(

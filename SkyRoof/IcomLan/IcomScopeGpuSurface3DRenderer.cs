@@ -65,7 +65,7 @@ namespace SkyRoof
       try
       {
         gl.Uniform4(locations["uRotation"], r.X, r.Y, r.Z, r.W);
-        gl.Uniform4(locations["uCamera"], camera.Zoom, camera.Height, camera.Pan.X, camera.Pan.Y);
+        gl.Uniform4(locations["uCamera"], camera.Zoom, camera.Height, camera.Pan.X, camera.Pan.Y + camera.VerticalOrigin(aspect));
         var (sx,sy) = camera.Scale(aspect);
         gl.Uniform2(locations["uScale"], sx, sy);
         gl.Uniform1(locations["uColumns"], mesh.Columns);

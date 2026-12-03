@@ -13,8 +13,20 @@ namespace SkyRoof
     internal (float X, float Y) Scale(float aspect)
     {
       var r = Rotation;
-      return (1 / Math.Max(1, Math.Abs(r.X) + 0.675f * Math.Abs(r.Y)), Math.Min(0.9f, 0.76f * aspect));
+      float horizontalExtent = Math.Abs(r.X) + 0.675f * Math.Abs(r.Y);
+      float awayExtent = Math.Abs(r.Y) + 0.675f * Math.Abs(r.X);
+      float verticalExtent = 2 * Math.Abs(r.W) * awayExtent + Math.Abs(r.Z) * (Height + 0.004f);
+      // Fit the fixed RF volume, not the instantaneous signal peaks: the
+      // history stays stable between sweeps and weak signals do not pump.
+      float sy = Math.Min(1.76f / Math.Max(0.01f, verticalExtent), Math.Max(0.9f, 0.76f * aspect));
+      return (1 / Math.Max(1, horizontalExtent), sy);
     }
+    internal float VerticalOrigin(float aspect)
+    {
+      var (_,sy) = Scale(aspect);
+      return (0.06f - Rotation.Z * (Height / 2 - 0.302f) * sy) * Zoom;
+    }
+
     internal static IcomScope3DCamera Default => new(0, 34, 0.65f, 1, Vector2.Zero, IcomScopeSurfaceStyle.Solid);
     internal IcomScope3DCamera Normalize() => this with
     {
@@ -42,7 +54,7 @@ namespace SkyRoof
       float across = r.X * x - r.Y * y, away = r.Y * x + r.X * y;
       var (sx, sy) = Scale(aspect);
       return new(across * sx * Zoom + Pan.X,
-        (r.Z * z + r.W * away) * sy * Zoom + Pan.Y,
+        (r.Z * z + r.W * away) * sy * Zoom + Pan.Y + VerticalOrigin(aspect),
         (r.Z * away - r.W * z) * 0.4f);
     }
   }
@@ -121,7 +133,7 @@ namespace SkyRoof
       var r = camera.Rotation;
       var (sx,sy) = camera.Scale(aspect);
       float across = (point.X-camera.Pan.X)/(sx*camera.Zoom);
-      float screenY = (point.Y-camera.Pan.Y)/(sy*camera.Zoom);
+      float screenY = (point.Y-camera.Pan.Y-camera.VerticalOrigin(aspect))/(sy*camera.Zoom);
       Vector2 AtHeight(float z)
       {
         float away = (screenY-r.Z*z)/r.W;

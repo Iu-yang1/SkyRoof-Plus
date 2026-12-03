@@ -388,15 +388,16 @@ namespace SkyRoof
       }
     }
 
-    private void InitializeScopeFoldButton(TableLayoutPanel root, ScopeUiColors colors)
+    private void InitializeScopeFoldButton(ScopeUiColors colors)
     {
       ScopeFoldButton.Name = "ScopeFoldButton";
-      ScopeFoldButton.Dock = DockStyle.Top;
+      ScopeFoldButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+      ScopeFoldButton.TabStop = true;
       ScopeFoldButton.Margin = Padding.Empty;
       ScopeFoldButton.FlatStyle = FlatStyle.Flat;
       ScopeFoldButton.FlatAppearance.BorderColor = colors.Border;
-      ScopeFoldButton.BackColor = colors.Surface;
-      ScopeFoldButton.ForeColor = colors.Text;
+      ScopeFoldButton.BackColor = Color.FromArgb(5, 8, 14);
+      ScopeFoldButton.ForeColor = Color.Gainsboro;
       ScopeFoldButton.Click += (_, _) =>
       {
         var settings = ctx.Settings.IcomLanSpectrum;
@@ -405,7 +406,19 @@ namespace SkyRoof
         if (!settings.ToolbarCollapsed) FitToolbarsToWidth();
         ctx.Settings.SaveToFile();
       };
-      root.Controls.Add(ScopeFoldButton, 1, 0);
+      SpectrumView.Controls.Add(ScopeFoldButton);
+      SpectrumView.Resize += (_, _) => PositionScopeFoldButton();
+      SpectrumView.FontChanged += (_, _) => PositionScopeFoldButton();
+      PositionScopeFoldButton();
+    }
+
+    private void PositionScopeFoldButton()
+    {
+      int width = (int)Math.Ceiling(30d * DeviceDpi / 96);
+      int height = Math.Max(24, SpectrumView.Font.Height + 8);
+      ScopeFoldButton.SetBounds(Math.Max(0, SpectrumView.ClientSize.Width - width), 0, width, height);
+      ScopeFoldButton.BringToFront();
+      SpectrumView.SetHeaderActionWidth(width);
     }
 
     private void ApplyScopeFocusLayout()
@@ -417,9 +430,8 @@ namespace SkyRoof
       try
       {
         toolbar.Visible = !settings.ToolbarCollapsed;
-        root.ColumnStyles[1].Width = layout.ButtonWidth;
         root.RowStyles[0].Height = settings.ToolbarCollapsed ? layout.CollapsedHeight : layout.ExpandedHeight;
-        ScopeFoldButton.Height = layout.CollapsedHeight;
+        PositionScopeFoldButton();
         ScopeFoldButton.Text = settings.ToolbarCollapsed ? "▼" : "▲";
         string label = settings.ToolbarCollapsed
           ? SettingsLanguage.Text("展开频谱控件", "Expand spectrum controls")
@@ -585,14 +597,13 @@ namespace SkyRoof
       var root = new TableLayoutPanel
       {
         Dock = DockStyle.Fill,
-        ColumnCount = 2,
+        ColumnCount = 1,
         RowCount = 4,
         Padding = new Padding(8),
         BackColor = colors.Background,
         ForeColor = colors.Text
       };
       root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-      root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 28));
       root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
       root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
       root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
@@ -1254,7 +1265,7 @@ namespace SkyRoof
       DisplayToolbar.Controls.Add(SettingsBtn);
 
       root.Controls.Add(toolbar, 0, 0);
-      InitializeScopeFoldButton(root, colors);
+      InitializeScopeFoldButton(colors);
       InitializeToolbarLayout();
       root.SizeChanged += (_, _) => FitToolbarsToWidth();
       Shown += (_, _) => FitToolbarsToWidth();
@@ -1331,7 +1342,6 @@ namespace SkyRoof
         };
 
       root.Controls.Add(SpectrumView, 0, 1);
-      root.SetColumnSpan(SpectrumView, 2);
 
       StatusLabel.Dock = DockStyle.Fill;
       StatusLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -1339,7 +1349,6 @@ namespace SkyRoof
       StatusLabel.ForeColor = colors.Muted;
       StatusLabel.Text = UiLocalizationService.Get("Spectrum.StoppedHint");
       root.Controls.Add(StatusLabel, 0, 2);
-      root.SetColumnSpan(StatusLabel, 2);
       StatusLabel.TextChanged += (_, _) => UpdateStatusRow();
       UpdateStatusRow();
 
@@ -1360,7 +1369,6 @@ namespace SkyRoof
       statusBar.Controls.Add(StatsLabel, 0, 0);
       statusBar.Controls.Add(DiagnosticsBtn, 1, 0);
       root.Controls.Add(statusBar, 0, 3);
-      root.SetColumnSpan(statusBar, 2);
       IcomScopeStatusBarLayout.Apply(root.RowStyles[3], statusBar, DeviceDpi);
       DpiChanged += (_, _) =>
         IcomScopeStatusBarLayout.Apply(root.RowStyles[3], statusBar, DeviceDpi);

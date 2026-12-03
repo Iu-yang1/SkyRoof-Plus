@@ -6,6 +6,22 @@ namespace VE3NEA.Dsp.Tests;
 
 public sealed class IcomScope3DTests
 {
+    [Theory]
+    [InlineData(0,34)]
+    [InlineData(0,90)]
+    [InlineData(45,34)]
+    [InlineData(-55,65)]
+    public void WideHistoryViewportFitsStableProjectedVolume(float azimuth,float elevation)
+    {
+      var camera=IcomScope3DCamera.Default with { Azimuth=azimuth, Elevation=elevation };
+      var points=(from x in new[]{0f,1f}
+                  from age in new[]{0f,1f}
+                  from level in new[]{0f,160f}
+                  select camera.Project(x,age,level,3.2f)).ToArray();
+      Assert.All(points,p=>Assert.InRange(p.Y,-0.89f,0.96f));
+      Assert.True(points.Max(p=>p.Y)-points.Min(p=>p.Y)>1.50f);
+    }
+
     [Fact]
     public void InterpolationPreservesSamplesAndRejectsClippedBins()
     {
