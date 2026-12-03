@@ -24,7 +24,7 @@ namespace SkyRoof
       string model=RadioCapabilities?.model ?? "";
       if(model=="IC-705-wireless") model="IC-705";
       if(!IcomRadioProfiles.TryGetByModel(model,out var profile) || profile==null) return;
-      if(urgent && filterSurvey?.Latest is { WidthHz: > 0 }) return;
+      if(urgent && filterSurvey?.Latest?.IsFresh(now)==true) return;
       var survey=filterSurvey;
       if(survey==null) { survey=new(profile); Volatile.Write(ref filterSurvey,survey); }
       if(survey.Next(profile.DefaultCivAddress,now) is not byte[] query) return;

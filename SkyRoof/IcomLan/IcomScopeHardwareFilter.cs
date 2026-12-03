@@ -214,7 +214,6 @@ namespace SkyRoof
       Array.Clear(values); step=0;
       next=now.AddMilliseconds(Latest is {WidthHz:>0}?2000:400);
     }
-    }
 
     private IcomScopeHardwareFilter? Complete(DateTime now)
     {
