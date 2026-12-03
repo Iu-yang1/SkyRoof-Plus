@@ -55,7 +55,7 @@ namespace SkyRoof
       int nativeIntervals=Math.Max(1,(int)Math.Ceiling((range.End-range.Start)*474));
       int screenIntervals=Math.Max(1,rect.Width-1);
       int columns=screenIntervals<nativeIntervals ? screenIntervals+1 :
-        nativeIntervals*Math.Clamp(screenIntervals/nativeIntervals,1,4)+1;
+        nativeIntervals*Math.Clamp((int)Math.Ceiling(screenIntervals/(double)nativeIntervals),1,4)+1;
       float shift = (float)(timeline.LagSeconds(lag) / timeline.Seconds);
       if (history.Head < 0) return new(columns, [], timeline.Seconds, shift);
       int rows = (int)Math.Min(history.Rows.Length,history.SweepNumber);
