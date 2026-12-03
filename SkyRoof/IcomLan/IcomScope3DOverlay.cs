@@ -1,6 +1,9 @@
 namespace SkyRoof
 {
-  internal readonly record struct IcomScope3DTuningDetails(double RitHz,double XitHz,IcomScopeOrbitForecast? Forecast);
+  internal readonly record struct IcomScope3DTuningDetails(double RitHz,double XitHz,IcomScopeOrbitForecast? Forecast)
+  {
+    internal string? PredictionStatus { get; init; }
+  }
   internal readonly record struct IcomScope3DOverlay(float StartX,float StartAge,float EndX,float EndAge,Color Tint,float Height)
   {
     internal float? EndHeight { get; init; }
@@ -60,7 +63,7 @@ namespace SkyRoof
       }
       if(lo>hi) return;
       result.Add(new(Math.Clamp(a.X+dx*lo,0,1),a.Age+(b.Age-a.Age)*lo,
-        Math.Clamp(a.X+dx*hi,0,1),a.Age+(b.Age-a.Age)*hi,color,-0.292f));
+        Math.Clamp(a.X+dx*hi,0,1),a.Age+(b.Age-a.Age)*hi,color,0.05f));
     }
   }
 }
