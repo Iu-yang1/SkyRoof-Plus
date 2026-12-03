@@ -269,6 +269,76 @@ public sealed class IcomScope3DTests
     }
 
     [Fact]
+    public void FrequencyLabelsSuppressNearbyTicksButRetainDistinctTuningRolesAndForecast()
+    {
+        var frame=new IcomScopeFrame { Mode=1,FrequencyAHz=432000000,FrequencyBHz=432100000 };
+        var axis=new IcomScopeFrequencyAxis(frame.Geometry,0,0,1);
+        IcomScope3DOverlay Guide(long hz,Color color,string caption)
+        {
+            float x=axis.Fraction(hz);
+            return new(x,0,x,0,color,-0.295f) { Label=caption };
+        }
+        IcomScope3DOverlay[] guides=[
+            Guide(432050100,Color.Cyan,"RX 432.050100"),
+            Guide(432050100,Color.OrangeRed,"TX 432.050100"),
+            Guide(432050125,Color.MediumSpringGreen,"RIT base 432.050125"),
+            new(0.5f,0,0.6f,-IcomScope3DOverlay.FutureDepth,Color.Cyan,-0.292f)];
+        var entries=IcomScope3DAxisLabels.Entries(new(IcomScope3DCamera.Default,0,guides,axis,0.12f),4);
+        Assert.Contains(entries,x=>x.Text=="RX/TX 432.050100" && x.Priority==100);
+        Assert.Contains(entries,x=>x.Text=="RIT base 432.050125" && x.Priority==100);
+        Assert.Contains(entries,x=>x.Text=="Orekit +10 s" && x.Priority==80);
+        Assert.DoesNotContain(entries,x=>x.Text=="432.050000");
+        Assert.Contains(entries,x=>x.Text=="432.025000" && x.Priority==10);
+        Assert.Equal(7,entries.Length);
+    }
+
+    [Fact]
+    public void FrequencyLabelToleranceScalesWithVisibleTickInterval()
+    {
+        var frame=new IcomScopeFrame { Mode=1,FrequencyAHz=432000000,FrequencyBHz=432100000 };
+        var axis=new IcomScopeFrequencyAxis(frame.Geometry,0,0.5,0.504);
+        float x=axis.Fraction(432050120);
+        IcomScope3DOverlay[] guides=[new(x,0,x,0,Color.Cyan,-0.295f) { Label="RX 432.050120" }];
+        var entries=IcomScope3DAxisLabels.Entries(new(IcomScope3DCamera.Default,0,guides,axis,0.12f),4);
+        Assert.DoesNotContain(entries,e=>e.Text=="432.050100");
+        Assert.Contains(entries,e=>e.Text=="432.050200");
+        Assert.Contains(entries,e=>e.Text=="432.050000");
+    }
+
+    [Fact]
+    public void ProjectedLabelCollisionKeepsHighestPriorityAndOriginalAtlasRow()
+    {
+        IcomScope3DLabel[] entries=[
+            new("tick",Color.White,0.5f,0,0,10),
+            new("RX",Color.Cyan,0.5f,0,0,100),
+            new("forecast",Color.LightSkyBlue,0.51f,0,0,80)];
+        var labels=IcomScope3DAxisLabels.Layout(new Rectangle(0,0,400,200),
+            IcomScope3DCamera.Default,entries,new[]{100,100,100},23,100).ToArray();
+        Assert.Equal(1,Assert.Single(labels).Row);
+    }
+
+    [Theory]
+    [InlineData(96)]
+    [InlineData(144)]
+    public void OutlinedTextRetainsTransparentBackgroundAndContrastingPixels(int dpi)
+    {
+        using var bitmap=new Bitmap(240,48);
+        using var font=new Font("Segoe UI",14f*dpi/96,FontStyle.Regular,GraphicsUnit.Pixel);
+        using(var graphics=Graphics.FromImage(bitmap))
+        {
+            graphics.Clear(Color.Transparent);
+            IcomScope3DAxisLabels.DrawOutlinedText(graphics,"RX 437.791629",font,
+                new Rectangle(Point.Empty,bitmap.Size),Color.White,dpi);
+        }
+        Assert.Equal(0,bitmap.GetPixel(0,0).A);
+        var pixels=Enumerable.Range(0,bitmap.Width*bitmap.Height)
+            .Select(i=>bitmap.GetPixel(i%bitmap.Width,i/bitmap.Width)).ToArray();
+        Assert.Contains(pixels,p=>p.A>200 && p.R>200 && p.G>200 && p.B>200);
+        Assert.Contains(pixels,p=>p.A>100 && p.R<70 && p.G<70 && p.B<70);
+        Assert.Contains(pixels,p=>p.A==0);
+    }
+
+    [Fact]
     public void IcomPaletteHasBlackLowLevelAndRedPeak()
     {
         var palette = IcomLanSpectrumView.BuildPalette(IcomScopeWaterfallPalette.Icom);
