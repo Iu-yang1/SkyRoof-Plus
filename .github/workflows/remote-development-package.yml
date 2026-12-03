@@ -159,20 +159,17 @@ jobs:
         run: ./deploy/remote/windows/Test-RemoteServiceUpgrade.ps1 -PackageRoot artifacts/remote-v1
       - name: Compress after smoke passes
         shell: pwsh
-        run: |
-          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          Compress-Archive -Path artifacts/remote-v1/* -DestinationPath "artifacts/SkyRoof-$version-Station-win-x64.zip" -Force
-          "PACKAGE_VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+        run: Compress-Archive -Path artifacts/remote-v1/* -DestinationPath artifacts/SkyRoof-2.0.1-Station-win-x64.zip -Force
       - name: Verify first installation from final ZIP and state-preserving uninstall
         shell: pwsh
-        run: ./deploy/remote/windows/Test-RemoteStationInstall.ps1 -Archive "artifacts/SkyRoof-$env:PACKAGE_VERSION-Station-win-x64.zip"
+        run: ./deploy/remote/windows/Test-RemoteStationInstall.ps1 -Archive artifacts/SkyRoof-2.0.1-Station-win-x64.zip
       - name: Build and test Windows station installer
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
-          $zip = (Resolve-Path "artifacts/SkyRoof-$env:PACKAGE_VERSION-Station-win-x64.zip").Path
+          $zip = (Resolve-Path artifacts/SkyRoof-2.0.1-Station-win-x64.zip).Path
           $output = (Resolve-Path artifacts).Path
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
           & $iscc "/DPackageZip=$zip" "/DOutputPath=$output" "/DStationAppVersion=$version" deploy/remote/windows/RemoteStation.iss
@@ -187,8 +184,8 @@ jobs:
       - name: Upload development artifact, not a release
         uses: actions/upload-artifact@v4
         with:
-          name: SkyRoof-Station-win-x64
-          path: artifacts/SkyRoof-${{ env.PACKAGE_VERSION }}-Station-win-x64.zip
+          name: SkyRoof-2.0.1-Station-win-x64
+          path: artifacts/SkyRoof-2.0.1-Station-win-x64.zip
           retention-days: 5
 
   integrated-distribution:
@@ -223,14 +220,12 @@ jobs:
             }
           }
           $manifest | ConvertTo-Json -Depth 5 | Set-Content "$root/manifest.json" -Encoding utf8
-          $version = $manifest.version
-          Compress-Archive -Path "$root/*" -DestinationPath "artifacts/SkyRoof-$version-Integrated-win-x64.zip"
-          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive "artifacts/SkyRoof-$version-Integrated-win-x64.zip" -Revision $env:GITHUB_SHA
-          "PACKAGE_VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          Compress-Archive -Path "$root/*" -DestinationPath artifacts/SkyRoof-2.0.1-Integrated-win-x64.zip
+          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive artifacts/SkyRoof-2.0.1-Integrated-win-x64.zip -Revision $env:GITHUB_SHA
       - uses: actions/upload-artifact@v4
         with:
-          name: SkyRoof-Integrated-win-x64
-          path: artifacts/SkyRoof-${{ env.PACKAGE_VERSION }}-Integrated-win-x64.zip
+          name: SkyRoof-2.0.1-Integrated-win-x64
+          path: artifacts/SkyRoof-2.0.1-Integrated-win-x64.zip
           if-no-files-found: error
           retention-days: 5
 
@@ -317,7 +312,7 @@ jobs:
           }
       - uses: actions/download-artifact@v4
         with:
-          name: SkyRoof-Integrated-win-x64
+          name: SkyRoof-2.0.1-Integrated-win-x64
           path: artifacts/release
       - uses: actions/download-artifact@v4
         with:
@@ -329,7 +324,7 @@ jobs:
           path: artifacts/release
       - uses: actions/download-artifact@v4
         with:
-          name: SkyRoof-Station-win-x64
+          name: SkyRoof-2.0.1-Station-win-x64
           path: artifacts/release
       - name: Verify all assets and publish release
         shell: pwsh
