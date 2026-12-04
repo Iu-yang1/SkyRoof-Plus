@@ -115,6 +115,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
         var target = request.Target;
         var processor = new AfcSignalProcessing();
         using var display = new AfcIfDisplayAnalyzer();
+        double predictedIf = double.NaN;
         while (!token.IsCancellationRequested)
         {
             if (stopped.IsCompleted)
@@ -128,6 +129,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
                 target = change;
                 var generation = buffer.Reset();
                 processor = new AfcSignalProcessing();
+                predictedIf = double.NaN;
                 display.Reset();
                 update.Target = new AfcTargetChange { Generation = generation };
                 if (target.HasCenterHz) update.Target.CenterHz = target.CenterHz;
@@ -136,7 +138,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             var profile = AfcTrackingProfile.For(mode, target.SsbPilot, preset);
             if (update.Target is null && buffer.Take(profile, DateTime.UtcNow) is { } frame)
             {
-                var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset, endSample: frame.EndSample);
+                var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset, endSample: frame.EndSample, predictedIfHz: predictedIf);
                 update.Measurement = new AfcMeasurement
                 {
                     SampleUtcMilliseconds = new DateTimeOffset(obs.SampleUtc).ToUnixTimeMilliseconds(), Generation = obs.Generation,
@@ -148,6 +150,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
                 spectrum = EncodeSpectrum(frameDisplay);
             }
             var status = await runner.UpdateAfcAsync(update, token);
+            predictedIf = status.HasPredictedIfHz ? status.PredictedIfHz : double.NaN;
             lock (stateGate)
             {
                 state.Afc = status;

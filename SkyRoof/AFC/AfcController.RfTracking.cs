@@ -8,6 +8,7 @@ namespace SkyRoof.AFC
     private bool rfActive;
     private int rfSign;
     private int rfHits;
+    private double rfEvidence;
     private DateTime rfFirstUtc;
 
     private void ResetRfTracking()
@@ -15,6 +16,7 @@ namespace SkyRoof.AFC
       rfKalman.Reset();
       rfActive = false;
       rfSign = rfHits = 0;
+      rfEvidence = 0;
       rfFirstUtc = default;
       state = state with { Stage = AfcTrackingStage.Acquire,
         ResidualRateHzPerSecond = 0, ResidualSigmaHz = double.NaN };
@@ -53,6 +55,7 @@ namespace SkyRoof.AFC
       {
         rfKalman.Reset();
         rfHits = 0;
+      rfEvidence = 0;
         rfFirstUtc = default;
       }
       if (recovering || waitForManualSign || obs.SampleUtc < recoveryUntilUtc) return;
@@ -66,6 +69,7 @@ namespace SkyRoof.AFC
       {
         rfKalman.Reset();
         rfHits = 0;
+      rfEvidence = 0;
         rfFirstUtc = default;
         previous = null;
       }
@@ -84,7 +88,9 @@ namespace SkyRoof.AFC
       var estimate = rfKalman.Estimate!.Value;
       if (rfHits++ == 0) rfFirstUtc = obs.SampleUtc;
       double uncertainty = Math.Sqrt(estimate.FrequencyVariance);
-      bool coarse = rfHits >= 2 || (obs.Confidence >= .9 && uncertainty <= 5);
+      rfEvidence += fraction;
+      bool coarse = (rfHits >= 2 && rfEvidence >= 1.25 && uncertainty <= (obs.Mode == AfcSignalMode.FM ? 150 : 20)) ||
+        (obs.Confidence >= .9 && uncertainty <= 5);
       bool fine = coarse && rfHits >= 3 && (obs.SampleUtc-rfFirstUtc).TotalSeconds >= .25 &&
         uncertainty <= (obs.Mode == AfcSignalMode.FM ? 30 : 5);
       var stage = fine ? AfcTrackingStage.FineTrack : coarse ? AfcTrackingStage.CoarseLock :
@@ -104,6 +110,18 @@ namespace SkyRoof.AFC
         ErrorHz = error, CorrectionHz = acceptedCorrection, Confidence = obs.Confidence,
         LastObservationUtc = obs.SampleUtc, ResidualRateHzPerSecond = estimate.RateHzPerSecond,
         ResidualSigmaHz = uncertainty, Detail = stage.ToString() };
+    }
+
+    public double PredictIfAt(DateTime utc, double actualCatRfHz, double modelRfHz)
+    {
+      lock (sync)
+      {
+        if (!rfActive || !anchored || rfSign == 0 || !double.IsFinite(actualCatRfHz) ||
+            !double.IsFinite(modelRfHz) || modelRfHz <= 0 || rfKalman.Estimate is not { } last ||
+            (utc-last.Utc).TotalSeconds > RfHorizon || rfKalman.Predict(utc) is not { } forecast)
+          return double.NaN;
+        return anchorIfHz + rfSign * (forecast.FrequencyHz - (actualCatRfHz-modelRfHz));
+      }
     }
 
     private void TickRf(DateTime utc, bool transmitting, bool missing = false)

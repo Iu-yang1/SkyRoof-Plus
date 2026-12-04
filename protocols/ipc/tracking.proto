@@ -535,6 +535,7 @@ message AfcSessionStatus {
   double confidence = 8;
   int32 sign = 9;
   string calibration_state = 10;
+  optional double predicted_if_hz = 11;
 }
 
 service StationAfcCapture {

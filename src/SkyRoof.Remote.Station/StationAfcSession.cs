@@ -18,6 +18,7 @@ internal sealed class StationAfcSession
     private bool ptt, duplex;
     private string rxMode = "";
     private double lastApplied;
+    private double predictedIf = double.NaN;
     private long minimumGeneration = -1, observedGeneration = -1;
     internal bool Expired(DateTime now) => now - lastContact > TimeSpan.FromSeconds(8);
 
@@ -59,6 +60,7 @@ internal sealed class StationAfcSession
             throw new ArgumentException("Stale AFC target generation.");
         minimumGeneration = target.Generation;
         center = target.HasCenterHz ? target.CenterHz : null;
+        predictedIf = double.NaN;
         probe?.Restart(DateTime.UtcNow);
         controller.OnUserTune();
         if (target.HasCenterHz) controller.CenterOn(target.CenterHz);
@@ -116,6 +118,7 @@ internal sealed class StationAfcSession
         var utc = DateTimeOffset.FromUnixTimeMilliseconds(snapshot.CatReadbackUtcMilliseconds).UtcDateTime;
         timeline.RecordReadback(snapshot.ActualRxHz, utc);
         long nominal = snapshot.RxHz - (long)Math.Round(snapshot.AfcCorrectionHz);
+        predictedIf = controller.PredictIfAt(utc, snapshot.ActualRxHz, nominal);
         long applied = snapshot.ActualRxHz - nominal;
         probe?.Readback(duplex, ptt, rxMode, applied, utc);
         if (applied == (long)Math.Round(snapshot.AfcCorrectionHz) || applied == snapshot.AfcHoldCorrectionHz)
@@ -125,10 +128,13 @@ internal sealed class StationAfcSession
     internal AfcSessionStatus Status()
     {
         var current = controller.Snapshot;
-        return new AfcSessionStatus { SessionId = Id, JobId = JobId, State = current.State.ToString(),
+        var status = new AfcSessionStatus { SessionId = Id, JobId = JobId, State = current.State.ToString(),
             Detail = probe is { Verified: false } calibration ? "RX polarity calibration: " + calibration.State : current.Detail,
             CalibrationState = probe?.State ?? "Disabled", ObservedHz = current.ObservedIfOffsetHz,
             CorrectionHz = probe is { Verified: false } ? lastApplied : current.CorrectionHz,
             ErrorHz = current.ErrorHz, Confidence = current.Confidence, Sign = probe?.Sign ?? current.MappingSign };
+        if (double.IsFinite(predictedIf) && current.State is AfcLockState.Locked or AfcLockState.Coasting)
+            status.PredictedIfHz = predictedIf;
+        return status;
     }
 }

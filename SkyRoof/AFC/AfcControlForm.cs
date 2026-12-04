@@ -831,6 +831,12 @@ namespace SkyRoof.AFC
       RefreshEchoPage();
       owner.AfcController.Tick(DateTime.UtcNow, owner.IsAfcTransmitting || CwEchoArmed);
       var watchdog = owner.AfcController.Snapshot;
+      if (active && !CwEchoArmed && currentMode == AfcSignalMode.CW)
+      {
+        DateTime now = DateTime.UtcNow;
+        input.SetTrackingHint(owner.AfcController.PredictIfAt(now, owner.GetAfcReadbackAt(now),
+          owner.RadioLink.CorrectedDownlinkFrequency));
+      }
       if (active && watchdog.State != lastLoggedLockState)
       {
         Serilog.Log.Information(

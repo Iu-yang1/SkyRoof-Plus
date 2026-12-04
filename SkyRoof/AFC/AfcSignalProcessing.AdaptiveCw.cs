@@ -74,7 +74,7 @@ namespace SkyRoof.AFC
         noise[i + 48] = Power(spec, k + delta);
       }
       double ratio = peak / Math.Max(1e-18, Median(noise) / Math.Log(2));
-      if (ratio < 16) return invalid;
+      if (ratio < 14) return invalid;
       for (int b = lo; b <= hi; b++)
         if (Math.Abs(b-k) > 8 && Power(spec,b) > .4 * peak &&
             Power(spec,b) >= Power(spec,b-1) && Power(spec,b) >= Power(spec,b+1))
@@ -95,7 +95,7 @@ namespace SkyRoof.AFC
       double hz = (left+right)/2;
       if (Math.Abs(hz-expectedHz)>55) return invalid;
       double sigma = Math.Max(.25, rate/count/Math.Sqrt(ratio));
-      double confidence = Math.Clamp((10*Math.Log10(ratio)-5)/18,0,1);
+      double confidence = Math.Clamp((10*Math.Log10(ratio)-3)/14,0,1);
       return new(AfcSignalMode.CW, utc, generation, hz, sigma, confidence, confidence>=.6,
         WindowSeconds: count / rate);
     }

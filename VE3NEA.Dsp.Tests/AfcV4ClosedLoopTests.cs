@@ -29,6 +29,8 @@ public sealed class AfcV4ClosedLoopTests
             Assert.InRange(controller.GetRxCorrection(false),299,301);
         }
         Assert.Equal(AfcTrackingStage.FineTrack,controller.Snapshot.Stage);
+        Assert.InRange(controller.PredictIfAt(Epoch.AddSeconds(3),145000450,145000450), sign*300-1,sign*300+1);
+        Assert.InRange(controller.PredictIfAt(Epoch.AddSeconds(3),145000750,145000450),-1,1);
         Assert.InRange(controller.Snapshot.ErrorHz,-1,1);
         controller.Tick(Epoch.AddSeconds(5));
         Assert.Equal(AfcTrackingStage.Coast,controller.Snapshot.Stage);

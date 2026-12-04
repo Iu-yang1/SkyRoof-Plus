@@ -121,6 +121,13 @@ namespace SkyRoof.AFC
     private AfcSignalMode mode;
     private bool pilot, legacyTone;
     private double targetOffset;
+    private double trackingHint = double.NaN;
+    private long trackingHintGeneration = -1;
+
+    public void SetTrackingHint(double hz)
+    {
+      lock (sync) { trackingHint = hz; trackingHintGeneration = generation; }
+    }
 
     public event Action<AfcObservation>? ObservationAvailable;
     public bool IsRunning => input.IsRunning || loopback.IsRunning ||
@@ -277,7 +284,7 @@ namespace SkyRoof.AFC
         AfcSignalMode selected = default;
         AfcAcquisitionPreset preset = AfcAcquisitionPreset.Adaptive;
         bool refPresent = false, preserveLegacy = false;
-        double expected = 0;
+        double expected = 0, predictedIf = double.NaN;
         AfcSignalProcessing analyzer;
         lock (sync)
         {
@@ -340,6 +347,8 @@ namespace SkyRoof.AFC
             refPresent = pilot;
             preserveLegacy = legacyTone;
             expected = targetOffset;
+            if (!preserveLegacy && trackingHintGeneration == generation)
+              predictedIf = trackingHint;
           }
           analyzer = processor;
         }
@@ -376,7 +385,7 @@ namespace SkyRoof.AFC
             double centerLagSeconds = data.Length / 48000.0 / 2.0;
             DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
             AfcObservation obs = analyzer.Analyze(data, selected, analysisUtc,
-              version, expected, refPresent, preset, preserveLegacy, endSample);
+              version, expected, refPresent, preset, preserveLegacy, endSample, predictedIf);
             lock (sync)
             {
               if (disposed || version != generation) return;

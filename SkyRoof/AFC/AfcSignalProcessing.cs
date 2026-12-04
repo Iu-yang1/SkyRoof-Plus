@@ -59,7 +59,7 @@ namespace SkyRoof.AFC
     public AfcObservation Analyze(ReadOnlySpan<float> pcm, AfcSignalMode mode,
       DateTime utc, long generation, double expectedOffsetHz = double.NaN,
       bool ssbPilot = false,
-      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced, bool legacyTone = false, long? endSample = null)
+      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced, bool legacyTone = false, long? endSample = null, double predictedIfHz = double.NaN)
     {
       var profile = AfcTrackingProfile.For(mode, ssbPilot, acquisitionPreset, legacyTone);
       if (pcm.Length < profile.MinimumSamples)
@@ -85,7 +85,8 @@ namespace SkyRoof.AFC
         fmCandidateAcquired = false;
       }
       // Tone defaults to 0 Hz, but unselected FM must remain unrestricted.
-      double search = toneMode && carrierTracked ? carrierSearchHz :
+      double search = adaptiveCw && double.IsFinite(predictedIfHz) ? predictedIfHz :
+        toneMode && carrierTracked ? carrierSearchHz :
         double.IsFinite(expectedOffsetHz) ? expectedOffsetHz : 0;
       AfcObservation result = mode switch
       {

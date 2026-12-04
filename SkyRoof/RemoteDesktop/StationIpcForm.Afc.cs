@@ -171,15 +171,16 @@ internal sealed partial class StationIpcForm
                     update.Target = RebaseAfcInput(input, modeValue);
                     sent = default;
                 }
-                else if (input.Diagnostics.LastObservation is { } obs && obs.SampleUtc > sent)
+                else if (input.Diagnostics.LastObservation is { } obs && (obs.WindowEndUtc == default ? obs.SampleUtc : obs.WindowEndUtc) > sent)
                 {
-                    sent = obs.SampleUtc;
+                    sent = obs.WindowEndUtc == default ? obs.SampleUtc : obs.WindowEndUtc;
                     update.Measurement = new AfcMeasurement { SampleUtcMilliseconds = new DateTimeOffset(obs.SampleUtc).ToUnixTimeMilliseconds(),
                         Generation = obs.Generation, IfOffsetHz = obs.IfOffsetHz, SigmaHz = obs.SigmaHz, Confidence = obs.Confidence,
                         AbsoluteReference = obs.HasAbsoluteReference, Ambiguous = obs.Ambiguous, WindowSeconds = obs.WindowSeconds,
                     WindowEndUtcMilliseconds = obs.WindowEndUtc == default ? 0 : new DateTimeOffset(obs.WindowEndUtc).ToUnixTimeMilliseconds() };
                 }
                 var status = await client.UpdateAfcAsync(update, token);
+                input.SetTrackingHint(status.HasPredictedIfHz ? status.PredictedIfHz : double.NaN);
                 if (IsDisposed) return;
                 AfcIfDisplayFrame? frame;
                 lock (gate) { frame = display; display = null; }
