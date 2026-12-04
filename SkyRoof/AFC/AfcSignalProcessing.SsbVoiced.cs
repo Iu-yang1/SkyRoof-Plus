@@ -50,19 +50,35 @@ namespace SkyRoof.AFC
         else if((fit ?? periodic) is { } vfit)fits.Add(vfit);
       }
       if(fits.Count<2)return null;
-      var anchor=fits.OrderBy(v=>v.Sigma).First();
-      // A modulo-pitch estimate near its wrapping boundary is ambiguous;
-      // require a common intercept from at least two short voiced frames.
-      var cluster=fits.Where(v=>v.Side==anchor.Side&&
-        Math.Abs(v.Offset-anchor.Offset)<=Math.Max(8,2*Math.Sqrt(v.Sigma*v.Sigma+anchor.Sigma*anchor.Sigma)))
-        .ToArray();
-      if(cluster.Length<2)return null;
-      double weight=cluster.Sum(v=>1/(v.Sigma*v.Sigma));
-      double offset=cluster.Sum(v=>v.Offset/(v.Sigma*v.Sigma))/weight;
-      double pitch=cluster.Average(v=>v.Pitch);
-      double scatter=Math.Sqrt(cluster.Average(v=>Math.Pow(v.Offset-offset,2)));
-      double sigma=Math.Max(3,Math.Sqrt(1/weight+scatter*scatter));
-      return sigma<=10&&Math.Abs(offset)<.40*pitch?new(offset,pitch,sigma,anchor.Side):null;
+      return ConsensusVoiced(fits);
+    }
+
+    private static VoicedFit? ConsensusVoiced(List<VoicedFit> fits)
+    {
+      // A single overconfident short frame must not select the modulo-pitch
+      // branch. Evaluate all frame-supported branches before choosing one.
+      var hypotheses=new List<(VoicedFit Fit,int Support)>();
+      foreach(var anchor in fits)
+      {
+        var cluster=fits.Where(v=>v.Side==anchor.Side&&
+          Math.Abs(v.Offset-anchor.Offset)<=Math.Max(8,2*Math.Sqrt(v.Sigma*v.Sigma+anchor.Sigma*anchor.Sigma)))
+          .ToArray();
+        if(cluster.Length<2)continue;
+        double weight=cluster.Sum(v=>1/Math.Max(9,v.Sigma*v.Sigma));
+        double offset=cluster.Sum(v=>v.Offset/Math.Max(9,v.Sigma*v.Sigma))/weight;
+        double pitch=cluster.Average(v=>v.Pitch);
+        double scatter=Math.Sqrt(cluster.Average(v=>Math.Pow(v.Offset-offset,2)));
+        // 3072-sample frames with 2048 hop overlap. Do not credit them
+        // as wholly independent measurements when reporting uncertainty.
+        double sigma=Math.Max(3,Math.Sqrt(1.5/weight+scatter*scatter));
+        if(sigma<=10&&Math.Abs(offset)<.40*pitch)
+          hypotheses.Add((new(offset,pitch,sigma,anchor.Side),cluster.Length));
+      }
+      if(hypotheses.Count==0)return null;
+      var best=hypotheses.OrderByDescending(x=>x.Support).ThenBy(x=>x.Fit.Sigma).First();
+      if(hypotheses.Any(x=>x.Support==best.Support&&
+          (x.Fit.Side!=best.Fit.Side||Math.Abs(x.Fit.Offset-best.Fit.Offset)>10)))return null;
+      return best.Fit;
     }
 
     private static VoicedFit? FitHarmonics(HarmonicLine[] lines,int side)
