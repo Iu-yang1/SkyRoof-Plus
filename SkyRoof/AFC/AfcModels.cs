@@ -21,11 +21,13 @@ namespace SkyRoof
     [Browsable(false)]
     public bool TxAfcEnabled { get; set; }
 
-    [DisplayName("WSJT-X echo UDP port (0 = off)")]
+    [DisplayName("WSJT-X 回波 UDP 端口 (0=关闭)")]
+    [Description("接收 WSJT-X 自身回波相关的 Status 和 Decode 数据报。在 WSJT-X 的 Reporting 设置中将 UDP 服务器设为 127.0.0.1，并使用此端口。0 表示关闭监听。")]
     [DefaultValue(0)]
     public int WsjtxEchoPort { get; set; }
 
-    [DisplayName("WSJT-X RX instance ID (empty = TX instance)")]
+    [DisplayName("WSJT-X 接收实例 ID (空=发射实例)")]
+    [Description("使用独立收发 WSJT-X 实例时填写接收实例的 ID，以关联同一发射时隙的回波。留空时使用发射实例自身的解码事件。")]
     public string WsjtxEchoReceiverId { get; set; } = "";
 
     [DisplayName("AFC 音频输入 (12 kHz IF)")]

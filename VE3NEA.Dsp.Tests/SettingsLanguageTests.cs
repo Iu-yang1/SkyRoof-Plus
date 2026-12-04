@@ -12,6 +12,34 @@ namespace VE3NEA.Dsp.Tests;
 [Collection("BilingualUiAcceptance")]
 public sealed class SettingsLanguageTests
 {
+  [Theory]
+  [InlineData(UiLanguage.SimplifiedChinese, "WSJT-X 回波 UDP 端口 (0=关闭)", "127.0.0.1", "WSJT-X 接收实例 ID (空=发射实例)", "同一发射时隙")]
+  [InlineData(UiLanguage.English, "WSJT-X echo UDP port (0 = off)", "127.0.0.1", "WSJT-X RX instance ID (empty = TX instance)", "transmitted slot")]
+  public void WsjtxEchoSettingsHaveLocalizedLabelsAndHelp(UiLanguage language, string portName,
+    string portHelp, string receiverName, string receiverHelp)
+  {
+    var previous = SettingsLanguage.Current;
+    try
+    {
+      SettingsLanguage.Set(language);
+      var settings = new AfcSettings { WsjtxEchoPort = 2238, WsjtxEchoReceiverId = "RX" };
+      var properties = TypeDescriptor.GetProperties(settings);
+      var port = properties.Find(nameof(settings.WsjtxEchoPort), false);
+      var receiver = properties.Find(nameof(settings.WsjtxEchoReceiverId), false);
+      Assert.NotNull(port);
+      Assert.NotNull(receiver);
+      Assert.True(port.IsBrowsable);
+      Assert.True(receiver.IsBrowsable);
+      Assert.Equal(portName, port.DisplayName);
+      Assert.Contains(portHelp, port.Description);
+      Assert.Equal(receiverName, receiver.DisplayName);
+      Assert.Contains(receiverHelp, receiver.Description);
+      Assert.Equal(2238, settings.WsjtxEchoPort);
+      Assert.Equal("RX", settings.WsjtxEchoReceiverId);
+    }
+    finally { SettingsLanguage.Set(previous); }
+  }
+
   [Fact]
   public void OrekitEphemerisSettingsAreUnifiedLocalizedAndSerializable()
   {
