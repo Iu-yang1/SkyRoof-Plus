@@ -17,6 +17,14 @@ if(args.Length==3&&args[0]=="--ssb-corpus")
     return;
 }
 
+if(args.Length==2&&args[0]=="--modes")
+{
+    string modeReport=ModeMatrix.Run();
+    Console.WriteLine(modeReport);
+    File.WriteAllText(args[1],modeReport);
+    return;
+}
+
 const int trials = 24;
 var results = new List<object>();
 foreach (int cn0 in new[] { 15, 20, 25, 30, 35, 40 })

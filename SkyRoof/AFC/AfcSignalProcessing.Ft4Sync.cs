@@ -31,20 +31,13 @@ namespace SkyRoof.AFC
 
       // Narrow DDC, decimate only valid FIR outputs; no AF Hilbert ambiguity.
       var filter = LowPass(257,450,rate);
-      var shifted = new Complex[bb.Length];
-      Complex phase=Complex.One;
-      Complex step=Complex.FromPolarCoordinates(1,-2*Math.PI*selectedHz/rate);
-      for (int i=0;i<bb.Length;i++) { shifted[i]=bb[i]*phase; phase*=step; }
-      int length=(shifted.Length-filter.Length)/decimation+1;
-      var data=new Complex[length];
-      var energy=new double[length+1];
-      for(int i=0;i<length;i++)
+      var data=FilterChannel(MixChannel(bb,selectedHz,rate),filter,decimation);
+      var energy=new double[data.Length+1];
+      int index=0;
+      foreach(var sample in data)
       {
-        Complex sum=Complex.Zero;
-        int k=i*decimation;
-        foreach(double tap in filter) sum+=shifted[k++]*tap;
-        data[i]=sum;
-        energy[i+1]=energy[i]+sum.Real*sum.Real+sum.Imaginary*sum.Imaginary;
+        energy[index+1]=energy[index]+sample.Real*sample.Real+sample.Imaginary*sample.Imaginary;
+        index++;
       }
       DateTime startUtc=utc.AddSeconds(-bb.Length/(2*rate)+(filter.Length-1)/(2*rate));
       if(lastFt4SyncUtc==default || (endUtc-lastFt4SyncUtc).TotalSeconds>20)

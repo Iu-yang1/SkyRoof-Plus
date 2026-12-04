@@ -59,20 +59,7 @@ namespace SkyRoof.AFC
         return new(AfcSignalMode.FM, utc, generation, center, 9999, 0, false);
       double floor = Math.Max(1e-16, Median(noise.ToArray()) / Math.Log(2));
       double quality = Math.Max(0, signal / signalBins / floor - 1);
-      var shifted = new Complex[bb.Length];
-      Complex phase = Complex.One;
-      Complex step = Complex.FromPolarCoordinates(1, -2 * Math.PI * center / rate);
-      for (int i = 0; i < bb.Length; i++)
-      { shifted[i] = bb[i] * phase; phase *= step; }
-      double[] filter = LowPass(129, bandwidth, rate);
-      var channel = new Complex[shifted.Length - filter.Length + 1];
-      for (int i = 0; i < channel.Length; i++)
-      {
-        Complex sum = Complex.Zero;
-        int k=i;
-        foreach(double tap in filter) sum += shifted[k++] * tap;
-        channel[i] = sum;
-      }
+      var channel = FilterChannel(MixChannel(bb,center,rate),LowPass(129,bandwidth,rate));
       var estimate = EstimateFmSingle(channel, utc, generation, quality);
       return estimate with { IfOffsetHz = estimate.IfOffsetHz + center,
         WindowSeconds = channel.Length / rate };

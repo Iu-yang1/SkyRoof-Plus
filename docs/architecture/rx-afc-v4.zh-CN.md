@@ -136,3 +136,7 @@ Desktop/Station IF 环形缓冲扩展至 7.5 秒，保留 Costas 帧历元、极
 ### 跨端回放及目标身份传播
 
 IPC 追加 FT4 帧 UTC、轴、TargetTrackId，统一 AfcMeasurementCodec；CW GNN ID 与 FT4 同步轨迹 ID 进入 RF 控制核心，切换 ID 重置估计证据而不累计旧轨迹误差。FT4 只有独立同步组一致后才约束后续频率轴，20s 失锁后重新搜索；同源解码结果必须属于当前代际、轨迹及 slot，不把 QSO 内容变化等同于目标变化。新增 Desktop 共享 PCM/控制核心与 Station 实际 PCM adapter、protobuf 序列化、StationAfcSession 逐帧同输入回放（CW 双极性、FM、SSB、FT4）。CI 尚待确认。此为确定性仿真，不是实机或全 UI 回放。
+
+### P1 多模式性能矩阵
+
+新增同生产 C# 源码的 FM/FT4/CW 干扰矩阵：FM 4种6kHz C/N、3种调制频偏、独立邻道；FT4 6种2.5kHz SNR、3种漂移率、邻道及近似高斯连续相位同步组；CW 三档 C/N0、25/50/100Hz 交叉目标、0/+10dB 干扰。每组12种子、双极性、250ms CAT延迟，报告正确观测、粗锁、实际调谐、误锁试验、全锁定 RMSE、重捕获、CAT写入及处理耗时。FT4 波形为协议同步结构近似而非真实 CRC 报文，原生波形另由 Windows 测试验证。未运行前不宣称指标达标。将 FM/FT4 相同的复数混频和 FIR 通道化合并为共享实现，保持数值算法，消除重复循环诊断。
