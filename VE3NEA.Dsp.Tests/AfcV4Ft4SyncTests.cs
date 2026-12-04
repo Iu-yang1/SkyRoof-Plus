@@ -117,6 +117,52 @@ public sealed class AfcV4Ft4SyncTests
         Assert.InRange(second.IfOffsetHz,115,125);
     }
 
+    [Theory]
+    [InlineData(1,true)]
+    [InlineData(-1,true)]
+    [InlineData(1,false)]
+    [InlineData(-1,false)]
+    public void ConfirmedFt4PayloadTracksDesiredLaneNotNeighbor(int axis,bool desired)
+    {
+        var dsp=new AfcSignalProcessing();
+        var utc=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc).AddSeconds(.175);
+        var first=dsp.Analyze(CostasPcm(new[]{0,1,3,2},axis,120),AfcSignalMode.FT4,
+            utc,1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,receiverCoordinateHz:0);
+        Assert.True(first.HasAbsoluteReference);
+        var sync=dsp.Analyze(CostasPcm(new[]{1,0,2,3},axis,120),AfcSignalMode.FT4,
+            utc.AddSeconds(1.584),1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
+            predictedIfHz:120,receiverCoordinateHz:0);
+        Assert.True(sync.HasAbsoluteReference);
+        var pcm=PayloadPcm(axis,desired);
+        var center=sync.Ft4FrameUtc.AddSeconds(40*.048+pcm.Length/96000.0);
+        var payload=dsp.Analyze(pcm,AfcSignalMode.FT4,center,1,120,
+            acquisitionPreset:AfcAcquisitionPreset.Adaptive,predictedIfHz:120,receiverCoordinateHz:0);
+        Assert.Equal(desired,payload.HasAbsoluteReference);
+        if(desired)
+        {
+            Assert.Equal(sync.TargetTrackId,payload.TargetTrackId);
+            Assert.Equal(axis,payload.Ft4Axis);
+            Assert.InRange(payload.IfOffsetHz,127,137);
+            Assert.InRange(payload.WindowSeconds,.38,.50);
+        }
+    }
+
+    private static float[] PayloadPcm(int axis,bool desired)
+    {
+        int[] tones={1,0,3,2,0,3,1,2,0,3,1,2,3,0};
+        const int samplesPerSymbol=2304;
+        var pcm=new float[tones.Length*samplesPerSymbol];
+        double phase=0,interference=0;
+        for(int i=0;i<pcm.Length;i++)
+        {
+            int j=i/samplesPerSymbol;
+            phase+=2*Math.PI*(12132+axis*tones[j]/.048)/48000;
+            interference+=2*Math.PI*(12240+axis*tones[(j+1)%tones.Length]/.048)/48000;
+            pcm[i]=(float)((desired ? .4*Math.Cos(phase):0)+.8*Math.Cos(interference));
+        }
+        return pcm;
+    }
+
     private static float[] CostasPcm(int[] tones,int axis,double hz)
     {
         var pcm=new float[16800];
