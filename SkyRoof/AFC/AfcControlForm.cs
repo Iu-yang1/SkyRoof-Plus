@@ -639,7 +639,7 @@ namespace SkyRoof.AFC
               observation.Generation != input.Generation) return;
           if (ObserveCwEcho(observation)) return;
           var cfg = ctx.Settings.Afc;
-          double readback = owner.GetAfcReadbackAt(observation.SampleUtc);
+          double readback = owner.GetAfcWindowReadback(observation, out double catUncertainty);
           // Resolve the nominal IC-9700 12-kHz IF axis from the current
           // receive mode without injecting a CAT probe or restore sequence.
           // The controller still checks fresh IF, PTT, and closed-loop
@@ -659,7 +659,7 @@ namespace SkyRoof.AFC
               ConfirmedOwnAfcReadback: ownReadback,
               CalibrationInProgress: false,
               NominalSign: nominal, UseRfResidual: true,
-              ModelRfHz: owner.GetAfcModelRfAt(observation.SampleUtc)));
+              ModelRfHz: owner.GetAfcModelRfAt(observation.SampleUtc), CatUncertaintyHz: catUncertainty));
           var tracking = owner.AfcController.Snapshot;
           if (tracking.State != lastLoggedLockState ||
               (observation.SampleUtc - lastLoggedAfcUtc).TotalSeconds >= 1)

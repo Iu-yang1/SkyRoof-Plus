@@ -74,7 +74,8 @@ namespace SkyRoof.AFC
           Math.Max(.05, obs.WindowSeconds > 0 ? obs.WindowSeconds : .8), .02, 1) : 1;
       // CAT quantization, readback and orbit timing dominate sub-Hz DSP
       // uncertainty. This floor is provisional until replay calibration.
-      double sigma = Math.Max(obs.Mode == AfcSignalMode.FM ? 5 : 2, obs.SigmaHz);
+      double sigma = Math.Sqrt(Math.Pow(Math.Max(obs.Mode == AfcSignalMode.FM ? 5 : 2, obs.SigmaHz),2) +
+        context.CatUncertaintyHz * context.CatUncertaintyHz);
       if (!rfKalman.Update(obs.SampleUtc,z,sigma,fraction))
       {
         TickRf(obs.SampleUtc, false, true);
@@ -115,7 +116,9 @@ namespace SkyRoof.AFC
       double dt = lastDecayTickUtc == default ? 0 :
         Math.Clamp((utc-lastDecayTickUtc).TotalSeconds,0,1);
       lastDecayTickUtc = utc;
-      if (!transmitting && age > 30 && lossPolicy == AfcSignalLossPolicy.GentleRelease)
+      if (!transmitting && waitForManualSign)
+        acceptedCorrection = Math.CopySign(Math.Max(0,Math.Abs(acceptedCorrection)-160*dt),acceptedCorrection);
+      else if (!transmitting && age > 30 && lossPolicy == AfcSignalLossPolicy.GentleRelease)
         acceptedCorrection = Math.CopySign(Math.Max(0,Math.Abs(acceptedCorrection)-10*dt),acceptedCorrection);
       state = state with { State = transmitting ? AfcLockState.Hold : lost ? AfcLockState.Lost : AfcLockState.Coasting,
         Stage = lost ? AfcTrackingStage.Reacquire : AfcTrackingStage.Coast,

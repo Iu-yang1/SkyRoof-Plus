@@ -149,6 +149,13 @@ public partial class FrequencyWidget
     }
 
     // Same-epoch nominal RX RF, excluding the volatile AFC correction.
+    internal double GetAfcWindowReadback(AfcObservation obs, out double uncertainty)
+    {
+        if (!AfcCatTimeline.TryWindowReadback(obs.SampleUtc, obs.WindowSeconds, out _, out uncertainty))
+            return double.NaN;
+        return GetAfcReadbackAt(obs.SampleUtc);
+    }
+
     internal double GetAfcModelRfAt(DateTime utc)
     {
         if (RadioLink.IsTerrestrial) return RadioLink.CorrectedDownlinkFrequency;

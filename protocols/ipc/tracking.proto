@@ -512,6 +512,7 @@ message AfcMeasurement {
   bool absolute_reference = 6;
   bool ambiguous = 7;
   double window_seconds = 8;
+  int64 window_end_utc_milliseconds = 9;
 }
 message AfcTargetChange {
   int64 generation = 1;

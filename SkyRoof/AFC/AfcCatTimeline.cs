@@ -67,6 +67,34 @@ namespace SkyRoof.AFC
       }
     }
 
+    // Midpoint CAT coordinate with an uncertainty term for real tuning
+    // transitions and requests not yet confirmed at the sample epoch.
+    // Do not use later readbacks as the historical frequency itself.
+    public bool TryWindowReadback(DateTime centerUtc, double windowSeconds,
+      out long catHz, out double uncertaintyHz)
+    {
+      uncertaintyHz = 0;
+      lock (sync)
+      {
+        if (!TryReadbackAt(centerUtc, out catHz)) return false;
+        double half = Math.Clamp(double.IsFinite(windowSeconds) ? windowSeconds / 2 : 0, 0, 1);
+        DateTime start = centerUtc.AddSeconds(-half), end = centerUtc.AddSeconds(half);
+        if (TryReadbackAt(start, out long first))
+          uncertaintyHz = Math.Abs(first-catHz);
+        DateTime lastRead = default;
+        foreach (var read in readbacks)
+        {
+          if (read.Utc <= centerUtc && read.Utc > lastRead) lastRead = read.Utc;
+          if (read.Utc >= start && read.Utc <= end)
+            uncertaintyHz = Math.Max(uncertaintyHz, Math.Abs(read.CatHz-catHz));
+        }
+        foreach (var request in requests)
+          if (request.Utc >= lastRead && request.Utc <= end)
+            uncertaintyHz = Math.Max(uncertaintyHz, Math.Abs(request.CatHz-catHz));
+        return true;
+      }
+    }
+
     /// <summary>
     /// Match a hardware readback to a request whose time PRECEDES that
     /// readback. Looking up requests against the later IF sample timestamp

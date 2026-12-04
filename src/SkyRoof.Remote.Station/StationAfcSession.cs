@@ -71,11 +71,12 @@ internal sealed class StationAfcSession
         var utc = DateTimeOffset.FromUnixTimeMilliseconds(measurement.SampleUtcMilliseconds).UtcDateTime;
         if (utc > now.AddMilliseconds(250) || utc < now.AddSeconds(-2)) return;
         observedGeneration = measurement.Generation;
-        bool aligned = timeline.TryReadbackAt(utc, out long frequency);
+        bool aligned = timeline.TryWindowReadback(utc, measurement.WindowSeconds, out long frequency, out double catUncertainty);
         bool attributed = timeline.TryAttributedReadbackAt(utc, AfcCatWriteSource.Afc, out _);
         int nominal = rxMode.Length == 0 ? 0 : rxMode.StartsWith("LSB", StringComparison.OrdinalIgnoreCase) ? -1 : 1;
         var observation = new AfcObservation(mode, utc, measurement.Generation, measurement.IfOffsetHz,
-            measurement.SigmaHz, measurement.Confidence, measurement.AbsoluteReference, measurement.Ambiguous, WindowSeconds: measurement.WindowSeconds);
+            measurement.SigmaHz, measurement.Confidence, measurement.AbsoluteReference, measurement.Ambiguous, WindowSeconds: measurement.WindowSeconds, WindowEndUtc: measurement.WindowEndUtcMilliseconds > 0 ?
+                DateTimeOffset.FromUnixTimeMilliseconds(measurement.WindowEndUtcMilliseconds).UtcDateTime : default);
         if (probe is { Verified: false } calibration)
         {
             bool verified = calibration.Observe(observation, aligned && duplex && !ptt);
@@ -85,7 +86,7 @@ internal sealed class StationAfcSession
             else controller.LockHere();
         }
         controller.Observe(observation, new AfcObservationContext(frequency, probe?.Sign ?? config.Sign, config.MaxCorrectionHz,
-            config.FmDeadbandHz, config.ToneDeadbandHz, ptt, aligned, attributed, !aligned || !duplex, nominal, UseRfResidual: true, ModelRfHz: modelRfHz));
+            config.FmDeadbandHz, config.ToneDeadbandHz, ptt, aligned, attributed, !aligned || !duplex, nominal, UseRfResidual: true, ModelRfHz: modelRfHz, CatUncertaintyHz: catUncertainty));
     }
 
     internal void Apply(TrackingSnapshot prediction, DateTime now)

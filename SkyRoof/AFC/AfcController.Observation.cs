@@ -14,7 +14,8 @@ namespace SkyRoof.AFC
           Detail = "AFC disabled" };
         return false;
       }
-      if (obs.Mode != state.Mode || obs.SampleUtc <= lastProcess)
+      DateTime epoch = obs.WindowEndUtc == default ? obs.SampleUtc : obs.WindowEndUtc;
+      if (obs.Mode != state.Mode || epoch <= lastProcess)
         return false;
       if (generation != obs.Generation)
       {
@@ -35,7 +36,7 @@ namespace SkyRoof.AFC
         waitForManualSign = false;
         state = state with { CorrectionHz = 0, State = AfcLockState.Acquiring };
       }
-      lastProcess = obs.SampleUtc;
+      lastProcess = epoch;
       return true;
     }
 

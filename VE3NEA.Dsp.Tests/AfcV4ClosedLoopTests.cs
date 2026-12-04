@@ -1,0 +1,72 @@
+using System;
+using SkyRoof.AFC;
+using Xunit;
+
+namespace VE3NEA.Dsp.Tests;
+
+public sealed class AfcV4ClosedLoopTests
+{
+    private static readonly DateTime Epoch = new(2026,12,4,0,0,0,DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void DelayedCatDoesNotAccumulateSameError(int sign)
+    {
+        var controller = new AfcController();
+        controller.Configure(AfcSignalMode.CW,AfcControlMode.Auto);
+        controller.CenterOn(0);
+        double catBias=0;
+        for(int i=0;i<30;i++)
+        {
+            double model=145000000+15*i;
+            if(i>=8) catBias=controller.GetRxCorrection(false);
+            double ifHz=sign*(300-catBias);
+            var obs=new AfcObservation(AfcSignalMode.CW,Epoch.AddMilliseconds(i*100),1,
+                ifHz,1,.99,true,WindowSeconds:.08);
+            controller.Observe(obs,new AfcObservationContext(model+catBias,sign,2000,20,1,false,
+                UseRfResidual:true,ModelRfHz:model));
+            Assert.InRange(controller.GetRxCorrection(false),299,301);
+        }
+        Assert.Equal(AfcTrackingStage.FineTrack,controller.Snapshot.Stage);
+        Assert.InRange(controller.Snapshot.ErrorHz,-1,1);
+        controller.Tick(Epoch.AddSeconds(5));
+        Assert.Equal(AfcTrackingStage.Coast,controller.Snapshot.Stage);
+        controller.Tick(Epoch.AddSeconds(20));
+        Assert.Equal(AfcTrackingStage.Reacquire,controller.Snapshot.Stage);
+        Assert.InRange(controller.GetRxCorrection(false),299,301);
+        controller.Observe(new(AfcSignalMode.CW,Epoch.AddSeconds(21),1,0,1,.99,true),
+            new AfcObservationContext(145000300,sign,2000,20,1,false,UseRfResidual:true,ModelRfHz:145000000));
+        Assert.Equal(AfcTrackingStage.CoarseLock,controller.Snapshot.Stage);
+    }
+
+    [Fact]
+    public void PendingCatStepRaisesMeasurementUncertainty()
+    {
+        var t=new AfcCatTimeline();
+        t.RecordReadback(145000000,Epoch);
+        t.RecordRequest(145000100,Epoch.AddMilliseconds(30),AfcCatWriteSource.Afc);
+        t.RecordReadback(145000100,Epoch.AddMilliseconds(90));
+        Assert.True(t.TryWindowReadback(Epoch.AddMilliseconds(50),.1,out long hz,out double sigma));
+        Assert.Equal(145000000L,hz);
+        Assert.Equal(100d,sigma);
+        Assert.True(t.TryWindowReadback(Epoch.AddMilliseconds(150),.04,out hz,out sigma));
+        Assert.Equal(145000100L,hz);
+        Assert.Equal(0d,sigma);
+    }
+
+    [Fact]
+    public void InvalidRecentWindowDoesNotBlockOlderButNewValidLongWindow()
+    {
+        var c=new AfcController();
+        c.Configure(AfcSignalMode.CW,AfcControlMode.Auto);
+        c.CenterOn(0);
+        var ctx=new AfcObservationContext(145000000,1,1000,20,1,false,
+            UseRfResidual:true,ModelRfHz:145000000);
+        c.Observe(new(AfcSignalMode.CW,Epoch.AddMilliseconds(190),1,0,9999,0,false,
+            WindowEndUtc:Epoch.AddMilliseconds(210)),ctx);
+        c.Observe(new(AfcSignalMode.CW,Epoch.AddMilliseconds(120),1,50,1,.99,true,
+            WindowSeconds:.3,WindowEndUtc:Epoch.AddMilliseconds(270)),ctx);
+        Assert.InRange(c.GetRxCorrection(false),49,51);
+    }
+}

@@ -99,6 +99,8 @@ namespace SkyRoof.AFC
         AfcSignalMode.SSB => EstimateSsbRelative(bb, utc, generation),
         _ => new(mode, utc, generation, 0, double.PositiveInfinity, 0, false)
       };
+      if (!legacyTone && result.WindowSeconds <= 0 && bb.Length > 0)
+        result = result with { WindowSeconds = bb.Length / (sampleRate / 2.0) };
       if (mode == AfcSignalMode.FM &&
           double.IsFinite(expectedOffsetHz) && !fmCandidateAcquired)
       {

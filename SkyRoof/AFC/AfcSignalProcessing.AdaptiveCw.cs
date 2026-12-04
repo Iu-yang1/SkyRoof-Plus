@@ -26,8 +26,9 @@ namespace SkyRoof.AFC
             candidate.SigmaHz < best.SigmaHz && candidate.Confidence >= best.Confidence - .12))
           best = candidate;
       }
-      if (best.SampleUtc > lastAdaptiveCwUtc) lastAdaptiveCwUtc = best.SampleUtc;
-      return best;
+      if (best.HasAbsoluteReference && best.SampleUtc > lastAdaptiveCwUtc)
+        lastAdaptiveCwUtc = best.SampleUtc;
+      return best with { WindowEndUtc = utc.AddSeconds(bb.Length / (2 * rate)) };
     }
 
     private AfcObservation EstimateCwCandidate(Complex[] bb, int count, DateTime utc,
