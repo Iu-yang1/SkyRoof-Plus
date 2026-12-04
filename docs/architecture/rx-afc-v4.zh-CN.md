@@ -176,3 +176,26 @@ f69ab68 workflow 47316847966：原矩阵 FT4 正确49→64/432、超5Hz误差139
 - 性能矩阵保留原始正确锁定/超差定义，并追加 LockedWindows、WrongLockedWindows、AppliedWithinToleranceWindows、AppliedErrorWindows、AppliedRmseHz；后者涵盖所有评价窗口的实际 CAT 读回，包括捕获、保持和失锁，避免把减少 Locked 占空比误报为实际调谐性能改善。
 
 发布仍为 Draft，未合并、未发布。新 HEAD 编译、生产模拟、语料及 aislop 未获得结果前，不将任何尚未达标指标标记通过。实机验收按既定约定非强制。
+
+
+### 0bd59ee 实测审查及下一轮修正（2026-12-04）
+
+[Windows CI](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47321683274) 2062/2062 通过；12 项工作流 11 项成功（包括集成多进程打包），[aislop](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47321683171) 因新增 TrackBank.Update 长度 104 行未通过（另外三个参数数目告警已有基线）。[生产矩阵](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47321683317)：
+
+| 场景 | 曾正确锁定 | 曾超差 | 实际 CAT 容差内窗口 | 全窗口实际 CAT RMSE |
+|---|---:|---:|---:|---:|
+| FM（288） | 156 | 0 | 10944/10944 | 17.37 Hz |
+| FT4（432） | 149 | 190 | 2330/25056 | 52.49 Hz |
+| CW 同时到达（216） | 167 | 121 | 8092/17280 | 18.42 Hz |
+| CW clean lead-in（216） | 214 | 16 | 10644/17280 | 10.32 Hz |
+
+FT4 3852 个 Locked 窗口中 2710 超 5Hz，不能以捕获覆盖率增加作为通过依据。CW clean lead-in 超差试验 22→16，常规 CW 1296 次超差 2→5；15dB-Hz/25WPM 三个延迟分片 15/16/17 每24次，双尺度非相干后备没有可测量收益。纯噪声同一48种子每分片96秒零虚假锁定与CAT写入。真实语音[结果](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47321683266) 仍为8候选、4接受、2正确、2错误，RMSE39.035Hz。原 FM ±30Hz 初始偏移、5Hz/s 漂移与100Hz容差导致不调谐也满足全部实际窗口容差；不能用100%这一指标证明AFC有效。
+
+本轮修正（代码截至 8d07c1b）：
+- 413aa0a 拆分 CW 轨迹更新中的坐标推进及交叉检测；[该提交 aislop](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47336590903) 与 [06745bf aislop](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47336783623) 已通过，不代表最终提交已通过。
+- db70000 将无收益的双尺度非相干 CW 后备恢复至 7eaf491 的已验证文件版本；保留上一轮已建立轨迹的双轨迹交叉保护。
+- 06745bf/3d60afe：已建立同 slot 时间假设时拒绝来自非对应同步组的 payload Costas 仿形；频率候选先按物理匹配分数保留局部峰值，再应用频率 lane 先验；新增两极性同 slot 仿形拒绝回归。此方案可能在首个时间假设不正确时损失本 slot 捕获，必须实测覆盖率、错误观测与实际 CAT 性能，不预先认定优化有效。
+- 3c412c7：FM 原鉴频/原短窗谱对称性路径保留，失败时使用四个独立 Hann 块组成两个互不重叠的 Welch 二块平均，二块平均噪声中位数转换采用 gamma(2) 的 median/mean 0.839173495；两个独立拟合需一致，仍走原时序弱 FM 门控。
+- fb53079：原统计 Groups 保留，新增 FM ±500Hz 初始残余偏差独立压力矩阵（192次）；加入无AFC名义频率反事实、有效观测超差统计与固定种子FT4逐观测/读回/命令跟踪，区分同步误差与命令陈旧漂移。
+- 63ee34d、220a359、d6bd8c7、37c57e8、8d07c1b：SSB 原生产默认与原实验均保留，离线新增多基频模分支解缠，±150Hz 为实验先验不是无线电硬件限制；不同基频的局部周期观测支持唯一分支时才产生候选，分支竞争时不确认；增加同一说话者划分的并列统计及相对参考语义回归。尚无结果证明实际语料收益，不启用生产。
+- 所有新算法需完成新的全量Windows、生产矩阵、独立语料、打包、aislop验收。新测试或代码已提交并不等于通过。TX AFC V3 不变，PR保持Draft，不合并或发布。
