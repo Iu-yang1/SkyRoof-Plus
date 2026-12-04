@@ -23,7 +23,9 @@ namespace SkyRoof.AFC
     bool Ambiguous = false,
     float[]? SpectrumDb = null,
     double SpectrumMinHz = -6000,
-    double SpectrumStepHz = 12000.0 / 511, double WindowSeconds = 0, DateTime WindowEndUtc = default);
+    double SpectrumStepHz = 12000.0 / 511, double WindowSeconds = 0, DateTime WindowEndUtc = default,
+    bool HasRelativeReference = false, double StatisticalOffsetHz = double.NaN,
+    double StatisticalSigmaHz = double.NaN);
 
   /// <summary>
   /// Immutable time-aligned CAT/control context for one AFC observation.

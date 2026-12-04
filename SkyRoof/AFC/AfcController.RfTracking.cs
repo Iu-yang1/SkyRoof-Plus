@@ -27,6 +27,21 @@ namespace SkyRoof.AFC
     private void ObserveRf(AfcObservation obs, AfcObservationContext context)
     {
       rfActive = true;
+      if (obs.Mode == AfcSignalMode.SSB && !obs.HasAbsoluteReference)
+      {
+        // Relative speech motion and modulo-pitch CFO are diagnostics, not
+        // an absolute RF residual measurement. Preserve existing correction.
+        TickRf(obs.SampleUtc, context.Transmitting, true);
+        if (!context.Transmitting)
+          state = state with { ObservedIfOffsetHz = obs.HasRelativeReference ? obs.IfOffsetHz : 0,
+            Confidence = obs.Confidence, LastObservationUtc = obs.SampleUtc,
+            Detail = obs.HasRelativeReference
+              ? $"SSB relative shift {obs.IfOffsetHz:F1} Hz (assist)"
+              : double.IsFinite(obs.StatisticalOffsetHz)
+                ? $"SSB harmonic hypothesis {obs.StatisticalOffsetHz:F1} Hz (modulo pitch)"
+                : "SSB awaiting reliable speech reference" };
+        return;
+      }
       bool weakFm = weakFmGate.Observe(obs);
       bool valid = obs.HasAbsoluteReference && !obs.Ambiguous &&
         (obs.Confidence >= .6 || weakFm) && double.IsFinite(obs.IfOffsetHz) &&

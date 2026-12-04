@@ -171,16 +171,17 @@ namespace SkyRoof
     internal void ApplyAfcRxCorrection()
     {
       if (CwEchoMeasuring || ctx == null || ctx.Settings.Afc.Enabled != true ||
-          !RadioLink.HasDownlink || IsAfcTransmitting ||
-          ctx.CatControl.Rx == null) return;
+          !RadioLink.HasDownlink || IsAfcTransmitting) return;
       if (AfcController.Snapshot.Control != AfcControlMode.Auto) return;
       double target = RadioLink.CorrectedDownlinkFrequency + AfcRxOffset;
-      if (Math.Abs(target - lastAfcExpectedRf) < 1) return;
-      SendCatRxFrequency(target, afcCalibrationActive
-        ? AfcCatWriteSource.Calibration : AfcCatWriteSource.Afc);
+      // Local SDR uses the latest residual immediately; CAT quantization
+      // and command deduplication are a separate hardware output path.
       if (ctx.Settings.Transverter.SdrOffsetEnabled)
         XverterSetSlicerFrequency();
       else SetSlicerFrequency();
+      if (ctx.CatControl.Rx == null || Math.Abs(target - lastAfcExpectedRf) < 1) return;
+      SendCatRxFrequency(target, afcCalibrationActive
+        ? AfcCatWriteSource.Calibration : AfcCatWriteSource.Afc);
     }
 
     private double AfcRxOffset => (ctx?.Settings.Afc.Enabled == true
@@ -787,6 +788,17 @@ namespace SkyRoof
     public string GetTxCatTransverterOutOfBandMessage() =>
       $"TX CAT transverter offset is enabled, but no CAT transverter band covers the uplink frequency ({RadioLink.CorrectedUplinkFrequency:n0} Hz). No frequency is being sent to the radio.";
 
+    private double AfcSlicerRate()
+    {
+      double rate = RadioLink.IsTerrestrial ? 0 : RadioLink.DownlinkDopplerRate;
+      var snapshot = AfcController.Snapshot;
+      if (ctx.Settings.Afc.Enabled && snapshot.Control == AfcControlMode.Auto &&
+          snapshot.State == AfcLockState.Locked && !IsAfcTransmitting && !CwEchoMeasuring &&
+          double.IsFinite(snapshot.ResidualRateHzPerSecond))
+        rate += snapshot.ResidualRateHzPerSecond;
+      return rate;
+    }
+
     private void SetSlicerFrequency()
     {
       if (ctx.Sdr?.Enabled != true) return;
@@ -813,7 +825,7 @@ namespace SkyRoof
         if (ctx.Slicer?.Enabled == true)
         {
           // terrestrial has no doppler ramp; otherwise extrapolate at the last estimated rate
-          double rate = RadioLink.IsTerrestrial ? 0 : RadioLink.DownlinkDopplerRate;
+          double rate = AfcSlicerRate();
           ctx.Slicer.SetOffset(targetFrequency - ctx.Sdr.Frequency, rate);
         }
     }
@@ -913,7 +925,7 @@ namespace SkyRoof
         if (ctx.Slicer?.Enabled == true)
         {
           // terrestrial has no doppler ramp; otherwise extrapolate at the last estimated rate
-          double rate = RadioLink.IsTerrestrial ? 0 : RadioLink.DownlinkDopplerRate;
+          double rate = AfcSlicerRate();
           ctx.Slicer.SetOffset(ifFrequency - ctx.Sdr.Frequency, rate);
         }
     }

@@ -84,6 +84,8 @@ namespace SkyRoof.AFC
         lastAdaptiveCwUtc = default;
         lastFt4SyncUtc = default;
         toneTracks.Reset();
+        lastSsbSpectrum = null;
+        lastSsbUtc = default;
         fmCandidateAcquired = false;
       }
       // Tone defaults to 0 Hz, but unselected FM must remain unrestricted.
