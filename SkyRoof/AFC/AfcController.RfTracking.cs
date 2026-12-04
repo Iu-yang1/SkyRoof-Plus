@@ -47,6 +47,11 @@ namespace SkyRoof.AFC
           !double.IsFinite(context.ModelRfHz) || context.ModelRfHz <= 0)
       {
         TickRf(obs.SampleUtc, context.Transmitting, true);
+        // Explicit identity ambiguity is not an ordinary key-up gap. Keep
+        // the accepted correction but stop extrapolating the disputed track.
+        if(obs.Ambiguous && !context.Transmitting && state.State==AfcLockState.Locked)
+          state=state with { State=AfcLockState.Coasting, Stage=AfcTrackingStage.Coast,
+            CorrectionHz=acceptedCorrection, Detail="Unresolved target association; correction held" };
         return;
       }
       // A large actual/pending CAT step inside the PCM support produces
