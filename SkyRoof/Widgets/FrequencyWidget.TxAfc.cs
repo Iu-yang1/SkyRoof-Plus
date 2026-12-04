@@ -11,7 +11,7 @@ public partial class FrequencyWidget
     private double pendingResidual;
     private long appliedSlot = -1;
     private bool synchronizingEcho;
-    internal bool CwEchoMeasuring { get; set; }
+    internal bool CwEchoMeasuring;
     internal bool TxEchoAvailable => !RadioLink.IsTerrestrial &&
         RadioLink.TxCust != null && RadioLink.IsTransponder && RadioLink.HasUplink;
     internal bool TxEchoEnabled => ctx?.Settings.Afc.TxAfcEnabled == true;
