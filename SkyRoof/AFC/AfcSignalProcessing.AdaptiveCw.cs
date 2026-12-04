@@ -47,7 +47,7 @@ namespace SkyRoof.AFC
           best.SampleUtc > lastAdaptiveCwUtc)
       {
         lastAdaptiveCwUtc = best.SampleUtc;
-        return best with { SigmaHz=Math.Max(best.SigmaHz,selected.SigmaHz), WindowEndUtc = endUtc };
+        return best with { SigmaHz=Math.Max(best.SigmaHz,selected.SigmaHz), WindowEndUtc = endUtc, TargetTrackId=toneTracks.SelectedId ?? 0 };
       }
       return new(AfcSignalMode.CW, recentCenter, generation, 0, 9999, 0, false,
         Ambiguous: candidates.Count > 1, WindowEndUtc: endUtc);

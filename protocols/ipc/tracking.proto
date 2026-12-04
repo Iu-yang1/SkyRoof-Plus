@@ -518,6 +518,9 @@ message AfcMeasurement {
   int64 relative_reference_utc_milliseconds = 11;
   optional double statistical_offset_hz = 12;
   optional double statistical_sigma_hz = 13;
+  int64 ft4_frame_utc_ms = 14;
+  int32 ft4_axis = 15;
+  int64 target_track_id = 16;
 }
 message AfcTargetChange {
   int64 generation = 1;

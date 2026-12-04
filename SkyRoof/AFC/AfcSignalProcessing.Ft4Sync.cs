@@ -12,7 +12,9 @@ namespace SkyRoof.AFC
     private DateTime lastFt4SyncUtc;
     private DateTime ft4FrameUtc;
     private double ft4LastHz;
-    private int ft4LastGroup = -1;
+    private int ft4LastGroup = -1, ft4TrackedAxis;
+    private long ft4TrackId;
+    private bool ft4AxisConfirmed;
 
     private AfcObservation EstimateFt4Sync(Complex[] bb, DateTime utc,
       long generation, double selectedHz)
@@ -45,6 +47,8 @@ namespace SkyRoof.AFC
         energy[i+1]=energy[i]+sum.Real*sum.Real+sum.Imaginary*sum.Imaginary;
       }
       DateTime startUtc=utc.AddSeconds(-bb.Length/(2*rate)+(filter.Length-1)/(2*rate));
+      if(lastFt4SyncUtc==default || (endUtc-lastFt4SyncUtc).TotalSeconds>20)
+        ft4AxisConfirmed=false;
       var match = FindFt4Group(data,energy,startUtc,narrowRate,symbol);
       if (match is not { } best) return invalid;
       double hz=selectedHz+RefineFt4Group(data,narrowRate,symbol,best);
@@ -61,6 +65,11 @@ namespace SkyRoof.AFC
         confidence=Math.Min(confidence,.85);
       if(confidence>=.6)
       {
+        if(lastFt4SyncUtc==default || (found-lastFt4SyncUtc).TotalSeconds>20 ||
+            (ft4TrackedAxis!=0 && ft4TrackedAxis!=best.Axis))
+        { ft4TrackId++; ft4AxisConfirmed=false; }
+        if(corroborated && ft4TrackedAxis==best.Axis) ft4AxisConfirmed=true;
+        ft4TrackedAxis=best.Axis;
         lastFt4SyncUtc=found;
         ft4FrameUtc=frameUtc;
         ft4LastHz=hz;
@@ -68,7 +77,7 @@ namespace SkyRoof.AFC
       }
       return new(AfcSignalMode.FT4,epoch,generation,hz,Math.Max(1,5*(1-best.Purity)),
         confidence,confidence>=.6,WindowSeconds:4*symbolSeconds,WindowEndUtc:endUtc,
-        Ft4FrameUtc:frameUtc,Ft4Axis:best.Axis);
+        Ft4FrameUtc:frameUtc,Ft4Axis:best.Axis,TargetTrackId:ft4TrackId);
     }
 
     private readonly record struct Ft4Match(int Start,int Group,int Axis,double Hz,double Score,double Purity);
@@ -86,6 +95,7 @@ namespace SkyRoof.AFC
       for(int axis=-1;axis<=1;axis+=2)
       for(int f=-100;f<=100;f+=5)
       {
+        if(ft4AxisConfirmed && axis!=ft4TrackedAxis) continue;
         var prefix=new Complex[4][];
         for(int tone=0;tone<4;tone++)
         {

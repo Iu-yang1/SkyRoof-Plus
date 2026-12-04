@@ -132,3 +132,7 @@ Desktop/Station IF 环形缓冲扩展至 7.5 秒，保留 Costas 帧历元、极
 ### 本轮继续收敛
 
 3931dc9 的 Windows Compile Check 47299856023 实测 2046/2046 通过（包含 FT4 同源身份）；99038b3 的 Compile Check 47300678139 也成功。真实语料归档经镜像验证成功，但 workflow 47301131183 缺 ffmpeg；改为固定版本 SoundFile/libsndfile FLAC 读取与 scipy 有理重采样。Desktop/Station 共享 AfcPcmRing 及 PCM 时间戳归一化，新增前向断流检测；弱 CW 后备积分延长至 1.536s，强信号短窗仍优先，RF 残余率初始标准差由 50 降至 12 Hz/s，需以实际 Monte Carlo 评估。保留原始阈值和正确率定义，不改 TX AFC。最新代码需 CI 验证。
+
+### 跨端回放及目标身份传播
+
+IPC 追加 FT4 帧 UTC、轴、TargetTrackId，统一 AfcMeasurementCodec；CW GNN ID 与 FT4 同步轨迹 ID 进入 RF 控制核心，切换 ID 重置估计证据而不累计旧轨迹误差。FT4 只有独立同步组一致后才约束后续频率轴，20s 失锁后重新搜索；同源解码结果必须属于当前代际、轨迹及 slot，不把 QSO 内容变化等同于目标变化。新增 Desktop 共享 PCM/控制核心与 Station 实际 PCM adapter、protobuf 序列化、StationAfcSession 逐帧同输入回放（CW 双极性、FM、SSB、FT4）。CI 尚待确认。此为确定性仿真，不是实机或全 UI 回放。

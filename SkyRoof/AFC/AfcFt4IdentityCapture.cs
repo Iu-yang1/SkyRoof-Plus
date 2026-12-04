@@ -9,7 +9,7 @@ using VE3NEA;
 namespace SkyRoof.AFC
 {
   public sealed record AfcFt4Identity(long Generation, DateTime SlotUtc,
-    double IfHz, int Axis, string Message);
+    double IfHz, int Axis, string Message, long TrackId=0);
 
   // One independent native decoder module; never serialize TX encoding or
   // the normal FT4 console decoder behind this optional RX AFC evidence.
@@ -35,7 +35,10 @@ namespace SkyRoof.AFC
       {
         ResetGeneration(observation.Generation);
         if (candidate is not { } prior || observation.SampleUtc > prior.SampleUtc)
+        {
+          if(latest is { } old && old.TrackId!=observation.TargetTrackId) latest=null;
           candidate = observation;
+        }
       }
     }
 
@@ -94,7 +97,8 @@ namespace SkyRoof.AFC
       lock(sync)
       {
         decoding=false;
-        if(obs.Generation!=generation)return;
+        if(obs.Generation!=generation || candidate is not { } current ||
+            current.TargetTrackId!=obs.TargetTrackId)return;
         latest=result;
         LastError=error;
       }
@@ -125,6 +129,8 @@ namespace SkyRoof.AFC
     public static AfcFt4Identity? Match(IEnumerable<string> messages,
       AfcObservation obs,DateTime slotUtc)
     {
+      if(obs.Ft4FrameUtc!=default && Math.Abs((obs.Ft4FrameUtc-slotUtc).TotalSeconds)>1.25)
+        return null;
       var matches=new HashSet<string>(StringComparer.Ordinal);
       foreach(var raw in messages)
       {
@@ -136,7 +142,7 @@ namespace SkyRoof.AFC
       }
       // No association when different decoded messages share the lane.
       return matches.Count==1 ? new(obs.Generation,slotUtc,obs.IfOffsetHz,
-        obs.Ft4Axis,matches.Single()) : null;
+        obs.Ft4Axis,matches.Single(),obs.TargetTrackId) : null;
     }
 
     [DllImport("ft4_afc_coder",EntryPoint="decode_ft4",

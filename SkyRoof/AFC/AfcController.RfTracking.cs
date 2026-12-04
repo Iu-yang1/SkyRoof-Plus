@@ -8,6 +8,7 @@ namespace SkyRoof.AFC
     private bool rfActive;
     private int rfSign;
     private int rfHits;
+    private long rfTrackId;
     private double rfEvidence;
     private DateTime rfFirstUtc;
     private double rfMaxCorrection;
@@ -19,6 +20,7 @@ namespace SkyRoof.AFC
       ResetSsbRelative();
       rfActive = false;
       rfSign = rfHits = 0;
+      rfTrackId=0;
       rfEvidence = 0;
       rfFirstUtc = default;
       rfMaxCorrection = rfDeadband = 0;
@@ -77,6 +79,11 @@ namespace SkyRoof.AFC
       }
       if (recovering || waitForManualSign || obs.SampleUtc < recoveryUntilUtc) return;
       rfSign = sign;
+      if(obs.TargetTrackId>0 && rfTrackId>0 && obs.TargetTrackId!=rfTrackId)
+      {
+        rfKalman.Reset();rfHits=0;rfEvidence=0;rfFirstUtc=default;
+      }
+      if(obs.TargetTrackId>0) rfTrackId=obs.TargetTrackId;
       double z = AfcResidualKalman.ResidualHz(context.CatReadbackHz,
         obs.IfOffsetHz, anchorIfHz, sign, context.ModelRfHz);
       UpdateRfEstimate(obs,context,sign,z);
