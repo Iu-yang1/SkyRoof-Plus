@@ -60,6 +60,15 @@ namespace SkyRoof.AFC
         TickRf(obs.SampleUtc, context.Transmitting, true);
         return;
       }
+      // A large actual/pending CAT step inside the PCM support produces
+      // a mixture of RF coordinates, not one stationary tone. A narrowband
+      // observation cannot be made precise by inflating R alone.
+      if (obs.Mode is AfcSignalMode.CW or AfcSignalMode.FT4 &&
+          context.CatUncertaintyHz > Math.Max(8,3*obs.SigmaHz))
+      {
+        TickRf(obs.SampleUtc,false,true);
+        return;
+      }
       UpdatePolarityEvidence(obs, context.ConfiguredSign, true, context.CatReadbackHz);
       int sign = context.ConfiguredSign is 1 or -1 ? context.ConfiguredSign :
         inferredSign is 1 or -1 ? inferredSign : context.NominalSign;
@@ -106,7 +115,7 @@ namespace SkyRoof.AFC
         TickRf(obs.SampleUtc, false, true);
         return;
       }
-      var estimate = rfKalman.Estimate!.Value;
+      if (rfKalman.Estimate is not { } estimate) return;
       if (rfHits++ == 0) rfFirstUtc = obs.SampleUtc;
       double uncertainty = Math.Sqrt(estimate.FrequencyVariance);
       rfEvidence += fraction;

@@ -55,7 +55,7 @@ namespace SkyRoof.AFC
       double r=sigmaHz*sigmaHz/independentFraction;
       if (state is null)
       { state=new(utc,residualHz,0,r,0,2500); return true; }
-      var p=Predict(utc)!.Value;
+      if(Predict(utc) is not { } p) return false;
       double innovation=residualHz-p.FrequencyHz, variance=p.FrequencyVariance+r;
       double nis=innovation*innovation/variance;
       if (nis>gateSquared) return false;

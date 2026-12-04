@@ -31,6 +31,8 @@ namespace SkyRoof.AFC
           best = candidate;
       }
       DateTime endUtc = utc.AddSeconds(bb.Length / (2 * rate));
+      if (!best.HasAbsoluteReference && bb.Length>=8192)
+        best=EstimateKeyedCw(bb,utc,generation,expectedHz,hasRfPrediction?toneTracks.SearchHalfWidth(endUtc):55);
       var candidates = DetectToneTracks(bb, utc, generation, expectedHz);
       if (best.HasAbsoluteReference)
       {
@@ -38,10 +40,14 @@ namespace SkyRoof.AFC
         candidates.Insert(0,best);
       }
       var associated = toneTracks.Update(endUtc, expectedHz, hasRfPrediction, candidates);
-      if (associated is { } selected && selected.SampleUtc > lastAdaptiveCwUtc)
+      // Wide FFT candidates maintain track identity, but only a local
+      // qualified CW measurement may drive the RF control estimator.
+      if (associated is { } selected && best.HasAbsoluteReference &&
+          Math.Abs(selected.IfOffsetHz-best.IfOffsetHz)<=Math.Max(4,3*best.SigmaHz) &&
+          best.SampleUtc > lastAdaptiveCwUtc)
       {
-        lastAdaptiveCwUtc = selected.SampleUtc;
-        return selected with { WindowEndUtc = endUtc };
+        lastAdaptiveCwUtc = best.SampleUtc;
+        return best with { SigmaHz=Math.Max(best.SigmaHz,selected.SigmaHz), WindowEndUtc = endUtc };
       }
       return new(AfcSignalMode.CW, recentCenter, generation, 0, 9999, 0, false,
         Ambiguous: candidates.Count > 1, WindowEndUtc: endUtc);

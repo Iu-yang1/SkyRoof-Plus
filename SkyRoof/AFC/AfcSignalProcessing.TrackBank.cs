@@ -55,7 +55,7 @@ namespace SkyRoof.AFC
       var costs=new double[n,m+n];
       for(int i=0;i<n;i++)
       {
-        var forecast=tracks[i].Filter.Predict(utc)!.Value;
+        var forecast=tracks[i].Filter.Predict(utc) ?? throw new InvalidOperationException("Track epoch must precede association.");
         for(int j=0;j<m;j++)
         {
           double d=candidates[j].IfOffsetHz-forecast.FrequencyHz;

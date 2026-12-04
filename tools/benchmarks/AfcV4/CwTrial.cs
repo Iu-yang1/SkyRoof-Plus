@@ -61,7 +61,7 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
                 CatReadbackIsTimeAligned:aligned,UseRfResidual:true,ModelRfHz:nominal,CatUncertaintyHz:uncertainty));
             controller.Tick(endUtc);
             var snap=controller.Snapshot;
-            double target=Math.Round(nominal+controller.GetRxCorrection(false));
+            double target=Math.Round(nominal+controller.GetRxCorrectionAt(endUtc,timeline.EstimatedLatencySeconds,false));
             if(snap.State==AfcLockState.Locked)
             {
                 double error=target-nominal-truth;

@@ -37,14 +37,14 @@ namespace SkyRoof.AFC
       bool signalPresent=powers.Max()>=12*floor;
       lastSsbSpectrum=signalPresent?profile:null;
       lastSsbGeneration=generation;lastSsbUtc=center;
-      if(!fresh||!signalPresent)return invalid;
+      if(!fresh||!signalPresent||previous==null)return invalid;
       var scores=new double[101];
       for(int shift=-50;shift<=50;shift++)
       {
         double cross=0,a=0,b=0;
         for(int k=60;k<profile.Length-60;k++)
         {
-          double x=previous![k],y=profile[k+shift];
+          double x=previous[k],y=profile[k+shift];
           cross+=x*y;a+=x*x;b+=y*y;
         }
         scores[shift+50]=cross/Math.Sqrt(Math.Max(1e-15,a*b));

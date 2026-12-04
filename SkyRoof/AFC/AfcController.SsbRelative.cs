@@ -56,7 +56,7 @@ namespace SkyRoof.AFC
       {
         ResetSsbRelative();TickRf(obs.SampleUtc,false,true);return;
       }
-      var estimate=rfKalman.Estimate!.Value;
+      if(rfKalman.Estimate is not { } estimate)return;
       ssbHits++;
       double error=estimate.FrequencyHz-coordinate;
       if(ssbHits>=2&&Math.Abs(estimate.FrequencyHz-acceptedCorrection)>=ctx.ToneDeadbandHz)
