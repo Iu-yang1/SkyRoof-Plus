@@ -87,4 +87,23 @@ public sealed class AfcV4FoundationTests
         b.Update(Epoch.AddMilliseconds(100),1,5,.1);
         Assert.True(b.Estimate!.Value.FrequencyVariance>a.Estimate!.Value.FrequencyVariance);
     }
+
+    [Fact]
+    public void DelayedAperturesEstimateFrequencyAtAssociationEpoch()
+    {
+        var k=new AfcResidualKalman(9,15);
+        for(int i=1;i<=80;i++)
+        {
+            double t=i*.05,lag=Math.Min(t,i%3==0?.30:.03);
+            Assert.True(k.Update(Epoch.AddSeconds(t),50+20*(t-lag),1.5,.5,25,
+                measurementLagSeconds:lag));
+            var s=k.Estimate!.Value;
+            Assert.True(s.FrequencyVariance*s.RateVariance>=s.CrossCovariance*s.CrossCovariance-1e-9);
+            if(i>=20)
+            {
+                Assert.InRange(s.FrequencyHz,50+20*t-1,50+20*t+1);
+                Assert.InRange(s.RateHzPerSecond,18,22);
+            }
+        }
+    }
 }
