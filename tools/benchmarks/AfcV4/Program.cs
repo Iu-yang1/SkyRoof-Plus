@@ -3,9 +3,9 @@ using SkyRoof.AFC;
 
 if (args.Length > 0 && args[0] == "--ssb-ml")
 {
-    string report = SsbLearningTrial.Run();
-    Console.WriteLine(report);
-    if (args.Length > 1) File.WriteAllText(args[1], report);
+    string learningReport = SsbLearningTrial.Run();
+    Console.WriteLine(learningReport);
+    if (args.Length > 1) File.WriteAllText(args[1], learningReport);
     return;
 }
 
