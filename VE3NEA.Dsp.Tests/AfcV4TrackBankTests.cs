@@ -30,4 +30,22 @@ public sealed class AfcV4TrackBankTests
         Assert.Equal(id,bank.SelectedId);
         Assert.Equal(-200d,reacquired!.Value.IfOffsetHz);
     }
+
+    [Fact]
+    public void ReceiverMotionDoesNotFollowWrongPredictedTarget()
+    {
+        var bank=new AfcToneTrackBank();
+        for(int i=0;i<8;i++)
+        {
+            var utc=T.AddMilliseconds(i*100);
+            Assert.NotNull(bank.Update(utc,100,true,new[]{Obs(utc,100),Obs(utc,230)},0));
+        }
+        long? id=bank.SelectedId;
+        var next=T.AddSeconds(.8);
+        // The RF predictor is wrong by 130Hz; actual CAT movement is -300Hz.
+        var result=bank.Update(next,-70,true,new[]{Obs(next,-200),Obs(next,-70)},-300);
+        Assert.NotNull(result);
+        Assert.Equal(id,bank.SelectedId);
+        Assert.Equal(-200d,result!.Value.IfOffsetHz);
+    }
 }

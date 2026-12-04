@@ -152,7 +152,7 @@ namespace SkyRoof.AFC
       double wanted=0,total=0,centralEnergy=0;
       Complex coherent=Complex.Zero;
       Complex rotation=Complex.FromPolarCoordinates(1,2*Math.PI*axis*(start%symbol)/(double)symbol);
-      var rotations=new[]{Complex.One,rotation,rotation*rotation,rotation*rotation*rotation};
+      Complex rotation2=rotation*rotation;
       for(int j=0;j<4;j++)
       {
         int lo=start+j*symbol+inset,hi=lo+width;
@@ -166,7 +166,11 @@ namespace SkyRoof.AFC
           Complex v=prefix[tone][hi]-prefix[tone][lo];
           double power=v.Real*v.Real+v.Imaginary*v.Imaginary;
           total+=power;localMax=Math.Max(localMax,power);
-          if(tone==expected){localWanted=power;coherent+=v*rotations[tone];}
+          if(tone==expected)
+          {
+            localWanted=power;
+            coherent+=v*(tone switch {0=>Complex.One,1=>rotation,2=>rotation2,_=>rotation2*rotation});
+          }
         }
         if(localWanted<.80*localMax)return null;
         wanted+=localWanted;
@@ -197,7 +201,8 @@ namespace SkyRoof.AFC
           sum+=acc.Real*acc.Real+acc.Imaginary*acc.Imaginary;
           // Each tone spans an integer number of cycles per symbol.
           // Remove common CFO evolution between symbol starts.
-          coherent+=acc*Complex.FromPolarCoordinates(1,-2*Math.PI*f*j*symbol/narrowRate);
+          coherent+=acc*Complex.FromPolarCoordinates(1,-2*Math.PI*(f*j*symbol/narrowRate+
+            match.Axis*Ft4Costas[match.Group][j]*inset/(double)symbol));
         }
         double cp=(coherent.Real*coherent.Real+coherent.Imaginary*coherent.Imaginary)/4;
         return .65*cp+.35*sum;

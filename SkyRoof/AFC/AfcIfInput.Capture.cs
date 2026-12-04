@@ -19,7 +19,7 @@ namespace SkyRoof.AFC
         AfcSignalMode selected = default;
         AfcAcquisitionPreset preset = AfcAcquisitionPreset.Adaptive;
         bool refPresent = false, preserveLegacy = false;
-        double expected = 0, predictedIf = double.NaN;
+        double expected = 0, predictedIf = double.NaN, coordinate=double.NaN;
         AfcSignalProcessing analyzer;
         lock (sync)
         {
@@ -74,13 +74,13 @@ namespace SkyRoof.AFC
             preserveLegacy = legacyTone;
             expected = targetOffset;
             if (!preserveLegacy && trackingHintGeneration == generation)
-              predictedIf = trackingHint;
+            { predictedIf = trackingHint; coordinate=receiverCoordinate; }
           }
           analyzer = processor;
         }
         if(displayPcm!=null) DispatchDisplay(displayPcm,packetUtc,gen);
         if(pcm!=null) DispatchMeasurement(pcm,packetUtc,new AnalysisRequest(analyzer,selected,gen,
-          expected,refPresent,preset,preserveLegacy,endSample,predictedIf));
+          expected,refPresent,preset,preserveLegacy,endSample,predictedIf,coordinate));
       }
       catch (Exception ex)
       {
@@ -92,7 +92,7 @@ namespace SkyRoof.AFC
 
     private readonly record struct AnalysisRequest(AfcSignalProcessing Analyzer,AfcSignalMode Mode,
       long Generation,double ExpectedHz,bool Pilot,AfcAcquisitionPreset Preset,bool Legacy,
-      long EndSample,double PredictionHz);
+      long EndSample,double PredictionHz,double ReceiverCoordinateHz);
 
     private void DispatchDisplay(float[] displayPcm,DateTime packetUtc,long gen)
     {
@@ -129,7 +129,7 @@ namespace SkyRoof.AFC
             double centerLagSeconds = data.Length / 48000.0 / 2.0;
             DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
             AfcObservation obs = request.Analyzer.Analyze(data, request.Mode, analysisUtc,
-              version, request.ExpectedHz, request.Pilot, request.Preset, request.Legacy, request.EndSample, request.PredictionHz);
+              version, request.ExpectedHz, request.Pilot, request.Preset, request.Legacy, request.EndSample, request.PredictionHz,request.ReceiverCoordinateHz);
             lock (sync)
             {
               if (disposed || version != generation) return;

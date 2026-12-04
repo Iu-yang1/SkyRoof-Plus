@@ -91,7 +91,7 @@ internal static class ModeMatrix
             var hint=ctrl.PredictIfAt(end,actual,nominal);
             long stamp=Stopwatch.GetTimestamp();
             var obs=dsp.Analyze(pcm.AsSpan(endSample-window,window),mode,end.AddSeconds(-window/(2.0*Rate)),1,
-                center,acquisitionPreset:AfcAcquisitionPreset.Adaptive,endSample:endSample,predictedIfHz:hint);
+                center,acquisitionPreset:AfcAcquisitionPreset.Adaptive,endSample:endSample,predictedIfHz:hint,receiverCoordinateHz:sign*(nominal-actual));
             cpu+=Stopwatch.GetElapsedTime(stamp).TotalMilliseconds;measurements++;
             bool aligned=timeline.TryWindowReadback(obs.SampleUtc,obs.WindowSeconds,out long cat,out double uncertainty);
             double sampleTruth=offset+c.Drift*(obs.SampleUtc-Epoch).TotalSeconds;

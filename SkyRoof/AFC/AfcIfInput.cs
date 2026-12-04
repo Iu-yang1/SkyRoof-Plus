@@ -105,12 +105,12 @@ namespace SkyRoof.AFC
     private AfcSignalMode mode;
     private bool pilot, legacyTone;
     private double targetOffset;
-    private double trackingHint = double.NaN;
+    private double trackingHint = double.NaN,receiverCoordinate=double.NaN;
     private long trackingHintGeneration = -1;
 
-    public void SetTrackingHint(double hz)
+    public void SetTrackingHint(double hz,double coordinateHz=double.NaN)
     {
-      lock (sync) { trackingHint = hz; trackingHintGeneration = generation; }
+      lock (sync) { trackingHint = hz; receiverCoordinate=coordinateHz; trackingHintGeneration = generation; }
     }
 
     public event Action<AfcObservation>? ObservationAvailable;

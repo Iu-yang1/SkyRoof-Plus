@@ -10,7 +10,7 @@ namespace SkyRoof.AFC
     private sealed class Track
     {
       internal readonly long Id;
-      internal readonly AfcResidualKalman Filter = new(25);
+      internal readonly AfcResidualKalman Filter = new(9,15);
       internal Track(long id) { Id=id; }
     }
 
@@ -18,6 +18,7 @@ namespace SkyRoof.AFC
     private long nextId;
     private long? selectedId;
     private DateTime lastUtc;
+    private double lastReceiverCoordinate=double.NaN;
     public double SearchHalfWidth(DateTime utc)
     {
       var track=tracks.FirstOrDefault(t=>t.Id==selectedId);
@@ -30,21 +31,30 @@ namespace SkyRoof.AFC
     public void Reset()
     {
       tracks.Clear(); selectedId=null; nextId=0; lastUtc=default;
+      lastReceiverCoordinate=double.NaN;
       
     }
 
     public AfcObservation? Update(DateTime utc, double hint, bool hasPrediction,
-      IReadOnlyList<AfcObservation> observations)
+      IReadOnlyList<AfcObservation> observations,double receiverCoordinateHz=double.NaN)
     {
       if(lastUtc!=default && utc<=lastUtc) return null;
       lastUtc=utc;
-      if(hasPrediction)
+      // Translate IF tracks by actual receiver motion, not their own
+      // filtered target innovation. Otherwise a wrong RF prediction
+      // moves every competing track toward the same wrong association.
+      if(double.IsFinite(receiverCoordinateHz))
       {
-        // The RF prediction includes intrinsic drift. Translate by the
-        // innovation against the selected IF prediction, not raw hint delta,
-        // otherwise drift is counted twice by the IF Kalman.
+        if(double.IsFinite(lastReceiverCoordinate))
+          foreach(var track in tracks)track.Filter.TranslateFrequency(receiverCoordinateHz-lastReceiverCoordinate);
+        lastReceiverCoordinate=receiverCoordinateHz;
+      }
+      else if(hasPrediction)
+      {
+        // Compatibility for offline clients without a receiver coordinate.
         if(tracks.FirstOrDefault(t=>t.Id==selectedId)?.Filter.Predict(utc) is { } predicted)
-          foreach(var track in tracks) track.Filter.TranslateFrequency(hint-predicted.FrequencyHz);
+          foreach(var track in tracks)track.Filter.TranslateFrequency(hint-predicted.FrequencyHz);
+        lastReceiverCoordinate=double.NaN;
       }
       tracks.RemoveAll(t=>t.Filter.Estimate is not { } e || (utc-e.Utc).TotalSeconds>10);
       if(selectedId.HasValue && tracks.All(t=>t.Id!=selectedId)) selectedId=null;
@@ -98,7 +108,14 @@ namespace SkyRoof.AFC
             Math.Abs(matches[near[1].Id].IfOffsetHz-hint)-Math.Abs(matches[near[0].Id].IfOffsetHz-hint)>8))
           selectedId=near[0].Id;
       }
-      return selectedId is long id && matches.TryGetValue(id,out var selected)?selected:null;
+      if(selectedId is not long id || !matches.TryGetValue(id,out var selected))return null;
+      // An unresolved crossing has no unique frequency identity. Keep
+      // both tracks alive, but don't feed their blended carrier to CAT.
+      var own=tracks.First(t=>t.Id==id).Filter.Predict(utc);
+      if(own is { } target && tracks.Any(t=>t.Id!=id &&
+          t.Filter.Predict(utc) is { } other &&
+          Math.Abs(other.FrequencyHz-target.FrequencyHz)<=Math.Max(6,2*selected.SigmaHz)))return null;
+      return selected;
     }
 
     private static double AssociationProbability(double[,] costs,int i,int j,int m,int n)

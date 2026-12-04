@@ -185,11 +185,22 @@ namespace SkyRoof.AFC
       }
     }
 
+    public double ReceiverIfCoordinate(double actualCatRfHz,double modelRfHz,int nominalSign)
+    {
+      lock(sync)
+      {
+        int sign=rfSign is 1 or -1?rfSign:nominalSign;
+        return sign is 1 or -1 && double.IsFinite(actualCatRfHz) && double.IsFinite(modelRfHz)
+          ? sign*(modelRfHz-actualCatRfHz):double.NaN;
+      }
+    }
+
     public double PredictIfAt(DateTime utc, double actualCatRfHz, double modelRfHz)
     {
       lock (sync)
       {
-        if (!rfActive || !anchored || rfSign == 0 || !double.IsFinite(actualCatRfHz) ||
+        if (!rfActive || !anchored || rfSign == 0 ||
+            (rfHits<2 && state.State!=AfcLockState.Locked) || !double.IsFinite(actualCatRfHz) ||
             !double.IsFinite(modelRfHz) || modelRfHz <= 0 || rfKalman.Estimate is not { } last ||
             (utc-last.Utc).TotalSeconds > RfHorizon || rfKalman.Predict(utc) is not { } forecast)
           return double.NaN;

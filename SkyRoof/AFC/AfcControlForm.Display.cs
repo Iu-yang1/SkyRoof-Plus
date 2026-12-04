@@ -59,8 +59,10 @@ namespace SkyRoof.AFC
       if (active && !CwEchoArmed && currentMode is AfcSignalMode.CW or AfcSignalMode.FM or AfcSignalMode.FT4)
       {
         DateTime now = DateTime.UtcNow;
-        input.SetTrackingHint(owner.AfcController.PredictIfAt(now, owner.GetAfcReadbackAt(now),
-          owner.RadioLink.CorrectedDownlinkFrequency));
+        double cat=owner.GetAfcReadbackAt(now),model=owner.RadioLink.CorrectedDownlinkFrequency;
+        int sign=owner.AfcController.Snapshot.MappingSign;
+        input.SetTrackingHint(owner.AfcController.PredictIfAt(now,cat,model),
+          owner.AfcController.ReceiverIfCoordinate(cat,model,sign));
       }
       if (active && watchdog.State != lastLoggedLockState)
       {

@@ -52,7 +52,7 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
             long stamp=Stopwatch.GetTimestamp();
             var obs=dsp.Analyze(pcm.AsSpan(end-count,count),AfcSignalMode.CW,
                 endUtc.AddSeconds(-count/(2.0*Rate)),1,0,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
-                endSample:end,predictedIfHz:hint);
+                endSample:end,predictedIfHz:hint,receiverCoordinateHz:sign*(nominal-actual));
             cpu+=Stopwatch.GetElapsedTime(stamp).TotalMilliseconds;
             bool aligned=timeline.TryWindowReadback(obs.SampleUtc,obs.WindowSeconds,out long rf,out double uncertainty);
             double measured=rf-nominal+sign*obs.IfOffsetHz;

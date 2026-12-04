@@ -115,7 +115,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
         var target = request.Target;
         var processor = new AfcSignalProcessing();
         using var display = new AfcIfDisplayAnalyzer();
-        double predictedIf = double.NaN;
+        double predictedIf = double.NaN, receiverCoordinate=double.NaN;
         var identity = new AfcFt4IdentityCapture();
         while (!token.IsCancellationRequested)
         {
@@ -130,7 +130,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
                 target = change;
                 var generation = buffer.Reset();
                 processor = new AfcSignalProcessing();
-                predictedIf = double.NaN;
+                predictedIf = receiverCoordinate = double.NaN;
                 display.Reset();
                 update.Target = new AfcTargetChange { Generation = generation };
                 if (target.HasCenterHz) update.Target.CenterHz = target.CenterHz;
@@ -139,7 +139,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             var profile = AfcTrackingProfile.For(mode, target.SsbPilot, preset);
             if (update.Target is null && buffer.Take(profile, DateTime.UtcNow) is { } frame)
             {
-                var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset, endSample: frame.EndSample, predictedIfHz: predictedIf);
+                var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset, endSample: frame.EndSample, predictedIfHz: predictedIf,receiverCoordinateHz:receiverCoordinate);
                 if (mode == AfcSignalMode.FT4) identity.Observe(obs);
                 update.Measurement = AfcMeasurementCodec.Encode(obs);
                 var frameDisplay = display.Analyze(frame.Pcm, frame.Utc.AddSeconds(frame.Pcm.Length / 96000.0), frame.Generation);
@@ -149,6 +149,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             var confirmed = mode == AfcSignalMode.FT4 ? identity.Latest(buffer.Generation,DateTime.UtcNow) : null;
             var status = await runner.UpdateAfcAsync(update, token);
             predictedIf = status.HasPredictedIfHz ? status.PredictedIfHz : double.NaN;
+            receiverCoordinate=status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN;
             lock (stateGate)
             {
                 state.Afc = status;
