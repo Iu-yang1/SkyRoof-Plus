@@ -124,6 +124,10 @@ namespace SkyRoof.AFC
               DateTime frame=groupUtc.AddSeconds(-(.048+33*g*symbolSeconds));
               double slotPhase=(frame.Ticks%75_000_000)/10_000_000.0;
               if(slotPhase>1.2 && slotPhase<6.3)continue;
+              // Do not consume another overlapping copy of a group even
+              // while its axis is provisional; only independent groups vote.
+              if(lastFt4SyncUtc!=default && axis==ft4TrackedAxis && g<=ft4LastGroup &&
+                  Math.Abs((frame-ft4FrameUtc).TotalSeconds)<=.12)continue;
               if(ft4AxisConfirmed && lastFt4SyncUtc!=default && ft4LastGroup>=0 &&
                   (groupUtc-lastFt4SyncUtc).TotalSeconds<5 &&
                   (Math.Abs((frame-ft4FrameUtc).TotalSeconds)>.12 || g<=ft4LastGroup))continue;
