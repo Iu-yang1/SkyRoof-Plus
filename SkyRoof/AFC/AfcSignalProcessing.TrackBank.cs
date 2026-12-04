@@ -53,8 +53,10 @@ namespace SkyRoof.AFC
         var forecast=tracks[i].Filter.Predict(utc) ?? throw new InvalidOperationException("Track epoch must precede association.");
         for(int j=0;j<m;j++)
         {
-          double d=candidates[j].IfOffsetHz-forecast.FrequencyHz;
-          double variance=forecast.FrequencyVariance+candidates[j].SigmaHz*candidates[j].SigmaHz;
+          double lag=ObservationLag(utc,candidates[j]);
+          double d=candidates[j].IfOffsetHz-forecast.FrequencyAtLag(lag);
+          double variance=forecast.VarianceAtLag(lag)+candidates[j].SigmaHz*candidates[j].SigmaHz+
+            tracks[i].Filter.ProcessNoise*lag*lag*lag/3;
           double nis=d*d/Math.Max(1,variance);
           costs[i,j]=nis<=16?nis:1e6;
         }
@@ -78,14 +80,15 @@ namespace SkyRoof.AFC
         { SelectedAmbiguous=true; continue; }
         var candidate=candidates[j];
         double sigma=Math.Max(1,candidate.SigmaHz)/Math.Sqrt(Math.Max(.05,probability));
-        if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz,sigma,.5,25))
+        if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz,sigma,.5,25,ObservationLag(utc,candidate)))
           matches[tracks[i].Id]=candidate with { SigmaHz=sigma };
       }
       for(int j=0;j<m&&tracks.Count<16;j++)
       {
         if(consumed[j]) continue;
         var track=new Track(++nextId);
-        if(!track.Filter.Update(utc,candidates[j].IfOffsetHz,Math.Max(1,candidates[j].SigmaHz))) continue;
+        if(!track.Filter.Update(utc,candidates[j].IfOffsetHz,Math.Max(1,candidates[j].SigmaHz),
+            measurementLagSeconds:ObservationLag(utc,candidates[j]))) continue;
         tracks.Add(track);matches[track.Id]=candidates[j];
       }
       if(!selectedId.HasValue)
@@ -107,6 +110,9 @@ namespace SkyRoof.AFC
       { SelectedAmbiguous=true; return null; }
       return selected;
     }
+
+    private static double ObservationLag(DateTime associationUtc,AfcObservation observation)
+      => Math.Max(0,(associationUtc-observation.SampleUtc).TotalSeconds);
 
     private void AdvanceReceiverCoordinate(DateTime utc,double hint,bool hasPrediction,double receiverCoordinateHz)
     {
