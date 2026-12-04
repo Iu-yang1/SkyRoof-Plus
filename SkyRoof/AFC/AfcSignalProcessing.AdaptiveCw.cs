@@ -1,14 +1,17 @@
 using System;
 using System.Numerics;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace SkyRoof.AFC
 {
   public sealed partial class AfcSignalProcessing
   {
     private DateTime lastAdaptiveCwUtc;
+    private readonly AfcToneTrackBank toneTracks = new();
 
     private AfcObservation EstimateAdaptiveCw(Complex[] bb, DateTime utc,
-      long generation, double expectedHz)
+      long generation, double expectedHz, bool hasRfPrediction)
     {
       double rate = sampleRate / 2.0;
       DateTime recentCenter = utc.AddSeconds(Math.Max(0, bb.Length - 1024) / (2 * rate));
@@ -26,9 +29,65 @@ namespace SkyRoof.AFC
             candidate.SigmaHz < best.SigmaHz && candidate.Confidence >= best.Confidence - .12))
           best = candidate;
       }
-      if (best.HasAbsoluteReference && best.SampleUtc > lastAdaptiveCwUtc)
-        lastAdaptiveCwUtc = best.SampleUtc;
-      return best with { WindowEndUtc = utc.AddSeconds(bb.Length / (2 * rate)) };
+      DateTime endUtc = utc.AddSeconds(bb.Length / (2 * rate));
+      var candidates = DetectToneTracks(bb, utc, generation, expectedHz);
+      if (best.HasAbsoluteReference)
+      {
+        candidates.RemoveAll(x => Math.Abs(x.IfOffsetHz-best.IfOffsetHz)<Math.Max(6,3*best.SigmaHz));
+        candidates.Insert(0,best);
+      }
+      var associated = toneTracks.Update(endUtc, expectedHz, hasRfPrediction, candidates);
+      if (associated is { } selected && selected.SampleUtc > lastAdaptiveCwUtc)
+      {
+        lastAdaptiveCwUtc = selected.SampleUtc;
+        return selected with { WindowEndUtc = endUtc };
+      }
+      return new(AfcSignalMode.CW, recentCenter, generation, 0, 9999, 0, false,
+        Ambiguous: candidates.Count > 1, WindowEndUtc: endUtc);
+    }
+
+    private List<AfcObservation> DetectToneTracks(Complex[] bb, DateTime utc,
+      long generation, double hint)
+    {
+      var output = new List<AfcObservation>();
+      int count=bb.Length>=4096?4096:bb.Length>=2048?2048:0;
+      if(count==0) return output;
+      int nfft=count*4;
+      double rate=sampleRate/2.0,bin=rate/nfft;
+      var spec=new Complex[nfft];
+      for(int i=0;i<count;i++)
+        spec[i]=bb[bb.Length-count+i]*(.5-.5*Math.Cos(2*Math.PI*i/(count-1)));
+      Fourier(spec);
+      int lo=(int)Math.Ceiling(Math.Max(-8000,hint-3000)/bin);
+      int hi=(int)Math.Floor(Math.Min(8000,hint+3000)/bin);
+      if(hi<=lo) return output;
+      double[] noise=Enumerable.Range(lo,hi-lo+1).Where(i=>(i-lo)%4==0).Select(i=>Power(spec,i)).ToArray();
+      double floor=Math.Max(1e-18,Median(noise)/Math.Log(2));
+      var peaks=new List<(int Bin,double Power)>();
+      for(int b=lo;b<=hi;b++)
+      {
+        double p=Power(spec,b);
+        if(p>=14*floor && p>=Power(spec,b-1) && p>=Power(spec,b+1)) peaks.Add((b,p));
+      }
+      double maximum=peaks.Count==0?0:peaks.Max(p=>p.Power);
+      DateTime center=utc.AddSeconds((bb.Length-count)/(2*rate));
+      foreach(var peak in peaks.OrderByDescending(p=>p.Power))
+      {
+        if(peak.Power<maximum*.0001) continue;
+        double y0=Math.Log(Math.Max(1e-18,Power(spec,peak.Bin-1)));
+        double y1=Math.Log(Math.Max(1e-18,peak.Power));
+        double y2=Math.Log(Math.Max(1e-18,Power(spec,peak.Bin+1)));
+        double curvature=y0-2*y1+y2;
+        double frac=curvature< -1e-9?Math.Clamp(.5*(y0-y2)/curvature,-.5,.5):0;
+        double hz=(peak.Bin+frac)*bin, ratio=peak.Power/floor;
+        if(output.Any(o=>Math.Abs(o.IfOffsetHz-hz)<2*rate/count)) continue;
+        double confidence=Math.Clamp((10*Math.Log10(ratio)-3)/14,0,1);
+        output.Add(new(AfcSignalMode.CW,center,generation,hz,
+          Math.Max(.5,rate/count/Math.Sqrt(ratio)),confidence,confidence>=.6,
+          WindowSeconds:count/rate));
+        if(output.Count>=16) break;
+      }
+      return output;
     }
 
     private AfcObservation EstimateCwCandidate(Complex[] bb, int count, DateTime utc,

@@ -23,6 +23,11 @@ namespace SkyRoof.AFC
 
     public void Reset() { state = null; q = initialQ; }
 
+    public void TranslateFrequency(double deltaHz)
+    {
+      if (state is { } s && double.IsFinite(deltaHz)) state = s with { FrequencyHz = s.FrequencyHz + deltaHz };
+    }
+
     public static double ResidualHz(double catRfHz, double measuredIfHz,
       double targetIfHz, int sign, double modelRfHz)
     {

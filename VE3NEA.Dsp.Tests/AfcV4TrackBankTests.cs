@@ -1,0 +1,33 @@
+using System;
+using SkyRoof.AFC;
+using Xunit;
+
+namespace VE3NEA.Dsp.Tests;
+
+public sealed class AfcV4TrackBankTests
+{
+    private static readonly DateTime T=new(2026,12,4,0,0,0,DateTimeKind.Utc);
+    private static AfcObservation Obs(DateTime utc,double hz,double quality=.9)=>
+      new(AfcSignalMode.CW,utc,1,hz,1,quality,true);
+
+    [Fact]
+    public void HoldsIdentityAcrossInterferenceAndCatTranslation()
+    {
+        var bank=new AfcToneTrackBank();
+        for(int i=0;i<8;i++)
+        {
+            var utc=T.AddMilliseconds(i*100);
+            var selected=bank.Update(utc,100,true,new[]{Obs(utc,100,.8),Obs(utc,230,.99)});
+            Assert.NotNull(selected);
+            Assert.Equal(100d,selected!.Value.IfOffsetHz);
+        }
+        long? id=bank.SelectedId;
+        var next=T.AddSeconds(.8);
+        Assert.Null(bank.Update(next,100,true,new[]{Obs(next,230,.99)}));
+        next=T.AddSeconds(.9);
+        var reacquired=bank.Update(next,-200,true,new[]{Obs(next,-200,.8),Obs(next,-70,.99)});
+        Assert.NotNull(reacquired);
+        Assert.Equal(id,bank.SelectedId);
+        Assert.Equal(-200d,reacquired!.Value.IfOffsetHz);
+    }
+}

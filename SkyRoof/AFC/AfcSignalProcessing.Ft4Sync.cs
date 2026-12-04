@@ -128,7 +128,8 @@ namespace SkyRoof.AFC
       double confidence=Math.Clamp(.55+bestScore*.7,0,.98);
       // One high-quality group can seed the filter; weak groups need
       // corroboration from a distinct later group, not overlapping repeats.
-      if(!corroborated) confidence=Math.Min(confidence,.85);
+      if(!corroborated && !(bestPurity>=.88 && bestScore>=.45))
+        confidence=Math.Min(confidence,.85);
       lastFt4SyncUtc=found;
       ft4FrameUtc=frameUtc;
       ft4LastHz=hz;

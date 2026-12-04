@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace SkyRoof.AFC
+{
+  // Each candidate has an independent frequency/rate covariance and ID.
+  public sealed class AfcToneTrackBank
+  {
+    private sealed class Track
+    {
+      internal readonly long Id;
+      internal readonly AfcResidualKalman Filter = new(25);
+      internal Track(long id) { Id=id; }
+    }
+
+    private readonly List<Track> tracks = new();
+    private long nextId;
+    private long? selectedId;
+    private DateTime lastUtc;
+    private bool hadPrediction;
+    private double previousHint;
+    public long? SelectedId => selectedId;
+    public int Count => tracks.Count;
+
+    public void Reset()
+    {
+      tracks.Clear(); selectedId=null; nextId=0; lastUtc=default;
+      hadPrediction=false; previousHint=0;
+    }
+
+    public AfcObservation? Update(DateTime utc, double hint, bool hasPrediction,
+      IReadOnlyList<AfcObservation> observations)
+    {
+      if(lastUtc!=default && utc<=lastUtc) return null;
+      lastUtc=utc;
+      if(hasPrediction)
+      {
+        double delta=hadPrediction?hint-previousHint:0;
+        if(!hadPrediction && tracks.FirstOrDefault(t=>t.Id==selectedId) is { } active &&
+            active.Filter.Predict(utc) is { } predicted)
+          delta=hint-predicted.FrequencyHz;
+        foreach(var track in tracks) track.Filter.TranslateFrequency(delta);
+      }
+      previousHint=hint; hadPrediction=hasPrediction;
+      tracks.RemoveAll(t=>t.Filter.Estimate is not { } e || (utc-e.Utc).TotalSeconds>10);
+      if(selectedId.HasValue && tracks.All(t=>t.Id!=selectedId)) selectedId=null;
+      var candidates=observations.Where(o=>o.HasAbsoluteReference&&!o.Ambiguous&&
+        double.IsFinite(o.IfOffsetHz)&&double.IsFinite(o.SigmaHz)&&o.SigmaHz>0)
+        .Take(16).ToArray();
+      int n=tracks.Count,m=candidates.Length;
+      var costs=new double[n,m+n];
+      for(int i=0;i<n;i++)
+      {
+        var forecast=tracks[i].Filter.Predict(utc)!.Value;
+        for(int j=0;j<m;j++)
+        {
+          double d=candidates[j].IfOffsetHz-forecast.FrequencyHz;
+          double variance=forecast.FrequencyVariance+candidates[j].SigmaHz*candidates[j].SigmaHz;
+          double nis=d*d/Math.Max(1,variance);
+          costs[i,j]=nis<=16?nis:1e6;
+        }
+        for(int j=m;j<m+n;j++) costs[i,j]=16;
+      }
+      int[] assignment=Assign(costs);
+      var consumed=new bool[m];
+      var matches=new Dictionary<long,AfcObservation>();
+      for(int i=0;i<n;i++)
+      {
+        int j=assignment[i];
+        if(j<0||j>=m||costs[i,j]>=16) continue;
+        consumed[j]=true;
+        bool ambiguous=false;
+        if(tracks[i].Id==selectedId)
+        {
+          for(int k=0;k<n;k++)
+            if(k!=i && costs[k,j]<16 && Math.Abs(costs[k,j]-costs[i,j])<2) ambiguous=true;
+          for(int k=0;k<m;k++)
+            if(k!=j && costs[i,k]<16 && Math.Abs(costs[i,k]-costs[i,j])<2) ambiguous=true;
+        }
+        if(ambiguous) continue;
+        var candidate=candidates[j];
+        if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz,Math.Max(1,candidate.SigmaHz),.5,25))
+          matches[tracks[i].Id]=candidate;
+      }
+      for(int j=0;j<m&&tracks.Count<16;j++)
+      {
+        if(consumed[j]) continue;
+        var track=new Track(++nextId);
+        if(!track.Filter.Update(utc,candidates[j].IfOffsetHz,Math.Max(1,candidates[j].SigmaHz))) continue;
+        tracks.Add(track);matches[track.Id]=candidates[j];
+      }
+      if(!selectedId.HasValue)
+      {
+        var near=tracks.Where(t=>matches.TryGetValue(t.Id,out var v)&&Math.Abs(v.IfOffsetHz-hint)<=55)
+          .OrderBy(t=>Math.Abs(matches[t.Id].IfOffsetHz-hint)).ToArray();
+        if(near.Length>0 && (near.Length==1 ||
+            Math.Abs(matches[near[1].Id].IfOffsetHz-hint)-Math.Abs(matches[near[0].Id].IfOffsetHz-hint)>8))
+          selectedId=near[0].Id;
+      }
+      return selectedId is long id && matches.TryGetValue(id,out var selected)?selected:null;
+    }
+
+    // Rectangular Hungarian assignment with missed-detection dummy columns.
+    private static int[] Assign(double[,] cost)
+    {
+      int n=cost.GetLength(0),m=cost.GetLength(1);
+      var u=new double[n+1];var v=new double[m+1];
+      var p=new int[m+1];var way=new int[m+1];
+      for(int i=1;i<=n;i++)
+      {
+        p[0]=i;int j0=0;
+        var min=new double[m+1];Array.Fill(min,double.PositiveInfinity);
+        var used=new bool[m+1];
+        do
+        {
+          used[j0]=true;int i0=p[j0],j1=0;double delta=double.PositiveInfinity;
+          for(int j=1;j<=m;j++)if(!used[j])
+          {
+            double cur=cost[i0-1,j-1]-u[i0]-v[j];
+            if(cur<min[j]){min[j]=cur;way[j]=j0;}
+            if(min[j]<delta){delta=min[j];j1=j;}
+          }
+          for(int j=0;j<=m;j++)
+            if(used[j]){u[p[j]]+=delta;v[j]-=delta;}else min[j]-=delta;
+          j0=j1;
+        }while(p[j0]!=0);
+        do{int j1=way[j0];p[j0]=p[j1];j0=j1;}while(j0!=0);
+      }
+      var result=new int[n];Array.Fill(result,-1);
+      for(int j=1;j<=m;j++)if(p[j]>0)result[p[j]-1]=j-1;
+      return result;
+    }
+  }
+}

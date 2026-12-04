@@ -64,3 +64,7 @@ Adaptive 模式的选定 FM 候选使用独立窄带 DDC、FIR、原始谱噪声
 ### P1 FT4 第一版
 
 增加独立 FT4 RX AFC 模式，Desktop 在高级设置显式启用、Station/Web 可选 FT4。依据 WSJT-X 同步数组与 33-symbol 组间距，使用窄带 DDC 和非相干符号相关，在解码前产生选定基音的频偏观测。单同步组不作为高置信瞬时 CAT 修正，后续独立组确认；RF Kalman 保持 20 s。新增正/负频率轴及恒载波拒绝测试。仍需真实 GFSK、弱信号、时频歧义、CRC 身份确认和运算预算验证；不影响 TX AFC V3 的 own-echo。
+
+### P1 CW 多轨迹关联
+
+宽带候选提取（选定中心 ±3 kHz）、独立 Kalman、矩形 Hungarian/GNN、漏检虚拟列及交叉歧义保持已接入 Adaptive CW。利用 RF 预测中心平移全部 IF 轨迹。初始仍优先操作员选定 ±55 Hz 的候选，完整协方差搜索扩展及 PDA 仍待完善。新增干扰、漏检、CAT 平移测试，CI 待验证。
