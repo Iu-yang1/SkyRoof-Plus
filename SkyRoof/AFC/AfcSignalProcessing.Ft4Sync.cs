@@ -49,7 +49,8 @@ namespace SkyRoof.AFC
         ft4LastReceiverCoordinate=double.NaN;
       }
       var match = FindFt4Group(data,energy,startUtc,narrowRate,symbol);
-      if (match is not { } best) return invalid;
+      if (match is not { } best)
+        return EstimateFt4Payload(data,startUtc,narrowRate,symbol,selectedHz,invalid);
       if(best.Ambiguous) return invalid with { Ambiguous=true };
       double hz=selectedHz+RefineFt4Group(data,narrowRate,symbol,best);
       DateTime found=startUtc.AddSeconds(best.Start/narrowRate);
@@ -78,7 +79,7 @@ namespace SkyRoof.AFC
         if(lastFt4SyncUtc==default || (found-lastFt4SyncUtc).TotalSeconds>20 ||
             (ft4TrackedAxis!=0 && ft4TrackedAxis!=best.Axis) ||
             ((found-lastFt4SyncUtc).TotalSeconds<5 && (!sameFrame||!frequencyConsistent)))
-        { ft4TrackId++; ft4AxisConfirmed=false; }
+        { ft4TrackId++; ft4AxisConfirmed=false; lastFt4PayloadEndUtc=default; }
         if(corroborated) ft4AxisConfirmed=true;
         ft4TrackedAxis=best.Axis;
         lastFt4SyncUtc=found;
