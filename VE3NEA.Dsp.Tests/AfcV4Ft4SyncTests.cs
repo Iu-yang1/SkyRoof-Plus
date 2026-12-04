@@ -75,4 +75,37 @@ public sealed class AfcV4Ft4SyncTests
             acquisitionPreset:AfcAcquisitionPreset.Adaptive);
         Assert.False(obs.HasAbsoluteReference);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void DistinctGroupsKeepTrackAcrossMeasuredReceiverStep(int axis)
+    {
+        var dsp=new AfcSignalProcessing();
+        var utc=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc).AddSeconds(.175);
+        var a=dsp.Analyze(CostasPcm(new[]{0,1,3,2},axis,120),AfcSignalMode.FT4,
+            utc,1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,receiverCoordinateHz:0);
+        Assert.True(a.HasAbsoluteReference);
+        var next=dsp.Analyze(CostasPcm(new[]{1,0,2,3},axis,40),AfcSignalMode.FT4,
+            utc.AddSeconds(1.584),1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
+            predictedIfHz:40,receiverCoordinateHz:-80);
+        Assert.True(next.HasAbsoluteReference);
+        Assert.Equal(axis,next.Ft4Axis);
+        Assert.Equal(a.TargetTrackId,next.TargetTrackId);
+        Assert.InRange(next.IfOffsetHz,35,45);
+    }
+
+    private static float[] CostasPcm(int[] tones,int axis,double hz)
+    {
+        var pcm=new float[16800];
+        double phase=0;
+        for(int i=0;i<pcm.Length;i++)
+        {
+            int symbol=(int)Math.Floor((i/48000.0-.048)/.048);
+            if(symbol<0||symbol>=4)continue;
+            phase+=2*Math.PI*(12000+hz+axis*tones[symbol]/.048)/48000;
+            pcm[i]=(float)(.4*Math.Cos(phase));
+        }
+        return pcm;
+    }
 }
