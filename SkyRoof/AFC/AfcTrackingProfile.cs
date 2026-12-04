@@ -20,11 +20,14 @@ namespace SkyRoof.AFC
     double CoastSeconds, double MaximumRateHzPerSecond)
   {
     public static AfcTrackingProfile For(AfcSignalMode mode, bool ssbPilot,
-      AfcAcquisitionPreset preset = AfcAcquisitionPreset.Balanced)
+      AfcAcquisitionPreset preset = AfcAcquisitionPreset.Balanced, bool legacyTone = false)
     {
       // Suppressed-carrier speech has no unique absolute frequency reference.
       if (mode == AfcSignalMode.SSB && !ssbPilot)
         return new(36000, 48000, 250, 0, 0);
+
+      if (!legacyTone && mode == AfcSignalMode.CW && preset == AfcAcquisitionPreset.Adaptive)
+        return new(2200, 38400, 50, 2.5, 35);
 
       return (mode, preset) switch
       {

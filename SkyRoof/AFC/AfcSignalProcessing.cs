@@ -57,13 +57,16 @@ namespace SkyRoof.AFC
     public AfcObservation Analyze(ReadOnlySpan<float> pcm, AfcSignalMode mode,
       DateTime utc, long generation, double expectedOffsetHz = double.NaN,
       bool ssbPilot = false,
-      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced)
+      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced, bool legacyTone = false)
     {
-      var profile = AfcTrackingProfile.For(mode, ssbPilot, acquisitionPreset);
+      var profile = AfcTrackingProfile.For(mode, ssbPilot, acquisitionPreset, legacyTone);
       if (pcm.Length < profile.MinimumSamples)
         return new(mode, utc, generation, 0, double.PositiveInfinity, 0, false);
       // Only the newest mode-specific window contributes to this estimate.
-      pcm = pcm.Slice(Math.Max(0, pcm.Length - profile.WindowSamples));
+      int trim = Math.Max(0, pcm.Length - profile.WindowSamples);
+      pcm = pcm.Slice(trim);
+      if (!legacyTone && mode == AfcSignalMode.CW && acquisitionPreset == AfcAcquisitionPreset.Adaptive)
+        utc = utc.AddSeconds(trim / (2.0 * sampleRate));
       var bb = Downconvert(pcm);
       bool toneMode = mode == AfcSignalMode.CW || (mode == AfcSignalMode.SSB && ssbPilot);
       if (carrierGeneration != generation || carrierMode != mode)
@@ -80,6 +83,8 @@ namespace SkyRoof.AFC
       AfcObservation result = mode switch
       {
         AfcSignalMode.FM => EstimateFm(bb, utc, generation, acquisitionPreset),
+        AfcSignalMode.CW when !legacyTone && acquisitionPreset == AfcAcquisitionPreset.Adaptive =>
+          EstimateAdaptiveCw(bb, utc, generation, search),
         AfcSignalMode.CW => EstimateTone(bb, mode, utc, generation,
           search, acquisitionPreset),
         AfcSignalMode.SSB when ssbPilot =>

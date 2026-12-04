@@ -119,7 +119,7 @@ namespace SkyRoof.AFC
     }
     private AfcSignalProcessing processor = new();
     private AfcSignalMode mode;
-    private bool pilot;
+    private bool pilot, legacyTone;
     private double targetOffset;
 
     public event Action<AfcObservation>? ObservationAvailable;
@@ -210,7 +210,7 @@ namespace SkyRoof.AFC
       if (hub != null) hub.RawIfAvailable -= OnSamples;
     }
 
-    public void UpdateTarget(AfcSignalMode signalMode, bool ssbPilot, double offset)
+    public void UpdateTarget(AfcSignalMode signalMode, bool ssbPilot, double offset, bool preserveLegacyTone = false)
     {
       lock (sync)
       {
@@ -219,7 +219,7 @@ namespace SkyRoof.AFC
         bool targetChanged = double.IsNaN(offset)
           ? !double.IsNaN(targetOffset)
           : double.IsNaN(targetOffset) || Math.Abs(offset - targetOffset) > .5;
-        if (mode != signalMode || pilot != ssbPilot || targetChanged)
+        if (mode != signalMode || pilot != ssbPilot || targetChanged || legacyTone != preserveLegacyTone)
         {
           generation++;
           write = used = 0;
@@ -231,6 +231,7 @@ namespace SkyRoof.AFC
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
+        legacyTone = preserveLegacyTone;
       }
     }
 
@@ -275,7 +276,7 @@ namespace SkyRoof.AFC
         DateTime packetUtc;
         AfcSignalMode selected = default;
         AfcAcquisitionPreset preset = AfcAcquisitionPreset.Adaptive;
-        bool refPresent = false;
+        bool refPresent = false, preserveLegacy = false;
         double expected = 0;
         AfcSignalProcessing analyzer;
         lock (sync)
@@ -321,7 +322,7 @@ namespace SkyRoof.AFC
           // FM when a 400-ms SO-50 voice transmission is all we have.
           // CW and piloted SSB have dedicated (slightly longer) windows.
           var profile = AfcTrackingProfile.For(mode, pilot,
-            (AfcAcquisitionPreset)acquisitionPreset);
+            (AfcAcquisitionPreset)acquisitionPreset, legacyTone);
           if (used >= profile.MinimumSamples &&
               tick - lastAnalysisMs >= profile.CadenceMilliseconds &&
               Interlocked.CompareExchange(ref busy, 1, 0) == 0)
@@ -336,6 +337,7 @@ namespace SkyRoof.AFC
             selected = mode;
             preset = (AfcAcquisitionPreset)acquisitionPreset;
             refPresent = pilot;
+            preserveLegacy = legacyTone;
             expected = targetOffset;
           }
           analyzer = processor;
@@ -373,7 +375,7 @@ namespace SkyRoof.AFC
             double centerLagSeconds = data.Length / 48000.0 / 2.0;
             DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
             AfcObservation obs = analyzer.Analyze(data, selected, analysisUtc,
-              version, expected, refPresent, preset);
+              version, expected, refPresent, preset, preserveLegacy);
             lock (sync)
             {
               if (disposed || version != generation) return;

@@ -233,7 +233,7 @@ public sealed partial class AfcControlForm
         owner.CwEchoMeasuring = true;
         cwArmedUtc = DateTime.UtcNow;
         currentMode = AfcSignalMode.CW;
-        input.UpdateTarget(currentMode, true, cfg.TargetOffsetHz);
+        input.UpdateTarget(currentMode, true, cfg.TargetOffsetHz, preserveLegacyTone: true);
         spectrum.SetMeasurement(null, cwReference!.ExpectedHz);
         RefreshEchoPage();
     }
@@ -311,7 +311,7 @@ public sealed partial class AfcControlForm
         if (!CwEchoArmed) return false;
         cwCandidate = null;
         preKeyTone = null;
-        input.UpdateTarget(AfcSignalMode.CW, true, hz);
+        input.UpdateTarget(AfcSignalMode.CW, true, hz, preserveLegacyTone: true);
         spectrum.SetMeasurement(null, cwReference!.ExpectedHz);
         return true;
     }
