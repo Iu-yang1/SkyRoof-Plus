@@ -46,7 +46,7 @@ namespace SkyRoof.AFC
       DateTime startUtc=utc.AddSeconds(-bb.Length/(2*rate)+(filter.Length-1)/(2*rate));
       int inset=symbol/8, width=symbol-2*inset;
       int stride=Math.Max(1,symbol/6);
-      double bestScore=0,bestHz=0,bestPurity=0;
+      double bestScore=0,bestRank=0,bestHz=0,bestPurity=0;
       int bestStart=-1,bestGroup=-1,bestAxis=1;
       // Noncoherent matched-symbol bank: prefix sums evaluate all temporal
       // offsets without re-correlating the same samples for each start.
@@ -92,8 +92,13 @@ namespace SkyRoof.AFC
             double strength=wanted/(width*totalEnergy);
             if(purity<.55 || strength<.10) continue;
             double score=strength*purity;
-            if(score>bestScore)
-            { bestScore=score;bestPurity=purity;bestHz=f;bestStart=start;bestGroup=g;bestAxis=axis; }
+            // Mirrored tone order and group permutations can yield near-
+            // equivalent peaks displaced by three tone spacings. Rank
+            // using the operator/track frequency prior and UTC slot prior.
+            double dt=Math.Min(slotPhase,7.5-slotPhase);
+            double rank=score*Math.Exp(-.5*Math.Pow(f/60.0,2)-.5*Math.Pow(dt/.6,2));
+            if(rank>bestRank)
+            { bestRank=rank;bestScore=score;bestPurity=purity;bestHz=f;bestStart=start;bestGroup=g;bestAxis=axis; }
           }
         }
       }
