@@ -65,15 +65,13 @@ namespace SkyRoof.AFC
       // Only independent observations can confirm an axis; the RF predictor
       // was built from earlier groups and cannot corroborate itself.
       bool corroborated=sameFrame&&best.Group>ft4LastGroup&&frequencyConsistent&&ft4TrackedAxis==best.Axis;
+      if(sameFrame&&!corroborated)
+        return invalid with { Ambiguous=true };
       double confidence=Math.Clamp(.45+.55*best.Strength,0,.99);
       // One high-quality group can seed the filter; weak groups need
       // corroboration from a distinct later group, not overlapping repeats.
       bool strong=best.Strength>=.83 && best.Coherence>=.78 && best.Purity>=.48;
       if(!corroborated && !strong)confidence=Math.Min(confidence,.85);
-      // A strong first group still seeds rapid acquisition. A strong but
-      // inconsistent later group must not inherit the previous RF lock.
-      if(lastFt4SyncUtc!=default && sameFrame && !corroborated)
-        confidence=Math.Min(confidence,.85);
       if(corroborated) confidence=Math.Max(confidence,.90);
       if(confidence>=.6)
       {
@@ -124,13 +122,11 @@ namespace SkyRoof.AFC
               DateTime frame=groupUtc.AddSeconds(-(.048+33*g*symbolSeconds));
               double slotPhase=(frame.Ticks%75_000_000)/10_000_000.0;
               if(slotPhase>1.2 && slotPhase<6.3)continue;
-              // Do not consume another overlapping copy of a group even
-              // while its axis is provisional; only independent groups vote.
-              if(lastFt4SyncUtc!=default && axis==ft4TrackedAxis && g<=ft4LastGroup &&
-                  Math.Abs((frame-ft4FrameUtc).TotalSeconds)<=.12)continue;
-              if(ft4AxisConfirmed && lastFt4SyncUtc!=default && ft4LastGroup>=0 &&
-                  (groupUtc-lastFt4SyncUtc).TotalSeconds<5 &&
-                  (Math.Abs((frame-ft4FrameUtc).TotalSeconds)>.12 || g<=ft4LastGroup))continue;
+              // Once a group establishes a slot timing hypothesis, a
+              // payload fragment must not start a new frame in that slot.
+              // The rule applies to provisional axes too; complementary
+              // Costas groups can otherwise masquerade as a new RF track.
+              if(!IsFt4GroupTimeCompatible(frame,g))continue;
               var fit=ScoreFt4Group(prefix,energy,new(start,symbol,axis,g,f,totalEnergy,noisePower));
               if(fit is not { } candidate)continue;
               double dt=slotPhase>3.75?slotPhase-7.5:slotPhase;
@@ -139,26 +135,40 @@ namespace SkyRoof.AFC
               double rank=candidate.Score*Math.Exp(-.5*Math.Pow(f/32,2)-.5*Math.Pow((dt-.25)/.60,2));
               candidate=candidate with { Rank=rank };
               var key=(axis,g,(int)Math.Round(f/10));
-              if(!hypotheses.TryGetValue(key,out var old)||rank>old.Rank)hypotheses[key]=candidate;
+              if(!hypotheses.TryGetValue(key,out var old)||candidate.Score>old.Score)hypotheses[key]=candidate;
             }
           }
         }
       }
-      var eligible=hypotheses.Values.Where(x=>Math.Abs(x.Hz)<=100).OrderByDescending(x=>x.Rank).ToArray();
+      var peaks=hypotheses.Values.Where(x=>!hypotheses.Values.Any(y=>
+        x.Axis==y.Axis&&x.Group==y.Group&&Math.Abs(x.Start-y.Start)<=stride&&
+        Math.Abs(x.Hz-y.Hz)<=12.5&&y.Score>x.Score)).ToArray();
+      var eligible=peaks.Where(x=>Math.Abs(x.Hz)<=100).OrderByDescending(x=>x.Rank).ToArray();
       if(eligible.Length==0)return null;
       var best=eligible[0];
       // Adjacent samples of the same peak are not competing targets.
       // A distinct mirror/lane with similar evidence is an ambiguity.
-      bool ambiguous=hypotheses.Values.Any(x=>x.Rank>=.90*best.Rank &&
+      bool ambiguous=peaks.Any(x=>x.Rank>=.90*best.Rank &&
         (Math.Abs(x.Hz-best.Hz)>=20 || x.Axis!=best.Axis || x.Group!=best.Group));
       // The wider bank can identify a stronger physical waveform outside
       // the selected lane whose reversed tone order aliases into it.
       double physical=best.Hz+best.Axis*31.25;
       double timeEvidence=best.Rank*Math.Exp(.5*Math.Pow(best.Hz/32,2));
-      ambiguous|=hypotheses.Values.Any(x=>Math.Abs(x.Hz)>100 && x.Axis!=best.Axis &&
+      ambiguous|=peaks.Any(x=>Math.Abs(x.Hz)>100 && x.Axis!=best.Axis &&
         Math.Abs(x.Start-best.Start)<=2*stride && Math.Abs(x.Hz+x.Axis*31.25-physical)<=10 &&
         x.Rank*Math.Exp(.5*Math.Pow(x.Hz/32,2))>=.95*timeEvidence);
       return best with { Ambiguous=ambiguous };
+    }
+
+    private bool IsFt4GroupTimeCompatible(DateTime frame,int group)
+    {
+      if(lastFt4SyncUtc==default)return true;
+      const long slotTicks=75_000_000;
+      long slot=(frame.Ticks+slotTicks/2)/slotTicks;
+      long previousSlot=(ft4FrameUtc.Ticks+slotTicks/2)/slotTicks;
+      if(slot<previousSlot)return false;
+      if(slot>previousSlot)return true;
+      return group>ft4LastGroup && Math.Abs((frame-ft4FrameUtc).TotalSeconds)<=.12;
     }
 
     private static Complex[][] Ft4Prefix(Complex[] data,double rate,int axis,double hz)
