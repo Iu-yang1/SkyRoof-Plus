@@ -8,17 +8,20 @@ namespace SkyRoof.AFC
   // Pure RF-coordinate estimator. The caller supplies time-aligned evidence.
   public sealed class AfcResidualKalman
   {
-    private readonly double initialQ;
+    private readonly double initialQ, initialRateVariance;
     private double q;
     private AfcResidualEstimate? state;
     public AfcResidualEstimate? Estimate => state;
     public double ProcessNoise => q;
 
-    public AfcResidualKalman(double accelerationNoise = 4)
+    public AfcResidualKalman(double accelerationNoise = 4,double initialRateSigma=50)
     {
       if (!double.IsFinite(accelerationNoise) || accelerationNoise <= 0)
         throw new ArgumentOutOfRangeException(nameof(accelerationNoise));
+      if(!double.IsFinite(initialRateSigma)||initialRateSigma<=0)
+        throw new ArgumentOutOfRangeException(nameof(initialRateSigma));
       initialQ = q = accelerationNoise;
+      initialRateVariance=initialRateSigma*initialRateSigma;
     }
 
     public void Reset() { state = null; q = initialQ; }
@@ -54,7 +57,7 @@ namespace SkyRoof.AFC
           (state is { } previous && utc<=previous.Utc)) return false;
       double r=sigmaHz*sigmaHz/independentFraction;
       if (state is null)
-      { state=new(utc,residualHz,0,r,0,2500); return true; }
+      { state=new(utc,residualHz,0,r,0,initialRateVariance); return true; }
       if(Predict(utc) is not { } p) return false;
       double innovation=residualHz-p.FrequencyHz, variance=p.FrequencyVariance+r;
       double nis=innovation*innovation/variance;

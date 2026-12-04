@@ -22,7 +22,7 @@ namespace SkyRoof.AFC
     private readonly object sync = new();
     private AfcObservation? candidate;
     private long generation = -1, lastSlot = -1;
-    private Task<AfcFt4Identity?>? pending;
+    private bool decoding;
     private AfcFt4Identity? latest;
     public string LastError { get; private set; } = "";
 
@@ -57,8 +57,7 @@ namespace SkyRoof.AFC
       lock (sync)
       {
         ResetGeneration(version);
-        Collect();
-        if (pending != null || candidate is not { } obs) return;
+        if (decoding || candidate is not { } obs) return;
         long slot = (obs.Ft4FrameUtc.Ticks + SlotTicks/2)/SlotTicks;
         if (slot <= lastSlot) return;
         DateTime utc = new(slot*SlotTicks,DateTimeKind.Utc);
@@ -71,7 +70,8 @@ namespace SkyRoof.AFC
         }
         var pcm=copyWindow((int)tail,SlotSamples);
         lastSlot=slot;
-        pending=Task.Run(()=>Decode(pcm,obs,utc,ifReferenceHz));
+        decoding=true;
+        _=DecodeAndPublishAsync(pcm,obs,utc,ifReferenceHz);
       }
     }
 
@@ -80,23 +80,24 @@ namespace SkyRoof.AFC
       lock (sync)
       {
         ResetGeneration(version);
-        Collect();
         return latest is { } value && now>=value.SlotUtc &&
           (now-value.SlotUtc).TotalSeconds<=15 ? value : null;
       }
     }
 
-    private void Collect()
+    private async Task DecodeAndPublishAsync(float[] pcm,AfcObservation obs,DateTime utc,double reference)
     {
-      if (pending is not { IsCompleted: true } task) return;
-      pending=null;
-      if (task.IsCompletedSuccessfully)
+      AfcFt4Identity? result=null;
+      string error="";
+      try { result=await Task.Run(()=>Decode(pcm,obs,utc,reference)).ConfigureAwait(false); }
+      catch(Exception ex) { error=ex.Message; }
+      lock(sync)
       {
-        var result=task.Result;
-        if (result?.Generation==generation) latest=result;
+        decoding=false;
+        if(obs.Generation!=generation)return;
+        latest=result;
+        LastError=error;
       }
-      else if (task.Exception is { } error)
-        LastError=error.GetBaseException().Message;
     }
 
     public static AfcFt4Identity? Decode(float[] pcm,AfcObservation obs,

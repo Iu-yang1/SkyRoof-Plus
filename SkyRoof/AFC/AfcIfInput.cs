@@ -8,7 +8,7 @@ using SkyRoof.IF;
 namespace SkyRoof.AFC
 {
   /// <summary>True 12-kHz IF PCM input, independent of the CW AF decoder.</summary>
-  public sealed class AfcIfInput : IDisposable
+  public sealed partial class AfcIfInput : IDisposable
   {
     private InputSoundcard<float> input = new(
       captureBufferMilliseconds: 40, readerBlockSizeSamples: 1600,
@@ -41,7 +41,7 @@ namespace SkyRoof.AFC
         if (acquisitionPreset == (int)preset) return;
         acquisitionPreset = (int)preset;
         generation++;
-        write = used = 0;
+        buffer.Clear();
         lastResultUtc = default;
         latestObservation = null;
         lastAnalysisMs = 0;
@@ -59,11 +59,12 @@ namespace SkyRoof.AFC
       lock (displayGate)
         displayAnalyzer.Configure(blackmanHarris, haloReduction, smoothingMs);
     }
-    private readonly float[] buffer = new float[360000];
+    private readonly AfcPcmRing buffer = new();
     private readonly AfcFt4IdentityCapture ft4Identity = new();
     private double captureReferenceHz = 12000;
     public AfcFt4Identity? Ft4Identity { get { lock(sync) return ft4Identity.Latest(generation,DateTime.UtcNow); } }
-    private int write, used, busy;
+    private int busy;
+    private int used => buffer.Used;
     private long generation, lastAnalysisMs;
     private DateTime lastUtc, lastSourceUtc;
     private long totalSamples, scheduledAnalyses, completedAnalyses, failedAnalyses;
@@ -98,27 +99,7 @@ namespace SkyRoof.AFC
       DateTime previousNormalized, DateTime previousSource, int samples,
       out bool discontinuity)
     {
-      discontinuity = false;
-      if (incoming.Kind != DateTimeKind.Utc)
-        incoming = incoming.Kind == DateTimeKind.Unspecified
-          ? DateTime.SpecifyKind(incoming, DateTimeKind.Utc)
-          : incoming.ToUniversalTime();
-      if (previousNormalized == default) return incoming;
-      // Compare original hardware timestamps to each other, not to the
-      // synthesized PCM clock. If WASAPI repeats a timestamp for twenty
-      // consecutive 33-ms buffers, normalized time is now ~660 ms ahead
-      // of that source stamp; that is NOT a backwards device jump.
-      if (previousSource != default &&
-          (previousSource - incoming).TotalMilliseconds > 250)
-      {
-        discontinuity = true;
-        return incoming;
-      }
-      DateTime next = previousNormalized.AddSeconds(
-        Math.Max(1, samples) / 48000.0);
-      // Never let coarse-grained timestamps rewind time; if hardware time
-      // leaps forward, take its newer absolute UTC instead.
-      return incoming > next ? incoming : next;
+      return AfcPcmRing.NormalizePacketUtc(incoming,previousNormalized,previousSource,samples,out discontinuity);
     }
     private AfcSignalProcessing processor = new();
     private AfcSignalMode mode;
@@ -180,7 +161,7 @@ namespace SkyRoof.AFC
       lock (sync)
       {
         generation++;
-        write = used = 0;
+        buffer.Clear();
         lastUtc = lastSourceUtc = default;
         lastResultUtc = default;
         latestObservation = null;
@@ -236,7 +217,7 @@ namespace SkyRoof.AFC
         if (mode != signalMode || pilot != ssbPilot || targetChanged || legacyTone != preserveLegacyTone)
         {
           generation++;
-          write = used = 0;
+          buffer.Clear();
           lastResultUtc = default;
           latestObservation = null;
           scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
@@ -256,7 +237,7 @@ namespace SkyRoof.AFC
       lock (sync)
       {
         generation++;
-        write = used = 0;
+        buffer.Clear();
         lastUtc = lastSourceUtc = lastResultUtc = default;
         latestObservation = null;
         scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
@@ -272,172 +253,12 @@ namespace SkyRoof.AFC
       lock (sync)
       {
         generation++;
-        write = used = 0;
+        buffer.Clear();
         lastUtc = lastResultUtc = default;
         latestObservation = null;
         scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
         lastAnalysisMs = 0;
       }
-    }
-
-    private void OnSamples(object? sender, DataEventArgs<float> e)
-    {
-      try
-      {
-        if (disposed || e.Count <= 0) return;
-        float[]? pcm = null, displayPcm = null;
-        long gen = 0, endSample = 0;
-        DateTime packetUtc;
-        AfcSignalMode selected = default;
-        AfcAcquisitionPreset preset = AfcAcquisitionPreset.Adaptive;
-        bool refPresent = false, preserveLegacy = false;
-        double expected = 0, predictedIf = double.NaN;
-        AfcSignalProcessing analyzer;
-        lock (sync)
-        {
-          if (disposed) return;
-          int accepted = Math.Min(e.Count, e.Data.Length);
-          packetUtc = NormalizePacketUtc(e.Utc, lastUtc, lastSourceUtc,
-            accepted, out bool discontinuity);
-          if (discontinuity)
-          {
-            generation++;
-            write = used = 0;
-            lastResultUtc = default;
-            latestObservation = null;
-            scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
-            lastAnalysisMs = 0;
-          }
-          lastUtc = packetUtc;
-          lastSourceUtc = e.Utc.Kind == DateTimeKind.Unspecified
-            ? DateTime.SpecifyKind(e.Utc, DateTimeKind.Utc) :
-            e.Utc.ToUniversalTime();
-          totalSamples += accepted;
-          for (int i = 0; i < accepted; i++)
-          {
-            buffer[write] = e.Data[i];
-            write = (write + 1) % buffer.Length;
-            used = Math.Min(used + 1, buffer.Length);
-          }
-          if (mode == AfcSignalMode.FT4)
-            ft4Identity.TrySchedule(generation,packetUtc,used,captureReferenceHz,CopyRingWindow);
-          long tick = Environment.TickCount64;
-          gen = generation;
-          if (displayEnabled && used >= AfcIfDisplayAnalyzer.FftSize &&
-              tick - lastDisplayMs >= 65 &&
-              Interlocked.CompareExchange(ref displayBusy, 1, 0) == 0)
-          {
-            lastDisplayMs = tick;
-            int n = AfcIfDisplayAnalyzer.FftSize;
-            displayPcm = new float[n];
-            int start = (write - n + buffer.Length) % buffer.Length;
-            for (int i = 0; i < n; i++)
-              displayPcm[i] = buffer[(start + i) % buffer.Length];
-          }
-          // Mode-specific short bursts. Never analyze 2 seconds of stale
-          // FM when a 400-ms SO-50 voice transmission is all we have.
-          // CW and piloted SSB have dedicated (slightly longer) windows.
-          var profile = AfcTrackingProfile.For(mode, pilot,
-            (AfcAcquisitionPreset)acquisitionPreset, legacyTone);
-          if (used >= profile.MinimumSamples &&
-              tick - lastAnalysisMs >= profile.CadenceMilliseconds &&
-              Interlocked.CompareExchange(ref busy, 1, 0) == 0)
-          {
-            lastAnalysisMs = tick;
-            scheduledAnalyses++;
-            endSample = totalSamples;
-            int n = Math.Min(used, profile.WindowSamples);
-            pcm = new float[n];
-            int start = (write - n + buffer.Length) % buffer.Length;
-            for (int i = 0; i < n; i++)
-              pcm[i] = buffer[(start + i) % buffer.Length];
-            selected = mode;
-            preset = (AfcAcquisitionPreset)acquisitionPreset;
-            refPresent = pilot;
-            preserveLegacy = legacyTone;
-            expected = targetOffset;
-            if (!preserveLegacy && trackingHintGeneration == generation)
-              predictedIf = trackingHint;
-          }
-          analyzer = processor;
-        }
-        if(displayPcm!=null) DispatchDisplay(displayPcm,packetUtc,gen);
-        if(pcm!=null) DispatchMeasurement(pcm,packetUtc,new AnalysisRequest(analyzer,selected,gen,
-          expected,refPresent,preset,preserveLegacy,endSample,predictedIf));
-      }
-      catch (Exception ex)
-      {
-        Interlocked.Exchange(ref busy, 0);
-        Interlocked.Exchange(ref displayBusy, 0);
-        Log.Warning(ex, "AFC IF capture failed");
-      }
-    }
-
-    private readonly record struct AnalysisRequest(AfcSignalProcessing Analyzer,AfcSignalMode Mode,
-      long Generation,double ExpectedHz,bool Pilot,AfcAcquisitionPreset Preset,bool Legacy,
-      long EndSample,double PredictionHz);
-
-    private void DispatchDisplay(float[] displayPcm,DateTime packetUtc,long gen)
-    {
-          float[] displayData = displayPcm;
-          _ = Task.Run(() =>
-          {
-            try
-            {
-              AfcIfDisplayFrame frame;
-              lock (displayGate)
-                frame = displayAnalyzer.Analyze(displayData, packetUtc, gen);
-              lock (sync)
-                if (disposed || gen != generation || !displayEnabled) return;
-              DisplayFrameAvailable?.Invoke(frame);
-            }
-            catch (Exception ex)
-            {
-              if (!disposed) Log.Warning(ex, "AFC display-only IF FFT failed");
-            }
-            finally { Interlocked.Exchange(ref displayBusy, 0); }
-          });
-    }
-
-    private void DispatchMeasurement(float[] pcm,DateTime packetUtc,AnalysisRequest request)
-    {
-        float[] data = pcm;
-        long version = request.Generation;
-        _ = Task.Run(() =>
-        {
-          try
-          {
-            // Timestamp the physical center of this actual short window.
-            // Different modes do NOT share a fictitious 2-second lag.
-            double centerLagSeconds = data.Length / 48000.0 / 2.0;
-            DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
-            AfcObservation obs = request.Analyzer.Analyze(data, request.Mode, analysisUtc,
-              version, request.ExpectedHz, request.Pilot, request.Preset, request.Legacy, request.EndSample, request.PredictionHz);
-            lock (sync)
-            {
-              if (disposed || version != generation) return;
-              completedAnalyses++;
-              lastResultUtc = obs.SampleUtc;
-              latestObservation = obs;
-              if (request.Mode == AfcSignalMode.FT4) ft4Identity.Observe(obs);
-            }
-            ObservationAvailable?.Invoke(obs);
-          }
-          catch (Exception ex)
-          {
-            lock (sync) failedAnalyses++;
-            if (!disposed) Log.Warning(ex, "AFC IF DSP failed");
-          }
-          finally { Interlocked.Exchange(ref busy, 0); }
-        });
-    }
-
-    private float[] CopyRingWindow(int tail,int count)
-    {
-      var pcm=new float[count];
-      int start=(write-tail-count+buffer.Length)%buffer.Length;
-      for(int i=0;i<count;i++)pcm[i]=buffer[(start+i)%buffer.Length];
-      return pcm;
     }
 
     public void Dispose()

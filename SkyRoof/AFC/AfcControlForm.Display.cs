@@ -156,6 +156,19 @@ namespace SkyRoof.AFC
       metrics[2].Text = $"{s.CorrectionHz:+0.0;-0.0;0} Hz";
       metrics[1].ForeColor = measured && s.State == AfcLockState.Locked
         ? palette.Good : palette.Warning;
+      var (measureZh,measureEn)=MeasurementText(cfg,s,pipeline,latest,measured);
+      stateLabel.Text = active
+        ? T(
+            $"状态: {StateText(s.State)}   ·   置信度 {s.Confidence:P0}   ·   CAT {catZh}   ·   {measureZh}",
+            $"State: {StateText(s.State)}  ·  Confidence {s.Confidence:P0}  ·  CAT {catEn}  ·  {measureEn}")
+        : T("状态: 关闭  ·  IF 输入尚未启动", "State: Off  ·  IF input not started");
+      stateLabel.ForeColor = active &&
+        s.State == AfcLockState.Locked ? palette.Good : palette.Warning;
+    }
+
+    private (string Zh,string En) MeasurementText(AfcSettings cfg,AfcSnapshot s,
+      AfcIfInput.PipelineStatus pipeline,AfcObservation latest,bool measured)
+    {
       string measureZh, measureEn;
       bool weakVerifiedFm = measured && currentMode == AfcSignalMode.FM &&
         latest.Confidence < .6 && s.State == AfcLockState.Locked;
@@ -195,13 +208,7 @@ namespace SkyRoof.AFC
         measureZh = $"IF 已测量 {pipeline.Completed} 次";
         measureEn = $"IF measurements {pipeline.Completed}";
       }
-      stateLabel.Text = active
-        ? T(
-            $"状态: {StateText(s.State)}   ·   置信度 {s.Confidence:P0}   ·   CAT {catZh}   ·   {measureZh}",
-            $"State: {StateText(s.State)}  ·  Confidence {s.Confidence:P0}  ·  CAT {catEn}  ·  {measureEn}")
-        : T("状态: 关闭  ·  IF 输入尚未启动", "State: Off  ·  IF input not started");
-      stateLabel.ForeColor = active &&
-        s.State == AfcLockState.Locked ? palette.Good : palette.Warning;
+      return (measureZh,measureEn);
     }
 
     private void UpdateStateDetail(AfcSettings cfg)

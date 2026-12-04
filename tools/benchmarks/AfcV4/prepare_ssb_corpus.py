@@ -5,11 +5,12 @@ No samples are uploaded by the workflow; only evaluation JSON is retained.
 """
 import argparse
 import json
-import subprocess
+import math
 from pathlib import Path
 
 import numpy as np
 from scipy import signal
+import soundfile as sf
 
 RATE = 48000
 COUNT = 36000
@@ -17,11 +18,10 @@ HOP = 12000
 
 
 def read_audio(path):
-    raw = subprocess.check_output(
-        ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1",
-         "-ar", str(RATE), "-f", "f32le", "-"]
-    )
-    audio = np.frombuffer(raw, dtype="<f4").astype(np.float64)
+    audio, source_rate = sf.read(path, dtype="float64", always_2d=True)
+    audio = audio.mean(axis=1)
+    divisor = math.gcd(source_rate, RATE)
+    audio = signal.resample_poly(audio, RATE // divisor, source_rate // divisor)
     if len(audio) < COUNT + HOP:
         return None
     sos = signal.butter(5, [300, 2700], fs=RATE, btype="bandpass", output="sos")

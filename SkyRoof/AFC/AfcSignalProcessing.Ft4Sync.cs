@@ -39,7 +39,8 @@ namespace SkyRoof.AFC
       for(int i=0;i<length;i++)
       {
         Complex sum=Complex.Zero;
-        for(int k=0;k<filter.Length;k++) sum+=shifted[i*decimation+k]*filter[k];
+        int k=i*decimation;
+        foreach(double tap in filter) sum+=shifted[k++]*tap;
         data[i]=sum;
         energy[i+1]=energy[i]+sum.Real*sum.Real+sum.Imaginary*sum.Imaginary;
       }

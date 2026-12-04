@@ -39,7 +39,7 @@ jobs:
       - name: Prepare independent speaker groups and run production estimator
         run: |
           python3 -m venv "$RUNNER_TEMP/afc-python"
-          "$RUNNER_TEMP/afc-python/bin/pip" install numpy==2.2.6 scipy==1.15.3
+          "$RUNNER_TEMP/afc-python/bin/pip" install numpy==2.2.6 scipy==1.15.3 soundfile==0.13.1
           "$RUNNER_TEMP/afc-python/bin/python" tools/benchmarks/AfcV4/prepare_ssb_corpus.py "$RUNNER_TEMP/ssb-corpus/LibriSpeech/dev-clean" "$RUNNER_TEMP/if-pairs"
           dotnet run --project tools/benchmarks/AfcV4/AfcV4.csproj -c Release -- --ssb-corpus "$RUNNER_TEMP/if-pairs/manifest.json" artifacts/afc/ssb-corpus.json
           cp "$RUNNER_TEMP/if-pairs/manifest.json" artifacts/afc/ssb-manifest.json

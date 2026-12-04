@@ -12,7 +12,7 @@ namespace SkyRoof.AFC
       double expectedHz,double halfWidth)
     {
       const int count=2048,nfft=8192;
-      int segments=Math.Min(8,bb.Length/count);
+      int segments=Math.Min(18,bb.Length/count);
       double rate=sampleRate/2.0,bin=rate/nfft;
       var invalid=new AfcObservation(AfcSignalMode.CW,utc,generation,0,9999,0,false);
       if(segments<4)return invalid;

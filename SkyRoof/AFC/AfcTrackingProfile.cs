@@ -29,7 +29,7 @@ namespace SkyRoof.AFC
         return new(36000, 48000, 250, 0, 0);
 
       if (!legacyTone && mode == AfcSignalMode.CW && preset == AfcAcquisitionPreset.Adaptive)
-        return new(2200, 38400, 50, 2.5, 35);
+        return new(2200, 76800, 50, 2.5, 35);
 
       return (mode, preset) switch
       {

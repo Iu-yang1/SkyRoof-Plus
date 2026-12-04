@@ -128,3 +128,7 @@ Desktop/Station IF 环形缓冲扩展至 7.5 秒，保留 Costas 帧历元、极
 - SSB 真实语料首次 workflow 47300224109 下载阶段 SSL 超时，未产生模型结果；新增 OpenSLR 官方多镜像回退，继续强制 SHA256 验证。合成测试不支持启用 MLP，传统方法仍默认。
 - 同源 FT4 身份模块仅在本模块内串行 native 解码，避免多个 AFC 实例并发进入同一个原生库；不锁定主 FT4 解码或 TX。完整新链路测试及 UI/打包回归以最新 CI 为准。
 - AFC 窗体、FrequencyWidget 及 RF 跟踪拆分职责，未关闭 aislop 门禁。最新构建、静态检查、录音语料、真实 IF 回放、全范围多模式统计与跨时隙目标身份约束尚未验收。不得标记 P0–P2 全部完成。
+
+### 本轮继续收敛
+
+3931dc9 的 Windows Compile Check 47299856023 实测 2046/2046 通过（包含 FT4 同源身份）；99038b3 的 Compile Check 47300678139 也成功。真实语料归档经镜像验证成功，但 workflow 47301131183 缺 ffmpeg；改为固定版本 SoundFile/libsndfile FLAC 读取与 scipy 有理重采样。Desktop/Station 共享 AfcPcmRing 及 PCM 时间戳归一化，新增前向断流检测；弱 CW 后备积分延长至 1.536s，强信号短窗仍优先，RF 残余率初始标准差由 50 降至 12 Hz/s，需以实际 Monte Carlo 评估。保留原始阈值和正确率定义，不改 TX AFC。最新代码需 CI 验证。

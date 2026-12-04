@@ -4,7 +4,7 @@ namespace SkyRoof.AFC
 {
   public sealed partial class AfcController
   {
-    private readonly AfcResidualKalman rfKalman = new();
+    private readonly AfcResidualKalman rfKalman = new(4,12);
     private bool rfActive;
     private int rfSign;
     private int rfHits;

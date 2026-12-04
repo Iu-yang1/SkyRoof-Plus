@@ -45,7 +45,7 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
                 phase+=2*Math.PI*(12000+sign*(truth-(actual-nominal)))/Rate;
                 pcm[i]=(float)(Gaussian(rng)+(on?amplitude*Math.Cos(phase):0));
             }
-            int end=(b+1)*Block,count=Math.Min(end,38400);
+            int end=(b+1)*Block,count=Math.Min(end,AfcTrackingProfile.For(AfcSignalMode.CW,false,AfcAcquisitionPreset.Adaptive).WindowSamples);
             DateTime endUtc=start.AddMilliseconds(50);
             double hint=controller.PredictIfAt(endUtc,actual,nominal);
             long stamp=Stopwatch.GetTimestamp();
