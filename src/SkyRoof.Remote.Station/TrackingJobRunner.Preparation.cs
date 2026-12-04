@@ -36,6 +36,7 @@ public sealed partial class TrackingJobRunner
     private async Task PreselectRadioAsync(ScheduledPass pass, long now, CancellationToken ct)
     {
         var request = pass.Tracking.Clone();
+        store.LoadEchoCalibration(request);
         request.UtcUnixMilliseconds = now;
         var prediction = tracking.Calculate(request);
         var radio = await device.Cat.ExecuteAsync(new DeviceCommand

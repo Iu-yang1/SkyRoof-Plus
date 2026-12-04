@@ -92,7 +92,7 @@ public sealed class StationCatalogCache
         {
             DownlinkLowHz = tx.DownlinkLow ?? 0, DownlinkHighHz = tx.DownlinkHigh ?? 0,
             UplinkLowHz = tx.UplinkLow ?? 0, UplinkHighHz = tx.UplinkHigh ?? 0,
-            Inverting = tx.Invert
+            Inverting = tx.Invert, CalibrationKey = satellite.SatelliteId + ":tx:" + tx.Id
         }
     };
 }

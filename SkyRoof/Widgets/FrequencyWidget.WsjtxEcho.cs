@@ -63,7 +63,7 @@ public partial class FrequencyWidget
             bool known = wsjtxTx.TryGetValue(status.Id, out var previous);
             if (!status.Transmitting)
             {
-                if (known) wsjtxTx[status.Id] = previous with { Keyed = false };
+                if (known) wsjtxTx[status.Id] = (previous.Slot, previous.Message, previous.Audio, false);
                 return;
             }
             if (!string.Equals(status.Call, ctx.Settings.User.Call, StringComparison.OrdinalIgnoreCase)) return;

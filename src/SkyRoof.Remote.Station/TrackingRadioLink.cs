@@ -23,7 +23,7 @@ internal static class TrackingRadioLink
         var band = new SatellitePassband(Edge(link.DownlinkLowHz), Edge(link.DownlinkHighHz),
             Edge(link.UplinkLowHz), Edge(link.UplinkHighHz), link.Inverting);
         double rx = band.DownlinkNominal(link.DownlinkBaseOffsetHz, link.TransponderOffsetHz);
-        double tx = band.UplinkNominal(link.UplinkBaseOffsetHz, link.TransponderOffsetHz);
+        double tx = band.UplinkNominal(checked(link.UplinkBaseOffsetHz + link.EchoCalibrationHz), link.TransponderOffsetHz);
         return (band.DownlinkLowHz.HasValue
                 ? Rounded(RadioLinkMath.CorrectDownlink(rx, rxFactor, link.RitHz, link.DownlinkManualHz)) : 0,
             band.UplinkLowHz.HasValue

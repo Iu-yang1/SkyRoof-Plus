@@ -17,6 +17,8 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
 
     public async Task<TrackingJobStatus> StartJobAsync(TrackingJobStart request, CancellationToken ct)
     {
+        request = request.Clone();
+        store.LoadEchoCalibration(request.Tracking);
         Validate(request);
         await _gate.WaitAsync(ct);
         try
@@ -24,6 +26,7 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
             await EndScheduleLockedAsync(ct);
             if (_rotatorNeedsStop) await StopRotatorAsync(ct);
             var id = Guid.NewGuid().ToString("N");
+            if (request.Tracking.RadioLink is { } link) store.SaveEchoCalibration(link);
             if (request.ResumeAfterRestart) store.Save(id, request);
             else store.Clear();
             Activate(id, request);
@@ -65,6 +68,7 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
     private void Activate(string id, TrackingJobStart request)
     {
         _request = request.Clone();
+        store.LoadEchoCalibration(_request.Tracking);
         _afc = null;
         _pointingJob = schedule is not null ? ScheduledPointingOwner() : request.Tracking.PointRotator ? id : null;
         _status = new TrackingJobStatus

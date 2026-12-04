@@ -20,9 +20,16 @@ public sealed partial class TrackingJobRunner
             {
                 DownlinkLowHz = config.DownlinkHz, UplinkLowHz = config.UplinkHz
             };
+            if (input.HasCalibrationKey && input.CalibrationKey != link.CalibrationKey)
+            {
+                link.CalibrationKey = input.CalibrationKey;
+                link.ClearEchoCalibrationHz();
+            }
             ApplyOffsets(link, input);
             config.RadioLink = link;
+            store.LoadEchoCalibration(config);
             Validate(updated);
+            if (input.HasEchoCalibrationHz) store.SaveEchoCalibration(link);
             if (updated.ResumeAfterRestart) store.Save(_status.JobId, updated);
             _request = updated;
             _afc = null;
@@ -43,5 +50,7 @@ public sealed partial class TrackingJobRunner
         if (input.HasUplinkManualHz) link.UplinkManualHz = input.UplinkManualHz;
         if (input.HasDownlinkBaseOffsetHz) link.DownlinkBaseOffsetHz = input.DownlinkBaseOffsetHz;
         if (input.HasUplinkBaseOffsetHz) link.UplinkBaseOffsetHz = input.UplinkBaseOffsetHz;
+        if (input.HasEchoCalibrationHz) link.EchoCalibrationHz = input.EchoCalibrationHz;
+        if (input.HasTxAfcEnabled) link.TxAfcEnabled = input.TxAfcEnabled;
     }
 }

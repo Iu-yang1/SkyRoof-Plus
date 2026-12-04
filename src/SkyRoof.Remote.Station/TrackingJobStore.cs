@@ -39,22 +39,47 @@ public sealed class TrackingJobStore
     public void SaveSchedule(string id, PassSchedulePlan plan) =>
         Write(new SavedTrackingJob(id, "", Convert.ToBase64String(plan.ToByteArray())));
 
-    private void Write(SavedTrackingJob saved)
+    private readonly object _echoGate = new();
+
+    private Dictionary<string,long> ReadEchoValues() => File.Exists(_path + ".echo.json")
+        ? JsonSerializer.Deserialize<Dictionary<string,long>>(File.ReadAllBytes(_path + ".echo.json"))
+            ?? throw new InvalidDataException("Invalid echo calibration file.") : new();
+
+    public void LoadEchoCalibration(TrackingRequest request)
     {
-        var folder = Path.GetDirectoryName(_path)
+        if (request.RadioLink is not { } link || link.HasEchoCalibrationHz || link.CalibrationKey.Length == 0) return;
+        lock (_echoGate)
+            link.EchoCalibrationHz = ReadEchoValues().GetValueOrDefault(link.CalibrationKey);
+    }
+
+    public void SaveEchoCalibration(RadioLinkProfile link)
+    {
+        if (!link.HasEchoCalibrationHz || link.CalibrationKey.Length == 0) return;
+        lock (_echoGate)
+        {
+            var values = ReadEchoValues();
+            values[link.CalibrationKey] = link.EchoCalibrationHz;
+            WriteAtomic(_path + ".echo.json", JsonSerializer.SerializeToUtf8Bytes(values));
+        }
+    }
+
+    private void Write(SavedTrackingJob saved) => WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(saved));
+
+    private static void WriteAtomic(string path, byte[] data)
+    {
+        var folder = Path.GetDirectoryName(path)
             ?? throw new InvalidOperationException("Tracking job directory is missing.");
         Directory.CreateDirectory(folder);
-        var temp = _path + "." + Guid.NewGuid().ToString("N") + ".part";
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {
-            var data = JsonSerializer.SerializeToUtf8Bytes(saved);
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write,
                 FileShare.None, 4096, FileOptions.WriteThrough))
             {
                 stream.Write(data);
                 stream.Flush(true);
             }
-            File.Move(temp, _path, true);
+            File.Move(temp, path, true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }

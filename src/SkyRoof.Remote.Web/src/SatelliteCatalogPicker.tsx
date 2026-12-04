@@ -3,7 +3,7 @@ import type { CatalogTelemetryProfile } from './TelemetryProfiles';
 
 export type CatalogLink = {
   downlinkLowHz: number; downlinkHighHz: number; uplinkLowHz: number; uplinkHighHz: number;
-  inverting: boolean;
+  inverting: boolean; calibrationKey?: string;
 };
 type CatalogTransmitter = { id: string; description: string; alive: boolean; status: string;
   mode: string; uplinkMode: string; link: CatalogLink; telemetry?: CatalogTelemetryProfile | null };

@@ -10,7 +10,7 @@ internal static class RadioLinkChecks
         {
             DownlinkLowHz = 145_900_000, DownlinkHighHz = 145_920_000,
             UplinkLowHz = 435_630_000, UplinkHighHz = 435_650_000,
-            Inverting = true, DownlinkBaseOffsetHz = 400, UplinkBaseOffsetHz = -300,
+            Inverting = true, DownlinkBaseOffsetHz = 400, UplinkBaseOffsetHz = -300, EchoCalibrationHz = -1840,
             TransponderOffsetHz = 25_000, RitHz = 100, XitHz = 200,
             DownlinkManualHz = -90, UplinkManualHz = 80
         };
@@ -18,11 +18,11 @@ internal static class RadioLinkChecks
         var result = await hub.InvokeAsync<RemoteTrackingStatus>("PredictTracking", request);
         double factor = prediction.RangeRateMetresPerSecond / 299_792_458.0;
         long rx = (long)Math.Round((145_900_000 + 400 + 25_000 + 100) * (1 - factor) - 90);
-        long tx = (long)Math.Round((435_650_000 - 300 - 25_000) * (1 + factor) + 80 + 200);
+        long tx = (long)Math.Round((435_650_000 - 300 - 1840 - 25_000) * (1 + factor) + 80 + 200);
         Check(result.RxHz == rx && result.TxHz == tx, "Inverting RadioLink or RIT/XIT correction differs.");
         result = await hub.InvokeAsync<RemoteTrackingStatus>("PredictTracking",
             request with { RadioLink = link with { Inverting = false } });
-        tx = (long)Math.Round((435_630_000 - 300 + 25_000) * (1 + factor) + 80 + 200);
+        tx = (long)Math.Round((435_630_000 - 300 - 1840 + 25_000) * (1 + factor) + 80 + 200);
         Check(result.TxHz == tx, "Non-inverting RadioLink position mapping differs.");
 
         var only = request with { RadioLink = new RemoteRadioLink { UplinkLowHz = 435_660_000 } };

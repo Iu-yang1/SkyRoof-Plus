@@ -169,6 +169,9 @@ message TrackingJobTune {
   optional double uplink_manual_hz = 6;
   optional int64 downlink_base_offset_hz = 7;
   optional int64 uplink_base_offset_hz = 8;
+  optional int64 echo_calibration_hz = 9;
+  optional string calibration_key = 10;
+  optional bool tx_afc_enabled = 11;
 }
 message TrackingJobPredictionRequest {
   string job_id = 1;
@@ -203,6 +206,9 @@ message RadioLinkProfile {
   double xit_hz = 10;
   double downlink_manual_hz = 11;
   double uplink_manual_hz = 12;
+  optional int64 echo_calibration_hz = 13;
+  string calibration_key = 14; // explicitly selected transmitter UUID or physical group
+  bool tx_afc_enabled = 15;
 }
 
 service StationCatalog {
