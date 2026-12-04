@@ -831,7 +831,7 @@ namespace SkyRoof.AFC
       RefreshEchoPage();
       owner.AfcController.Tick(DateTime.UtcNow, owner.IsAfcTransmitting || CwEchoArmed);
       var watchdog = owner.AfcController.Snapshot;
-      if (active && !CwEchoArmed && currentMode == AfcSignalMode.CW)
+      if (active && !CwEchoArmed && currentMode is AfcSignalMode.CW or AfcSignalMode.FM)
       {
         DateTime now = DateTime.UtcNow;
         input.SetTrackingHint(owner.AfcController.PredictIfAt(now, owner.GetAfcReadbackAt(now),

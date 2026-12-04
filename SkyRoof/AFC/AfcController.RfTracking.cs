@@ -55,7 +55,7 @@ namespace SkyRoof.AFC
       {
         rfKalman.Reset();
         rfHits = 0;
-      rfEvidence = 0;
+        rfEvidence = 0;
         rfFirstUtc = default;
       }
       if (recovering || waitForManualSign || obs.SampleUtc < recoveryUntilUtc) return;
@@ -69,7 +69,7 @@ namespace SkyRoof.AFC
       {
         rfKalman.Reset();
         rfHits = 0;
-      rfEvidence = 0;
+        rfEvidence = 0;
         rfFirstUtc = default;
         previous = null;
       }

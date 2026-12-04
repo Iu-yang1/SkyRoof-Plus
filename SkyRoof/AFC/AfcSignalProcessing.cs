@@ -71,7 +71,7 @@ namespace SkyRoof.AFC
         utc = utc.AddSeconds(trim / (2.0 * sampleRate));
       bool adaptiveCw = !legacyTone && mode == AfcSignalMode.CW &&
         acquisitionPreset == AfcAcquisitionPreset.Adaptive;
-      var bb = adaptiveCw && endSample.HasValue
+      var bb = !legacyTone && acquisitionPreset == AfcAcquisitionPreset.Adaptive && endSample.HasValue
         ? streamingDdc.ReadWindow(pcm, endSample.Value, generation)
         : Downconvert(pcm);
       bool toneMode = mode == AfcSignalMode.CW || (mode == AfcSignalMode.SSB && ssbPilot);
@@ -90,6 +90,9 @@ namespace SkyRoof.AFC
         double.IsFinite(expectedOffsetHz) ? expectedOffsetHz : 0;
       AfcObservation result = mode switch
       {
+        AfcSignalMode.FM when acquisitionPreset == AfcAcquisitionPreset.Adaptive &&
+          (double.IsFinite(predictedIfHz) || double.IsFinite(expectedOffsetHz)) =>
+          EstimateSelectedFm(bb, utc, generation, double.IsFinite(predictedIfHz) ? predictedIfHz : expectedOffsetHz),
         AfcSignalMode.FM => EstimateFm(bb, utc, generation, acquisitionPreset),
         AfcSignalMode.CW when !legacyTone && acquisitionPreset == AfcAcquisitionPreset.Adaptive =>
           EstimateAdaptiveCw(bb, utc, generation, search),

@@ -187,6 +187,7 @@ namespace SkyRoof.AFC
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
+        legacyTone = false;
       }
       if (source == AfcIfSource.PlaybackLoopback) loopback.Enabled = true;
       else input.Enabled = true;
@@ -205,6 +206,7 @@ namespace SkyRoof.AFC
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
+        legacyTone = false;
       }
       sharedIf = hub;
       hub.RawIfAvailable += OnSamples;
