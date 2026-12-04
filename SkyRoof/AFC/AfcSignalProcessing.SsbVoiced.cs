@@ -41,16 +41,20 @@ namespace SkyRoof.AFC
         var positive=lines.Where(x=>x.Hz>0).OrderByDescending(x=>x.Weight).Take(18).ToArray();
         var negative=lines.Where(x=>x.Hz<0).OrderByDescending(x=>x.Weight).Take(18).ToArray();
         int side=positive.Sum(x=>x.Weight)>=negative.Sum(x=>x.Weight)?1:-1;
-        var fit=FitHarmonics(side>0?positive:negative,side);
+        var fit=FitHarmonics(side>0?positive:negative,side,ssbModuloConsensus);
         var periodic=EstimatePitchPhase(bb.AsSpan(end-count,count).ToArray(),rate,side);
         if(fit is { } lattice && periodic is { } phaseFit)
         {
-          if(Math.Abs(lattice.Offset-phaseFit.Offset)<=10)fits.Add(lattice);
+          double difference=lattice.Offset-phaseFit.Offset;
+          if(ssbModuloConsensus&&Math.Abs(lattice.Pitch-phaseFit.Pitch)<=Math.Max(3,.04*lattice.Pitch))
+            difference=Math.IEEERemainder(difference,lattice.Pitch);
+          if(Math.Abs(difference)<=10&&(!ssbModuloConsensus||
+              Math.Abs(lattice.Pitch-phaseFit.Pitch)<=Math.Max(3,.04*lattice.Pitch)))fits.Add(lattice);
         }
         else if((fit ?? periodic) is { } vfit)fits.Add(vfit);
       }
       if(fits.Count<2)return null;
-      return ConsensusVoiced(fits);
+      return ssbModuloConsensus?ConsensusModuloVoiced(fits):ConsensusVoiced(fits);
     }
 
     private static VoicedFit? ConsensusVoiced(List<VoicedFit> fits)
@@ -81,7 +85,56 @@ namespace SkyRoof.AFC
       return best.Fit;
     }
 
-    private static VoicedFit? FitHarmonics(HarmonicLine[] lines,int side)
+    private readonly record struct ModuloHypothesis(double Offset,double Cost,int Support);
+
+    // Offline experiment: a pitch-varying sequence supplies multiple modular
+    // constraints. Do not identify the principal branch with an absolute CFO.
+    // The +/-150 Hz hypothesis range is a benchmark prior, not a radio limit.
+    private static VoicedFit? ConsensusModuloVoiced(List<VoicedFit> fits)
+    {
+      var hypotheses=new List<ModuloHypothesis>();
+      foreach(int side in new[]{-1,1})
+      {
+        var lane=fits.Where(v=>v.Side==side).ToArray();
+        if(lane.Length<2)continue;
+        for(int offset=-150;offset<=150;offset++)
+        {
+          double cost=0;
+          int support=0;
+          foreach(var fit in lane)
+          {
+            double error=Math.IEEERemainder(offset-fit.Offset,fit.Pitch);
+            double variance=Math.Max(9,fit.Sigma*fit.Sigma);
+            if(Math.Abs(error)<=Math.Max(8,2*Math.Sqrt(variance)))support++;
+            cost+=Math.Min(9,error*error/variance);
+          }
+          if(support>=2)hypotheses.Add(new(offset,cost,support));
+        }
+        var result=SelectModuloBranch(hypotheses,lane,side);
+        if(result.HasValue)return result;
+        hypotheses.Clear();
+      }
+      return null;
+    }
+
+    private static VoicedFit? SelectModuloBranch(List<ModuloHypothesis> hypotheses,VoicedFit[] lane,int side)
+    {
+      if(hypotheses.Count==0)return null;
+      var best=hypotheses.OrderByDescending(v=>v.Support).ThenBy(v=>v.Cost).First();
+      if(Math.Abs(best.Offset)>=145||hypotheses.Any(v=>v.Support==best.Support&&
+          Math.Abs(v.Offset-best.Offset)>=15&&v.Cost<=best.Cost+4))return null;
+      var support=lane.Select(v=>(Fit:v,Offset:best.Offset+
+          Math.IEEERemainder(v.Offset-best.Offset,v.Pitch)))
+        .Where(v=>Math.Abs(v.Offset-best.Offset)<=Math.Max(8,2*v.Fit.Sigma)).ToArray();
+      if(support.Length<2)return null;
+      double weight=support.Sum(v=>1/Math.Max(9,v.Fit.Sigma*v.Fit.Sigma));
+      double offset=support.Sum(v=>v.Offset/Math.Max(9,v.Fit.Sigma*v.Fit.Sigma))/weight;
+      double scatter=support.Average(v=>Math.Pow(v.Offset-offset,2));
+      double sigma=Math.Max(3,Math.Sqrt(1.5/weight+scatter));
+      return sigma<=10?new(offset,support.Average(v=>v.Fit.Pitch),sigma,side):null;
+    }
+
+    private static VoicedFit? FitHarmonics(HarmonicLine[] lines,int side,bool allowWrapped)
     {
       if(lines.Length<5)return null;
       double best=0,pitch=0,offset=0;
@@ -101,10 +154,10 @@ namespace SkyRoof.AFC
         {best=score;pitch=f0;offset=b;}
       }
       if(best<.74||pitch<=0)return null;
-      return RefineLattice(lines,side,pitch,offset);
+      return RefineLattice(lines,side,pitch,offset,allowWrapped);
     }
 
-    private static VoicedFit? RefineLattice(HarmonicLine[] lines,int side,double pitch,double offset)
+    private static VoicedFit? RefineLattice(HarmonicLine[] lines,int side,double pitch,double offset,bool allowWrapped)
     {
       var selected=lines.Select(x=>(Line:x,Order:Math.Round((x.Hz-offset)/pitch)))
         .Where(x=>Math.Abs(x.Line.Hz-offset-x.Order*pitch)<12)
@@ -120,11 +173,12 @@ namespace SkyRoof.AFC
       if(slope<70||slope>320||Math.Abs(slope-pitch)>3)return null;
       double variance=selected.Sum(x=>x.Line.Weight*Math.Pow(x.Line.Hz-intercept-slope*x.Order,2))/w;
       double sigma=Math.Max(2,Math.Sqrt(variance*(1+m*m*w/spread)/selected.Length));
-      if(variance>36||sigma>10||Math.Abs(intercept)>.40*slope)return null;
+      if(variance>36||sigma>10||(!allowWrapped&&Math.Abs(intercept)>.40*slope))return null;
+      if(allowWrapped)intercept=Math.IEEERemainder(intercept,slope);
       return new(intercept,slope,sigma,side);
     }
 
-    private static AfcObservation? RelativeVoiced(VoicedFit? previous,VoicedFit? current,
+    private AfcObservation? RelativeVoiced(VoicedFit? previous,VoicedFit? current,
       AfcObservation invalid,DateTime referenceUtc)
     {
       if(previous is not { } a||current is not { } b||a.Side!=b.Side)return null;
@@ -132,7 +186,7 @@ namespace SkyRoof.AFC
       double sigma=Math.Sqrt(a.Sigma*a.Sigma+b.Sigma*b.Sigma);
       // Relative lattice intercept remains ambiguous by integer pitch;
       // a short, operator-anchored displacement has a unique nearest branch.
-      if(Math.Abs(delta)>=.40*Math.Min(a.Pitch,b.Pitch)||sigma>12)return null;
+      if(Math.Abs(delta)>=(ssbModuloConsensus?150:.40*Math.Min(a.Pitch,b.Pitch))||sigma>12)return null;
       return invalid with { IfOffsetHz=delta,SigmaHz=sigma,Confidence=.70,
         HasRelativeReference=true,RelativeReferenceUtc=referenceUtc,
         StatisticalOffsetHz=b.Offset,StatisticalSigmaHz=b.Sigma };
