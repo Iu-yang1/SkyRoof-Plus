@@ -7,7 +7,7 @@ namespace SkyRoof
 
 namespace SkyRoof.AFC
 {
-  public enum AfcSignalMode { FM, CW, SSB }
+  public enum AfcSignalMode { FM, CW, SSB, FT4 }
   public enum AfcTrackingStage { Acquire, CoarseLock, FineTrack, Coast, Reacquire }
   public enum AfcControlMode { Off, Assist, Auto }
   public enum AfcLockState { Off, Acquiring, Locked, Coasting, Hold, Lost, Fault }

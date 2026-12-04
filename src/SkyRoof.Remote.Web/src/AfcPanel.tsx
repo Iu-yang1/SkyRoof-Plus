@@ -50,7 +50,7 @@ export function AfcPanel() {
   return <section className="panel">
     <header>STATION AFC</header>
     <p>Tracking job: {job.running ? job.jobId : 'not running'}</p>
-    <label>MODE <select value={mode} onChange={e => setMode(e.target.value)}><option>FM</option><option>CW</option><option>SSB</option></select></label>
+    <label>MODE <select value={mode} onChange={e => setMode(e.target.value)}><option>FM</option><option>CW</option><option>SSB</option><option>FT4</option></select></label>
     <label>CONTROL <select value={control} onChange={e => setControl(e.target.value)}><option>Assist</option><option>Auto</option></select></label>
     <label>POLARITY <select value={sign} onChange={e => setSign(Number(e.target.value))}><option value={0}>Auto</option><option value={1}>+</option><option value={-1}>−</option></select></label>
     <label>ACQUISITION <select value={preset} onChange={e => setPreset(e.target.value)}>{['Adaptive','Fast','Balanced','Sensitive'].map(p => <option key={p}>{p}</option>)}</select></label>

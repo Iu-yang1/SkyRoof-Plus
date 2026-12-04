@@ -83,6 +83,11 @@ namespace SkyRoof
     [DefaultValue(0.0)]
     public double DesiredOffsetHz { get; set; } = 0;
 
+    [DisplayName("SSB 接收使用 FT4 同步")]
+    [Description("跟踪频谱中明确选择的 FT4 基音；不同 QSO 信号不作为公共电台频偏。关闭时保留常规 SSB 跟踪。")]
+    [DefaultValue(false)]
+    public bool Ft4SyncEnabled { get; set; }
+
     [DisplayName("SSB 导频参考可用")]
     [Description("仅当所选 IF 中存在稳定可识别的 CW/导频时才启用。普通抑制载波 SSB 语音无法提供唯一的绝对 AFC 参考。")]
     [DefaultValue(false)]

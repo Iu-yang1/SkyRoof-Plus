@@ -97,7 +97,7 @@ namespace SkyRoof.AFC
             Detail = "Control level changed; reacquiring target"
           };
           anchored = false;
-          centerNext = mode != AfcSignalMode.CW;
+          centerNext = mode is not (AfcSignalMode.CW or AfcSignalMode.FT4);
           centerIfOffsetHz = 0;
           acceptedCorrection = 0;
           previousConfirmedError = previousConfirmedCatHz = double.NaN;
@@ -121,7 +121,7 @@ namespace SkyRoof.AFC
           Detail = "Awaiting fresh IF signal"
         };
         anchored = false;
-        centerNext = mode != AfcSignalMode.CW;
+        centerNext = mode is not (AfcSignalMode.CW or AfcSignalMode.FT4);
         centerIfOffsetHz = 0;
         confirmations = 0;
         generation = -1;

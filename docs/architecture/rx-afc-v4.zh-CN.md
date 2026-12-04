@@ -60,3 +60,7 @@ CW C/N0 0–40 dB-Hz、6–50 WPM、5–100 Hz 间隔、目标相对干扰 −20
 ### P1 第一批：FM 信道化
 
 Adaptive 模式的选定 FM 候选使用独立窄带 DDC、FIR、原始谱噪声估计及 Huber 分段鉴频；RF 预测搜索中心随 CAT 读回更新。未选定 FM 保持原宽带检测路径。当前选定信道采用 ±3 kHz 低通，宽 FM、自适应带宽、未选定多候选自动检测和 GNN/PDA 仍待后续完善。已添加双信道强干扰模拟回归。全模式 Adaptive IF 复用流式 DDC，CI 待验证。
+
+### P1 FT4 第一版
+
+增加独立 FT4 RX AFC 模式，Desktop 在高级设置显式启用、Station/Web 可选 FT4。依据 WSJT-X 同步数组与 33-symbol 组间距，使用窄带 DDC 和非相干符号相关，在解码前产生选定基音的频偏观测。单同步组不作为高置信瞬时 CAT 修正，后续独立组确认；RF Kalman 保持 20 s。新增正/负频率轴及恒载波拒绝测试。仍需真实 GFSK、弱信号、时频歧义、CRC 身份确认和运算预算验证；不影响 TX AFC V3 的 own-echo。

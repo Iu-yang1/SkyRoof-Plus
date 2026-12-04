@@ -82,6 +82,7 @@ namespace SkyRoof.AFC
         carrierSearchHz = expectedOffsetHz;
         carrierTracked = false;
         lastAdaptiveCwUtc = default;
+        lastFt4SyncUtc = default;
         fmCandidateAcquired = false;
       }
       // Tone defaults to 0 Hz, but unselected FM must remain unrestricted.
@@ -90,6 +91,8 @@ namespace SkyRoof.AFC
         double.IsFinite(expectedOffsetHz) ? expectedOffsetHz : 0;
       AfcObservation result = mode switch
       {
+        AfcSignalMode.FT4 => EstimateFt4Sync(bb, utc, generation,
+          double.IsFinite(predictedIfHz) ? predictedIfHz : search),
         AfcSignalMode.FM when acquisitionPreset == AfcAcquisitionPreset.Adaptive &&
           (double.IsFinite(predictedIfHz) || double.IsFinite(expectedOffsetHz)) =>
           EstimateSelectedFm(bb, utc, generation, double.IsFinite(predictedIfHz) ? predictedIfHz : expectedOffsetHz),

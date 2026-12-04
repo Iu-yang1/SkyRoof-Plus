@@ -63,6 +63,7 @@ namespace SkyRoof
     {
       Slicer.Mode.FM or Slicer.Mode.FM_D => AfcSignalMode.FM,
       Slicer.Mode.CW => AfcSignalMode.CW,
+      _ when ctx?.Settings.Afc.Ft4SyncEnabled == true => AfcSignalMode.FT4,
       _ => AfcSignalMode.SSB
     };
 

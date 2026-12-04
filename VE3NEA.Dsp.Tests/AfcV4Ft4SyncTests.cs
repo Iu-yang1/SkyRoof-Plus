@@ -1,0 +1,41 @@
+using System;
+using SkyRoof.AFC;
+using Xunit;
+
+namespace VE3NEA.Dsp.Tests;
+
+public sealed class AfcV4Ft4SyncTests
+{
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void DetectsFirstCostasWithoutWaitingForDecoder(int axis)
+    {
+        var pcm=new float[16800];
+        int[] tones={0,1,3,2};
+        double phase=0;
+        for(int i=0;i<pcm.Length;i++)
+        {
+            double t=i/48000.0;
+            int symbol=(int)Math.Floor((t-.048)/.048);
+            if(symbol<0||symbol>=4) continue;
+            phase+=2*Math.PI*(12000+120+axis*tones[symbol]/.048)/48000;
+            pcm[i]=(float)(.4*Math.Cos(phase));
+        }
+        var utc=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc).AddSeconds(.175);
+        var obs=new AfcSignalProcessing().Analyze(pcm,AfcSignalMode.FT4,utc,1,120,
+          acquisitionPreset:AfcAcquisitionPreset.Adaptive);
+        Assert.True(obs.HasAbsoluteReference);
+        Assert.InRange(obs.IfOffsetHz,115,125);
+    }
+
+    [Fact]
+    public void ConstantToneIsNotCostas()
+    {
+        var pcm=new float[16800];
+        for(int i=0;i<pcm.Length;i++) pcm[i]=(float)(.4*Math.Cos(2*Math.PI*12120*i/48000));
+        var utc=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc).AddSeconds(.175);
+        Assert.False(new AfcSignalProcessing().Analyze(pcm,AfcSignalMode.FT4,utc,1,120,
+          acquisitionPreset:AfcAcquisitionPreset.Adaptive).HasAbsoluteReference);
+    }
+}

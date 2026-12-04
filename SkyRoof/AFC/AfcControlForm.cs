@@ -61,7 +61,7 @@ namespace SkyRoof.AFC
       this.owner = owner;
       SettingsLanguage.Set(ctx.Settings.Ui.Language);
       currentMode = owner.CurrentAfcMode;
-      Text = "SkyRoof - FM / CW / SSB AFC";
+      Text = "SkyRoof - FM / CW / SSB / FT4 AFC";
       Font = new Font("Segoe UI", 9.5f);
       AutoScaleMode = AutoScaleMode.Dpi;
       StartPosition = FormStartPosition.CenterParent;
@@ -831,7 +831,7 @@ namespace SkyRoof.AFC
       RefreshEchoPage();
       owner.AfcController.Tick(DateTime.UtcNow, owner.IsAfcTransmitting || CwEchoArmed);
       var watchdog = owner.AfcController.Snapshot;
-      if (active && !CwEchoArmed && currentMode is AfcSignalMode.CW or AfcSignalMode.FM)
+      if (active && !CwEchoArmed && currentMode is AfcSignalMode.CW or AfcSignalMode.FM or AfcSignalMode.FT4)
       {
         DateTime now = DateTime.UtcNow;
         input.SetTrackingHint(owner.AfcController.PredictIfAt(now, owner.GetAfcReadbackAt(now),

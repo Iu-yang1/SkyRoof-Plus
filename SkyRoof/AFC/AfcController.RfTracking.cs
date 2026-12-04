@@ -22,7 +22,7 @@ namespace SkyRoof.AFC
         ResidualRateHzPerSecond = 0, ResidualSigmaHz = double.NaN };
     }
 
-    private double RfHorizon => state.Mode == AfcSignalMode.CW ? 10 : 5;
+    private double RfHorizon => state.Mode switch { AfcSignalMode.FT4 => 20, AfcSignalMode.CW => 10, _ => 5 };
 
     private void ObserveRf(AfcObservation obs, AfcObservationContext context)
     {
@@ -128,7 +128,7 @@ namespace SkyRoof.AFC
     {
       if (rfKalman.Estimate is not { } last) return;
       double age = (utc-last.Utc).TotalSeconds;
-      if (age < 0 || (!missing && age < .6 && !transmitting)) return;
+      if (age < 0 || (!missing && age < (state.Mode == AfcSignalMode.FT4 ? 1.8 : .6) && !transmitting)) return;
       bool lost = age > RfHorizon;
       var forecast = rfKalman.Predict(utc);
       double dt = lastDecayTickUtc == default ? 0 :
