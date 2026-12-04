@@ -11,6 +11,8 @@ namespace SkyRoof.AFC
   public sealed record AfcFt4Identity(long Generation, DateTime SlotUtc,
     double IfHz, int Axis, string Message, long TrackId=0);
 
+  public readonly record struct AfcReceiverMotion(DateTime Utc,double CoordinateHz);
+
   // One independent native decoder module; never serialize TX encoding or
   // the normal FT4 console decoder behind this optional RX AFC evidence.
   public sealed class AfcFt4IdentityCapture
@@ -21,6 +23,7 @@ namespace SkyRoof.AFC
     private static readonly object nativeDecodeSync = new();
     private readonly object sync = new();
     private AfcObservation? candidate;
+    private readonly List<AfcReceiverMotion> motion=new();
     private long generation = -1, lastSlot = -1;
     private bool decoding;
     private AfcFt4Identity? latest;
@@ -33,6 +36,7 @@ namespace SkyRoof.AFC
           observation.Ft4Axis is not (1 or -1)) return;
       lock (sync)
       {
+        if(observation.Generation<generation)return;
         ResetGeneration(observation.Generation);
         if (candidate is not { } prior || observation.SampleUtc > prior.SampleUtc)
         {
@@ -47,9 +51,24 @@ namespace SkyRoof.AFC
       if (version == generation) return;
       generation = version;
       candidate = null;
+      motion.Clear();
       latest = null;
       lastSlot = -1;
       LastError = "";
+    }
+
+    public void RecordReceiverCoordinate(long version,DateTime utc,double coordinateHz)
+    {
+      if(utc.Kind!=DateTimeKind.Utc||!double.IsFinite(coordinateHz))return;
+      lock(sync)
+      {
+        if(version<generation)return;
+        ResetGeneration(version);
+        if(motion.Count>0&&utc<=motion[^1].Utc)return;
+        motion.Add(new(utc,coordinateHz));
+        motion.RemoveAll(x=>(utc-x.Utc).TotalSeconds>20);
+        if(motion.Count>512)motion.RemoveRange(0,motion.Count-512);
+      }
     }
 
     // copyWindow takes the distance in samples from the current ring end
@@ -59,6 +78,7 @@ namespace SkyRoof.AFC
     {
       lock (sync)
       {
+        if(version<generation)return;
         ResetGeneration(version);
         if (decoding || candidate is not { } obs) return;
         long slot = (obs.Ft4FrameUtc.Ticks + SlotTicks/2)/SlotTicks;
@@ -74,7 +94,7 @@ namespace SkyRoof.AFC
         var pcm=copyWindow((int)tail,SlotSamples);
         lastSlot=slot;
         decoding=true;
-        _=DecodeAndPublishAsync(pcm,obs,utc,ifReferenceHz);
+        _=DecodeAndPublishAsync(pcm,obs,utc,ifReferenceHz,motion.ToArray());
       }
     }
 
@@ -82,17 +102,18 @@ namespace SkyRoof.AFC
     {
       lock (sync)
       {
+        if(version<generation)return null;
         ResetGeneration(version);
         return latest is { } value && now>=value.SlotUtc &&
           (now-value.SlotUtc).TotalSeconds<=15 ? value : null;
       }
     }
 
-    private async Task DecodeAndPublishAsync(float[] pcm,AfcObservation obs,DateTime utc,double reference)
+    private async Task DecodeAndPublishAsync(float[] pcm,AfcObservation obs,DateTime utc,double reference,AfcReceiverMotion[] receiverMotion)
     {
       AfcFt4Identity? result=null;
       string error="";
-      try { result=await Task.Run(()=>Decode(pcm,obs,utc,reference)).ConfigureAwait(false); }
+      try { result=await Task.Run(()=>Decode(pcm,obs,utc,reference,receiverMotion)).ConfigureAwait(false); }
       catch(Exception ex) { error=ex.Message; }
       lock(sync)
       {
@@ -105,13 +126,11 @@ namespace SkyRoof.AFC
     }
 
     public static AfcFt4Identity? Decode(float[] pcm,AfcObservation obs,
-      DateTime slotUtc,double ifReferenceHz=12000)
+      DateTime slotUtc,double ifReferenceHz=12000,IReadOnlyList<AfcReceiverMotion>? receiverMotion=null)
     {
       if(pcm.Length!=SlotSamples||obs.Ft4Axis is not (1 or -1))
         throw new ArgumentException("FT4 identity requires one complete IF slot and its axis.");
-      double mixer=ifReferenceHz+obs.IfOffsetHz-obs.Ft4Axis*1500;
-      for(int i=0;i<pcm.Length;i++)
-        pcm[i]*=(float)Math.Cos(2*Math.PI*mixer*i/Rate);
+      MixSlot(pcm,obs,slotUtc,ifReferenceHz,receiverMotion);
       var messages=new List<string>();
       var stage=NativeFT4Coder.QsoStage.CALLING;
       int center=1500, upper=3000;
@@ -124,6 +143,29 @@ namespace SkyRoof.AFC
         DecodeNative(pcm,ref stage,ref center,ref upper,empty,empty,callback);
       GC.KeepAlive(callback);
       return Match(messages,obs,slotUtc);
+    }
+
+    private static void MixSlot(float[] pcm,AfcObservation obs,DateTime slotUtc,
+      double ifReferenceHz,IReadOnlyList<AfcReceiverMotion>? motion)
+    {
+      double mixer=ifReferenceHz+obs.IfOffsetHz-obs.Ft4Axis*1500;
+      var points=motion?.Where(x=>double.IsFinite(x.CoordinateHz)).OrderBy(x=>x.Utc).ToArray()
+        ?? Array.Empty<AfcReceiverMotion>();
+      // Only reconstruct motion if the measured group has a historical
+      // receiver coordinate. Never infer a CAT step from a requested write.
+      int referenceIndex=Array.FindLastIndex(points,x=>x.Utc<=obs.SampleUtc);
+      double reference=referenceIndex>=0?points[referenceIndex].CoordinateHz:0;
+      int index=Array.FindLastIndex(points,x=>x.Utc<=slotUtc);
+      double phase=0;
+      for(int i=0;i<pcm.Length;i++)
+      {
+        long ticks=slotUtc.Ticks+(long)i*TimeSpan.TicksPerSecond/Rate;
+        while(index+1<points.Length&&points[index+1].Utc.Ticks<=ticks)index++;
+        double delta=referenceIndex>=0&&index>=0?points[index].CoordinateHz-reference:0;
+        pcm[i]*=(float)Math.Cos(phase);
+        phase+=2*Math.PI*(mixer+delta)/Rate;
+        if(phase>2*Math.PI||phase< -2*Math.PI)phase%=2*Math.PI;
+      }
     }
 
     public static AfcFt4Identity? Match(IEnumerable<string> messages,

@@ -152,6 +152,8 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             var status = await runner.UpdateAfcAsync(update, token);
             predictedIf = status.HasPredictedIfHz ? status.PredictedIfHz : double.NaN;
             receiverCoordinate=status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN;
+            if(mode==AfcSignalMode.FT4&&status.ReceiverIfCoordinateUtcMs>0)
+                identity.RecordReceiverCoordinate(buffer.Generation,DateTimeOffset.FromUnixTimeMilliseconds(status.ReceiverIfCoordinateUtcMs).UtcDateTime,receiverCoordinate);
             lock (stateGate)
             {
                 state.Afc = status;

@@ -19,6 +19,7 @@ internal sealed class StationAfcSession
     private string rxMode = "";
     private double lastApplied;
     private double predictedIf = double.NaN, receiverCoordinate=double.NaN;
+    private long receiverCoordinateUtcMs;
     private long minimumGeneration = -1, observedGeneration = -1;
     internal bool Expired(DateTime now) => now - lastContact > TimeSpan.FromSeconds(8);
 
@@ -63,6 +64,7 @@ internal sealed class StationAfcSession
         minimumGeneration = target.Generation;
         center = target.HasCenterHz ? target.CenterHz : null;
         predictedIf = receiverCoordinate = double.NaN;
+        receiverCoordinateUtcMs=0;
         probe?.Restart(DateTime.UtcNow);
         controller.OnUserTune();
         if (target.HasCenterHz) controller.CenterOn(target.CenterHz);
@@ -121,6 +123,7 @@ internal sealed class StationAfcSession
         predictedIf = controller.PredictIfAt(utc, snapshot.ActualRxHz, nominal);
         int sign=config.Sign is 1 or -1?config.Sign:rxMode.StartsWith("LSB",StringComparison.OrdinalIgnoreCase)?-1:1;
         receiverCoordinate=controller.ReceiverIfCoordinate(snapshot.ActualRxHz,nominal,sign);
+        receiverCoordinateUtcMs=snapshot.CatReadbackUtcMilliseconds;
         long applied = snapshot.ActualRxHz - nominal;
         probe?.Readback(duplex, ptt, rxMode, applied, utc);
         if (applied == (long)Math.Round(snapshot.AfcCorrectionHz) || applied == snapshot.AfcHoldCorrectionHz)
@@ -139,7 +142,11 @@ internal sealed class StationAfcSession
         if (double.IsFinite(current.ResidualSigmaHz)) status.ResidualSigmaHz = current.ResidualSigmaHz;
         if (double.IsFinite(predictedIf) && current.State is AfcLockState.Locked or AfcLockState.Coasting)
             status.PredictedIfHz = predictedIf;
-        if(double.IsFinite(receiverCoordinate))status.ReceiverIfCoordinateHz=receiverCoordinate;
+        if(double.IsFinite(receiverCoordinate))
+        {
+            status.ReceiverIfCoordinateHz=receiverCoordinate;
+            status.ReceiverIfCoordinateUtcMs=receiverCoordinateUtcMs;
+        }
         return status;
     }
 }

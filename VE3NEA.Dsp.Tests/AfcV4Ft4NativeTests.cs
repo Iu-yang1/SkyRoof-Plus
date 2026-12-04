@@ -69,4 +69,30 @@ public sealed class AfcV4Ft4NativeTests
                 Ft4FrameUtc:epoch.AddSeconds(.5),Ft4Axis:1),epoch);
         Assert.Equal(message,identity?.Message);
     }
+
+    [Fact]
+    public void NativeIdentityCompensatesMidSlotCatStep()
+    {
+        const int rate=NativeFT4Coder.SAMPLING_RATE;
+        const string message="K1ABC W1XYZ FN31";
+        var text=new byte[NativeFT4Coder.ENCODE_MESSAGE_LENGTH+1];
+        Encoding.ASCII.GetBytes(message).CopyTo(text,0);
+        var wave=new float[NativeFT4Coder.ENCODE_SAMPLE_COUNT];
+        float hz=1500;
+        NativeFT4Coder.encode_ft4(text,ref hz,wave);
+        var pcm=new float[NativeFT4Coder.DECODE_SAMPLE_COUNT];
+        double phase=0;
+        for(int i=0;i<pcm.Length;i++)
+        {
+            int j=i-rate/2;
+            if(j>=0&&j<wave.Length)pcm[i]=wave[j]*(float)Math.Cos(phase);
+            phase+=2*Math.PI*(12000+(i>=rate*2?-80:0))/rate;
+        }
+        var epoch=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc);
+        var obs=new AfcObservation(AfcSignalMode.FT4,epoch.AddSeconds(3),3,1420,2,.99,true,
+            Ft4FrameUtc:epoch.AddSeconds(.5),Ft4Axis:1,TargetTrackId:1);
+        var motion=new[]{new AfcReceiverMotion(epoch,0),new AfcReceiverMotion(epoch.AddSeconds(2),-80)};
+        var identity=AfcFt4IdentityCapture.Decode(pcm,obs,epoch,receiverMotion:motion);
+        Assert.Equal(message,identity?.Message);
+    }
 }
