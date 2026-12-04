@@ -15,6 +15,7 @@ namespace SkyRoof.AFC
     private void ResetRfTracking()
     {
       rfKalman.Reset();
+      ResetSsbRelative();
       rfActive = false;
       rfSign = rfHits = 0;
       rfEvidence = 0;
@@ -32,6 +33,8 @@ namespace SkyRoof.AFC
       rfMaxCorrection = context.MaxCorrectionHz;
       if (obs.Mode == AfcSignalMode.SSB && !obs.HasAbsoluteReference)
       {
+        if (context.AllowSsbRelative && state.Control == AfcControlMode.Auto)
+        { ObserveSsbRelative(obs,context); return; }
         // Relative speech motion and modulo-pitch CFO are diagnostics, not
         // an absolute RF residual measurement. Preserve existing correction.
         TickRf(obs.SampleUtc, context.Transmitting, true);

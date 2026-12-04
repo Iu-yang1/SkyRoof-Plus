@@ -453,13 +453,13 @@ namespace SkyRoof.AFC
     }
 
     private AfcControlMode EffectiveControl() =>
-      currentMode == AfcSignalMode.SSB && !ctx.Settings.Afc.SsbPilotEnabled &&
+      currentMode == AfcSignalMode.SSB && !ctx.Settings.Afc.SsbPilotEnabled && !ctx.Settings.Afc.SsbRelativeEnabled &&
         ctx.Settings.Afc.Control == AfcControlMode.Auto
         ? AfcControlMode.Assist : ctx.Settings.Afc.Control;
 
     private bool AutoAllowed => owner.RadioLink.HasDownlink &&
       ctx.CatControl.Rx != null &&
-      (currentMode != AfcSignalMode.SSB || ctx.Settings.Afc.SsbPilotEnabled);
+      (currentMode != AfcSignalMode.SSB || ctx.Settings.Afc.SsbPilotEnabled || ctx.Settings.Afc.SsbRelativeEnabled);
 
     internal bool SetAutomaticTracking(bool enabled)
     {
@@ -469,7 +469,7 @@ namespace SkyRoof.AFC
         if (!AutoAllowed)
         {
           MessageBox.Show(this,
-            "RX AFC Auto requires an RX CAT connection, a downlink, and for SSB an explicit stable pilot.",
+            "RX AFC Auto requires an RX CAT connection, a downlink, and for SSB a stable pilot or explicitly enabled relative tracking.",
             "RX AFC", MessageBoxButtons.OK, MessageBoxIcon.Information);
           return false;
         }
@@ -592,7 +592,7 @@ namespace SkyRoof.AFC
             nameof(AfcSettings.IfReferenceHz))
           Restart();
         else if (name is nameof(AfcSettings.TargetOffsetHz) or
-                 nameof(AfcSettings.SsbPilotEnabled))
+                 nameof(AfcSettings.SsbPilotEnabled) or nameof(AfcSettings.SsbRelativeEnabled))
         {
           input.UpdateTarget(currentMode, ctx.Settings.Afc.SsbPilotEnabled,
             AfcSpectrumReference.AnalysisOffset(ctx.Settings.Afc, currentMode));
@@ -659,7 +659,8 @@ namespace SkyRoof.AFC
               ConfirmedOwnAfcReadback: ownReadback,
               CalibrationInProgress: false,
               NominalSign: nominal, UseRfResidual: true,
-              ModelRfHz: owner.GetAfcModelRfAt(observation.SampleUtc), CatUncertaintyHz: catUncertainty));
+              ModelRfHz: owner.GetAfcModelRfAt(observation.SampleUtc), CatUncertaintyHz: catUncertainty,
+              AllowSsbRelative: cfg.SsbRelativeEnabled && !cfg.SsbPilotEnabled));
           var tracking = owner.AfcController.Snapshot;
           if (tracking.State != lastLoggedLockState ||
               (observation.SampleUtc - lastLoggedAfcUtc).TotalSeconds >= 1)
@@ -899,7 +900,7 @@ namespace SkyRoof.AFC
       AfcObservation latest = pipeline.LastObservation.GetValueOrDefault();
       bool validLatestReference = pipeline.LastObservation.HasValue &&
         latest.Generation == input.Generation && latest.Mode == currentMode &&
-        latest.HasAbsoluteReference && !latest.Ambiguous &&
+        (latest.HasAbsoluteReference || (cfg.SsbRelativeEnabled && latest.HasRelativeReference)) && !latest.Ambiguous &&
         (latest.Confidence >= .6 ||
           (currentMode == AfcSignalMode.FM &&
            latest.Confidence >= .22 && latest.SigmaHz <= 45 &&
@@ -992,7 +993,8 @@ namespace SkyRoof.AFC
             "Select a real 12 kHz IF input under Advanced settings, then start capture.");
       startButton.Text = active ? T("停止 IF", "STOP IF") : T("启动 IF", "START IF");
       bool canLock = active && currentMode != AfcSignalMode.FM;
-      lockButton.Enabled = centerButton.Enabled = canLock;
+      lockButton.Enabled = canLock;
+      centerButton.Enabled = canLock && (currentMode != AfcSignalMode.SSB || cfg.SsbPilotEnabled);
       spectrum.SetTargetInteraction(active && (tabs.SelectedTab != echoPage || CwEchoArmed));
       offButton.Enabled = assistButton.Enabled = active;
       autoButton.Enabled = active && AutoAllowed;

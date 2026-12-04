@@ -15,6 +15,7 @@ namespace SkyRoof
       ["AfcSettings.WsjtxEchoReceiverId"] = "WSJT-X RX instance ID (empty = TX instance)",
       ["AfcSettings.CaptureChannel"] = "IF capture channel",
       ["AfcSettings.Ft4SyncEnabled"] = "FT4 synchronization tracking",
+      ["AfcSettings.SsbRelativeEnabled"] = "SSB relative drift tracking",
       ["AfcSettings.AcquisitionPreset"] = "Acquisition strategy (speed / sensitivity)",
       ["AfcSettings.SignalLossPolicy"] = "AFC correction after signal loss",
       ["AfcSettings.FmReferenceCandidateHz"] = "FM candidate frequency (Hz)"
@@ -25,6 +26,7 @@ namespace SkyRoof
       ["AfcSettings.WsjtxEchoPort"] = "Receive WSJT-X Status and Decode datagrams for own-echo calibration. Set the UDP server to 127.0.0.1 and this port in WSJT-X Reporting. Zero disables the listener.",
       ["AfcSettings.WsjtxEchoReceiverId"] = "For separate TX and RX WSJT-X instances, enter the receiving instance ID to associate echoes with the transmitted slot. Leave empty to use decodes from the transmitting instance.",
       ["AfcSettings.Enabled"] = "Enable automatic frequency control for the receive path.",
+      ["AfcSettings.SsbRelativeEnabled"] = "Use the currently tuned speech as a relative reference. Does not infer absolute carrier or unknown offsets across speech gaps.",
       ["AfcSettings.Ft4SyncEnabled"] = "Track a selected FT4 tone-zero frequency using receive Costas synchronization in SSB mode; leave off for speech or pilot tracking.",
       ["AfcSettings.InputDeviceId"] = "Windows recording device carrying real 12-kHz IF from the radio. Select IF, not demodulated AF.",
       ["AfcSettings.CaptureChannel"] = "Select the physical channel carrying the radio's 12-kHz USB IF. Mixing inverted stereo channels can cancel the signal.",

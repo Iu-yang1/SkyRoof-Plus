@@ -88,6 +88,11 @@ namespace SkyRoof
     [DefaultValue(false)]
     public bool Ft4SyncEnabled { get; set; }
 
+    [DisplayName("SSB 相对漂移跟踪")]
+    [Description("以当前已调谐语音为参考，仅补偿相对频移；无法确定绝对载波或跨语音间隙的未知频偏。")]
+    [DefaultValue(false)]
+    public bool SsbRelativeEnabled { get; set; }
+
     [DisplayName("SSB 导频参考可用")]
     [Description("仅当所选 IF 中存在稳定可识别的 CW/导频时才启用。普通抑制载波 SSB 语音无法提供唯一的绝对 AFC 参考。")]
     [DefaultValue(false)]

@@ -144,8 +144,12 @@ public sealed class StationAfcCaptureWorker : BackgroundService
                     SampleUtcMilliseconds = new DateTimeOffset(obs.SampleUtc).ToUnixTimeMilliseconds(), Generation = obs.Generation,
                     IfOffsetHz = obs.IfOffsetHz, SigmaHz = obs.SigmaHz, Confidence = obs.Confidence,
                     AbsoluteReference = obs.HasAbsoluteReference, Ambiguous = obs.Ambiguous, WindowSeconds = obs.WindowSeconds,
-                    WindowEndUtcMilliseconds = obs.WindowEndUtc == default ? 0 : new DateTimeOffset(obs.WindowEndUtc).ToUnixTimeMilliseconds()
+                    WindowEndUtcMilliseconds = obs.WindowEndUtc == default ? 0 : new DateTimeOffset(obs.WindowEndUtc).ToUnixTimeMilliseconds(),
+                    RelativeReference = obs.HasRelativeReference,
+                    RelativeReferenceUtcMilliseconds = obs.RelativeReferenceUtc == default ? 0 : new DateTimeOffset(obs.RelativeReferenceUtc).ToUnixTimeMilliseconds()
                 };
+                if (double.IsFinite(obs.StatisticalOffsetHz)) update.Measurement.StatisticalOffsetHz = obs.StatisticalOffsetHz;
+                if (double.IsFinite(obs.StatisticalSigmaHz)) update.Measurement.StatisticalSigmaHz = obs.StatisticalSigmaHz;
                 var frameDisplay = display.Analyze(frame.Pcm, frame.Utc.AddSeconds(frame.Pcm.Length / 96000.0), frame.Generation);
                 spectrum = EncodeSpectrum(frameDisplay);
             }

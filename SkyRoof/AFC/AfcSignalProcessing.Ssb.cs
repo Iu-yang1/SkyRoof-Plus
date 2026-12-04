@@ -31,10 +31,13 @@ namespace SkyRoof.AFC
       var harmonic=EstimateSsbHarmonic(powers,halfBins,bin,floor);
       invalid=invalid with { StatisticalOffsetHz=harmonic.Offset,StatisticalSigmaHz=harmonic.Sigma };
       var previous=lastSsbSpectrum;
+      DateTime referenceUtc=lastSsbUtc;
       bool fresh=previous!=null&&lastSsbGeneration==generation&&center>lastSsbUtc&&
         (center-lastSsbUtc).TotalSeconds<=1.0;
-      lastSsbSpectrum=profile;lastSsbGeneration=generation;lastSsbUtc=center;
-      if(!fresh||powers.Max()<12*floor)return invalid;
+      bool signalPresent=powers.Max()>=12*floor;
+      lastSsbSpectrum=signalPresent?profile:null;
+      lastSsbGeneration=generation;lastSsbUtc=center;
+      if(!fresh||!signalPresent)return invalid;
       var scores=new double[101];
       for(int shift=-50;shift<=50;shift++)
       {
@@ -54,7 +57,8 @@ namespace SkyRoof.AFC
       double fraction=curvature< -1e-8?Math.Clamp(.5*(scores[best-1]-scores[best+1])/curvature,-.5,.5):0;
       return invalid with { IfOffsetHz=(best-50+fraction)*bin,
         SigmaHz=Math.Max(bin,bin/Math.Sqrt(Math.Max(.01,-curvature))),
-        Confidence=Math.Clamp((peak-.65)/.35,0,1),HasRelativeReference=true };
+        Confidence=Math.Clamp((peak-.65)/.35,0,1),HasRelativeReference=true,
+        RelativeReferenceUtc=referenceUtc };
     }
 
     private static (double Offset,double Sigma) EstimateSsbHarmonic(double[] p,int center,double bin,double floor)

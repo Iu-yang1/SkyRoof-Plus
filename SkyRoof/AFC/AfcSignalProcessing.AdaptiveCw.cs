@@ -23,7 +23,7 @@ namespace SkyRoof.AFC
         var center = utc.AddSeconds((bb.Length - count) / (2 * rate));
         if (center <= lastAdaptiveCwUtc) continue;
         var candidate = EstimateCwCandidate(bb, count, center, generation, expectedHz,
-          hasRfPrediction ? toneTracks.SearchHalfWidth(center) : 55);
+          hasRfPrediction ? toneTracks.SearchHalfWidth(utc.AddSeconds(bb.Length/(2*rate))) : 55);
         if (!candidate.HasAbsoluteReference) continue;
         if (!best.HasAbsoluteReference ||
             (Math.Abs(best.IfOffsetHz - candidate.IfOffsetHz) <= Math.Max(8, 3 * best.SigmaHz) &&

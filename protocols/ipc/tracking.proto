@@ -502,6 +502,7 @@ message AfcOpenRequest {
   optional double center_hz = 8;
   bool gentle_release = 9;
   bool auto_calibrate = 10;
+  bool ssb_relative = 11;
 }
 message AfcMeasurement {
   int64 sample_utc_milliseconds = 1;
@@ -513,6 +514,10 @@ message AfcMeasurement {
   bool ambiguous = 7;
   double window_seconds = 8;
   int64 window_end_utc_milliseconds = 9;
+  bool relative_reference = 10;
+  int64 relative_reference_utc_milliseconds = 11;
+  optional double statistical_offset_hz = 12;
+  optional double statistical_sigma_hz = 13;
 }
 message AfcTargetChange {
   int64 generation = 1;
@@ -536,6 +541,9 @@ message AfcSessionStatus {
   int32 sign = 9;
   string calibration_state = 10;
   optional double predicted_if_hz = 11;
+  string stage = 12;
+  optional double residual_sigma_hz = 13;
+  double residual_rate_hz_per_second = 14;
 }
 
 service StationAfcCapture {

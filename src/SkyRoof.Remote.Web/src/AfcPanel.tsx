@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { stationApi } from './stationApi';
 
-type Afc = { running?: boolean; detail?: string; samples?: string; afc?: { state?: string; correctionHz?: number; observedHz?: number; confidence?: number; calibrationState?: string }; spectrum?: { relativeDb?: number[] } };
+type Afc = { running?: boolean; detail?: string; samples?: string; afc?: { state?: string; correctionHz?: number; observedHz?: number; confidence?: number; calibrationState?: string; stage?: string; residualSigmaHz?: number; residualRateHzPerSecond?: number }; spectrum?: { relativeDb?: number[] } };
 type Job = { jobId?: string; running?: boolean };
 type Endpoints = { endpoints?: { id: string; name: string; detail?: string; sampleRate?: number }[] };
 
@@ -18,6 +18,7 @@ export function AfcPanel() {
   const [max, setMax] = useState(1000);
   const [preset, setPreset] = useState('Balanced');
   const [pilot, setPilot] = useState(false);
+  const [relative, setRelative] = useState(false);
   const [calibrate, setCalibrate] = useState(false);
   const [endpoints, setEndpoints] = useState<Endpoints>({});
   const [busy, setBusy] = useState(false);
@@ -61,11 +62,12 @@ export function AfcPanel() {
     <label><input type="checkbox" checked={gentleRelease} onChange={e => setGentleRelease(e.target.checked)} /> Gentle release</label>
     <label>MAX CORRECTION Hz <input type="number" min="1" value={max} onChange={e => setMax(Number(e.target.value))} /></label>
     <label><input type="checkbox" checked={pilot} onChange={e => setPilot(e.target.checked)} /> SSB pilot</label>
+    <label><input type="checkbox" checked={relative} onChange={e => setRelative(e.target.checked)} /> SSB relative tracking</label>
     <label><input type="checkbox" checked={calibrate} onChange={e => setCalibrate(e.target.checked)} /> Calibrate polarity</label>
-    <button disabled={busy || !validStart || !job.running || Boolean(state.running)} onClick={() => void run(async () => setState(await stationApi<Afc>('afc/start', { target: profile, control: { jobId: job.jobId, mode, control, sign, maxCorrectionHz: max, fmDeadbandHz: 20, toneDeadbandHz: 5, gentleRelease, autoCalibrate: calibrate, ...(centerEnabled ? { centerHz: center } : {}) } })))}>START AFC</button>
+    <button disabled={busy || !validStart || !job.running || Boolean(state.running)} onClick={() => void run(async () => setState(await stationApi<Afc>('afc/start', { target: profile, control: { jobId: job.jobId, mode, control, sign, maxCorrectionHz: max, fmDeadbandHz: 20, toneDeadbandHz: 5, gentleRelease, autoCalibrate: calibrate, ssbRelative: relative && !pilot, ...(centerEnabled ? { centerHz: center } : {}) } })))}>START AFC</button>
     <button disabled={busy || !validTarget || !state.running} onClick={() => void run(async () => setState(await stationApi<Afc>('afc/retarget', profile)))}>RETARGET</button>
     <button disabled={busy || !state.running} onClick={() => void run(async () => setState(await stationApi<Afc>('afc/stop', {})))}>STOP AFC</button>
-    <p>{state.afc?.state ?? 'Off'} · observed {(state.afc?.observedHz ?? 0).toFixed(1)} Hz · correction {(state.afc?.correctionHz ?? 0).toFixed(1)} Hz · confidence {(state.afc?.confidence ?? 0).toFixed(2)}</p>
+    <p>{state.afc?.state ?? 'Off'} / {state.afc?.stage ?? ''} · observed {(state.afc?.observedHz ?? 0).toFixed(1)} Hz · correction {(state.afc?.correctionHz ?? 0).toFixed(1)} Hz · confidence {(state.afc?.confidence ?? 0).toFixed(2)}</p>
     <p>{state.detail} {state.afc?.calibrationState}</p>
     {bins.length > 1 && <svg viewBox="0 0 480 120" width="100%" role="img" aria-label="Station AFC relative IF spectrum" onClick={e => {
       const matrix = e.currentTarget.getScreenCTM();

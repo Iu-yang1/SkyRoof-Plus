@@ -78,7 +78,10 @@ internal sealed class StationAfcSession
         int nominal = rxMode.Length == 0 ? 0 : rxMode.StartsWith("LSB", StringComparison.OrdinalIgnoreCase) ? -1 : 1;
         var observation = new AfcObservation(mode, utc, measurement.Generation, measurement.IfOffsetHz,
             measurement.SigmaHz, measurement.Confidence, measurement.AbsoluteReference, measurement.Ambiguous, WindowSeconds: measurement.WindowSeconds, WindowEndUtc: measurement.WindowEndUtcMilliseconds > 0 ?
-                DateTimeOffset.FromUnixTimeMilliseconds(measurement.WindowEndUtcMilliseconds).UtcDateTime : default);
+                DateTimeOffset.FromUnixTimeMilliseconds(measurement.WindowEndUtcMilliseconds).UtcDateTime : default,
+            HasRelativeReference: measurement.RelativeReference, StatisticalOffsetHz: measurement.HasStatisticalOffsetHz ? measurement.StatisticalOffsetHz : double.NaN,
+            StatisticalSigmaHz: measurement.HasStatisticalSigmaHz ? measurement.StatisticalSigmaHz : double.NaN,
+            RelativeReferenceUtc: measurement.RelativeReferenceUtcMilliseconds > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(measurement.RelativeReferenceUtcMilliseconds).UtcDateTime : default);
         if (probe is { Verified: false } calibration)
         {
             bool verified = calibration.Observe(observation, aligned && duplex && !ptt);
@@ -88,7 +91,7 @@ internal sealed class StationAfcSession
             else controller.LockHere();
         }
         controller.Observe(observation, new AfcObservationContext(frequency, probe?.Sign ?? config.Sign, config.MaxCorrectionHz,
-            config.FmDeadbandHz, config.ToneDeadbandHz, ptt, aligned, attributed, !aligned || !duplex, nominal, UseRfResidual: true, ModelRfHz: modelRfHz, CatUncertaintyHz: catUncertainty));
+            config.FmDeadbandHz, config.ToneDeadbandHz, ptt, aligned, attributed, !aligned || !duplex, nominal, UseRfResidual: true, ModelRfHz: modelRfHz, CatUncertaintyHz: catUncertainty, AllowSsbRelative: config.SsbRelative));
     }
 
     internal void Apply(TrackingSnapshot prediction, DateTime now)
@@ -132,7 +135,9 @@ internal sealed class StationAfcSession
             Detail = probe is { Verified: false } calibration ? "RX polarity calibration: " + calibration.State : current.Detail,
             CalibrationState = probe?.State ?? "Disabled", ObservedHz = current.ObservedIfOffsetHz,
             CorrectionHz = probe is { Verified: false } ? lastApplied : current.CorrectionHz,
-            ErrorHz = current.ErrorHz, Confidence = current.Confidence, Sign = probe?.Sign ?? current.MappingSign };
+            ErrorHz = current.ErrorHz, Confidence = current.Confidence, Sign = probe?.Sign ?? current.MappingSign, Stage = current.Stage.ToString(),
+            ResidualRateHzPerSecond = current.ResidualRateHzPerSecond };
+        if (double.IsFinite(current.ResidualSigmaHz)) status.ResidualSigmaHz = current.ResidualSigmaHz;
         if (double.IsFinite(predictedIf) && current.State is AfcLockState.Locked or AfcLockState.Coasting)
             status.PredictedIfHz = predictedIf;
         return status;

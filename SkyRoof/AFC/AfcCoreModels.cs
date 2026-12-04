@@ -25,7 +25,7 @@ namespace SkyRoof.AFC
     double SpectrumMinHz = -6000,
     double SpectrumStepHz = 12000.0 / 511, double WindowSeconds = 0, DateTime WindowEndUtc = default,
     bool HasRelativeReference = false, double StatisticalOffsetHz = double.NaN,
-    double StatisticalSigmaHz = double.NaN);
+    double StatisticalSigmaHz = double.NaN, DateTime RelativeReferenceUtc = default);
 
   /// <summary>
   /// Immutable time-aligned CAT/control context for one AFC observation.
@@ -41,7 +41,7 @@ namespace SkyRoof.AFC
     bool CatReadbackIsTimeAligned = true,
     bool ConfirmedOwnAfcReadback = false,
     bool CalibrationInProgress = false,
-    int NominalSign = 0, bool UseRfResidual = false, double ModelRfHz = double.NaN, double CatUncertaintyHz = 0);
+    int NominalSign = 0, bool UseRfResidual = false, double ModelRfHz = double.NaN, double CatUncertaintyHz = 0, bool AllowSsbRelative = false);
 
   public readonly record struct AfcSnapshot(
     AfcLockState State,
