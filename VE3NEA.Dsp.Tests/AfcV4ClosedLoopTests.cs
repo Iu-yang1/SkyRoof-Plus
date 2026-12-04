@@ -71,4 +71,26 @@ public sealed class AfcV4ClosedLoopTests
             WindowSeconds:.3,WindowEndUtc:Epoch.AddMilliseconds(270)),ctx);
         Assert.InRange(c.GetRxCorrection(false),49,51);
     }
+
+    [Fact]
+    public void ExplicitAmbiguityCoastsImmediatelyButOrdinaryKeyUpDoesNot()
+    {
+        var c=new AfcController();
+        c.Configure(AfcSignalMode.CW,AfcControlMode.Auto);
+        c.CenterOn(0);
+        var ctx=new AfcObservationContext(145000000,1,1000,20,1,false,
+            UseRfResidual:true,ModelRfHz:145000000);
+        for(int i=0;i<5;i++)
+            c.Observe(new(AfcSignalMode.CW,Epoch.AddMilliseconds(i*100),1,50+i,1,.99,true,
+                WindowSeconds:.08,TargetTrackId:1),ctx);
+        Assert.Equal(AfcLockState.Locked,c.Snapshot.State);
+        c.Observe(new(AfcSignalMode.CW,Epoch.AddMilliseconds(450),1,0,9999,0,false),ctx);
+        Assert.Equal(AfcLockState.Locked,c.Snapshot.State);
+        double before=c.GetRxCorrection(false);
+        c.Observe(new(AfcSignalMode.CW,Epoch.AddMilliseconds(500),1,0,9999,0,false,
+            Ambiguous:true),ctx);
+        Assert.Equal(AfcTrackingStage.Coast,c.Snapshot.Stage);
+        Assert.Equal(AfcLockState.Coasting,c.Snapshot.State);
+        Assert.Equal(before,c.GetRxCorrectionAt(Epoch.AddMilliseconds(550),.25,false));
+    }
 }
