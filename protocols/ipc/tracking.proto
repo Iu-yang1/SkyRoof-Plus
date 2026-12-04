@@ -570,6 +570,8 @@ message AfcCaptureStatus {
   int64 samples = 3;
   AfcSessionStatus afc = 4;
   AfcIfSpectrum spectrum = 5;
+  string ft4_identity = 6;
+  int64 ft4_identity_slot_utc_ms = 7;
 }
 message AfcIfSpectrum {
   int64 end_utc_ms = 1;

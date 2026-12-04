@@ -64,5 +64,9 @@ public sealed class AfcV4Ft4NativeTests
             myCall, hisCall, callback);
         GC.KeepAlive(callback);
         Assert.Contains(messages, decoded => decoded.Contains(message, StringComparison.Ordinal));
+        var identity = AfcFt4IdentityCapture.Decode((float[])pcm.Clone(),
+            new(AfcSignalMode.FT4,epoch.AddSeconds(.65),1,frequency,2,.99,true,
+                Ft4FrameUtc:epoch.AddSeconds(.5),Ft4Axis:1),epoch);
+        Assert.Equal(message,identity?.Message);
     }
 }

@@ -991,6 +991,8 @@ namespace SkyRoof.AFC
               $"  ·  {calibrationEn}  ·  Noise {noiseFloorDb:F0} dBFS  ·  Clipping {clipFraction:P1}")
         : T("请在「高级设置」配置真正的 12 kHz IF 输入，再启动 IF 采集。",
             "Select a real 12 kHz IF input under Advanced settings, then start capture.");
+      if (active && currentMode == AfcSignalMode.FT4 && input.Ft4Identity is { } identity)
+        stateDetail.Text += $"  ·  FT4 {identity.SlotUtc:HH:mm:ss}Z: {identity.Message}";
       startButton.Text = active ? T("停止 IF", "STOP IF") : T("启动 IF", "START IF");
       bool canLock = active && currentMode != AfcSignalMode.FM;
       lockButton.Enabled = canLock;

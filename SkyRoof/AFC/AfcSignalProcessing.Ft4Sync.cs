@@ -150,7 +150,8 @@ namespace SkyRoof.AFC
         ft4LastGroup=bestGroup;
       }
       return new(AfcSignalMode.FT4,epoch,generation,hz,Math.Max(1,5*(1-bestPurity)),
-        confidence,confidence>=.6,WindowSeconds:4*symbolSeconds,WindowEndUtc:endUtc);
+        confidence,confidence>=.6,WindowSeconds:4*symbolSeconds,WindowEndUtc:endUtc,
+        Ft4FrameUtc:frameUtc,Ft4Axis:bestAxis);
     }
   }
 }

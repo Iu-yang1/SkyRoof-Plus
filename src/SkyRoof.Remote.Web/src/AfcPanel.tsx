@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { stationApi } from './stationApi';
 
-type Afc = { running?: boolean; detail?: string; samples?: string; afc?: { state?: string; correctionHz?: number; observedHz?: number; confidence?: number; calibrationState?: string; stage?: string; residualSigmaHz?: number; residualRateHzPerSecond?: number }; spectrum?: { relativeDb?: number[] } };
+type Afc = { ft4Identity?: string; ft4IdentitySlotUtcMs?: string; running?: boolean; detail?: string; samples?: string; afc?: { state?: string; correctionHz?: number; observedHz?: number; confidence?: number; calibrationState?: string; stage?: string; residualSigmaHz?: number; residualRateHzPerSecond?: number }; spectrum?: { relativeDb?: number[] } };
 type Job = { jobId?: string; running?: boolean };
 type Endpoints = { endpoints?: { id: string; name: string; detail?: string; sampleRate?: number }[] };
 
@@ -69,6 +69,7 @@ export function AfcPanel() {
     <button disabled={busy || !state.running} onClick={() => void run(async () => setState(await stationApi<Afc>('afc/stop', {})))}>STOP AFC</button>
     <p>{state.afc?.state ?? 'Off'} / {state.afc?.stage ?? ''} · observed {(state.afc?.observedHz ?? 0).toFixed(1)} Hz · correction {(state.afc?.correctionHz ?? 0).toFixed(1)} Hz · confidence {(state.afc?.confidence ?? 0).toFixed(2)}</p>
     <p>{state.detail} {state.afc?.calibrationState}</p>
+    {state.ft4Identity && <p>FT4 same-IF decode: {state.ft4Identity}</p>}
     {bins.length > 1 && <svg viewBox="0 0 480 120" width="100%" role="img" aria-label="Station AFC relative IF spectrum" onClick={e => {
       const matrix = e.currentTarget.getScreenCTM();
       if (!matrix) return;

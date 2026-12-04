@@ -102,6 +102,7 @@ internal sealed partial class StationIpcForm
         afcStatus.Text = value.Afc is { } afc
             ? $"Station IF · {value.Detail} · {value.Samples} samples · {afc.State}/{afc.Stage} · IF {afc.ObservedHz:F1} Hz · correction {afc.CorrectionHz:F1} Hz"
             : "Station IF · " + value.Detail;
+        if (!string.IsNullOrEmpty(value.Ft4Identity)) afcStatus.Text += " · FT4 " + value.Ft4Identity;
     }
 
     private Task QueueAfcTargetAsync()

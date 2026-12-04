@@ -59,7 +59,10 @@ namespace SkyRoof.AFC
       lock (displayGate)
         displayAnalyzer.Configure(blackmanHarris, haloReduction, smoothingMs);
     }
-    private readonly float[] buffer = new float[96000];
+    private readonly float[] buffer = new float[360000];
+    private readonly AfcFt4IdentityCapture ft4Identity = new();
+    private double captureReferenceHz = 12000;
+    public AfcFt4Identity? Ft4Identity { get { lock(sync) return ft4Identity.Latest(generation,DateTime.UtcNow); } }
     private int write, used, busy;
     private long generation, lastAnalysisMs;
     private DateTime lastUtc, lastSourceUtc;
@@ -184,6 +187,7 @@ namespace SkyRoof.AFC
         totalSamples = scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
         lastDisplayMs = 0;
         processor = newProcessor;
+        captureReferenceHz = referenceHz;
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
@@ -203,6 +207,7 @@ namespace SkyRoof.AFC
       {
         generation++;
         processor = new AfcSignalProcessing(48000, referenceHz);
+        captureReferenceHz = referenceHz;
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
@@ -314,6 +319,8 @@ namespace SkyRoof.AFC
             write = (write + 1) % buffer.Length;
             used = Math.Min(used + 1, buffer.Length);
           }
+          if (mode == AfcSignalMode.FT4)
+            ft4Identity.TrySchedule(generation,packetUtc,used,captureReferenceHz,CopyRingWindow);
           long tick = Environment.TickCount64;
           gen = generation;
           if (displayEnabled && used >= AfcIfDisplayAnalyzer.FftSize &&
@@ -394,6 +401,7 @@ namespace SkyRoof.AFC
               completedAnalyses++;
               lastResultUtc = obs.SampleUtc;
               latestObservation = obs;
+              if (selected == AfcSignalMode.FT4) ft4Identity.Observe(obs);
             }
             ObservationAvailable?.Invoke(obs);
           }
@@ -411,6 +419,14 @@ namespace SkyRoof.AFC
         Interlocked.Exchange(ref displayBusy, 0);
         Log.Warning(ex, "AFC IF capture failed");
       }
+    }
+
+    private float[] CopyRingWindow(int tail,int count)
+    {
+      var pcm=new float[count];
+      int start=(write-tail-count+buffer.Length)%buffer.Length;
+      for(int i=0;i<count;i++)pcm[i]=buffer[(start+i)%buffer.Length];
+      return pcm;
     }
 
     public void Dispose()

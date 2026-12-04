@@ -116,6 +116,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
         var processor = new AfcSignalProcessing();
         using var display = new AfcIfDisplayAnalyzer();
         double predictedIf = double.NaN;
+        var identity = new AfcFt4IdentityCapture();
         while (!token.IsCancellationRequested)
         {
             if (stopped.IsCompleted)
@@ -139,6 +140,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             if (update.Target is null && buffer.Take(profile, DateTime.UtcNow) is { } frame)
             {
                 var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset, endSample: frame.EndSample, predictedIfHz: predictedIf);
+                if (mode == AfcSignalMode.FT4) identity.Observe(obs);
                 update.Measurement = new AfcMeasurement
                 {
                     SampleUtcMilliseconds = new DateTimeOffset(obs.SampleUtc).ToUnixTimeMilliseconds(), Generation = obs.Generation,
@@ -153,11 +155,15 @@ public sealed class StationAfcCaptureWorker : BackgroundService
                 var frameDisplay = display.Analyze(frame.Pcm, frame.Utc.AddSeconds(frame.Pcm.Length / 96000.0), frame.Generation);
                 spectrum = EncodeSpectrum(frameDisplay);
             }
+            if (mode == AfcSignalMode.FT4) buffer.ScheduleIdentity(identity);
+            var confirmed = mode == AfcSignalMode.FT4 ? identity.Latest(buffer.Generation,DateTime.UtcNow) : null;
             var status = await runner.UpdateAfcAsync(update, token);
             predictedIf = status.HasPredictedIfHz ? status.PredictedIfHz : double.NaN;
             lock (stateGate)
             {
                 state.Afc = status;
+                state.Ft4Identity = confirmed?.Message ?? "";
+                state.Ft4IdentitySlotUtcMs = confirmed is null ? 0 : new DateTimeOffset(confirmed.SlotUtc).ToUnixTimeMilliseconds();
                 if (update.Target is not null) state.Spectrum = null;
                 else if (spectrum is not null) state.Spectrum = spectrum;
                 state.Samples = buffer.Samples;

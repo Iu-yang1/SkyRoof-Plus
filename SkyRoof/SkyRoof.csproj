@@ -25,6 +25,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="..\Vendor\ft4_coder\ft4_coder.dll" Link="ft4_afc_coder.dll" TargetPath="ft4_afc_coder.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Remove="C:\Users\Alex\.nuget\packages\sharpgl.winforms\3.1.1\contentFiles\any\netcoreapp3.1\SharpGL.ico" />
     <Content Remove="C:\Users\Alex\.nuget\packages\sharpgl.winforms\3.1.1\contentFiles\any\netcoreapp3.1\SharpGL.png" />
   </ItemGroup>

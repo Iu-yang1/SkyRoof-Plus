@@ -8,7 +8,7 @@ namespace SkyRoof.Remote.Station;
 internal sealed class StationIfSamples
 {
     private readonly object gate = new();
-    private readonly float[] ring = new float[48000];
+    private readonly float[] ring = new float[360000];
     private int write, used;
     private long generation, samples, consumed;
     private DateTime lastUtc;
@@ -47,6 +47,22 @@ internal sealed class StationIfSamples
             lastUtc = utc;
         }
     }
+
+    internal void ScheduleIdentity(AfcFt4IdentityCapture identity)
+    {
+        lock(gate)
+            if(lastUtc!=default) identity.TrySchedule(generation,lastUtc,used,12000,CopyWindow);
+    }
+
+    private float[] CopyWindow(int tail,int count)
+    {
+        var pcm=new float[count];
+        int start=(write-tail-count+ring.Length)%ring.Length;
+        for(int i=0;i<count;i++)pcm[i]=ring[(start+i)%ring.Length];
+        return pcm;
+    }
+
+    internal long Generation { get { lock(gate) return generation; } }
 
     internal long Reset() { lock (gate) { ResetLocked(); return generation; } }
 

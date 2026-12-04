@@ -14,6 +14,9 @@
     <ProjectReference Include="../SkyRoof.Remote.Foundation/SkyRoof.Remote.Foundation.csproj" />
     <Compile Include="../../SkyRoof/AFC/AfcCoreModels.cs;../../SkyRoof/AFC/AfcController*.cs;../../SkyRoof/AFC/AfcFmPredictor.cs;../../SkyRoof/AFC/AfcResidualKalman.cs;../../SkyRoof/AFC/AfcFmEvidenceGate.cs;../../SkyRoof/AFC/AfcCatTimeline.cs" Link="Legacy/AFC/%(Filename)%(Extension)" />
     <Compile Include="../../SkyRoof/AFC/AfcSignalProcessing*.cs;../../SkyRoof/AFC/AfcTrackingProfile.cs" Link="Legacy/AFC/%(Filename)%(Extension)" />
+    <Compile Include="../../SkyRoof/AFC/AfcFt4IdentityCapture.cs;../../SkyRoof/FT4/NativeFT4Coder.cs" Link="Legacy/AFC/%(Filename)%(Extension)" />
+    <None Include="../../Vendor/ft4_coder/ft4_coder.dll" Link="ft4_afc_coder.dll" TargetPath="ft4_afc_coder.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../Vendor/ft4_coder/LICENSE" Link="licenses/ft4_coder-LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Include="../../SkyRoof/Qso/AdifFile.cs" Link="Legacy/AdifFile.cs" />
     <Compile Include="../../SkyRoof/RemoteDesktop/RemoteRecordingWriter.cs" Link="Legacy/RemoteRecordingWriter.cs" />
     <Compile Include="../../SkyRoof/AFC/AfcIfDisplayAnalyzer.cs;../../SkyRoof/CW/CwRealFft.cs" Link="Legacy/AFC/%(Filename)%(Extension)" />
