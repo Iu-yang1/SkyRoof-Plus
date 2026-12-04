@@ -24,4 +24,17 @@ public sealed class AfcV4FmChannelTests
         Assert.True(obs.HasAbsoluteReference);
         Assert.InRange(obs.IfOffsetHz,desired-60,desired+60);
     }
+
+    [Fact]
+    public void SelectedFmSpectralFallbackDoesNotQualifyNoise()
+    {
+        var rng=new Random(73918);
+        var pcm=new float[36000];
+        for(int i=0;i<pcm.Length;i++)
+            pcm[i]=(float)(Math.Sqrt(-2*Math.Log(1-rng.NextDouble()))*Math.Cos(2*Math.PI*rng.NextDouble()));
+        var obs=new AfcSignalProcessing().Analyze(pcm,AfcSignalMode.FM,
+            new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc),1,-1800,
+            acquisitionPreset:AfcAcquisitionPreset.Adaptive);
+        Assert.False(obs.HasAbsoluteReference);
+    }
 }

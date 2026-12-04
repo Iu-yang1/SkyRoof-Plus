@@ -128,6 +128,8 @@ namespace SkyRoof.AFC
             // Different modes do NOT share a fictitious 2-second lag.
             double centerLagSeconds = data.Length / 48000.0 / 2.0;
             DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
+            if(request.Mode==AfcSignalMode.FT4 && ft4Identity.Latest(version,packetUtc) is { } identity)
+              request.Analyzer.ConfirmFt4Identity(identity.Generation,identity.TrackId,identity.Axis,identity.SlotUtc);
             AfcObservation obs = request.Analyzer.Analyze(data, request.Mode, analysisUtc,
               version, request.ExpectedHz, request.Pilot, request.Preset, request.Legacy, request.EndSample, request.PredictionHz,request.ReceiverCoordinateHz);
             lock (sync)

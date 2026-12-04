@@ -61,6 +61,8 @@ namespace SkyRoof.AFC
       double quality = Math.Max(0, signal / signalBins / floor - 1);
       var channel = FilterChannel(MixChannel(bb,center,rate),LowPass(129,bandwidth,rate));
       var estimate = EstimateFmSingle(channel, utc, generation, quality);
+      if(!estimate.HasAbsoluteReference && EstimateFmSymmetry(bb,utc,generation,center,bandwidth) is { } fallback)
+        return fallback;
       return estimate with { IfOffsetHz = estimate.IfOffsetHz + center,
         WindowSeconds = channel.Length / rate };
     }

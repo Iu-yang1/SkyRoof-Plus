@@ -19,7 +19,7 @@ namespace SkyRoof.AFC
     private bool ft4AxisConfirmed;
 
     private AfcObservation EstimateFt4Sync(Complex[] bb, DateTime utc,
-      long generation, double selectedHz)
+      long generation, double selectedHz,bool hasPrediction)
     {
       const double symbolSeconds = .048;
       double rate = sampleRate / 2.0;
@@ -51,21 +51,23 @@ namespace SkyRoof.AFC
       DateTime found=startUtc.AddSeconds(best.Start/narrowRate);
       DateTime epoch=found.AddSeconds(2*symbolSeconds);
       DateTime frameUtc=found.AddSeconds(-(.048+33*best.Group*symbolSeconds));
-      bool corroborated=lastFt4SyncUtc!=default && best.Group>ft4LastGroup &&
-        Math.Abs((frameUtc-ft4FrameUtc).TotalSeconds)<.12 &&
-        Math.Abs(hz-ft4LastHz)<Math.Max(8,20*(found-lastFt4SyncUtc).TotalSeconds);
+      bool sameFrame=lastFt4SyncUtc!=default && Math.Abs((frameUtc-ft4FrameUtc).TotalSeconds)<.12;
+      bool frequencyConsistent=Math.Abs(hz-ft4LastHz)<Math.Max(8,20*(found-lastFt4SyncUtc).TotalSeconds) ||
+        (hasPrediction&&Math.Abs(hz-selectedHz)<=12);
+      bool corroborated=sameFrame&&best.Group>ft4LastGroup&&frequencyConsistent&&ft4TrackedAxis==best.Axis;
       double confidence=Math.Clamp(.45+.55*best.Strength,0,.99);
       // One high-quality group can seed the filter; weak groups need
       // corroboration from a distinct later group, not overlapping repeats.
-      if(!corroborated && !(best.Strength>=.83 && best.Coherence>=.78 && best.Purity>=.48))
-        confidence=Math.Min(confidence,.85);
+      bool strong=best.Strength>=.83 && best.Coherence>=.78 && best.Purity>=.48;
+      if(!corroborated && !strong)confidence=Math.Min(confidence,.85);
       if(corroborated) confidence=Math.Max(confidence,.90);
       if(confidence>=.6)
       {
         if(lastFt4SyncUtc==default || (found-lastFt4SyncUtc).TotalSeconds>20 ||
-            (ft4TrackedAxis!=0 && ft4TrackedAxis!=best.Axis))
+            (ft4TrackedAxis!=0 && ft4TrackedAxis!=best.Axis) ||
+            ((found-lastFt4SyncUtc).TotalSeconds<5 && (!sameFrame||!frequencyConsistent)))
         { ft4TrackId++; ft4AxisConfirmed=false; }
-        if(corroborated && ft4TrackedAxis==best.Axis) ft4AxisConfirmed=true;
+        if(corroborated||strong) ft4AxisConfirmed=true;
         ft4TrackedAxis=best.Axis;
         lastFt4SyncUtc=found;
         ft4FrameUtc=frameUtc;
@@ -86,12 +88,13 @@ namespace SkyRoof.AFC
       int length=data.Length;
       int stride=Math.Max(1,symbol/6);
       var hypotheses=new Dictionary<(int Axis,int Group,int Lane),Ft4Match>();
+      double noisePower=Ft4MatchedNoise(data,narrowRate,symbol/2);
       // 2.5 Hz spacing bounds phase error across the 192 ms group.
       // Retain a best representative for each distinct spectral hypothesis.
       for(int axis=-1;axis<=1;axis+=2)
       {
         if(ft4AxisConfirmed && axis!=ft4TrackedAxis)continue;
-        for(int step=-40;step<=40;step++)
+        for(int step=-72;step<=72;step++)
         {
           double f=step*2.5;
           var prefix=Ft4Prefix(data,narrowRate,axis,f);
@@ -106,10 +109,10 @@ namespace SkyRoof.AFC
               DateTime frame=groupUtc.AddSeconds(-(.048+33*g*symbolSeconds));
               double slotPhase=(frame.Ticks%75_000_000)/10_000_000.0;
               if(slotPhase>1.2 && slotPhase<6.3)continue;
-              if(lastFt4SyncUtc!=default && ft4LastGroup>=0 &&
+              if(ft4AxisConfirmed && lastFt4SyncUtc!=default && ft4LastGroup>=0 &&
                   (groupUtc-lastFt4SyncUtc).TotalSeconds<5 &&
                   (Math.Abs((frame-ft4FrameUtc).TotalSeconds)>.12 || g<=ft4LastGroup))continue;
-              var fit=ScoreFt4Group(prefix,energy,new(start,symbol,axis,g,f,totalEnergy));
+              var fit=ScoreFt4Group(prefix,energy,new(start,symbol,axis,g,f,totalEnergy,noisePower));
               if(fit is not { } candidate)continue;
               double dt=slotPhase>3.75?slotPhase-7.5:slotPhase;
               // A selected frequency lane is a prior, not a license for
@@ -122,12 +125,20 @@ namespace SkyRoof.AFC
           }
         }
       }
-      if(hypotheses.Count==0)return null;
-      var best=hypotheses.Values.OrderByDescending(x=>x.Rank).First();
+      var eligible=hypotheses.Values.Where(x=>Math.Abs(x.Hz)<=100).OrderByDescending(x=>x.Rank).ToArray();
+      if(eligible.Length==0)return null;
+      var best=eligible[0];
       // Adjacent samples of the same peak are not competing targets.
       // A distinct mirror/lane with similar evidence is an ambiguity.
       bool ambiguous=hypotheses.Values.Any(x=>x.Rank>=.90*best.Rank &&
         (Math.Abs(x.Hz-best.Hz)>=20 || x.Axis!=best.Axis || x.Group!=best.Group));
+      // The wider bank can identify a stronger physical waveform outside
+      // the selected lane whose reversed tone order aliases into it.
+      double physical=best.Hz+best.Axis*31.25;
+      double timeEvidence=best.Rank*Math.Exp(.5*Math.Pow(best.Hz/32,2));
+      ambiguous|=hypotheses.Values.Any(x=>Math.Abs(x.Hz)>100 && x.Axis!=best.Axis &&
+        Math.Abs(x.Start-best.Start)<=2*stride && Math.Abs(x.Hz+x.Axis*31.25-physical)<=10 &&
+        x.Rank*Math.Exp(.5*Math.Pow(x.Hz/32,2))>=.95*timeEvidence);
       return best with { Ambiguous=ambiguous };
     }
 
@@ -145,13 +156,13 @@ namespace SkyRoof.AFC
       return prefix;
     }
 
-    private readonly record struct Ft4SearchPoint(int Start,int Symbol,int Axis,int Group,double Hz,double Energy);
+    private readonly record struct Ft4SearchPoint(int Start,int Symbol,int Axis,int Group,double Hz,double Energy,double NoisePower);
 
     private static Ft4Match? ScoreFt4Group(Complex[][] prefix,double[] energy,Ft4SearchPoint point)
     {
-      var (start,symbol,axis,group,hz,totalEnergy)=point;
+      var (start,symbol,axis,group,hz,totalEnergy,noisePower)=point;
       int inset=symbol/4,width=symbol-2*inset;
-      double wanted=0,total=0,centralEnergy=0;
+      double wanted=0,total=0;
       Complex coherent=Complex.Zero;
       Complex rotation=Complex.FromPolarCoordinates(1,2*Math.PI*axis*(start%symbol)/(double)symbol);
       Complex rotation2=rotation*rotation;
@@ -160,7 +171,6 @@ namespace SkyRoof.AFC
         int lo=start+j*symbol+inset,hi=lo+width;
         double symbolEnergy=energy[hi]-energy[lo];
         if(symbolEnergy<totalEnergy*.06)return null;
-        centralEnergy+=symbolEnergy;
         int expected=Ft4Costas[group][j];
         double localMax=0,localWanted=0;
         for(int tone=0;tone<4;tone++)
@@ -178,11 +188,43 @@ namespace SkyRoof.AFC
         wanted+=localWanted;
       }
       double purity=wanted/Math.Max(1e-18,total);
-      double strength=wanted/Math.Max(1e-18,width*centralEnergy);
-      double coherence=(coherent.Real*coherent.Real+coherent.Imaginary*coherent.Imaginary)/Math.Max(1e-18,4*wanted);
-      if(purity<.44||strength<.42||coherence<.52)return null;
+      double coherentPower=(coherent.Real*coherent.Real+coherent.Imaginary*coherent.Imaginary)/4;
+      double coherence=coherentPower/Math.Max(1e-18,wanted);
+      double matchedSnr=coherentPower/noisePower;
+      // Under complex Gaussian noise the coherent matched statistic has
+      // exponential tails. Require >16 before the search-volume and
+      // independent-group checks; don't normalize by the neighbor's power.
+      double strength=Math.Clamp((matchedSnr-4)/(matchedSnr+12),0,1);
+      if(purity<.44||matchedSnr<16||coherence<.52)return null;
       double score=strength*purity*Math.Sqrt(coherence);
       return new(start,group,axis,hz,score,purity,strength,coherence,0);
+    }
+
+    private static double Ft4MatchedNoise(Complex[] data,double rate,int width)
+    {
+      var reference=new List<double>();
+      // Reference frequencies outside both the selected and neighboring
+      // four-tone lanes, within the narrow DDC passband. Multiple time
+      // blocks and median protect against isolated reference contamination.
+      for(int f=250;f<=350;f+=25)
+      for(int sign=-1;sign<=1;sign+=2)
+      {
+        Complex rotation=Complex.FromPolarCoordinates(1,-2*Math.PI*sign*f/rate);
+        for(int start=0;start+width<=data.Length;start+=width)
+        {
+          Complex sum=Complex.Zero,osc=Complex.One;
+          for(int j=0;j<width;j++){sum+=data[start+j]*osc;osc*=rotation;}
+          reference.Add(sum.Real*sum.Real+sum.Imaginary*sum.Imaginary);
+        }
+      }
+      return Math.Max(1e-18,Median(reference.ToArray())/Math.Log(2));
+    }
+
+    public void ConfirmFt4Identity(long generation,long trackId,int axis,DateTime slotUtc)
+    {
+      if(carrierMode!=AfcSignalMode.FT4||carrierGeneration!=generation||
+          trackId<=0||trackId!=ft4TrackId||axis!=ft4TrackedAxis||lastFt4SyncUtc==default)return;
+      if(Math.Abs((ft4FrameUtc-slotUtc).TotalSeconds)<=1.25)ft4AxisConfirmed=true;
     }
 
     private static double RefineFt4Group(Complex[] data,double narrowRate,int symbol,Ft4Match match)

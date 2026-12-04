@@ -139,6 +139,8 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             var profile = AfcTrackingProfile.For(mode, target.SsbPilot, preset);
             if (update.Target is null && buffer.Take(profile, DateTime.UtcNow) is { } frame)
             {
+                if(mode==AfcSignalMode.FT4 && identity.Latest(frame.Generation,DateTime.UtcNow) is { } prior)
+                    processor.ConfirmFt4Identity(prior.Generation,prior.TrackId,prior.Axis,prior.SlotUtc);
                 var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset, endSample: frame.EndSample, predictedIfHz: predictedIf,receiverCoordinateHz:receiverCoordinate);
                 if (mode == AfcSignalMode.FT4) identity.Observe(obs);
                 update.Measurement = AfcMeasurementCodec.Encode(obs);

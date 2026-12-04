@@ -98,7 +98,7 @@ namespace SkyRoof.AFC
       AfcObservation result = mode switch
       {
         AfcSignalMode.FT4 => EstimateFt4Sync(bb, utc, generation,
-          double.IsFinite(predictedIfHz) ? predictedIfHz : search),
+          double.IsFinite(predictedIfHz) ? predictedIfHz : search,double.IsFinite(predictedIfHz)),
         AfcSignalMode.FM when acquisitionPreset == AfcAcquisitionPreset.Adaptive &&
           (double.IsFinite(predictedIfHz) || double.IsFinite(expectedOffsetHz)) =>
           EstimateSelectedFm(bb, utc, generation, double.IsFinite(predictedIfHz) ? predictedIfHz : expectedOffsetHz),

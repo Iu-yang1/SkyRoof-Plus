@@ -62,4 +62,17 @@ public sealed class AfcV4Ft4SyncTests
         Assert.Equal(axis,obs.Ft4Axis);
         Assert.InRange(obs.IfOffsetHz,115,125);
     }
+
+    [Fact]
+    public void NoiseHasNoCoherentCostasGroup()
+    {
+        var rng=new Random(74202);
+        var pcm=new float[48000];
+        for(int i=0;i<pcm.Length;i++)
+            pcm[i]=(float)(Math.Sqrt(-2*Math.Log(1-rng.NextDouble()))*Math.Cos(2*Math.PI*rng.NextDouble()));
+        var obs=new AfcSignalProcessing().Analyze(pcm,AfcSignalMode.FT4,
+            new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc).AddSeconds(.5),1,0,
+            acquisitionPreset:AfcAcquisitionPreset.Adaptive);
+        Assert.False(obs.HasAbsoluteReference);
+    }
 }
