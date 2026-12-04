@@ -49,6 +49,7 @@ public partial class FrequencyWidget
         };
         Controls.Add(TxAfcCheckbox);
         TxAfcCheckbox.BringToFront();
+        InitializeWsjtxEcho();
         UplinkFrequencyLabel.DoubleClick += (_, _) => OpenAfcWindow(true);
         UplinkLabel.ContextMenuStrip = contextMenuStrip1;
         contextMenuStrip1.Items.Add("TX AFC", null, (_, _) => OpenAfcWindow(true));
@@ -80,12 +81,13 @@ public partial class FrequencyWidget
 
     internal void CaptureFt4Echo(string source, long slot, string message, double audioHz)
     {
-        if (!double.IsFinite(audioHz) || audioHz <= 0 || string.IsNullOrWhiteSpace(message)) return;
+        if (!TxEchoAvailable || !double.IsFinite(audioHz) || audioHz <= 0 || string.IsNullOrWhiteSpace(message)) return;
         int axis = LsbModes.Contains(RadioLink.DownlinkMode) ? -1 : 1;
         if (CreateEchoReference(slot, message, audioHz, axis) is not { } reference) return;
         foreach (var key in echoReferences.Keys.Where(x => x.Slot < slot - 8).ToArray())
             echoReferences.Remove(key);
-        echoReferences[(source,slot)] = reference;
+        var key = (source,slot);
+        echoReferences[key] = reference;
     }
 
     internal bool AcceptFt4Echo(string source, long slot, string message, double audioHz, bool manual = false)
@@ -110,7 +112,6 @@ public partial class FrequencyWidget
 
     private void PollEchoCalibration()
     {
-        PollWsjtxEcho();
         if (pendingEcho is not { } reference || IsAfcTransmitting) return;
         pendingEcho = null;
         if (reference.Signature != CurrentEchoSignature() ||

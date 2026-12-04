@@ -10,7 +10,7 @@ public sealed partial class AfcControlForm
     private readonly Button clearEcho = new() { AutoSize = true };
     private readonly TextBox echoGroup = new() { Width = 180 };
     private readonly Button saveGroup = new() { AutoSize = true };
-    private readonly NumericUpDown manualEcho = new() { Minimum = -1000000, Maximum = 1000000, Width = 125 };
+    private readonly NumericUpDown manualEcho = new() { Minimum = long.MinValue, Maximum = long.MaxValue, Width = 125 };
     private readonly Button saveEcho = new() { AutoSize = true };
     private FrequencyWidget.EchoReference? cwReference;
     private DateTime cwArmedUtc, cwKeyedUtc;
@@ -108,8 +108,9 @@ public sealed partial class AfcControlForm
         if (cwReference is not { } reference || cwCandidate is not { } candidate ||
             owner.IsAfcTransmitting) return;
         CancelCwEcho();
-        owner.QueueEchoCorrection(reference, candidate.IfOffsetHz - reference.ExpectedHz);
-        echoStatus.Text = T("已提交单次校准", "One-shot calibration submitted");
+        bool applied = owner.QueueEchoCorrection(reference, candidate.IfOffsetHz - reference.ExpectedHz);
+        echoStatus.Text = applied ? T("已提交单次校准", "One-shot calibration submitted")
+            : T("无需修正或参考已改变，请重新测量", "No correction needed or reference changed; measure again");
     }
 
     private void CancelCwEcho()
