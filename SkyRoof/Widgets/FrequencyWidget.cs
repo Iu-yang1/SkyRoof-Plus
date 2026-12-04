@@ -147,7 +147,6 @@ namespace SkyRoof
       afcCalibrationActive = active;
       if (changed) afcRestorePending = true;
       FlushAfcCalibrationRestoreIfSafe();
-      PollEchoCalibration();
     }
 
     /// <summary>
@@ -501,6 +500,7 @@ namespace SkyRoof
 
     internal void ClockTick()
     {
+      PollEchoCalibration();
       FlushAfcCalibrationRestoreIfSafe();
       if (RadioLink.IsTerrestrial) return;
       RadioLink.ObserveSatellite(ctx.SdrPasses);

@@ -67,9 +67,13 @@ public partial class FrequencyWidget
                 return;
             }
             if (!string.Equals(status.Call, ctx.Settings.User.Call, StringComparison.OrdinalIgnoreCase)) return;
+            // Status may report either the RX dial or a separate TX instance's dial.
+            double dial = status.DialHz;
+            if (Math.Abs(dial - RadioLink.CorrectedDownlinkFrequency) > 12000 &&
+                Math.Abs(dial - RadioLink.CorrectedUplinkFrequency) > 12000) return;
             if (known && previous.Keyed)
             {
-                if (previous.Message != status.Message || previous.Audio != status.TxAudioHz)
+                if (previous.Slot != slot || previous.Message != status.Message || previous.Audio != status.TxAudioHz)
                     echoReferences.Remove(("wsjtx:" + status.Id, previous.Slot));
                 return;
             }

@@ -28,6 +28,26 @@ public sealed class EchoCalibrationTests
         Assert.Equal(-1840, unchanged);
     }
 
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(true, -1)]
+    [InlineData(false, 1)]
+    [InlineData(false, -1)]
+    public void OneShotConvergesThroughoutLeoRangeRates(bool invert, int axis)
+    {
+        foreach (double factor in new[] { -0.000027, -0.00001, 0, 0.00001, 0.000027 })
+        foreach (bool doppler in new[] { false, true })
+        foreach (long initial in new long[] { -2000, -1840, 0, 1840, 2000 })
+        {
+            const long actual = -1375;
+            double response = EchoCalibrationMath.Response(invert, axis, factor, doppler);
+            double residual = (initial - actual) * response;
+            Assert.True(EchoCalibrationMath.TryUpdate(initial, residual, response, out long next));
+            Assert.Equal(actual, next);
+            Assert.False(EchoCalibrationMath.TryUpdate(next, 0, response, out _));
+        }
+    }
+
     [Fact]
     public void ExplicitGroupsShareAndClearWithoutAffectingOtherTransmitters()
     {

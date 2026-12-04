@@ -141,7 +141,7 @@ public sealed partial class AfcControlForm
             else if (cwKeySeen && !owner.IsAfcTransmitting && cwCandidate != null)
             {
                 tabs.SelectedTab = echoPage;
-                echoStatus.Text = $"CW residual: {cwCandidate.Value.IfOffsetHz - cwReference!.ExpectedHz:+0.0;-0.0;0.0} Hz";
+                echoStatus.Text = $"CW residual: {cwCandidate.Value.IfOffsetHz - reference.ExpectedHz:+0.0;-0.0;0.0} Hz";
             }
         }
         armEcho.Enabled = owner.TxEchoAvailable;

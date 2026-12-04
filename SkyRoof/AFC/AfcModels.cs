@@ -8,8 +8,8 @@ namespace SkyRoof
   public enum AfcIfSource { WasapiCapture, PlaybackLoopback }
 
   /// <summary>
-  /// Frequency tracking is independent of the saved satellite/transponder
-  /// offsets and never changes the TX frequency model.
+  /// RX tracking remains transient; TX AFC controls event-driven updates to
+  /// the independently saved transponder echo calibration.
   /// </summary>
   public sealed class AfcSettings
   {
@@ -28,7 +28,7 @@ namespace SkyRoof
     [DisplayName("WSJT-X RX instance ID (empty = TX instance)")]
     public string WsjtxEchoReceiverId { get; set; } = "";
 
-    [DisplayName("AFC 音频输入 (12 kHz IF)") ]
+    [DisplayName("AFC 音频输入 (12 kHz IF)")]
     [Description("选择承载电台 USB 12 kHz IF 的 Windows 录音设备。若其他程序需要该 USB 声卡的 AF 音频，请使用独立输入通道。")]
     [TypeConverter(typeof(InputSoundcardNameConverter))]
     public string? InputDeviceId { get; set; } =
