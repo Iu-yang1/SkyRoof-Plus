@@ -14,12 +14,13 @@ namespace SkyRoof.AFC
     private DateTime lastFt4SyncUtc;
     private DateTime ft4FrameUtc;
     private double ft4LastHz;
+    private double ft4LastReceiverCoordinate=double.NaN;
     private int ft4LastGroup = -1, ft4TrackedAxis;
     private long ft4TrackId;
     private bool ft4AxisConfirmed;
 
     private AfcObservation EstimateFt4Sync(Complex[] bb, DateTime utc,
-      long generation, double selectedHz,bool hasPrediction)
+      long generation, double selectedHz,bool hasPrediction,double receiverCoordinateHz=double.NaN)
     {
       const double symbolSeconds = .048;
       double rate = sampleRate / 2.0;
@@ -43,7 +44,10 @@ namespace SkyRoof.AFC
       }
       DateTime startUtc=utc.AddSeconds(-bb.Length/(2*rate)+(filter.Length-1)/(2*rate));
       if(lastFt4SyncUtc==default || (endUtc-lastFt4SyncUtc).TotalSeconds>20)
+      {
         ft4AxisConfirmed=false;
+        ft4LastReceiverCoordinate=double.NaN;
+      }
       var match = FindFt4Group(data,energy,startUtc,narrowRate,symbol);
       if (match is not { } best) return invalid;
       if(best.Ambiguous) return invalid with { Ambiguous=true };
@@ -52,14 +56,24 @@ namespace SkyRoof.AFC
       DateTime epoch=found.AddSeconds(2*symbolSeconds);
       DateTime frameUtc=found.AddSeconds(-(.048+33*best.Group*symbolSeconds));
       bool sameFrame=lastFt4SyncUtc!=default && Math.Abs((frameUtc-ft4FrameUtc).TotalSeconds)<.12;
-      bool frequencyConsistent=Math.Abs(hz-ft4LastHz)<Math.Max(8,20*(found-lastFt4SyncUtc).TotalSeconds) ||
-        (hasPrediction&&Math.Abs(hz-selectedHz)<=12);
+      double elapsed=(found-lastFt4SyncUtc).TotalSeconds;
+      double translated=ft4LastHz;
+      if(double.IsFinite(receiverCoordinateHz)&&double.IsFinite(ft4LastReceiverCoordinate))
+        translated+=receiverCoordinateHz-ft4LastReceiverCoordinate;
+      bool frequencyConsistent=lastFt4SyncUtc!=default && elapsed>0 &&
+        Math.Abs(hz-translated)<=Math.Max(8,20*elapsed) + 3;
+      // Only independent observations can confirm an axis; the RF predictor
+      // was built from earlier groups and cannot corroborate itself.
       bool corroborated=sameFrame&&best.Group>ft4LastGroup&&frequencyConsistent&&ft4TrackedAxis==best.Axis;
       double confidence=Math.Clamp(.45+.55*best.Strength,0,.99);
       // One high-quality group can seed the filter; weak groups need
       // corroboration from a distinct later group, not overlapping repeats.
       bool strong=best.Strength>=.83 && best.Coherence>=.78 && best.Purity>=.48;
       if(!corroborated && !strong)confidence=Math.Min(confidence,.85);
+      // A strong first group still seeds rapid acquisition. A strong but
+      // inconsistent later group must not inherit the previous RF lock.
+      if(lastFt4SyncUtc!=default && sameFrame && !corroborated)
+        confidence=Math.Min(confidence,.85);
       if(corroborated) confidence=Math.Max(confidence,.90);
       if(confidence>=.6)
       {
@@ -67,11 +81,12 @@ namespace SkyRoof.AFC
             (ft4TrackedAxis!=0 && ft4TrackedAxis!=best.Axis) ||
             ((found-lastFt4SyncUtc).TotalSeconds<5 && (!sameFrame||!frequencyConsistent)))
         { ft4TrackId++; ft4AxisConfirmed=false; }
-        if(corroborated||strong) ft4AxisConfirmed=true;
+        if(corroborated) ft4AxisConfirmed=true;
         ft4TrackedAxis=best.Axis;
         lastFt4SyncUtc=found;
         ft4FrameUtc=frameUtc;
         ft4LastHz=hz;
+        ft4LastReceiverCoordinate=receiverCoordinateHz;
         ft4LastGroup=best.Group;
       }
       return new(AfcSignalMode.FT4,epoch,generation,hz,Math.Max(1.5,8*(1-best.Strength)),
