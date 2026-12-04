@@ -48,4 +48,22 @@ public sealed class AfcV4TrackBankTests
         Assert.Equal(id,bank.SelectedId);
         Assert.Equal(-200d,result!.Value.IfOffsetHz);
     }
+
+    [Fact]
+    public void UnresolvedCrossingRetainsSelectedIdentity()
+    {
+        var bank=new AfcToneTrackBank();
+        for(int i=0;i<15;i++)
+        {
+            var utc=T.AddMilliseconds(i*100);
+            bank.Update(utc,100+i,true,new[]{Obs(utc,100+i),Obs(utc,140-i)},0);
+        }
+        long? id=bank.SelectedId;
+        Assert.NotNull(id);
+        var crossing=T.AddSeconds(2);
+        Assert.Null(bank.Update(crossing,120,true,new[]{Obs(crossing,120)},0));
+        Assert.True(bank.SelectedAmbiguous);
+        Assert.Equal(id,bank.SelectedId);
+        Assert.True(bank.Count>=2);
+    }
 }
