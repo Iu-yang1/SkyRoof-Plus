@@ -34,22 +34,7 @@ namespace SkyRoof.AFC
       rfMaxCorrection = context.MaxCorrectionHz;
       rfDeadband = obs.Mode == AfcSignalMode.FM ? context.FmDeadbandHz : context.ToneDeadbandHz;
       if (obs.Mode == AfcSignalMode.SSB && !obs.HasAbsoluteReference)
-      {
-        if (context.AllowSsbRelative && state.Control == AfcControlMode.Auto)
-        { ObserveSsbRelative(obs,context); return; }
-        // Relative speech motion and modulo-pitch CFO are diagnostics, not
-        // an absolute RF residual measurement. Preserve existing correction.
-        TickRf(obs.SampleUtc, context.Transmitting, true);
-        if (!context.Transmitting)
-          state = state with { ObservedIfOffsetHz = obs.HasRelativeReference ? obs.IfOffsetHz : 0,
-            Confidence = obs.Confidence, LastObservationUtc = obs.SampleUtc,
-            Detail = obs.HasRelativeReference
-              ? $"SSB relative shift {obs.IfOffsetHz:F1} Hz (assist)"
-              : double.IsFinite(obs.StatisticalOffsetHz)
-                ? $"SSB harmonic hypothesis {obs.StatisticalOffsetHz:F1} Hz (modulo pitch)"
-                : "SSB awaiting reliable speech reference" };
-        return;
-      }
+      { ObserveRfSpeech(obs,context); return; }
       bool weakFm = weakFmGate.Observe(obs);
       bool valid = obs.HasAbsoluteReference && !obs.Ambiguous &&
         (obs.Confidence >= .6 || weakFm) && double.IsFinite(obs.IfOffsetHz) &&
@@ -94,6 +79,11 @@ namespace SkyRoof.AFC
       rfSign = sign;
       double z = AfcResidualKalman.ResidualHz(context.CatReadbackHz,
         obs.IfOffsetHz, anchorIfHz, sign, context.ModelRfHz);
+      UpdateRfEstimate(obs,context,sign,z);
+    }
+
+    private void UpdateRfEstimate(AfcObservation obs,AfcObservationContext context,int sign,double z)
+    {
       var previous = rfKalman.Estimate;
       bool reacquiring = previous is { } old &&
         (obs.SampleUtc-old.Utc).TotalSeconds > RfHorizon;
@@ -143,6 +133,23 @@ namespace SkyRoof.AFC
         ErrorHz = error, CorrectionHz = acceptedCorrection, Confidence = obs.Confidence,
         LastObservationUtc = obs.SampleUtc, ResidualRateHzPerSecond = estimate.RateHzPerSecond,
         ResidualSigmaHz = uncertainty, Detail = stage.ToString() };
+    }
+
+    private void ObserveRfSpeech(AfcObservation obs,AfcObservationContext context)
+    {
+        if (context.AllowSsbRelative && state.Control == AfcControlMode.Auto)
+        { ObserveSsbRelative(obs,context); return; }
+        // Relative speech motion and modulo-pitch CFO are diagnostics, not
+        // an absolute RF residual measurement. Preserve existing correction.
+        TickRf(obs.SampleUtc, context.Transmitting, true);
+        if (!context.Transmitting)
+          state = state with { ObservedIfOffsetHz = obs.HasRelativeReference ? obs.IfOffsetHz : 0,
+            Confidence = obs.Confidence, LastObservationUtc = obs.SampleUtc,
+            Detail = obs.HasRelativeReference
+              ? $"SSB relative shift {obs.IfOffsetHz:F1} Hz (assist)"
+              : double.IsFinite(obs.StatisticalOffsetHz)
+                ? $"SSB harmonic hypothesis {obs.StatisticalOffsetHz:F1} Hz (modulo pitch)"
+                : "SSB awaiting reliable speech reference" };
     }
 
     // CAT worker remains the single hardware writer; extrapolate the fine

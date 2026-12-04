@@ -24,7 +24,10 @@ public partial class FrequencyWidget
             return false;
         double rf = RadioLink.CorrectedUplinkFrequency;
         if (ctx.Settings.Transverter.TxCatOffsetEnabled)
-            loHz = ctx.Settings.Transverter.GetCatBand(rf)!.LoOffset;
+        {
+            if (ctx.Settings.Transverter.GetCatBand(rf) is not { } band) return false;
+            loHz = band.LoOffset;
+        }
         hz = QuantizeCatHz(rf - loHz);
         return hz > 0;
     }
