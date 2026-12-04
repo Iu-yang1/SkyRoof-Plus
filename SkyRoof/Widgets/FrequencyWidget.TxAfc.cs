@@ -16,6 +16,18 @@ public partial class FrequencyWidget
         RadioLink.TxCust != null && RadioLink.IsTransponder && RadioLink.HasUplink;
     internal bool TxEchoEnabled => ctx?.Settings.Afc.TxAfcEnabled == true;
 
+    internal bool TryGetEchoCatTxHz(out long hz)
+    {
+        hz = 0;
+        if (!TxEchoAvailable || ctx.CatControl.Tx?.IsRunning != true || IsTxCatTransverterOutOfBand)
+            return false;
+        double rf = RadioLink.CorrectedUplinkFrequency;
+        if (ctx.Settings.Transverter.TxCatOffsetEnabled)
+            rf -= ctx.Settings.Transverter.GetCatBand(rf)!.LoOffset;
+        hz = QuantizeCatHz(rf);
+        return hz > 0;
+    }
+
     internal sealed record EchoSignature(string Id, long ManualBase, long RxBase,
         long Calibration, DateTime CalibrationUtc, double Position, double Rit,
         double RxManual, double TxManual, Slicer.Mode RxMode, Slicer.Mode TxMode,

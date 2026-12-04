@@ -152,6 +152,29 @@ namespace VE3NEA.Dsp.Tests
     }
 
     [Fact]
+    public async Task Calibration_UsesGuardedFiniteMessageAndScopedStop()
+    {
+      var factory = new FakeFactory();
+      await using var controller = new CwTransmitController(EnabledSettings(), factory);
+      var id = Guid.NewGuid();
+      await controller.SendCalibrationAsync(id, 435000000);
+      factory.Session.SendCalls.Should().Be(0);
+      factory.Session.SendGuardedCalls.Should().Be(1);
+      factory.Session.LastExpectedTxHz.Should().Be(435000000);
+      controller.State.ActiveText.Should().Be(CwTransmitController.CalibrationText);
+      controller.IsCalibrationSending(id).Should().BeTrue();
+      await controller.StopCalibrationAsync(Guid.NewGuid());
+      factory.Session.StopCalls.Should().Be(0);
+      await controller.StopCalibrationAsync(id);
+      controller.IsCalibrationSending(id).Should().BeFalse();
+      factory.Session.StopCalls.Should().Be(1);
+      await controller.SendAsync("CQ");
+      await controller.StopCalibrationAsync(id);
+      controller.State.Sending.Should().BeTrue();
+      factory.Session.StopCalls.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Controller_SetKeySpeedRequiresVerifiedStatusReadback()
     {
       var factory = new FakeFactory();

@@ -23,6 +23,8 @@ namespace SkyRoof.CW
       new(1, 1);
 
     private ICwKeyerSession? activeSession;
+    private Guid? activeCalibrationId;
+    public const string CalibrationText = "TTTTTTTTTTTT";
     private CancellationTokenSource? watchdogStop;
     private Task? watchdogTask;
     private Task? interlockMonitorTask;
@@ -315,9 +317,37 @@ namespace SkyRoof.CW
       }
     }
 
-    public async Task SendAsync(
-      string text,
-      CancellationToken cancellationToken = default)
+    public Task SendAsync(string text, CancellationToken cancellationToken = default) =>
+      SendCoreAsync(text, null, null, cancellationToken);
+
+    // A finite Command-17 message, not an unbounded carrier or PTT request.
+    public Task SendCalibrationAsync(Guid id, long expectedTxHz,
+      CancellationToken cancellationToken = default) =>
+      SendCoreAsync(CalibrationText, id, expectedTxHz, cancellationToken);
+
+    public bool IsCalibrationSending(Guid id)
+    {
+      lock (this)
+        return activeSession != null && activeCalibrationId == id;
+    }
+
+    // A delayed AFC cancellation must never stop a subsequent CW Console QSO.
+    public async Task StopCalibrationAsync(Guid id)
+    {
+      await operationLock.WaitAsync();
+      try
+      {
+        if (IsCalibrationSending(id))
+          await StopCoreAsync(CancellationToken.None, reportError: true);
+      }
+      finally
+      {
+        operationLock.Release();
+      }
+    }
+
+    private async Task SendCoreAsync(string text, Guid? calibrationId,
+      long? expectedTxHz, CancellationToken cancellationToken)
     {
       ThrowIfDisposed();
       CwMessageTiming.ValidateText(text);
@@ -374,7 +404,11 @@ namespace SkyRoof.CW
         // re-read and compared inside the same serial/lease critical section
         // immediately before Command 17. Terrestrial operation preserves the
         // legacy SEND command.
-        if (sendSnapshot.RequiresHardwareFrequencyGuard)
+        if (expectedTxHz is long calibrationHz)
+        {
+          await session.SendGuardedAsync(calibrationHz, 100, text, cancellationToken);
+        }
+        else if (sendSnapshot.RequiresHardwareFrequencyGuard)
         {
           await session.SendGuardedAsync(
             sendSnapshot.ExpectedCatTxHz,
@@ -403,6 +437,7 @@ namespace SkyRoof.CW
         lock (this)
         {
           activeSession = session;
+          activeCalibrationId = calibrationId;
           session = null;
           activeInterlock = sendSnapshot;
           activeText = text;
@@ -472,6 +507,7 @@ namespace SkyRoof.CW
       {
         session = activeSession;
         activeSession = null;
+        activeCalibrationId = null;
         activeInterlock = null;
 
         watchdogStop?.Cancel();
@@ -627,7 +663,7 @@ namespace SkyRoof.CW
 
       if (status.BreakIn == 0)
         throw new InvalidOperationException(
-          "IC-9700 BK-IN must already be Semi or Full.");
+          "Icom BK-IN must already be Semi or Full.");
 
       if (status.Transmitting)
         throw new InvalidOperationException(

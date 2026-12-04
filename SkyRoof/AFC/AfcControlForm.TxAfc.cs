@@ -20,6 +20,15 @@ public sealed partial class AfcControlForm
     private long? displayedCalibration;
     private bool? displayedAutoEcho;
     private readonly Button armEcho = new() { AutoSize = true };
+    private readonly Button sendSignal = new();
+    private readonly Button stopSignal = new();
+    private Guid? cwKeyId;
+    private CancellationTokenSource? cwKeyCancellation;
+    private bool cwKeyPending, cwStopPending;
+    private string? cwKeyError;
+    private SkyRoof.CW.CwTransmitController? cwKeyController;
+    private bool CwSignalBusy => cwKeyPending || cwStopPending ||
+        (cwKeyId is Guid id && cwKeyController?.IsCalibrationSending(id) == true);
     private readonly Button applyEcho = new() { AutoSize = true };
     private readonly Button clearEcho = new() { AutoSize = true };
     private readonly TextBox echoGroup = new() { Width = 180 };
@@ -71,7 +80,7 @@ public sealed partial class AfcControlForm
         echoLayout.ColumnCount = 1;
         echoLayout.RowCount = 5;
         echoLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (int height in new[] { 44, 0, 76, 128, 58 })
+        foreach (int height in new[] { 44, 0, 76, 158, 58 })
             echoLayout.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
 
         var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
@@ -106,25 +115,28 @@ public sealed partial class AfcControlForm
         var controls = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
         controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
-        var cw = EchoPanel(2, 3);
+        var cw = EchoPanel(2, 4);
         cw.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         cw.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         cw.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
-        cw.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        cw.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        cw.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         cw.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
         StyleEchoLabel(echoCwTitle, true);
         StyleEchoLabel(echoCwHint);
         cw.Controls.Add(echoCwTitle, 0, 0);
         cw.SetColumnSpan(echoCwTitle, 2);
-        cw.Controls.Add(echoCwHint, 0, 2);
+        cw.Controls.Add(echoCwHint, 0, 3);
         cw.SetColumnSpan(echoCwHint, 2);
-        foreach (var button in new[] { armEcho, applyEcho, saveEcho, clearEcho, saveGroup })
+        foreach (var button in new[] { armEcho, sendSignal, stopSignal, applyEcho, saveEcho, clearEcho, saveGroup })
         {
             button.AutoSize = false;
             StyleButton(button);
         }
         cw.Controls.Add(armEcho, 0, 1);
-        cw.Controls.Add(applyEcho, 1, 1);
+        cw.Controls.Add(sendSignal, 1, 1);
+        cw.Controls.Add(stopSignal, 0, 2);
+        cw.Controls.Add(applyEcho, 1, 2);
 
         var settings = EchoPanel(3, 3);
         settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
@@ -169,6 +181,8 @@ public sealed partial class AfcControlForm
             }
         };
         armEcho.Click += (_, _) => ArmCwEcho();
+        sendSignal.Click += async (_, _) => await SendCwSignalAsync();
+        stopSignal.Click += async (_, _) => await StopCwSignalAsync();
         applyEcho.Click += (_, _) => ApplyCwEcho();
         clearEcho.Click += (_, _) => { CancelCwEcho(); owner.SetEchoCalibration(0); };
         saveEcho.Click += (_, _) => { CancelCwEcho(); owner.SetEchoCalibration((long)manualEcho.Value); };
@@ -182,7 +196,9 @@ public sealed partial class AfcControlForm
         echoCaptions[1].Text = T("已保存 TX AFC", "Saved TX AFC");
         echoCaptions[2].Text = T("CW 回波残差", "CW echo residual");
         echoCwTitle.Text = T("CW 单次校准", "One-shot CW");
-        echoCwHint.Text = T("手动键控 · 无自动发射", "Manual keying · no auto TX");
+        echoCwHint.Text = T("ICOM CI-V · 单次测试", "ICOM CI-V · one shot");
+        sendSignal.Text = T("发送测试", "Send test");
+        stopSignal.Text = T("停止发送", "Stop TX");
         echoManualTitle.Text = T("手动校准 (Hz) / 共享组", "Manual (Hz) / group");
         applyEcho.Text = T("应用回波", "Apply echo");
         clearEcho.Text = T("清零", "Clear");
@@ -195,7 +211,9 @@ public sealed partial class AfcControlForm
     private void ArmCwEcho()
     {
         if (CwEchoArmed) { CancelCwEcho(); RefreshEchoPage(); return; }
-        if (!owner.TxEchoAvailable || owner.IsAfcTransmitting) return;
+        if (!owner.TxEchoAvailable || owner.IsAfcTransmitting || CwSignalBusy) return;
+        cwKeyId = null;
+        cwKeyError = null;
         if (!active)
         {
             if (!owner.RxAfcChecked) ctx.Settings.Afc.Control = AfcControlMode.Assist;
@@ -211,6 +229,68 @@ public sealed partial class AfcControlForm
         input.UpdateTarget(currentMode, true, cfg.TargetOffsetHz);
         spectrum.SetMeasurement(null, cwReference!.ExpectedHz);
         RefreshEchoPage();
+    }
+
+    private async Task SendCwSignalAsync()
+    {
+        if (!CwEchoArmed || cwKeyId != null || CwSignalBusy || owner.IsAfcTransmitting ||
+            owner.RadioLink.UplinkMode != Slicer.Mode.CW || ctx.CwTransmit is not { } controller)
+            return;
+        if (!owner.TryGetEchoCatTxHz(out long catHz)) return;
+
+        Guid id = Guid.NewGuid();
+        cwKeyId = id;
+        cwKeyController = controller;
+        cwKeyCancellation = new CancellationTokenSource();
+        cwKeyPending = true;
+        cwKeyError = null;
+        cwCandidate = null;
+        cwKeySeen = false;
+        cwArmedUtc = DateTime.UtcNow;
+        RefreshEchoPage();
+        try
+        {
+            await controller.SendCalibrationAsync(id, catHz, cwKeyCancellation.Token);
+        }
+        catch (OperationCanceledException) when (cwKeyCancellation?.IsCancellationRequested == true)
+        {
+            // The scoped STOP path owns cleanup.
+            Serilog.Log.Debug("TX AFC CW send cancelled");
+        }
+        catch (Exception ex)
+        {
+            cwKeyError = ex.Message;
+            Serilog.Log.Warning(ex, "TX AFC CI-V CW send failed");
+        }
+        finally
+        {
+            cwKeyPending = false;
+            if (!IsDisposed && !Disposing) RefreshEchoPage();
+        }
+    }
+
+    private async Task StopCwSignalAsync()
+    {
+        if (cwStopPending || cwKeyId is not Guid id || cwKeyController is not { } controller)
+            return;
+        cwStopPending = true;
+        cwKeyCancellation?.Cancel();
+        try
+        {
+            await controller.StopCalibrationAsync(id);
+        }
+        catch (Exception ex)
+        {
+            cwKeyError = ex.Message;
+            Serilog.Log.Warning(ex, "TX AFC CI-V CW STOP failed");
+        }
+        finally
+        {
+            cwKeyCancellation?.Dispose();
+            cwKeyCancellation = null;
+            cwStopPending = false;
+            if (!IsDisposed && !Disposing) RefreshEchoPage();
+        }
     }
 
     private bool SelectCwEchoTarget(double hz)
@@ -232,6 +312,7 @@ public sealed partial class AfcControlForm
             if (!cwKeySeen && observation.HasAbsoluteReference) preKeyTone = observation.IfOffsetHz;
             return true;
         }
+        if (cwKeyId is Guid id && cwKeyController?.IsCalibrationSending(id) != true) return true;
         if (!cwKeySeen)
         {
             cwKeySeen = true;
@@ -250,7 +331,7 @@ public sealed partial class AfcControlForm
     private void ApplyCwEcho()
     {
         if (cwReference is not { } reference || cwCandidate is not { } candidate ||
-            owner.IsAfcTransmitting) return;
+            owner.IsAfcTransmitting || CwSignalBusy || cwKeyError != null) return;
         CancelCwEcho();
         bool applied = owner.QueueEchoCorrection(reference, candidate.IfOffsetHz - reference.ExpectedHz);
         echoStatus.Text = applied ? T("已提交单次校准", "One-shot calibration submitted")
@@ -260,6 +341,12 @@ public sealed partial class AfcControlForm
     private void CancelCwEcho()
     {
         if (!CwEchoArmed) return;
+        if (CwSignalBusy) _ = StopCwSignalAsync();
+        else
+        {
+            cwKeyCancellation?.Dispose();
+            cwKeyCancellation = null;
+        }
         cwReference = null;
         cwCandidate = null;
         preKeyTone = null;
@@ -313,22 +400,30 @@ public sealed partial class AfcControlForm
                     $"Echo measured · IF {observation.IfOffsetHz:+0.0;-0.0;0.0} Hz · σ {observation.SigmaHz:F1} Hz · quality {observation.Confidence:P0}. {(transmitting ? "Release PTT to apply." : "Confirm and apply.")}");
             else
                 echoStatus.Text = transmitting
-                    ? T("正在发射：在频谱中点选自己的 CW 回波，等待有效测量。", "Transmitting: select your own CW echo in the spectrum and wait for a valid measurement.")
-                    : T("已就绪：在空闲频率手动发送 CW 单音，并在频谱中选取回波。", "Armed: manually key a CW tone on a clear frequency and select its echo.");
+                    ? T("正在发射：点选自己的 CW 回波，等待有效测量。", "Transmitting: select your own CW echo and wait for a valid measurement.")
+                    : cwKeyPending ? T("正在请求 CI-V 键控。", "Requesting CI-V keying.")
+                    : CwSignalBusy ? T("测试消息已提交，等待实际发射及回波。", "Test message submitted; awaiting RF and echo.")
+                    : cwKeyId != null ? T("测试已结束；无有效回波时请取消并重新测量。", "Test ended; cancel and re-arm if no valid echo.")
+                    : T("确认频率空闲后发送测试，也可使用物理电键。", "Confirm a clear frequency, then send test or use a physical key.");
         }
         else if (!available) echoStatus.Text = T("请选择线性转发器。", "Select a linear transponder.");
         else if (string.IsNullOrEmpty(echoStatus.Text))
             echoStatus.Text = owner.TxEchoEnabled
                 ? T("FT4 自动回波校准已启用；也可手动进行 CW 单次校准。", "FT4 own-echo calibration enabled; manual CW calibration is also available.")
                 : T("可手动进行 CW 校准；TX AFC 复选框控制 FT4 自动更新。", "Manual CW calibration is available; the TX AFC checkbox controls automatic FT4 updates.");
-        armEcho.Text = CwEchoArmed ? T("取消校准", "Cancel") : T("开始 CW", "Arm CW");
+        if (cwKeyError != null) echoStatus.Text = cwKeyError;
+        if (cwStopPending) echoStatus.Text = T("正在停止 CI-V 键控。", "Stopping CI-V keyer.");
+        armEcho.Text = CwEchoArmed ? T("取消校准", "Cancel") : T("准备测量", "Arm CW");
         armEcho.BackColor = CwEchoArmed ? palette.Surface : palette.Accent;
         armEcho.ForeColor = CwEchoArmed ? palette.Text : palette.SelectedText;
-        armEcho.Enabled = CwEchoArmed || (available && !transmitting);
-        applyEcho.Enabled = CwEchoArmed && cwCandidate != null && !transmitting;
+        armEcho.Enabled = CwEchoArmed || (available && !transmitting && !CwSignalBusy);
+        sendSignal.Enabled = CwEchoArmed && cwKeyId == null && !CwSignalBusy && !transmitting &&
+            owner.RadioLink.UplinkMode == Slicer.Mode.CW && ctx.CwTransmit is { State.Sending: false };
+        stopSignal.Enabled = CwSignalBusy && !cwStopPending;
+        applyEcho.Enabled = CwEchoArmed && cwCandidate != null && !transmitting && !CwSignalBusy && cwKeyError == null;
         applyEcho.BackColor = applyEcho.Enabled ? palette.Accent : palette.Surface;
         applyEcho.ForeColor = applyEcho.Enabled ? palette.SelectedText : palette.Text;
-        clearEcho.Enabled = saveEcho.Enabled = saveGroup.Enabled = available && !transmitting;
+        clearEcho.Enabled = saveEcho.Enabled = saveGroup.Enabled = available && !transmitting && !CwSignalBusy;
         manualEcho.Enabled = echoGroup.Enabled = available;
     }
 }

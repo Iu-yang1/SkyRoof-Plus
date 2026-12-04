@@ -1008,7 +1008,8 @@ namespace SkyRoof.AFC
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-      if (e.CloseReason == CloseReason.UserClosing && (owner.RxAfcChecked || CwEchoArmed) && active)
+      if (CwEchoArmed) CancelCwEcho();
+      if (e.CloseReason == CloseReason.UserClosing && owner.RxAfcChecked && active)
       {
         // The strip's RX AFC checkbox owns the automatic capture lifetime;
         // closing a *visible* console must not silently disable that switch.
