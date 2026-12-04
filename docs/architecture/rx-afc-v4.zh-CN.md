@@ -1,0 +1,52 @@
+# RX AFC V4 — Acquisition-first Adaptive AFC
+
+基线：TX AFC V3 合并提交 f8ab930。范围仅 FM、SSB、CW、FT4；不改变 TX AFC V3 校准、持久化、CW 键控或其他数据模式。
+
+## 原则与架构
+
+优先正确快速捕获，粗锁后再提高精度。区分首次观测、正确目标锁定、实际调谐完成三种延迟。轨道预测、IF 样本历元、CAT 读回和 RF/IF 极性统一坐标；DSP 估计、目标关联、状态估计和设备调谐分离。模式专用测量器共享状态估计。ACQUIRE → COARSE LOCK → FINE TRACK → COAST → REACQUIRE；失锁优先局部预测重捕获。
+
+采用残余频偏/漂移率二状态 Kalman，F=[1,dt;0,1]，Q=q*[dt³/3,dt²/2;dt²/2,dt]；R 来自估计器校准方差与窗口重叠，创新一致性自适应 q。RF 残余 = CAT 对应 RF + IF 极性×(实测 IF−目标 IF)−轨道预测 RF。CAT 频率变化不得被估计为目标漂移；时间不确定时不把读回当成独立精确测量。
+
+## 阶段与验收台账
+
+|阶段|项目|验收|状态|
+|---|---|---|---|
+|P0|RF 坐标/时间戳|CAT 步进、延迟、极性、变频、采样中点回归|待实现|
+|P0|流式 DDC / 环形缓存|分块等价、连续相位、FIR 状态、掉样重置|待实现|
+|P0|多阶段状态机|粗锁不等待精锁、掉信号预测、重捕获|待实现|
+|P0|自适应 Kalman|协方差 PSD、创新门限、漂移、重复窗口证据|待实现|
+|P0|CW 快捕获|40–80 ms 强信号窗；弱信号 160–640 ms；局部 ML、键控|待实现|
+|P1|FM|信道化、鲁棒鉴频与频谱中心|待实现|
+|P1|多目标关联|Track ID、GNN/PDA、交叉与干扰|待实现|
+|P1|CAT 双环|读回闭环、粗调与细调、软件 NCO 仅适用本地 DSP|待实现|
+|P1|FT4|流式 Costas 同步、频偏/漂移、时隙与目标身份|待实现|
+|P2|SSB 无 Pilot|相对频移、谐波盲 CFO；不可观测时不伪造绝对频率|待实现|
+|P2|SSB ML 增强|独立语音集评估，与传统方法比较|待实现|
+|P2|Desktop/Station 统一|同一核心、同一回放测试|待实现|
+|P2|性能基准|Monte Carlo 与真实 IF 回放、aislop、构建|待实现|
+
+## 指标（目标而非测量结果）
+
+|模式|较强信号首次捕获|粗锁误差|精锁 RMSE|状态保持|
+|---|---|---|---|---|
+|CW|40–150 ms|10 Hz|0.2–1 Hz|5–15 s|
+|FM|80–250 ms|100 Hz|20–50 Hz|3–10 s|
+|SSB 无 Pilot|300–1000 ms|50 Hz|10–30 Hz|3–10 s|
+|FT4|200–500 ms|5 Hz|0.5–2 Hz|15–30 s|
+
+指标必须报告信号强度/带宽、P50/P95/P99 捕获时间、正确捕获率、单位时间虚警率、错误目标切换率、重捕获延迟、CAT 次数和实际调谐延迟；未锁定试验单列，不只报告成功样本。
+
+CW C/N0 0–40 dB-Hz、6–50 WPM、5–100 Hz 间隔、目标相对干扰 −20…+20 dB；FM C/N −10…+30 dB（标注带宽）、±1.5/2.5/5 kHz 调制与邻道；SSB 多说话者、浊音清音静音、C/N −15…+30 dB、偏移 ±20…1000 Hz；FT4 SNR −25…+10 dB（2.5 kHz）、时偏 ±0.1…1 s、漂移 0…20 Hz/s。公共：初始偏移 ±50/200/500/1000/3000 Hz，CAT 延迟 0–1000 ms，掉信号 0.1–15 s、采样钟误差、轨道误差、轨迹交叉。
+
+## 参考设计资料
+
+- Rife & Boorstyn, IEEE TIT 1974, https://doi.org/10.1109/TIT.1974.1055282
+- Kay, IEEE TASSP 1989, https://doi.org/10.1109/29.45547
+- Aboutanios & Mulgrew, Fourier coefficient interpolation (2005).
+- GNSS-SDR tracking: https://gnss-sdr.org/docs/sp-blocks/tracking/
+- SDRangel frequency tracker: https://github.com/f4exb/sdrangel/tree/master/plugins/channelrx/freqtracker
+- WSJT-X FT4 protocol and synchronization source: https://wsjt.sourceforge.io/
+- EUSIPCO 2022 SSB CFO: https://eurasip.org/Proceedings/Eusipco/Eusipco2022/pdfs/0000289.pdf
+
+以上为设计参考，不直接复制第三方实现。历史讨论中的数值实验不是本 PR 的验收证据；须保存可复现脚本、随机种子、数据和 CI 输出后才能标记通过。保留既有 AFC 极性、CAT 时间线及 TX AFC V3 回归测试；未实测的设备行为注明边界。
