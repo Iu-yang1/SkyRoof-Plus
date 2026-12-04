@@ -43,7 +43,7 @@ namespace SkyRoof.AFC
       // Wide FFT candidates maintain track identity, but only a local
       // qualified CW measurement may drive the RF control estimator.
       if (associated is { } selected && best.HasAbsoluteReference &&
-          Math.Abs(selected.IfOffsetHz-best.IfOffsetHz)<=Math.Max(4,3*best.SigmaHz) &&
+          Math.Abs(selected.IfOffsetHz-best.IfOffsetHz)<=Math.Max(4,2*best.SigmaHz) &&
           best.SampleUtc > lastAdaptiveCwUtc)
       {
         lastAdaptiveCwUtc = best.SampleUtc;

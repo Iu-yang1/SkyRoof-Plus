@@ -44,7 +44,7 @@ namespace SkyRoof.AFC
         energy[i+1]=energy[i]+sum.Real*sum.Real+sum.Imaginary*sum.Imaginary;
       }
       DateTime startUtc=utc.AddSeconds(-bb.Length/(2*rate)+(filter.Length-1)/(2*rate));
-      int inset=symbol/8, width=symbol-2*inset;
+      int inset=symbol/4, width=symbol-2*inset;
       int stride=Math.Max(1,symbol/6);
       double bestScore=0,bestRank=0,bestHz=0,bestPurity=0;
       int bestStart=-1,bestGroup=-1,bestAxis=1;
@@ -77,20 +77,27 @@ namespace SkyRoof.AFC
                 (groupUtc-lastFt4SyncUtc).TotalSeconds<5 &&
                 (Math.Abs((frame-ft4FrameUtc).TotalSeconds)>.12 || g<=ft4LastGroup)) continue;
             double wanted=0,total=0;
+            bool complete=true;
             for(int j=0;j<4;j++)
             {
               int lo=start+j*symbol+inset,hi=lo+width;
+              double symbolEnergy=energy[hi]-energy[lo];
+              if(symbolEnergy<totalEnergy*.06) { complete=false; break; }
+              double localWanted=0,localTotal=0,localMax=0;
               for(int tone=0;tone<4;tone++)
               {
                 Complex v=prefix[tone][hi]-prefix[tone][lo];
                 double p=v.Real*v.Real+v.Imaginary*v.Imaginary;
-                total+=p;
-                if(tone==Ft4Costas[g][j]) wanted+=p;
+                localTotal+=p;localMax=Math.Max(localMax,p);
+                if(tone==Ft4Costas[g][j]) localWanted=p;
               }
+              if(localWanted<.80*localMax) { complete=false; break; }
+              wanted+=localWanted;total+=localTotal;
             }
+            if(!complete) continue;
             double purity=wanted/Math.Max(1e-18,total);
             double strength=wanted/(width*totalEnergy);
-            if(purity<.55 || strength<.10) continue;
+            if(purity<.44 || strength<.20) continue;
             double score=strength*purity;
             // Mirrored tone order and group permutations can yield near-
             // equivalent peaks displaced by three tone spacings. Rank
@@ -133,12 +140,15 @@ namespace SkyRoof.AFC
       double confidence=Math.Clamp(.55+bestScore*.7,0,.98);
       // One high-quality group can seed the filter; weak groups need
       // corroboration from a distinct later group, not overlapping repeats.
-      if(!corroborated && !(bestPurity>=.88 && bestScore>=.45))
+      if(!corroborated && !(bestPurity>=.48 && bestScore>=.36))
         confidence=Math.Min(confidence,.85);
-      lastFt4SyncUtc=found;
-      ft4FrameUtc=frameUtc;
-      ft4LastHz=hz;
-      ft4LastGroup=bestGroup;
+      if(confidence>=.6)
+      {
+        lastFt4SyncUtc=found;
+        ft4FrameUtc=frameUtc;
+        ft4LastHz=hz;
+        ft4LastGroup=bestGroup;
+      }
       return new(AfcSignalMode.FT4,epoch,generation,hz,Math.Max(1,5*(1-bestPurity)),
         confidence,confidence>=.6,WindowSeconds:4*symbolSeconds,WindowEndUtc:endUtc);
     }

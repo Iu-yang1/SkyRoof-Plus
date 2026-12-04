@@ -122,7 +122,8 @@ namespace SkyRoof.AFC
       double uncertainty = Math.Sqrt(estimate.FrequencyVariance);
       rfEvidence += fraction;
       bool coarse = (rfHits >= 2 && rfEvidence >= 1.25 && uncertainty <= (obs.Mode == AfcSignalMode.FM ? 150 : 20)) ||
-        (obs.Confidence >= .9 && uncertainty <= 5);
+        (obs.Confidence >= .9 && uncertainty <= 5 &&
+          (obs.Mode != AfcSignalMode.CW || rfHits >= 2 || uncertainty <= 2.5));
       bool fine = coarse && rfHits >= 3 && (obs.SampleUtc-rfFirstUtc).TotalSeconds >= .25 &&
         uncertainty <= (obs.Mode == AfcSignalMode.FM ? 30 : 5);
       var stage = fine ? AfcTrackingStage.FineTrack : coarse ? AfcTrackingStage.CoarseLock :

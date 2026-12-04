@@ -28,6 +28,7 @@ public sealed class AfcV4Ft4NativeTests
         var analyzer = new AfcSignalProcessing();
         var epoch = new DateTime(2026, 12, 4, 0, 0, 0, DateTimeKind.Utc);
         bool acquired = false;
+        var observations = new List<string>();
         for (int end = rate / 4; end <= rate * 12 / 10; end += rate / 10)
         {
             int start = Math.Max(0, end - rate);
@@ -35,6 +36,7 @@ public sealed class AfcV4Ft4NativeTests
             var observation = analyzer.Analyze(pcm.AsSpan(start, end - start),
                 AfcSignalMode.FT4, center, 1, frequency,
                 acquisitionPreset: AfcAcquisitionPreset.Adaptive, endSample: end);
+            observations.Add($"{end/(double)rate:F2}s: {observation.IfOffsetHz:F2} Hz, q={observation.Confidence:F3}, valid={observation.HasAbsoluteReference}");
             if (observation.HasAbsoluteReference &&
                 Math.Abs(observation.IfOffsetHz - frequency) <= 5)
             {
@@ -42,7 +44,7 @@ public sealed class AfcV4Ft4NativeTests
                 break;
             }
         }
-        Assert.True(acquired, "Native GFSK should produce a correct early Costas observation.");
+        Assert.True(acquired, "Native GFSK should produce a correct early Costas observation. " + string.Join("; ",observations));
 
         // Confirm the identity independently through the native decoder.
         // This is a test fixture, not an assertion that the live AFC target
