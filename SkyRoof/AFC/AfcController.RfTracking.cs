@@ -11,6 +11,7 @@ namespace SkyRoof.AFC
     private double rfEvidence;
     private DateTime rfFirstUtc;
     private double rfMaxCorrection;
+    private double rfDeadband;
 
     private void ResetRfTracking()
     {
@@ -20,7 +21,7 @@ namespace SkyRoof.AFC
       rfSign = rfHits = 0;
       rfEvidence = 0;
       rfFirstUtc = default;
-      rfMaxCorrection = 0;
+      rfMaxCorrection = rfDeadband = 0;
       state = state with { Stage = AfcTrackingStage.Acquire,
         ResidualRateHzPerSecond = 0, ResidualSigmaHz = double.NaN };
     }
@@ -31,6 +32,7 @@ namespace SkyRoof.AFC
     {
       rfActive = true;
       rfMaxCorrection = context.MaxCorrectionHz;
+      rfDeadband = obs.Mode == AfcSignalMode.FM ? context.FmDeadbandHz : context.ToneDeadbandHz;
       if (obs.Mode == AfcSignalMode.SSB && !obs.HasAbsoluteReference)
       {
         if (context.AllowSsbRelative && state.Control == AfcControlMode.Auto)
@@ -153,9 +155,18 @@ namespace SkyRoof.AFC
         if(transmitting||state.Stage!=AfcTrackingStage.FineTrack||
             rfKalman.Estimate is not { } last||utc<last.Utc||
             (utc-last.Utc).TotalSeconds>.6||rfMaxCorrection<=0) return acceptedCorrection;
+        // Keep the deadband-qualified absolute target as the baseline.
+        // A rate estimate indistinguishable from zero is not evidence for
+        // extra CAT writes. Lead only over the measured response time.
+        if (Math.Abs(last.RateHzPerSecond) <= 2*Math.Sqrt(Math.Max(0,last.RateVariance)))
+          return acceptedCorrection;
         var forecast=rfKalman.Predict(utc.AddSeconds(Math.Clamp(latencySeconds,0,1)));
-        return forecast is { } p && Math.Sqrt(p.FrequencyVariance)<=5
-          ? Math.Clamp(p.FrequencyHz,-rfMaxCorrection,rfMaxCorrection) : acceptedCorrection;
+        if (forecast is not { } p || Math.Sqrt(p.FrequencyVariance)>5)
+          return acceptedCorrection;
+        double lead=p.FrequencyHz-last.FrequencyHz;
+        return Math.Abs(lead)>=Math.Max(1,rfDeadband)
+          ? Math.Clamp(acceptedCorrection+lead,-rfMaxCorrection,rfMaxCorrection)
+          : acceptedCorrection;
       }
     }
 

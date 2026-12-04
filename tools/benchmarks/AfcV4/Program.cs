@@ -1,6 +1,14 @@
 using System.Text.Json;
 using SkyRoof.AFC;
 
+if (args.Length > 0 && args[0] == "--ssb-ml")
+{
+    string report = SsbLearningTrial.Run();
+    Console.WriteLine(report);
+    if (args.Length > 1) File.WriteAllText(args[1], report);
+    return;
+}
+
 const int trials = 24;
 var results = new List<object>();
 foreach (int cn0 in new[] { 15, 20, 25, 30, 35, 40 })
