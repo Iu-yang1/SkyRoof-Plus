@@ -95,6 +95,28 @@ public sealed class AfcV4Ft4SyncTests
         Assert.InRange(next.IfOffsetHz,35,45);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void PayloadCostasLookalikeDoesNotReplaceEstablishedSlot(int axis)
+    {
+        var dsp=new AfcSignalProcessing();
+        var utc=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc).AddSeconds(.175);
+        var first=dsp.Analyze(CostasPcm(new[]{0,1,3,2},axis,120),AfcSignalMode.FT4,
+            utc,1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,receiverCoordinateHz:0);
+        Assert.True(first.HasAbsoluteReference);
+        // The payload may contain the same four tone values. It does not
+        // establish a new frame or another independent synchronization group.
+        var falseGroup=dsp.Analyze(CostasPcm(new[]{0,1,3,2},axis,145),AfcSignalMode.FT4,
+            utc.AddSeconds(.45),1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,receiverCoordinateHz:0);
+        Assert.False(falseGroup.HasAbsoluteReference);
+        var second=dsp.Analyze(CostasPcm(new[]{1,0,2,3},axis,120),AfcSignalMode.FT4,
+            utc.AddSeconds(1.584),1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,receiverCoordinateHz:0);
+        Assert.True(second.HasAbsoluteReference);
+        Assert.Equal(first.TargetTrackId,second.TargetTrackId);
+        Assert.InRange(second.IfOffsetHz,115,125);
+    }
+
     private static float[] CostasPcm(int[] tones,int axis,double hz)
     {
         var pcm=new float[16800];
