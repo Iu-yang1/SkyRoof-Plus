@@ -2,7 +2,7 @@ using System.Diagnostics;
 using SkyRoof.AFC;
 
 internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
-    double? ReacquireMs,bool WrongLock,int Writes,double SumSquared,int ErrorCount,double ProcessingMs)
+    double? ReacquireMs,bool WrongLock,int Writes,double SumSquared,int ErrorCount,double ProcessingMs,double AllLockedSquared,int AllLockedCount)
 {
     private const int Rate=48000, Block=2400;
     private static readonly DateTime Epoch=new(2026,12,4,0,0,0,DateTimeKind.Utc);
@@ -24,7 +24,8 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
         var commands=new Queue<(int Block,double Target)>();
         double? first=null,locked=null,applied=null,reacquired=null;
         bool wrong=false;
-        double squared=0,cpu=0;
+        double squared=0,cpu=0,allLockedSquared=0;
+        int allLockedCount=0;
         int errors=0,writes=0;
         int delay=(int)Math.Ceiling(latency/50.0);
         int blocks=cn0.HasValue?100:40;
@@ -65,6 +66,7 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
             if(snap.State==AfcLockState.Locked)
             {
                 double error=target-nominal-truth;
+                if(cn0.HasValue){allLockedSquared+=error*error;allLockedCount++;}
                 if(!cn0.HasValue||b<2||Math.Abs(error)>10)wrong=true;
                 else
                 {
@@ -81,7 +83,7 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
                 commands.Enqueue((b+1+delay,target));
             }
         }
-        return new(first,locked,applied,reacquired,wrong,writes,squared,errors,cpu);
+        return new(first,locked,applied,reacquired,wrong,writes,squared,errors,cpu,allLockedSquared,allLockedCount);
     }
 
     internal static object Summarize(int cn0,int wpm,int latency,CwTrial[] group)
@@ -100,6 +102,7 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
             ReacquireMs=Distribution(group.Select(x=>x.ReacquireMs)),
             WrongLockTrials=group.Count(x=>x.WrongLock),CatWrites=group.Sum(x=>x.Writes),
             RmseHz=n>0?Math.Sqrt(group.Sum(x=>x.SumSquared)/n):(double?)null,
+            AllLockedRmseHz=group.Sum(x=>x.AllLockedCount)>0?Math.Sqrt(group.Sum(x=>x.AllLockedSquared)/group.Sum(x=>x.AllLockedCount)):(double?)null,
             DspProcessingMs=group.Sum(x=>x.ProcessingMs) };
     }
 }

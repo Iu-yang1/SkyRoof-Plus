@@ -17,20 +17,30 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Restore verified corpus archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/dev-clean.tar.gz
+          key: librispeech-dev-clean-sha256-76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3
       - name: Download licensed LibriSpeech dev-clean and verify archive
         run: |
           mkdir -p "$RUNNER_TEMP/ssb-corpus" artifacts/afc
           archive="$RUNNER_TEMP/dev-clean.tar.gz"
           checksum=76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3
           verified=false
-          for host in www.openslr.org openslr.trmal.net openslr.elda.org openslr.magicdatatech.com; do
-            if curl -fL --retry 1 --connect-timeout 15 --max-time 240 "https://$host/resources/12/dev-clean.tar.gz" -o "$archive" &&
-               echo "$checksum  $archive" | sha256sum --check; then
-              verified=true
-              break
-            fi
+          if [ -f "$archive" ] && echo "$checksum  $archive" | sha256sum --check; then
+            verified=true
+          else
             rm -f "$archive"
-          done
+            for host in www.openslr.org openslr.trmal.net openslr.elda.org openslr.magicdatatech.com; do
+              if curl -fL --retry 1 --connect-timeout 15 --max-time 240 "https://$host/resources/12/dev-clean.tar.gz" -o "$archive" &&
+                 echo "$checksum  $archive" | sha256sum --check; then
+                verified=true
+                break
+              fi
+              rm -f "$archive"
+            done
+          fi
           if [ "$verified" != true ]; then
             echo "::error::No verified LibriSpeech archive from OpenSLR mirrors"
             exit 1

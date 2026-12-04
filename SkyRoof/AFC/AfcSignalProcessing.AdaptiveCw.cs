@@ -31,6 +31,17 @@ namespace SkyRoof.AFC
           best = candidate;
       }
       DateTime endUtc = utc.AddSeconds(bb.Length / (2 * rate));
+      // A phase-continuous keyed carrier can gain coherent energy over a
+      // longer aperture. Only run this acquisition fallback when no short
+      // window qualified; phase-discontinuous keying retains the noncoherent path.
+      const int longCount=32768;
+      if(!best.HasAbsoluteReference && bb.Length>=longCount)
+      {
+        DateTime center=utc.AddSeconds((bb.Length-longCount)/(2*rate));
+        if(center>lastAdaptiveCwUtc)
+          best=EstimateCwCandidate(bb,longCount,center,generation,expectedHz,
+            hasRfPrediction?toneTracks.SearchHalfWidth(endUtc):55);
+      }
       if (!best.HasAbsoluteReference && bb.Length>=8192)
         best=EstimateKeyedCw(bb,utc,generation,expectedHz,hasRfPrediction?toneTracks.SearchHalfWidth(endUtc):55);
       var candidates = DetectToneTracks(bb, utc, generation, expectedHz);
