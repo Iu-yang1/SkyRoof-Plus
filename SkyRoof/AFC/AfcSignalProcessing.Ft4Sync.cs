@@ -75,7 +75,7 @@ namespace SkyRoof.AFC
             if(slotPhase>1.2 && slotPhase<6.3) continue;
             if(lastFt4SyncUtc!=default && ft4LastGroup>=0 &&
                 (groupUtc-lastFt4SyncUtc).TotalSeconds<5 &&
-                Math.Abs((frame-ft4FrameUtc).TotalSeconds)>.12) continue;
+                (Math.Abs((frame-ft4FrameUtc).TotalSeconds)>.12 || g<=ft4LastGroup)) continue;
             double wanted=0,total=0;
             for(int j=0;j<4;j++)
             {

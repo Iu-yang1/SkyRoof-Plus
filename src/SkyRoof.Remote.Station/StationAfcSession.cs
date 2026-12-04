@@ -32,7 +32,9 @@ internal sealed class StationAfcSession
             !double.IsFinite(input.ToneDeadbandHz) || input.ToneDeadbandHz <= 0 ||
             (input.HasCenterHz && !double.IsFinite(input.CenterHz)))
             throw new ArgumentException("Invalid AFC control profile.");
-        if (control == AfcControlMode.Auto && input.AutoCalibrate && input.Sign == 0)
+        // Speech-relative observations cannot validate an absolute carrier probe.
+        if (control == AfcControlMode.Auto && input.AutoCalibrate && input.Sign == 0 &&
+            !(mode == AfcSignalMode.SSB && input.SsbRelative))
             probe = new StationAfcPolarityProbe(input.MaxCorrectionHz, DateTime.UtcNow);
         center = input.HasCenterHz ? input.CenterHz : null;
         controller.Configure(mode, control);
