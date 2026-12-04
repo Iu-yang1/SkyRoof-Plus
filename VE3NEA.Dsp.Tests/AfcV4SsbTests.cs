@@ -5,10 +5,12 @@ using SkyRoof.AFC;
 namespace VE3NEA.Dsp.Tests;
 public sealed class AfcV4SsbTests
 {
-    [Fact]
-    public void SpeechHarmonicsDoNotAuthorizeAbsoluteCat()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SpeechHarmonicsDoNotAuthorizeAbsoluteCat(bool moduloConsensus)
     {
-        var estimator=new AfcSignalProcessing();
+        var estimator=new AfcSignalProcessing(ssbModuloConsensus:moduloConsensus);
         var t=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc);
         var pcm=new float[48000];
         for(int frame=0;frame<2;frame++)
