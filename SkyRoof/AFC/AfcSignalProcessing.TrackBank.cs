@@ -42,24 +42,7 @@ namespace SkyRoof.AFC
       if(lastUtc!=default && utc<=lastUtc) return null;
       lastUtc=utc;
       SelectedAmbiguous=false;
-      // Translate IF tracks by actual receiver motion, not their own
-      // filtered target innovation. Otherwise a wrong RF prediction
-      // moves every competing track toward the same wrong association.
-      if(double.IsFinite(receiverCoordinateHz))
-      {
-        if(double.IsFinite(lastReceiverCoordinate))
-          foreach(var track in tracks)track.Filter.TranslateFrequency(receiverCoordinateHz-lastReceiverCoordinate);
-        lastReceiverCoordinate=receiverCoordinateHz;
-      }
-      else if(hasPrediction)
-      {
-        // Compatibility for offline clients without a receiver coordinate.
-        if(tracks.FirstOrDefault(t=>t.Id==selectedId)?.Filter.Predict(utc) is { } predicted)
-          foreach(var track in tracks)track.Filter.TranslateFrequency(hint-predicted.FrequencyHz);
-        lastReceiverCoordinate=double.NaN;
-      }
-      tracks.RemoveAll(t=>t.Filter.Estimate is not { } e || (utc-e.Utc).TotalSeconds>10);
-      if(selectedId.HasValue && tracks.All(t=>t.Id!=selectedId)) selectedId=null;
+      AdvanceReceiverCoordinate(utc,hint,hasPrediction,receiverCoordinateHz);
       var candidates=observations.Where(o=>o.HasAbsoluteReference&&!o.Ambiguous&&
         double.IsFinite(o.IfOffsetHz)&&double.IsFinite(o.SigmaHz)&&o.SigmaHz>0)
         .Take(16).ToArray();
@@ -79,23 +62,7 @@ namespace SkyRoof.AFC
       }
       int[] assignment=Assign(costs);
       var consumed=new bool[m];
-      // Detect unresolved crossings BEFORE assimilation. Updating the rival
-      // with a blended peak while holding only the selected track corrupts
-      // its rate and makes the next GNN assignment self-reinforcing.
-      var crossing=new bool[n];
-      int selectedIndex=tracks.FindIndex(t=>t.Id==selectedId);
-      if(selectedIndex>=0 && tracks[selectedIndex].Filter.Predict(utc) is { } crossingTarget)
-      {
-        int assigned=assignment[selectedIndex];
-        double resolution=assigned>=0&&assigned<m?Math.Max(6,2*candidates[assigned].SigmaHz):6;
-        for(int k=0;k<n;k++)
-        {
-          if(k==selectedIndex||tracks[k].Filter.Predict(utc) is not { } rival)continue;
-          if(Math.Abs(rival.FrequencyHz-crossingTarget.FrequencyHz)>resolution)continue;
-          crossing[k]=crossing[selectedIndex]=true;
-        }
-        SelectedAmbiguous=crossing[selectedIndex];
-      }
+      var crossing=FindUnresolvedCrossing(utc,candidates,assignment);
       var matches=new Dictionary<long,AfcObservation>();
       for(int i=0;i<n;i++)
       {
@@ -139,6 +106,50 @@ namespace SkyRoof.AFC
           Math.Abs(other.FrequencyHz-target.FrequencyHz)<=Math.Max(6,2*selected.SigmaHz)))
       { SelectedAmbiguous=true; return null; }
       return selected;
+    }
+
+    private void AdvanceReceiverCoordinate(DateTime utc,double hint,bool hasPrediction,double receiverCoordinateHz)
+    {
+      // Translate IF tracks by actual receiver motion, not their own
+      // filtered target innovation. Otherwise a wrong RF prediction
+      // moves every competing track toward the same wrong association.
+      if(double.IsFinite(receiverCoordinateHz))
+      {
+        if(double.IsFinite(lastReceiverCoordinate))
+          foreach(var track in tracks)track.Filter.TranslateFrequency(receiverCoordinateHz-lastReceiverCoordinate);
+        lastReceiverCoordinate=receiverCoordinateHz;
+      }
+      else if(hasPrediction)
+      {
+        // Compatibility for offline clients without a receiver coordinate.
+        if(tracks.FirstOrDefault(t=>t.Id==selectedId)?.Filter.Predict(utc) is { } predicted)
+          foreach(var track in tracks)track.Filter.TranslateFrequency(hint-predicted.FrequencyHz);
+        lastReceiverCoordinate=double.NaN;
+      }
+      tracks.RemoveAll(t=>t.Filter.Estimate is not { } e || (utc-e.Utc).TotalSeconds>10);
+      if(selectedId.HasValue && tracks.All(t=>t.Id!=selectedId)) selectedId=null;
+    }
+
+    private bool[] FindUnresolvedCrossing(DateTime utc,AfcObservation[] candidates,int[] assignment)
+    {
+      // Detect unresolved crossings BEFORE assimilation. Updating the rival
+      // with a blended peak while holding only the selected track corrupts
+      // its rate and makes the next GNN assignment self-reinforcing.
+      var crossing=new bool[tracks.Count];
+      int selectedIndex=tracks.FindIndex(t=>t.Id==selectedId);
+      if(selectedIndex>=0 && tracks[selectedIndex].Filter.Predict(utc) is { } crossingTarget)
+      {
+        int assigned=assignment[selectedIndex];
+        double resolution=assigned>=0&&assigned<candidates.Length?Math.Max(6,2*candidates[assigned].SigmaHz):6;
+        for(int k=0;k<tracks.Count;k++)
+        {
+          if(k==selectedIndex||tracks[k].Filter.Predict(utc) is not { } rival)continue;
+          if(Math.Abs(rival.FrequencyHz-crossingTarget.FrequencyHz)>resolution)continue;
+          crossing[k]=crossing[selectedIndex]=true;
+        }
+        SelectedAmbiguous=crossing[selectedIndex];
+      }
+      return crossing;
     }
 
     private static double AssociationProbability(double[,] costs,int i,int j,int m,int n)
