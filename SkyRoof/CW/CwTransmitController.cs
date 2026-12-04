@@ -23,7 +23,9 @@ namespace SkyRoof.CW
       new(1, 1);
 
     private ICwKeyerSession? activeSession;
-    private Guid? activeCalibrationId;
+    private Guid? activeCalibrationId, lastCalibrationId;
+    private long? activeCalibrationTxHz;
+    private string? lastCalibrationError;
     public const string CalibrationText = "TTTTTTTTTTTT";
     private CancellationTokenSource? watchdogStop;
     private Task? watchdogTask;
@@ -328,7 +330,19 @@ namespace SkyRoof.CW
     public bool IsCalibrationSending(Guid id)
     {
       lock (this)
-        return activeSession != null && activeCalibrationId == id;
+        return activeCalibrationId == id;
+    }
+
+    public long? GetCalibrationTxHz(Guid id)
+    {
+      lock (this)
+        return activeCalibrationId == id ? activeCalibrationTxHz : null;
+    }
+
+    public string? GetCalibrationError(Guid id)
+    {
+      lock (this)
+        return lastCalibrationId == id ? lastCalibrationError : null;
     }
 
     // A delayed AFC cancellation must never stop a subsequent CW Console QSO.
@@ -406,7 +420,12 @@ namespace SkyRoof.CW
         // legacy SEND command.
         if (expectedTxHz is long calibrationHz)
         {
-          await session.SendGuardedAsync(calibrationHz, 100, text, cancellationToken);
+          if (status.ActualTxFrequencyHz is not long actualHz ||
+              Math.Abs(actualHz - calibrationHz) > 100)
+            throw new InvalidOperationException("CW calibration TX frequency does not match the active uplink.");
+          // The read-back RF must be exactly the RF used for this burst.
+          // SENDHZ compares it again inside the hardware transaction.
+          await session.SendGuardedAsync(actualHz, 0, text, cancellationToken);
         }
         else if (sendSnapshot.RequiresHardwareFrequencyGuard)
         {
@@ -438,6 +457,12 @@ namespace SkyRoof.CW
         {
           activeSession = session;
           activeCalibrationId = calibrationId;
+          activeCalibrationTxHz = calibrationId.HasValue ? status.ActualTxFrequencyHz : null;
+          if (calibrationId.HasValue)
+          {
+            lastCalibrationId = calibrationId;
+            lastCalibrationError = null;
+          }
           session = null;
           activeInterlock = sendSnapshot;
           activeText = text;
@@ -507,7 +532,6 @@ namespace SkyRoof.CW
       {
         session = activeSession;
         activeSession = null;
-        activeCalibrationId = null;
         activeInterlock = null;
 
         watchdogStop?.Cancel();
@@ -541,9 +565,25 @@ namespace SkyRoof.CW
       }
       finally
       {
-        await session.DisposeAsync();
-        transmitInterlock.SetTxWritesFrozen(
-          false);
+        try
+        {
+          await session.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+          error ??= ex;
+        }
+        finally
+        {
+          lock (this)
+          {
+            if (activeCalibrationId.HasValue)
+              lastCalibrationError = error?.Message;
+            activeCalibrationId = null;
+            activeCalibrationTxHz = null;
+          }
+          transmitInterlock.SetTxWritesFrozen(false);
+        }
       }
 
       if (error == null)

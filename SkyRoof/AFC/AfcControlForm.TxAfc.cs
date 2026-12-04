@@ -25,6 +25,7 @@ public sealed partial class AfcControlForm
     private Guid? cwKeyId;
     private CancellationTokenSource? cwKeyCancellation;
     private bool cwKeyPending, cwStopPending;
+    private double cwKeyLoHz, cwResidualHz;
     private string? cwKeyError;
     private SkyRoof.CW.CwTransmitController? cwKeyController;
     private bool CwSignalBusy => cwKeyPending || cwStopPending ||
@@ -205,7 +206,6 @@ public sealed partial class AfcControlForm
         saveGroup.Text = T("保存组", "Save group");
         saveEcho.Text = T("保存", "Save");
         echoGroup.PlaceholderText = T("校准组（空 = 独立）", "Group (empty = independent)");
-        if (!CwEchoArmed) echoStatus.Text = "";
     }
 
     private void ArmCwEcho()
@@ -236,12 +236,18 @@ public sealed partial class AfcControlForm
         if (!CwEchoArmed || cwKeyId != null || CwSignalBusy || owner.IsAfcTransmitting ||
             owner.RadioLink.UplinkMode != Slicer.Mode.CW || ctx.CwTransmit is not { } controller)
             return;
-        if (!owner.TryGetEchoCatTxHz(out long catHz)) return;
+        if (!owner.TryGetEchoCatTxHz(out long catHz, out cwKeyLoHz))
+        {
+            cwKeyError = T("上行 CAT 未连接或频率映射不可用。", "TX CAT disconnected or frequency mapping unavailable.");
+            RefreshEchoPage();
+            return;
+        }
 
         Guid id = Guid.NewGuid();
         cwKeyId = id;
         cwKeyController = controller;
         cwKeyCancellation = new CancellationTokenSource();
+        CancellationToken token = cwKeyCancellation.Token;
         cwKeyPending = true;
         cwKeyError = null;
         cwCandidate = null;
@@ -250,9 +256,9 @@ public sealed partial class AfcControlForm
         RefreshEchoPage();
         try
         {
-            await controller.SendCalibrationAsync(id, catHz, cwKeyCancellation.Token);
+            await controller.SendCalibrationAsync(id, catHz, token);
         }
-        catch (OperationCanceledException) when (cwKeyCancellation?.IsCancellationRequested == true)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // The scoped STOP path owns cleanup.
             Serilog.Log.Debug("TX AFC CW send cancelled");
@@ -312,7 +318,7 @@ public sealed partial class AfcControlForm
             if (!cwKeySeen && observation.HasAbsoluteReference) preKeyTone = observation.IfOffsetHz;
             return true;
         }
-        if (cwKeyId is Guid id && cwKeyController?.IsCalibrationSending(id) != true) return true;
+        if (cwKeyId is Guid id && cwKeyController?.GetCalibrationTxHz(id) == null) return true;
         if (!cwKeySeen)
         {
             cwKeySeen = true;
@@ -323,6 +329,15 @@ public sealed partial class AfcControlForm
         if (observation.SampleUtc < cwKeyedUtc || !observation.HasAbsoluteReference ||
             observation.Ambiguous || observation.Confidence < .6 || observation.SigmaHz > 20 ||
             (preKeyTone is double old && Math.Abs(old - observation.IfOffsetHz) < 15)) return true;
+        double residual = observation.IfOffsetHz - reference.ExpectedHz;
+        if (cwKeyId is Guid keyId)
+        {
+            if (cwKeyController?.GetCalibrationTxHz(keyId) is not long actualHz) return true;
+            residual = owner.FixedCwResidual(reference, observation.SampleUtc,
+                actualHz + cwKeyLoHz, observation.IfOffsetHz);
+        }
+        if (!double.IsFinite(residual)) return true;
+        cwResidualHz = residual;
         cwCandidate = observation;
         spectrum.SetMeasurement(observation.IfOffsetHz, reference.ExpectedHz);
         return true;
@@ -330,10 +345,10 @@ public sealed partial class AfcControlForm
 
     private void ApplyCwEcho()
     {
-        if (cwReference is not { } reference || cwCandidate is not { } candidate ||
+        if (cwReference is not { } reference || cwCandidate == null ||
             owner.IsAfcTransmitting || CwSignalBusy || cwKeyError != null) return;
         CancelCwEcho();
-        bool applied = owner.QueueEchoCorrection(reference, candidate.IfOffsetHz - reference.ExpectedHz);
+        bool applied = owner.QueueEchoCorrection(reference, cwResidualHz);
         echoStatus.Text = applied ? T("已提交单次校准", "One-shot calibration submitted")
             : T("无需修正或参考已改变，请重新测量", "No correction needed or reference changed; measure again");
     }
@@ -341,12 +356,7 @@ public sealed partial class AfcControlForm
     private void CancelCwEcho()
     {
         if (!CwEchoArmed) return;
-        if (CwSignalBusy) _ = StopCwSignalAsync();
-        else
-        {
-            cwKeyCancellation?.Dispose();
-            cwKeyCancellation = null;
-        }
+        bool mustStop = CwSignalBusy;
         cwReference = null;
         cwCandidate = null;
         preKeyTone = null;
@@ -357,6 +367,12 @@ public sealed partial class AfcControlForm
             AfcSpectrumReference.AnalysisOffset(ctx.Settings.Afc, currentMode));
         spectrum.SetMeasurement(null, AfcSpectrumReference.DisplayMarker(ctx.Settings.Afc, currentMode));
         echoStatus.Text = "";
+        if (mustStop) _ = StopCwSignalAsync();
+        else
+        {
+            cwKeyCancellation?.Dispose();
+            cwKeyCancellation = null;
+        }
     }
 
     private void RefreshEchoPage()
@@ -386,13 +402,20 @@ public sealed partial class AfcControlForm
         displayedTarget = target?.uuid;
         displayedAutoEcho = owner.TxEchoEnabled;
 
+        if (cwReference is { } armed && !owner.IsEchoReferenceCurrent(armed))
+        {
+            CancelCwEcho();
+            echoStatus.Text = T("校准参考已改变，请重新测量。", "Calibration reference changed; arm again.");
+        }
+        if (cwKeyId is Guid keyId && cwKeyController?.GetCalibrationError(keyId) is { } keyError)
+            cwKeyError = keyError;
         if (CwEchoArmed && DateTime.UtcNow - cwArmedUtc > TimeSpan.FromMinutes(2))
         {
             CancelCwEcho();
             echoStatus.Text = T("测量已超时，可重新开始。", "Measurement timed out; arm again.");
         }
-        echoValues[2].Text = cwReference is { } reference && cwCandidate is { } candidate
-            ? $"{candidate.IfOffsetHz - reference.ExpectedHz:+0.0;-0.0;0.0} Hz" : "—";
+        echoValues[2].Text = CwEchoArmed && cwCandidate != null
+            ? $"{cwResidualHz:+0.0;-0.0;0.0} Hz" : "—";
         if (CwEchoArmed)
         {
             if (cwCandidate is { } observation)
@@ -420,6 +443,9 @@ public sealed partial class AfcControlForm
         sendSignal.Enabled = CwEchoArmed && cwKeyId == null && !CwSignalBusy && !transmitting &&
             owner.RadioLink.UplinkMode == Slicer.Mode.CW && ctx.CwTransmit is { State.Sending: false };
         stopSignal.Enabled = CwSignalBusy && !cwStopPending;
+        sendSignal.BackColor = sendSignal.Enabled ? palette.Accent : palette.Surface;
+        sendSignal.ForeColor = sendSignal.Enabled ? palette.SelectedText : palette.Text;
+        stopSignal.ForeColor = stopSignal.Enabled ? palette.Warning : palette.Muted;
         applyEcho.Enabled = CwEchoArmed && cwCandidate != null && !transmitting && !CwSignalBusy && cwKeyError == null;
         applyEcho.BackColor = applyEcho.Enabled ? palette.Accent : palette.Surface;
         applyEcho.ForeColor = applyEcho.Enabled ? palette.SelectedText : palette.Text;

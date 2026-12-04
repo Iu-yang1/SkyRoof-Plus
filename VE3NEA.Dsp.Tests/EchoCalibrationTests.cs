@@ -48,6 +48,22 @@ public sealed class EchoCalibrationTests
         }
     }
 
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 1)]
+    [InlineData(true, -1)]
+    [InlineData(false, -1)]
+    public void FrozenCwTxDoesNotBecomePermanentCalibration(bool invert, int axis)
+    {
+        const double factor = 0.00002, rfError = 175;
+        double response = EchoCalibrationMath.Response(invert, axis, factor, true);
+        double measured = 45 * response + Math.CopySign(
+            (1 - factor) * (1 - factor), response) * rfError;
+        double residual = EchoCalibrationMath.RemoveFixedTxError(measured, rfError, response, factor);
+        Assert.True(EchoCalibrationMath.TryUpdate(0, residual, response, out long next));
+        Assert.Equal(-45, next);
+    }
+
     [Fact]
     public void ExplicitGroupsShareAndClearWithoutAffectingOtherTransmitters()
     {

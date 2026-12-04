@@ -16,15 +16,16 @@ public partial class FrequencyWidget
         RadioLink.TxCust != null && RadioLink.IsTransponder && RadioLink.HasUplink;
     internal bool TxEchoEnabled => ctx?.Settings.Afc.TxAfcEnabled == true;
 
-    internal bool TryGetEchoCatTxHz(out long hz)
+    internal bool TryGetEchoCatTxHz(out long hz, out double loHz)
     {
         hz = 0;
+        loHz = 0;
         if (!TxEchoAvailable || ctx.CatControl.Tx?.IsRunning != true || IsTxCatTransverterOutOfBand)
             return false;
         double rf = RadioLink.CorrectedUplinkFrequency;
         if (ctx.Settings.Transverter.TxCatOffsetEnabled)
-            rf -= ctx.Settings.Transverter.GetCatBand(rf)!.LoOffset;
-        hz = QuantizeCatHz(rf);
+            loHz = ctx.Settings.Transverter.GetCatBand(rf)!.LoOffset;
+        hz = QuantizeCatHz(rf - loHz);
         return hz > 0;
     }
 
@@ -112,6 +113,23 @@ public partial class FrequencyWidget
             !echoReferences.TryGetValue((source,slot), out var reference) ||
             reference.Message != NormalizeEchoMessage(message)) return false;
         return QueueEchoCorrection(reference, audioHz - reference.ExpectedHz);
+    }
+
+    internal bool IsEchoReferenceCurrent(EchoReference reference) =>
+        reference.Signature == CurrentEchoSignature();
+
+    internal double FixedCwResidual(EchoReference reference, DateTime sampleUtc,
+        double actualTxRfHz, double measuredIfHz)
+    {
+        if (!IsEchoReferenceCurrent(reference)) return double.NaN;
+        var observation = ctx.SdrPasses.ObserveSatellite(RadioLink.Sat, sampleUtc);
+        if (observation == null) return double.NaN;
+        double factor = observation.RangeRate / global::SkyRoof.RadioLink.SpeedOfLightKmPerSecond;
+        double nominal = RadioLinkMath.CorrectUplink(RadioLink.UplinkFrequency,
+            RadioLink.UplinkDopplerCorrectionEnabled ? factor : 0, RadioLink.XitOffset,
+            RadioLink.UplinkManualCorrectionEnabled ? RadioLink.UplinkManualCorrection : 0);
+        return EchoCalibrationMath.RemoveFixedTxError(measuredIfHz - reference.ExpectedHz,
+            actualTxRfHz - nominal, reference.Response, factor);
     }
 
     internal bool QueueEchoCorrection(EchoReference reference, double residualHz)

@@ -15,6 +15,17 @@ public static class EchoCalibrationMath
         return (inverting ? -1 : 1) * rxAxisSign * up * (1 - rangeFactor) * (1 - rangeFactor);
     }
 
+    // Command-17 leases freeze CAT TX while the orbit model continues moving.
+    // An RF dial error has only the propagation/axis response, not the extra
+    // nominal-uplink Doppler multiplier in Response().
+    public static double RemoveFixedTxError(double residualHz, double rfErrorHz,
+        double signedResponse, double rangeFactor)
+    {
+        double propagationResponse = Math.CopySign(
+            (1 - rangeFactor) * (1 - rangeFactor), signedResponse);
+        return residualHz - rfErrorHz * propagationResponse;
+    }
+
     public static bool TryUpdate(long previousHz, double residualHz, double response,
         out long nextHz)
     {
