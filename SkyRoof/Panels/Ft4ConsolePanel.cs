@@ -502,7 +502,7 @@ namespace SkyRoof
         ctx.FrequencyControl.SetXit(Sender.XitOffset);
         ctx.FrequencyControl.SetPtt(true);
         if (digital && sent != null && Sender.ChangedDuringSlot != slot)
-          ctx.FrequencyControl.CaptureFt4Echo("native", slot, sent.Message, sent.LogicalAudioHz);
+          ctx.FrequencyControl.CaptureFt4Echo("native", slot, sent.Message, sent.LogicalAudioHz, sent.ActualAudioHz);
         UpdateTxButtons();
 
         if (Ft4TimeBar1.Transmitting) // as opposed to tuning

@@ -26,6 +26,12 @@ internal sealed class AutoQsoRadio(DspControlForwarder dsp, DeviceControlForward
         return device.Cat.RunTimedTxAsync(request, deadline: target.Add(duration).AddSeconds(15), cancellationToken: token).ResponseAsync;
     }
 
+    internal Task<StationFt4Plan> PrepareFt4Async(string jobId, long slot, long target, string message, double audio, CancellationToken ct) =>
+        tracking.PrepareFt4Async(jobId, slot, target, message, audio, ct);
+
+    internal Task ApplyFt4EchoAsync(StationFt4EchoReference reference, double audio, CancellationToken ct) =>
+        tracking.ApplyFt4EchoAsync(reference, audio, ct);
+
     internal static long Ft4Target(long slot)
     {
         long delay = long.TryParse(Environment.GetEnvironmentVariable("SKYROOF_FT4_TX_DELAY_MS"), out long ms) ? ms : 0;

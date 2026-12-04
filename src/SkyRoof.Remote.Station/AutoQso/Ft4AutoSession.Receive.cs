@@ -25,12 +25,18 @@ internal sealed partial class Ft4AutoSession
                 using var json = JsonDocument.Parse(frame.Payload);
                 var root = json.RootElement;
                 long slot = root.GetProperty("utc").GetDateTimeOffset().ToUnixTimeMilliseconds() / 7500;
-                if (slot < expectedSlot) continue;
+                if (slot < expectedSlot && ownEcho?.Slot != slot) continue;
                 if (slot > expectedSlot) return null;
                 ulong epoch = root.GetProperty("sourceEpoch").GetUInt64();
                 if (_sourceEpoch.HasValue && _sourceEpoch.Value != epoch)
                     throw new InvalidOperationException("FT4 RX source changed during QSO.");
                 _sourceEpoch = epoch;
+                if (ownEcho is { } reference && slot == reference.Slot)
+                {
+                    ownEcho = null;
+                    await AcceptOwnEchoAsync(reference, root.GetProperty("messages"));
+                    if (slot < expectedSlot) continue;
+                }
                 return root.GetProperty("messages").EnumerateArray()
                     .Select(x => Ft4NativeContactParser.Parse(x.GetString() ?? ""))
                     .OfType<Ft4DecodedContact>().ToArray();

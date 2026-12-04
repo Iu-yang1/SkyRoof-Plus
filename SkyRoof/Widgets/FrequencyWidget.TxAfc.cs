@@ -79,13 +79,16 @@ public partial class FrequencyWidget
         string.Join(" ", value.Replace("<", "").Replace(">", "").ToUpperInvariant()
             .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
-    internal void CaptureFt4Echo(string source, long slot, string message, double audioHz)
+    internal void CaptureFt4Echo(string source, long slot, string message, double audioHz, double? emittedAudioHz = null)
     {
         if (!TxEchoAvailable || !double.IsFinite(audioHz) || audioHz <= 0 || string.IsNullOrWhiteSpace(message)) return;
         int axis = LsbModes.Contains(RadioLink.DownlinkMode) ? -1 : 1;
-        if (CreateEchoReference(slot, message, audioHz, axis) is not { } reference) return;
-        foreach (var key in echoReferences.Keys.Where(x => x.Slot < slot - 8).ToArray())
-            echoReferences.Remove(key);
+        int txAxis = LsbModes.Contains(RadioLink.UplinkMode) ? -1 : 1;
+        int mapping = RadioLink.Tx?.invert == true ? -1 : 1;
+        double expected = axis * mapping * (txAxis * (emittedAudioHz ?? audioHz) + RadioLink.XitOffset);
+        if (expected <= 0 || CreateEchoReference(slot, message, expected, axis) is not { } reference) return;
+        foreach (var expired in echoReferences.Keys.Where(x => x.Slot < slot - 8).ToArray())
+            echoReferences.Remove(expired);
         var key = (source,slot);
         echoReferences[key] = reference;
     }
@@ -93,6 +96,7 @@ public partial class FrequencyWidget
     internal bool AcceptFt4Echo(string source, long slot, string message, double audioHz, bool manual = false)
     {
         if ((!manual && !TxEchoEnabled) || CwEchoMeasuring || slot <= appliedSlot ||
+            Math.Abs(DateTime.UtcNow.Ticks / 75_000_000 - slot) > 3 ||
             !echoReferences.TryGetValue((source,slot), out var reference) ||
             reference.Message != NormalizeEchoMessage(message)) return false;
         return QueueEchoCorrection(reference, audioHz - reference.ExpectedHz);

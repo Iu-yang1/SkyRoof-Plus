@@ -57,7 +57,11 @@ public sealed partial class AfcControlForm
     {
         if (CwEchoArmed) { CancelCwEcho(); return; }
         if (!owner.TxEchoAvailable || owner.IsAfcTransmitting) return;
-        if (!active && !Start()) return;
+        if (!active)
+        {
+            if (!owner.RxAfcChecked) ctx.Settings.Afc.Control = AfcControlMode.Assist;
+            if (!Start()) return;
+        }
         var cfg = ctx.Settings.Afc;
         int axis = AfcDirectionResolver.Resolve(cfg.RfIfSign, owner.RadioLink.DownlinkMode);
         cwReference = owner.CreateEchoReference(-1, "", cfg.DesiredOffsetHz, axis);
@@ -81,7 +85,7 @@ public sealed partial class AfcControlForm
 
     private bool ObserveCwEcho(AfcObservation observation)
     {
-        if (!CwEchoArmed) return false;
+        if (cwReference is not { } reference) return false;
         if (observation.SampleUtc < cwArmedUtc) return true;
         if (!owner.IsAfcTransmitting)
         {
@@ -99,7 +103,7 @@ public sealed partial class AfcControlForm
             observation.Ambiguous || observation.Confidence < .6 || observation.SigmaHz > 20 ||
             (preKeyTone is double old && Math.Abs(old - observation.IfOffsetHz) < 15)) return true;
         cwCandidate = observation;
-        spectrum.SetMeasurement(observation.IfOffsetHz, cwReference!.ExpectedHz);
+        spectrum.SetMeasurement(observation.IfOffsetHz, reference.ExpectedHz);
         return true;
     }
 
@@ -131,7 +135,7 @@ public sealed partial class AfcControlForm
         echoSummary.Text = owner.TxEchoAvailable
             ? $"TX base: {owner.RadioLink.BaseUplinkFrequency:N0} Hz · AFC {owner.RadioLink.EchoCalibrationHz:+0;-0;0} Hz"
             : T("请选择线性转发器", "Select a linear transponder");
-        if (CwEchoArmed)
+        if (cwReference is { } reference)
         {
             if (DateTime.UtcNow - cwArmedUtc > TimeSpan.FromMinutes(2)) CancelCwEcho();
             else if (cwKeySeen && !owner.IsAfcTransmitting && cwCandidate != null)
