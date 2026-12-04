@@ -254,7 +254,7 @@ namespace SkyRoof
 
     private void ArmingToneMnu_Click(object? sender, EventArgs e)
     {
-      ctx.CatControl.Tx?.SendArmingTone((double)((ToolStripMenuItem)sender).Tag ?? throw new InvalidOperationException("Missing arming tone"));
+      if (sender is ToolStripMenuItem { Tag: double tone }) ctx.CatControl.Tx?.SendArmingTone(tone);
     }
   }
 }

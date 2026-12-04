@@ -25,7 +25,8 @@ namespace SkyRoof.AFC
       var powers=new double[profile.Length];
       for(int k=-halfBins;k<=halfBins;k++)powers[k+halfBins]=Power(spec,k);
       double floor=Math.Max(1e-18,Median(powers)/Math.Log(2));
-      for(int i=0;i<profile.Length;i++)profile[i]=Math.Log(1+Math.Max(0,powers[i]/floor-2));
+      int profileIndex=0;
+      foreach(double power in powers)profile[profileIndex++]=Math.Log(1+Math.Max(0,power/floor-2));
       // Voiced harmonic structure supplies a modulo-pitch statistical
       // hypothesis, not an absolute carrier reference.
       var harmonic=EstimateSsbHarmonic(powers,halfBins,bin,floor);

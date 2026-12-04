@@ -59,10 +59,10 @@ namespace SkyRoof.AFC
         if (filled<history.Length || ((next-origin)&1)!=0) continue;
         Complex sum=Complex.Zero;
         int p=head;
-        for(int k=0;k<taps.Length;k++)
+        foreach(double tap in taps)
         {
           if (--p<0) p=history.Length-1;
-          sum+=history[p]*taps[k];
+          sum+=history[p]*tap;
         }
         ring[write]=sum;
         write=(write+1)%ring.Length;

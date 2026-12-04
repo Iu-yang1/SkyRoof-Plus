@@ -153,7 +153,7 @@ public sealed partial class AfcControlForm
         cwCandidate = null;
         preKeyTone = null;
         input.UpdateTarget(AfcSignalMode.CW, true, hz, preserveLegacyTone: true);
-        spectrum.SetMeasurement(null, cwReference!.ExpectedHz);
+        spectrum.SetMeasurement(null, reference.ExpectedHz);
         return true;
     }
 

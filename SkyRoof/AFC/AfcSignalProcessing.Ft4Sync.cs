@@ -44,10 +44,42 @@ namespace SkyRoof.AFC
         energy[i+1]=energy[i]+sum.Real*sum.Real+sum.Imaginary*sum.Imaginary;
       }
       DateTime startUtc=utc.AddSeconds(-bb.Length/(2*rate)+(filter.Length-1)/(2*rate));
+      var match = FindFt4Group(data,energy,startUtc,narrowRate,symbol);
+      if (match is not { } best) return invalid;
+      double hz=selectedHz+RefineFt4Group(data,narrowRate,symbol,best);
+      DateTime found=startUtc.AddSeconds(best.Start/narrowRate);
+      DateTime epoch=found.AddSeconds(2*symbolSeconds);
+      DateTime frameUtc=found.AddSeconds(-(.048+33*best.Group*symbolSeconds));
+      bool corroborated=lastFt4SyncUtc!=default && best.Group>ft4LastGroup &&
+        Math.Abs((frameUtc-ft4FrameUtc).TotalSeconds)<.12 &&
+        Math.Abs(hz-ft4LastHz)<Math.Max(8,20*(found-lastFt4SyncUtc).TotalSeconds);
+      double confidence=Math.Clamp(.55+best.Score*.7,0,.98);
+      // One high-quality group can seed the filter; weak groups need
+      // corroboration from a distinct later group, not overlapping repeats.
+      if(!corroborated && !(best.Purity>=.48 && best.Score>=.36))
+        confidence=Math.Min(confidence,.85);
+      if(confidence>=.6)
+      {
+        lastFt4SyncUtc=found;
+        ft4FrameUtc=frameUtc;
+        ft4LastHz=hz;
+        ft4LastGroup=best.Group;
+      }
+      return new(AfcSignalMode.FT4,epoch,generation,hz,Math.Max(1,5*(1-best.Purity)),
+        confidence,confidence>=.6,WindowSeconds:4*symbolSeconds,WindowEndUtc:endUtc,
+        Ft4FrameUtc:frameUtc,Ft4Axis:best.Axis);
+    }
+
+    private readonly record struct Ft4Match(int Start,int Group,int Axis,double Hz,double Score,double Purity);
+
+    private Ft4Match? FindFt4Group(Complex[] data,double[] energy,DateTime startUtc,double narrowRate,int symbol)
+    {
+      const double symbolSeconds=.048;
+      int length=data.Length;
       int inset=symbol/4, width=symbol-2*inset;
       int stride=Math.Max(1,symbol/6);
-      double bestScore=0,bestRank=0,bestHz=0,bestPurity=0;
-      int bestStart=-1,bestGroup=-1,bestAxis=1;
+      Ft4Match best=default;
+      double bestRank=0;
       // Noncoherent matched-symbol bank: prefix sums evaluate all temporal
       // offsets without re-correlating the same samples for each start.
       for(int axis=-1;axis<=1;axis+=2)
@@ -59,7 +91,8 @@ namespace SkyRoof.AFC
           var p=prefix[tone]=new Complex[length+1];
           Complex oscillator=Complex.One;
           Complex rotation=Complex.FromPolarCoordinates(1,-2*Math.PI*(f+axis*tone/symbolSeconds)/narrowRate);
-          for(int i=0;i<length;i++) { p[i+1]=p[i]+data[i]*oscillator; oscillator*=rotation; }
+          int i=0;
+          foreach(var sample in data) { p[i+1]=p[i]+sample*oscillator; oscillator*=rotation; i++; }
         }
         for(int start=0;start+4*symbol<=length;start+=stride)
         {
@@ -105,53 +138,38 @@ namespace SkyRoof.AFC
             double dt=Math.Min(slotPhase,7.5-slotPhase);
             double rank=score*Math.Exp(-.5*Math.Pow(f/60.0,2)-.5*Math.Pow(dt/.6,2));
             if(rank>bestRank)
-            { bestRank=rank;bestScore=score;bestPurity=purity;bestHz=f;bestStart=start;bestGroup=g;bestAxis=axis; }
+            { bestRank=rank;best=new(start,g,axis,f,score,purity); }
           }
         }
       }
-      if(bestStart<0) return invalid;
+      return bestRank>0?best:null;
+    }
+
+    private static double RefineFt4Group(Complex[] data,double narrowRate,int symbol,Ft4Match match)
+    {
+      const double symbolSeconds=.048;
+      int inset=symbol/4,width=symbol-2*inset;
       // Refine the frequency on the winning Costas group; no decoding required.
       double RefinePower(double f)
       {
         double sum=0;
         for(int j=0;j<4;j++)
         {
-          Complex rot=Complex.FromPolarCoordinates(1,-2*Math.PI*(f+bestAxis*Ft4Costas[bestGroup][j]/symbolSeconds)/narrowRate);
+          Complex rot=Complex.FromPolarCoordinates(1,-2*Math.PI*(f+match.Axis*Ft4Costas[match.Group][j]/symbolSeconds)/narrowRate);
           Complex osc=Complex.One, acc=Complex.Zero;
-          int lo=bestStart+j*symbol+inset;
+          int lo=match.Start+j*symbol+inset;
           for(int i=0;i<width;i++){acc+=data[lo+i]*osc;osc*=rot;}
           sum+=acc.Real*acc.Real+acc.Imaginary*acc.Imaginary;
         }
         return sum;
       }
-      double left=bestHz-5,right=bestHz+5;
+      double left=match.Hz-5,right=match.Hz+5;
       for(int k=0;k<10;k++)
       {
         double a=(2*left+right)/3,b=(left+2*right)/3;
         if(RefinePower(a)<RefinePower(b)) left=a;else right=b;
       }
-      double hz=selectedHz+(left+right)/2;
-      DateTime found=startUtc.AddSeconds(bestStart/narrowRate);
-      DateTime epoch=found.AddSeconds(2*symbolSeconds);
-      DateTime frameUtc=found.AddSeconds(-(.048+33*bestGroup*symbolSeconds));
-      bool corroborated=lastFt4SyncUtc!=default && bestGroup>ft4LastGroup &&
-        Math.Abs((frameUtc-ft4FrameUtc).TotalSeconds)<.12 &&
-        Math.Abs(hz-ft4LastHz)<Math.Max(8,20*(found-lastFt4SyncUtc).TotalSeconds);
-      double confidence=Math.Clamp(.55+bestScore*.7,0,.98);
-      // One high-quality group can seed the filter; weak groups need
-      // corroboration from a distinct later group, not overlapping repeats.
-      if(!corroborated && !(bestPurity>=.48 && bestScore>=.36))
-        confidence=Math.Min(confidence,.85);
-      if(confidence>=.6)
-      {
-        lastFt4SyncUtc=found;
-        ft4FrameUtc=frameUtc;
-        ft4LastHz=hz;
-        ft4LastGroup=bestGroup;
-      }
-      return new(AfcSignalMode.FT4,epoch,generation,hz,Math.Max(1,5*(1-bestPurity)),
-        confidence,confidence>=.6,WindowSeconds:4*symbolSeconds,WindowEndUtc:endUtc,
-        Ft4FrameUtc:frameUtc,Ft4Axis:bestAxis);
+      return (left+right)/2;
     }
   }
 }

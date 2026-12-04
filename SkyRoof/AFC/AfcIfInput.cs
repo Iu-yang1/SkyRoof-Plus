@@ -361,8 +361,24 @@ namespace SkyRoof.AFC
           }
           analyzer = processor;
         }
-        if (displayPcm != null)
-        {
+        if(displayPcm!=null) DispatchDisplay(displayPcm,packetUtc,gen);
+        if(pcm!=null) DispatchMeasurement(pcm,packetUtc,new AnalysisRequest(analyzer,selected,gen,
+          expected,refPresent,preset,preserveLegacy,endSample,predictedIf));
+      }
+      catch (Exception ex)
+      {
+        Interlocked.Exchange(ref busy, 0);
+        Interlocked.Exchange(ref displayBusy, 0);
+        Log.Warning(ex, "AFC IF capture failed");
+      }
+    }
+
+    private readonly record struct AnalysisRequest(AfcSignalProcessing Analyzer,AfcSignalMode Mode,
+      long Generation,double ExpectedHz,bool Pilot,AfcAcquisitionPreset Preset,bool Legacy,
+      long EndSample,double PredictionHz);
+
+    private void DispatchDisplay(float[] displayPcm,DateTime packetUtc,long gen)
+    {
           float[] displayData = displayPcm;
           _ = Task.Run(() =>
           {
@@ -381,10 +397,12 @@ namespace SkyRoof.AFC
             }
             finally { Interlocked.Exchange(ref displayBusy, 0); }
           });
-        }
-        if (pcm == null) return;
+    }
+
+    private void DispatchMeasurement(float[] pcm,DateTime packetUtc,AnalysisRequest request)
+    {
         float[] data = pcm;
-        long version = gen;
+        long version = request.Generation;
         _ = Task.Run(() =>
         {
           try
@@ -393,15 +411,15 @@ namespace SkyRoof.AFC
             // Different modes do NOT share a fictitious 2-second lag.
             double centerLagSeconds = data.Length / 48000.0 / 2.0;
             DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
-            AfcObservation obs = analyzer.Analyze(data, selected, analysisUtc,
-              version, expected, refPresent, preset, preserveLegacy, endSample, predictedIf);
+            AfcObservation obs = request.Analyzer.Analyze(data, request.Mode, analysisUtc,
+              version, request.ExpectedHz, request.Pilot, request.Preset, request.Legacy, request.EndSample, request.PredictionHz);
             lock (sync)
             {
               if (disposed || version != generation) return;
               completedAnalyses++;
               lastResultUtc = obs.SampleUtc;
               latestObservation = obs;
-              if (selected == AfcSignalMode.FT4) ft4Identity.Observe(obs);
+              if (request.Mode == AfcSignalMode.FT4) ft4Identity.Observe(obs);
             }
             ObservationAvailable?.Invoke(obs);
           }
@@ -412,13 +430,6 @@ namespace SkyRoof.AFC
           }
           finally { Interlocked.Exchange(ref busy, 0); }
         });
-      }
-      catch (Exception ex)
-      {
-        Interlocked.Exchange(ref busy, 0);
-        Interlocked.Exchange(ref displayBusy, 0);
-        Log.Warning(ex, "AFC IF capture failed");
-      }
     }
 
     private float[] CopyRingWindow(int tail,int count)

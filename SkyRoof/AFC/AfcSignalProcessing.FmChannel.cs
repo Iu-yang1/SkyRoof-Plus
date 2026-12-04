@@ -69,7 +69,8 @@ namespace SkyRoof.AFC
       for (int i = 0; i < channel.Length; i++)
       {
         Complex sum = Complex.Zero;
-        for (int k = 0; k < filter.Length; k++) sum += shifted[i + k] * filter[k];
+        int k=i;
+        foreach(double tap in filter) sum += shifted[k++] * tap;
         channel[i] = sum;
       }
       var estimate = EstimateFmSingle(channel, utc, generation, quality);
