@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../SkyRoof/AFC/AfcCoreModels.cs;../../../SkyRoof/AFC/AfcController*.cs;../../../SkyRoof/AFC/AfcFmPredictor.cs;../../../SkyRoof/AFC/AfcFmEvidenceGate.cs;../../../SkyRoof/AFC/AfcCatTimeline.cs;../../../SkyRoof/AFC/AfcResidualKalman.cs;../../../SkyRoof/AFC/AfcSignalProcessing*.cs;../../../SkyRoof/AFC/AfcTrackingProfile.cs" Link="Production/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

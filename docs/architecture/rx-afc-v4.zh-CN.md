@@ -80,3 +80,7 @@ CI 修复：FT4 首组存在正反频率轴和 Costas 组置换的近等价峰�
 运行 `python tools/benchmarks/afc_v4_cw_sim.py`（numpy/scipy），加 `--baseline` 对照旧门限。种子 20261204，480 次/版本，48 kHz 实 IF AWGN，±40 Hz 均匀频偏，连续波/25 WPM 短键控，50 ms 步长，信号前 100 ms 噪声，1 s 观测。正确捕获定义为首次有效观测误差 ≤10 Hz；P95 仅统计正确捕获，RMSE 仅统计误差≤10 Hz 的观测。该模型复现 GNN 前的独立 CW 检测器，不包含完整 C# 实时闭环、CAT 延迟、衰落或多信号；1/960 个信号前噪声窗口出现候选，不等价于误锁率。
 
 原始结果见 `tools/benchmarks/afc_v4_cw_sim_results.json`。20 dB-Hz、25 WPM：旧门限 1/48，调整后 44/48；15 dB-Hz 短键控仍只有 5/48，25 dB-Hz 有 1 次误捕获。后续必须对 GNN 后实际 C# 实现复跑 Monte Carlo 并测完整锁定延迟及误锁率。
+
+### P0 实际生产源码仿真补充
+
+新增无 WinForms 依赖的 net10.0 生产源码链接仿真项目（并非 Python 重写）：54 组 × 24 种子，另 48 次纯噪声试验；真实 48 kHz PCM、流式 DDC、GNN、RF Kalman、CAT 延迟队列及双极性；报告首次正确观测/粗锁/实际调谐 P50/P95/P99、误锁、重捕获、RMSE、写频次数及 DSP 耗时。结果须以新 workflow 实际产物为准。Remote E2E retarget 改为以实际 CAT 读回构造模拟 IF，保持零修正断言；aislop 将输出 gate 诊断到日志，不改变门禁。

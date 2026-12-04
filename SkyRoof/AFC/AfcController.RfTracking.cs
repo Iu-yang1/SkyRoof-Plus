@@ -141,9 +141,20 @@ namespace SkyRoof.AFC
 
     private void TickRf(DateTime utc, bool transmitting, bool missing = false)
     {
-      if (rfKalman.Estimate is not { } last) return;
+      if (rfKalman.Estimate is not { } last)
+      {
+        if (transmitting) state = state with { State = AfcLockState.Hold, Detail = "PTT active: AFC frozen" };
+        else if (waitForManualSign)
+        {
+          double dtRelease = lastDecayTickUtc == default ? 0 : Math.Clamp((utc-lastDecayTickUtc).TotalSeconds,0,1);
+          lastDecayTickUtc = utc;
+          acceptedCorrection = Math.CopySign(Math.Max(0,Math.Abs(acceptedCorrection)-160*dtRelease),acceptedCorrection);
+          state = state with { CorrectionHz=acceptedCorrection, State=AfcLockState.Coasting };
+        }
+        return;
+      }
       double age = (utc-last.Utc).TotalSeconds;
-      if (age < 0 || (!missing && age < (state.Mode == AfcSignalMode.FT4 ? 1.8 : .6) && !transmitting)) return;
+      if (age < 0 || (age < (state.Mode == AfcSignalMode.FT4 ? 1.8 : .6) && !transmitting && !waitForManualSign)) return;
       bool lost = age > RfHorizon;
       var forecast = rfKalman.Predict(utc);
       double dt = lastDecayTickUtc == default ? 0 :

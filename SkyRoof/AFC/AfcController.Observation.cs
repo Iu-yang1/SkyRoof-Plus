@@ -8,6 +8,7 @@ namespace SkyRoof.AFC
     // transitions and time-aligned CAT/IF evidence ordering.
     private bool BeginObservation(AfcObservation obs)
     {
+      if (generation >= 0 && obs.Generation < generation) return false;
       if (state.Control == AfcControlMode.Off)
       {
         state = state with { State = AfcLockState.Off, CorrectionHz = 0,

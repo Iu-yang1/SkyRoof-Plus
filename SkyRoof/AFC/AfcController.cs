@@ -104,7 +104,7 @@ namespace SkyRoof.AFC
           divergenceVotes = 0;
           previousConfirmedIfHz = double.NaN;
           predictor.Reset();
-        ResetRfTracking();
+          ResetRfTracking();
           weakFmGate.Reset();
           recoveryUntilUtc = default;
           waitForManualSign = false;

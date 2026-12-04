@@ -1,0 +1,28 @@
+name: RX AFC V4 production simulation
+on:
+  pull_request:
+    paths:
+      - 'SkyRoof/AFC/**'
+      - 'tools/benchmarks/AfcV4/**'
+      - '.github/workflows/afc-v4-simulation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run production AFC PCM/CAT closed loop
+        run: |
+          mkdir -p artifacts/afc
+          dotnet run --project tools/benchmarks/AfcV4/AfcV4.csproj -c Release -- artifacts/afc/results.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: afc-v4-production-simulation
+          path: artifacts/afc/
