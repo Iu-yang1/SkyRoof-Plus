@@ -26,11 +26,12 @@ namespace SkyRoof.AFC
         ? Math.Clamp(4*Math.Sqrt(p.FrequencyVariance),55,300) : 55;
     }
     public long? SelectedId => selectedId;
+    public bool SelectedAmbiguous { get; private set; }
     public int Count => tracks.Count;
 
     public void Reset()
     {
-      tracks.Clear(); selectedId=null; nextId=0; lastUtc=default;
+      tracks.Clear(); selectedId=null; nextId=0; lastUtc=default; SelectedAmbiguous=false;
       lastReceiverCoordinate=double.NaN;
       
     }
@@ -40,6 +41,7 @@ namespace SkyRoof.AFC
     {
       if(lastUtc!=default && utc<=lastUtc) return null;
       lastUtc=utc;
+      SelectedAmbiguous=false;
       // Translate IF tracks by actual receiver motion, not their own
       // filtered target innovation. Otherwise a wrong RF prediction
       // moves every competing track toward the same wrong association.
@@ -77,17 +79,36 @@ namespace SkyRoof.AFC
       }
       int[] assignment=Assign(costs);
       var consumed=new bool[m];
+      // Detect unresolved crossings BEFORE assimilation. Updating the rival
+      // with a blended peak while holding only the selected track corrupts
+      // its rate and makes the next GNN assignment self-reinforcing.
+      var crossing=new bool[n];
+      int selectedIndex=tracks.FindIndex(t=>t.Id==selectedId);
+      if(selectedIndex>=0 && tracks[selectedIndex].Filter.Predict(utc) is { } crossingTarget)
+      {
+        int assigned=assignment[selectedIndex];
+        double resolution=assigned>=0&&assigned<m?Math.Max(6,2*candidates[assigned].SigmaHz):6;
+        for(int k=0;k<n;k++)
+        {
+          if(k==selectedIndex||tracks[k].Filter.Predict(utc) is not { } rival)continue;
+          if(Math.Abs(rival.FrequencyHz-crossingTarget.FrequencyHz)>resolution)continue;
+          crossing[k]=crossing[selectedIndex]=true;
+        }
+        SelectedAmbiguous=crossing[selectedIndex];
+      }
       var matches=new Dictionary<long,AfcObservation>();
       for(int i=0;i<n;i++)
       {
         int j=assignment[i];
         if(j<0||j>=m||costs[i,j]>=16) continue;
         consumed[j]=true;
+        if(crossing[i])continue;
         double probability=AssociationProbability(costs,i,j,m,n);
         // PDA likelihood is conditional on feasible local associations,
         // not a calibrated probability of detection. For the selected ID
         // hold rather than average two distinct targets at a crossing.
-        if(tracks[i].Id==selectedId && probability<.73) continue;
+        if(tracks[i].Id==selectedId && probability<.73)
+        { SelectedAmbiguous=true; continue; }
         var candidate=candidates[j];
         double sigma=Math.Max(1,candidate.SigmaHz)/Math.Sqrt(Math.Max(.05,probability));
         if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz,sigma,.5,25))
@@ -107,6 +128,7 @@ namespace SkyRoof.AFC
         if(near.Length>0 && (near.Length==1 ||
             Math.Abs(matches[near[1].Id].IfOffsetHz-hint)-Math.Abs(matches[near[0].Id].IfOffsetHz-hint)>8))
           selectedId=near[0].Id;
+        else if(near.Length>1)SelectedAmbiguous=true;
       }
       if(selectedId is not long id || !matches.TryGetValue(id,out var selected))return null;
       // An unresolved crossing has no unique frequency identity. Keep
@@ -114,7 +136,8 @@ namespace SkyRoof.AFC
       var own=tracks.First(t=>t.Id==id).Filter.Predict(utc);
       if(own is { } target && tracks.Any(t=>t.Id!=id &&
           t.Filter.Predict(utc) is { } other &&
-          Math.Abs(other.FrequencyHz-target.FrequencyHz)<=Math.Max(6,2*selected.SigmaHz)))return null;
+          Math.Abs(other.FrequencyHz-target.FrequencyHz)<=Math.Max(6,2*selected.SigmaHz)))
+      { SelectedAmbiguous=true; return null; }
       return selected;
     }
 
