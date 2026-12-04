@@ -7,7 +7,7 @@ internal static class ModeMatrix
     private const int Rate=48000;
     private static readonly DateTime Epoch=new(2026,12,4,0,0,0,DateTimeKind.Utc);
     private const int Trials=12;
-    private sealed record Case(string Mode,int Strength,int Deviation,int InterferenceDb,int Drift,int CatLatencyMs);
+    private sealed record Case(string Mode,int Strength,int Deviation,int InterferenceDb,int Drift,int CatLatencyMs,bool CleanLeadIn=false);
     private sealed record Result(double? FirstMs,double? LockMs,double? AppliedMs,double? ReacquiredMs,
         bool WrongLock,int Writes,double SumSquared,int ErrorCount,double DspMs,int Measurements);
     private static double Gaussian(Random r)=>Math.Sqrt(-2*Math.Log(1-r.NextDouble()))*Math.Cos(2*Math.PI*r.NextDouble());
@@ -26,7 +26,10 @@ internal static class ModeMatrix
         foreach(int strength in new[]{20,30,40})
         foreach(int separation in new[]{25,50,100})
         foreach(int interference in new[]{0,10})
+        {
             groups.Add(Evaluate(new("CW",strength,separation,interference,5,250)));
+            groups.Add(Evaluate(new("CW",strength,separation,interference,5,250,true)));
+        }
         return JsonSerializer.Serialize(new
         {
             Seed=20261204,TrialsPerGroup=Trials,
@@ -168,7 +171,8 @@ internal static class ModeMatrix
             }
             phase+=2*Math.PI*(12000+f)/Rate;
             otherPhase+=2*Math.PI*(12000+other)/Rate;
-            return (float)(Gaussian(rng)+(on?amplitude*Math.Cos(phase):0)+neighbor*Math.Cos(otherPhase));
+            double interferer=config.CleanLeadIn&&t<.8?0:neighbor;
+            return (float)(Gaussian(rng)+(on?amplitude*Math.Cos(phase):0)+interferer*Math.Cos(otherPhase));
         }
 
         private double SmoothTone(double symbol)

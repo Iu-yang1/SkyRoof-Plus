@@ -38,4 +38,28 @@ public sealed class AfcV4Ft4SyncTests
         Assert.False(new AfcSignalProcessing().Analyze(pcm,AfcSignalMode.FT4,utc,1,120,
           acquisitionPreset:AfcAcquisitionPreset.Adaptive).HasAbsoluteReference);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void CoherentGroupHasCorrectLaneWithNonzeroCfo(int axis)
+    {
+        var pcm=new float[24000];
+        int[] tones={0,1,3,2};
+        double phase=0;
+        for(int i=0;i<pcm.Length;i++)
+        {
+            double t=i/48000.0;
+            int symbol=(int)Math.Floor((t-.048)/.048);
+            if(symbol<0||symbol>=4)continue;
+            phase+=2*Math.PI*(12000+120+axis*tones[symbol]/.048)/48000;
+            pcm[i]=(float)(.4*Math.Cos(phase));
+        }
+        var utc=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc).AddSeconds(.25);
+        var obs=new AfcSignalProcessing().Analyze(pcm,AfcSignalMode.FT4,utc,1,100,
+            acquisitionPreset:AfcAcquisitionPreset.Adaptive);
+        Assert.True(obs.HasAbsoluteReference);
+        Assert.Equal(axis,obs.Ft4Axis);
+        Assert.InRange(obs.IfOffsetHz,115,125);
+    }
 }

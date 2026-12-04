@@ -12,6 +12,7 @@ internal static class SsbLearningTrial
     internal static string Run()
     {
         var examples = new List<Example>();
+        var voicedExamples=new List<Example>();
         int missing = 0;
         for (int speaker = 0; speaker < 30; speaker++)
         for (int trial = 0; trial < 16; trial++)
@@ -19,9 +20,11 @@ internal static class SsbLearningTrial
             Example? example = Observe(speaker, trial);
             if (example is null) missing++;
             else examples.Add(example);
+            var voiced=Observe(speaker,trial,true);
+            if(voiced is not null)voicedExamples.Add(voiced);
         }
         return Evaluate(examples,480,30,18,24,missing,
-            "Synthetic harmonic/formant speech-like pairs, not recorded human speech");
+            "Synthetic harmonic/formant speech-like pairs, not recorded human speech",96,voicedExamples);
     }
 
     public sealed record CorpusPair(int Speaker, string Path, double OffsetHz, double EpochDeltaSeconds);
@@ -82,7 +85,7 @@ internal static class SsbLearningTrial
         }, new JsonSerializerOptions { WriteIndented = true });
     }
 
-    private static Example? Observe(int speaker, int trial)
+    private static Example? Observe(int speaker, int trial,bool voicedFallback=false)
     {
         var voice = new Random(71000 + speaker);
         var random = new Random(83000 + speaker * 100 + trial);
@@ -95,7 +98,7 @@ internal static class SsbLearningTrial
         var first = SpeechLike(pitch, formant, 0, noise, random);
         var next = SpeechLike(pitch + pitchShift, formant + 200 *
             (2 * random.NextDouble() - 1), offset, noise, random);
-        return ObservePair(speaker,first,next,offset,.5);
+        return ObservePair(speaker,first,next,offset,.5,voicedFallback);
     }
 
     private static Example? ObservePair(int speaker,float[] first,float[] next,double offset,double epochDelta,bool voicedFallback=false)

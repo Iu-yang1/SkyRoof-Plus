@@ -42,7 +42,12 @@ namespace SkyRoof.AFC
         var negative=lines.Where(x=>x.Hz<0).OrderByDescending(x=>x.Weight).Take(18).ToArray();
         int side=positive.Sum(x=>x.Weight)>=negative.Sum(x=>x.Weight)?1:-1;
         var fit=FitHarmonics(side>0?positive:negative,side);
-        if(fit is { } vfit)fits.Add(vfit);
+        var periodic=EstimatePitchPhase(bb.AsSpan(end-count,count).ToArray(),rate,side);
+        if(fit is { } lattice && periodic is { } phaseFit)
+        {
+          if(Math.Abs(lattice.Offset-phaseFit.Offset)<=10)fits.Add(lattice);
+        }
+        else if((fit ?? periodic) is { } vfit)fits.Add(vfit);
       }
       if(fits.Count<2)return null;
       var anchor=fits.OrderBy(v=>v.Sigma).First();

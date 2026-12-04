@@ -38,11 +38,11 @@ namespace SkyRoof.AFC
       DateTime referenceUtc=lastSsbUtc;
       bool fresh=previous!=null&&lastSsbGeneration==generation&&center>lastSsbUtc&&
         (center-lastSsbUtc).TotalSeconds<=1.0;
-      bool signalPresent=powers.Max()>=12*floor;
+      bool signalPresent=powers.Max()>=12*floor||voiced.HasValue;
       lastSsbSpectrum=signalPresent?profile:null;
       lastSsbGeneration=generation;lastSsbUtc=center;
-      if(!fresh||!signalPresent||previous==null)return invalid;
       var fallback=RelativeVoiced(previousVoiced,voiced,invalid,referenceUtc);
+      if(!fresh||!signalPresent||previous==null)return invalid;
       var scores=new double[101];
       for(int shift=-50;shift<=50;shift++)
       {

@@ -109,7 +109,7 @@ namespace SkyRoof.AFC
               if(lastFt4SyncUtc!=default && ft4LastGroup>=0 &&
                   (groupUtc-lastFt4SyncUtc).TotalSeconds<5 &&
                   (Math.Abs((frame-ft4FrameUtc).TotalSeconds)>.12 || g<=ft4LastGroup))continue;
-              var fit=ScoreFt4Group(prefix,energy,start,symbol,axis,g,f,totalEnergy);
+              var fit=ScoreFt4Group(prefix,energy,new(start,symbol,axis,g,f,totalEnergy));
               if(fit is not { } candidate)continue;
               double dt=slotPhase>3.75?slotPhase-7.5:slotPhase;
               // A selected frequency lane is a prior, not a license for
@@ -145,9 +145,11 @@ namespace SkyRoof.AFC
       return prefix;
     }
 
-    private static Ft4Match? ScoreFt4Group(Complex[][] prefix,double[] energy,int start,int symbol,
-      int axis,int group,double hz,double totalEnergy)
+    private readonly record struct Ft4SearchPoint(int Start,int Symbol,int Axis,int Group,double Hz,double Energy);
+
+    private static Ft4Match? ScoreFt4Group(Complex[][] prefix,double[] energy,Ft4SearchPoint point)
     {
+      var (start,symbol,axis,group,hz,totalEnergy)=point;
       int inset=symbol/4,width=symbol-2*inset;
       double wanted=0,total=0,centralEnergy=0;
       Complex coherent=Complex.Zero;
