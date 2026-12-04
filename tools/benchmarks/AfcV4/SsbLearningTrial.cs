@@ -32,6 +32,7 @@ internal static class SsbLearningTrial
         var ids=pairs.Select(p=>p.Speaker).Distinct().Order().ToArray();
         if(ids.Length<10)throw new InvalidDataException("Need at least ten distinct speakers.");
         var examples=new List<Example>();
+        var voicedExamples=new List<Example>();
         string folder=Path.GetDirectoryName(Path.GetFullPath(manifest)) ?? ".";
         foreach(var pair in pairs)
         {
@@ -43,15 +44,18 @@ internal static class SsbLearningTrial
             var example=ObservePair(Array.IndexOf(ids,pair.Speaker),pcm[..36000],pcm[36000..],
                 pair.OffsetHz,pair.EpochDeltaSeconds);
             if(example is not null)examples.Add(example);
+            var voiced=ObservePair(Array.IndexOf(ids,pair.Speaker),pcm[..36000],pcm[36000..],
+                pair.OffsetHz,pair.EpochDeltaSeconds,true);
+            if(voiced is not null)voicedExamples.Add(voiced);
         }
         int trainEnd=ids.Length*3/5, validationEnd=ids.Length*4/5;
         return Evaluate(examples,pairs.Length,ids.Length,trainEnd,validationEnd,
             pairs.Length-examples.Count,"LibriSpeech dev-clean real speech; synthetic SSB IF and AWGN",
-            pairs.Count(p=>Array.IndexOf(ids,p.Speaker)>=validationEnd));
+            pairs.Count(p=>Array.IndexOf(ids,p.Speaker)>=validationEnd),voicedExamples);
     }
 
     private static string Evaluate(List<Example> examples,int trials,int speakers,
-        int trainEnd,int validationEnd,int missing,string corpus,int testTrials=96)
+        int trainEnd,int validationEnd,int missing,string corpus,int testTrials=96,List<Example>? voicedExamples=null)
     {
         var train = examples.Where(x => x.Speaker < trainEnd).ToArray();
         var validation = examples.Where(x => x.Speaker >= trainEnd && x.Speaker < validationEnd).ToArray();
@@ -72,6 +76,8 @@ internal static class SsbLearningTrial
             Threshold = threshold,
             Classical = Metrics(test, testTrials, x => x.X[0] >= .6 && x.X[1] <= 1),
             Learned = Metrics(test, testTrials, x => model.Predict(x.X) >= threshold),
+            VoicedFallback = voicedExamples is null?null:Metrics(voicedExamples.Where(x=>x.Speaker>=validationEnd).ToArray(),testTrials,
+                x=>x.X[0]>=.6&&x.X[1]<=1),
             Deployment = "Offline comparison only"
         }, new JsonSerializerOptions { WriteIndented = true });
     }
@@ -92,9 +98,9 @@ internal static class SsbLearningTrial
         return ObservePair(speaker,first,next,offset,.5);
     }
 
-    private static Example? ObservePair(int speaker,float[] first,float[] next,double offset,double epochDelta)
+    private static Example? ObservePair(int speaker,float[] first,float[] next,double offset,double epochDelta,bool voicedFallback=false)
     {
-        var analyzer=new AfcSignalProcessing();
+        var analyzer=new AfcSignalProcessing(ssbVoicedFallback:voicedFallback);
         analyzer.Analyze(first, AfcSignalMode.SSB, Epoch, 1,
             acquisitionPreset: AfcAcquisitionPreset.Adaptive);
         var observation = analyzer.Analyze(next, AfcSignalMode.SSB,

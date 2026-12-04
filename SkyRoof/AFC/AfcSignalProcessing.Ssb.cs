@@ -31,6 +31,9 @@ namespace SkyRoof.AFC
       // hypothesis, not an absolute carrier reference.
       var harmonic=EstimateSsbHarmonic(powers,halfBins,bin,floor);
       invalid=invalid with { StatisticalOffsetHz=harmonic.Offset,StatisticalSigmaHz=harmonic.Sigma };
+      var voiced=ssbVoicedFallback?EstimateVoicedWindow(bb):null;
+      var previousVoiced=lastVoiced;
+      lastVoiced=voiced;
       var previous=lastSsbSpectrum;
       DateTime referenceUtc=lastSsbUtc;
       bool fresh=previous!=null&&lastSsbGeneration==generation&&center>lastSsbUtc&&
@@ -39,6 +42,7 @@ namespace SkyRoof.AFC
       lastSsbSpectrum=signalPresent?profile:null;
       lastSsbGeneration=generation;lastSsbUtc=center;
       if(!fresh||!signalPresent||previous==null)return invalid;
+      var fallback=RelativeVoiced(previousVoiced,voiced,invalid,referenceUtc);
       var scores=new double[101];
       for(int shift=-50;shift<=50;shift++)
       {
@@ -53,13 +57,16 @@ namespace SkyRoof.AFC
       int best=Array.IndexOf(scores,scores.Max());
       double peak=scores[best];
       double runner=Enumerable.Range(0,scores.Length).Where(i=>Math.Abs(i-best)>4).Max(i=>scores[i]);
-      if(best==0||best==100||peak<.75||peak-runner<.025)return invalid;
+      if(best==0||best==100||peak<.75||peak-runner<.025)return fallback ?? invalid;
       double curvature=scores[best-1]-2*peak+scores[best+1];
       double fraction=curvature< -1e-8?Math.Clamp(.5*(scores[best-1]-scores[best+1])/curvature,-.5,.5):0;
-      return invalid with { IfOffsetHz=(best-50+fraction)*bin,
+      var spectral=invalid with { IfOffsetHz=(best-50+fraction)*bin,
         SigmaHz=Math.Max(bin,bin/Math.Sqrt(Math.Max(.01,-curvature))),
         Confidence=Math.Clamp((peak-.65)/.35,0,1),HasRelativeReference=true,
         RelativeReferenceUtc=referenceUtc };
+      return fallback is { } candidate && spectral.Confidence<.6 &&
+        Math.Abs(candidate.IfOffsetHz-spectral.IfOffsetHz)<=Math.Max(10,spectral.SigmaHz)
+        ? candidate : spectral;
     }
 
     private static (double Offset,double Sigma) EstimateSsbHarmonic(double[] p,int center,double bin,double floor)

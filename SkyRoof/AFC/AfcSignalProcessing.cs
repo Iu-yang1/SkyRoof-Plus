@@ -16,6 +16,7 @@ namespace SkyRoof.AFC
     private readonly AfcStreamingDdc streamingDdc;
     private readonly int sampleRate;
     private readonly double ifReferenceHz;
+    private readonly bool ssbVoicedFallback;
     private double[]? lastSsbSpectrum;
     private long lastSsbGeneration = -1;
     private long carrierGeneration = -1;
@@ -25,7 +26,7 @@ namespace SkyRoof.AFC
     private bool fmCandidateAcquired;
     public int SampleRate => sampleRate;
 
-    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000)
+    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false)
     {
       if (sampleRate < 32000 || sampleRate > 192000 ||
           !double.IsFinite(ifReferenceHz) || ifReferenceHz <= 0 ||
@@ -33,6 +34,7 @@ namespace SkyRoof.AFC
         throw new ArgumentOutOfRangeException(nameof(sampleRate), "IF and full FM passband must fit below Nyquist.");
       this.sampleRate = sampleRate;
       this.ifReferenceHz = ifReferenceHz;
+      this.ssbVoicedFallback = ssbVoicedFallback;
       taps = LowPass(81, 8800, sampleRate);
       streamingDdc = new AfcStreamingDdc(taps, sampleRate, ifReferenceHz);
     }
@@ -86,6 +88,7 @@ namespace SkyRoof.AFC
         toneTracks.Reset();
         lastSsbSpectrum = null;
         lastSsbUtc = default;
+        lastVoiced = null;
         fmCandidateAcquired = false;
       }
       // Tone defaults to 0 Hz, but unselected FM must remain unrestricted.
