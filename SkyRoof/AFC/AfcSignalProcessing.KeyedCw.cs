@@ -11,7 +11,19 @@ namespace SkyRoof.AFC
     private AfcObservation EstimateKeyedCw(Complex[] bb,DateTime utc,long generation,
       double expectedHz,double halfWidth)
     {
-      const int count=2048,nfft=8192;
+      var shortAperture=EstimateKeyedCwScale(bb,utc,generation,expectedHz,halfWidth,2048);
+      if(shortAperture.HasAbsoluteReference)return shortAperture;
+      // Longer independent blocks collect more energy from slow keying
+      // without assuming phase continuity between separate elements.
+      var longAperture=EstimateKeyedCwScale(bb,utc,generation,expectedHz,halfWidth,4096);
+      return longAperture.HasAbsoluteReference?longAperture:
+        shortAperture.Ambiguous?shortAperture:longAperture;
+    }
+
+    private AfcObservation EstimateKeyedCwScale(Complex[] bb,DateTime utc,long generation,
+      double expectedHz,double halfWidth,int count)
+    {
+      int nfft=count*4;
       int segments=Math.Min(18,bb.Length/count);
       double rate=sampleRate/2.0,bin=rate/nfft;
       var invalid=new AfcObservation(AfcSignalMode.CW,utc,generation,0,9999,0,false);
@@ -46,7 +58,7 @@ namespace SkyRoof.AFC
       double sum=combined[peak];
       // Conservative gamma-tail concentration bound for summed independent
       // exponential noise; search-volume penalty for multiple bins.
-      double t=Math.Log(Math.Max(2,combined.Length)*10000.0);
+      double t=Math.Log(Math.Max(2,combined.Length)*20000.0);
       if(sum<segments+Math.Sqrt(2*segments*t)+t)return invalid;
       if(all.Count(v=>v[peak]>=4)<2)return invalid;
       for(int k=1;k<combined.Length-1;k++)
