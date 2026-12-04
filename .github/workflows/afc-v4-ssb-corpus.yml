@@ -20,8 +20,21 @@ jobs:
       - name: Download licensed LibriSpeech dev-clean and verify archive
         run: |
           mkdir -p "$RUNNER_TEMP/ssb-corpus" artifacts/afc
-          curl -fL --retry 3 --connect-timeout 20 --max-time 600 https://www.openslr.org/resources/12/dev-clean.tar.gz -o "$RUNNER_TEMP/dev-clean.tar.gz"
-          echo "76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3  $RUNNER_TEMP/dev-clean.tar.gz" | sha256sum --check
+          archive="$RUNNER_TEMP/dev-clean.tar.gz"
+          checksum=76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3
+          verified=false
+          for host in www.openslr.org openslr.trmal.net openslr.elda.org openslr.magicdatatech.com; do
+            if curl -fL --retry 1 --connect-timeout 15 --max-time 240 "https://$host/resources/12/dev-clean.tar.gz" -o "$archive" &&
+               echo "$checksum  $archive" | sha256sum --check; then
+              verified=true
+              break
+            fi
+            rm -f "$archive"
+          done
+          if [ "$verified" != true ]; then
+            echo "::error::No verified LibriSpeech archive from OpenSLR mirrors"
+            exit 1
+          fi
           tar -xzf "$RUNNER_TEMP/dev-clean.tar.gz" -C "$RUNNER_TEMP/ssb-corpus"
       - name: Prepare independent speaker groups and run production estimator
         run: |

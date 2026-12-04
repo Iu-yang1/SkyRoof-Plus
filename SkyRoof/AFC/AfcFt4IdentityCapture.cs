@@ -18,6 +18,7 @@ namespace SkyRoof.AFC
     private const long SlotTicks = 75_000_000;
     public const int SlotSamples = NativeFT4Coder.DECODE_SAMPLE_COUNT;
     private const int Rate = 48000;
+    private static readonly object nativeDecodeSync = new();
     private readonly object sync = new();
     private AfcObservation? candidate;
     private long generation = -1, lastSlot = -1;
@@ -114,7 +115,8 @@ namespace SkyRoof.AFC
       {
         if(Marshal.PtrToStringAnsi(ptr) is { } raw) messages.Add(raw);
       };
-      DecodeNative(pcm,ref stage,ref center,ref upper,empty,empty,callback);
+      lock (nativeDecodeSync)
+        DecodeNative(pcm,ref stage,ref center,ref upper,empty,empty,callback);
       GC.KeepAlive(callback);
       return Match(messages,obs,slotUtc);
     }
