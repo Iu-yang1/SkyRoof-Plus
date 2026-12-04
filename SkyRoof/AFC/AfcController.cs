@@ -66,6 +66,7 @@ namespace SkyRoof.AFC
         divergenceVotes = 0;
         previousConfirmedIfHz = double.NaN;
         predictor.Reset();
+        ResetRfTracking();
         weakFmGate.Reset();
         recoveryUntilUtc = lastDecayTickUtc = default;
         waitForManualSign = false;
@@ -103,6 +104,7 @@ namespace SkyRoof.AFC
           divergenceVotes = 0;
           previousConfirmedIfHz = double.NaN;
           predictor.Reset();
+        ResetRfTracking();
           weakFmGate.Reset();
           recoveryUntilUtc = default;
           waitForManualSign = false;
@@ -130,6 +132,7 @@ namespace SkyRoof.AFC
         divergenceVotes = 0;
         previousConfirmedIfHz = double.NaN;
         weakFmGate.Reset();
+        ResetRfTracking();
         predictor = new AfcBurstPredictor(mode == AfcSignalMode.FM ? 1.5 :
           mode == AfcSignalMode.CW ? 2.5 : 2.0,
           mode == AfcSignalMode.FM ? 90 : mode == AfcSignalMode.CW ? 35 : 30);
@@ -150,6 +153,7 @@ namespace SkyRoof.AFC
         divergenceVotes = 0;
         confirmations = 0;
         predictor.Reset();
+        ResetRfTracking();
         weakFmGate.Reset();
         recoveryUntilUtc = default;
         waitForManualSign = false;
@@ -177,6 +181,7 @@ namespace SkyRoof.AFC
         divergenceVotes = 0;
         confirmations = 0;
         predictor.Reset();
+        ResetRfTracking();
         recoveryUntilUtc = default;
         waitForManualSign = false;
         if (state.State == AfcLockState.Fault)
@@ -238,6 +243,7 @@ namespace SkyRoof.AFC
         // Divergence is recoverable. Never latch Fault while leaving an
         // old nonzero AFC correction attached to the Doppler model.
         if (!BeginObservation(obs)) return;
+        if (context.UseRfResidual) { ObserveRf(obs, context); return; }
         double deltaTime = state.LastObservationUtc == default ? 1 :
           Math.Clamp((obs.SampleUtc - state.LastObservationUtc).TotalSeconds, 0.01, 5);
         // Weak FM may be recognized from successive consistent narrow-
@@ -304,6 +310,8 @@ namespace SkyRoof.AFC
     {
       lock (sync)
       {
+        if (state.Control != AfcControlMode.Off && rfActive)
+        { TickRf(nowUtc, transmitting); return; }
         if (state.Control == AfcControlMode.Off || !predictor.HasEstimate)
           return;
         double dt = lastDecayTickUtc == default ? 0 :
@@ -377,6 +385,7 @@ namespace SkyRoof.AFC
         centerNext = false;
         acceptedCorrection = 0;
         predictor.Reset();
+        ResetRfTracking();
         weakFmGate.Reset();
         waitForManualSign = false;
         recoveryUntilUtc = default;

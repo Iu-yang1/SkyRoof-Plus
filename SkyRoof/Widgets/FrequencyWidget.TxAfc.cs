@@ -148,6 +148,23 @@ public partial class FrequencyWidget
             actualTxRfHz - nominal, reference.Response, factor);
     }
 
+    // Same-epoch nominal RX RF, excluding the volatile AFC correction.
+    internal double GetAfcModelRfAt(DateTime utc)
+    {
+        if (RadioLink.IsTerrestrial) return RadioLink.CorrectedDownlinkFrequency;
+        if (!RadioLink.HasDownlink || RadioLink.SatCust == null) return double.NaN;
+        double factor = 0;
+        if (RadioLink.DownlinkDopplerCorrectionEnabled)
+        {
+            var observation = ctx.SdrPasses.ObserveSatellite(RadioLink.Sat, utc);
+            if (observation == null) return double.NaN;
+            factor = observation.RangeRate / global::SkyRoof.RadioLink.SpeedOfLightKmPerSecond;
+        }
+        return RadioLinkMath.CorrectDownlink(RadioLink.DownlinkFrequency, factor,
+            RadioLink.RitEnabled ? RadioLink.RitOffset : 0,
+            RadioLink.DownlinkManualCorrectionEnabled ? RadioLink.DownlinkManualCorrection : 0);
+    }
+
     internal bool QueueEchoCorrection(EchoReference reference, double residualHz)
     {
         if (reference.Signature != CurrentEchoSignature() ||

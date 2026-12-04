@@ -34,7 +34,17 @@ public sealed partial class TrackingJobRunner
                 throw new RpcException(new Status(StatusCode.FailedPrecondition, "AFC session expired or tracking target changed."));
             try
             {
-                var status = active.Update(input.Measurement, input.Target, now);
+                double modelRfHz = double.NaN;
+                if (input.Measurement is { } measurement &&
+                    measurement.SampleUtcMilliseconds >= DateTimeOffset.UtcNow.AddSeconds(-2).ToUnixTimeMilliseconds() &&
+                    measurement.SampleUtcMilliseconds <= DateTimeOffset.UtcNow.AddMilliseconds(250).ToUnixTimeMilliseconds() &&
+                    _request is { } current)
+                {
+                    var request = current.Tracking.Clone();
+                    request.UtcUnixMilliseconds = measurement.SampleUtcMilliseconds;
+                    modelRfHz = tracking.Calculate(request).RxHz;
+                }
+                var status = active.Update(input.Measurement, input.Target, now, modelRfHz);
                 if (input.Target is not null) _nextTick = 0;
                 return status;
             }

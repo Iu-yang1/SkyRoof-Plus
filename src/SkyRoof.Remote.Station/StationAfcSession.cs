@@ -40,11 +40,11 @@ internal sealed class StationAfcSession
         else controller.LockHere();
     }
 
-    internal AfcSessionStatus Update(AfcMeasurement? measurement, AfcTargetChange? target, DateTime now)
+    internal AfcSessionStatus Update(AfcMeasurement? measurement, AfcTargetChange? target, DateTime now, double modelRfHz = double.NaN)
     {
         lastContact = now;
         if (target is not null) Retarget(target);
-        if (measurement is not null) Observe(measurement, now);
+        if (measurement is not null) Observe(measurement, now, modelRfHz);
         probe?.Tick(now);
         controller.Tick(now, ptt);
         return Status();
@@ -65,7 +65,7 @@ internal sealed class StationAfcSession
         else controller.LockHere();
     }
 
-    private void Observe(AfcMeasurement measurement, DateTime now)
+    private void Observe(AfcMeasurement measurement, DateTime now, double modelRfHz)
     {
         if (measurement.Generation < Math.Max(minimumGeneration, observedGeneration)) return;
         var utc = DateTimeOffset.FromUnixTimeMilliseconds(measurement.SampleUtcMilliseconds).UtcDateTime;
@@ -75,7 +75,7 @@ internal sealed class StationAfcSession
         bool attributed = timeline.TryAttributedReadbackAt(utc, AfcCatWriteSource.Afc, out _);
         int nominal = rxMode.Length == 0 ? 0 : rxMode.StartsWith("LSB", StringComparison.OrdinalIgnoreCase) ? -1 : 1;
         var observation = new AfcObservation(mode, utc, measurement.Generation, measurement.IfOffsetHz,
-            measurement.SigmaHz, measurement.Confidence, measurement.AbsoluteReference, measurement.Ambiguous);
+            measurement.SigmaHz, measurement.Confidence, measurement.AbsoluteReference, measurement.Ambiguous, WindowSeconds: measurement.WindowSeconds);
         if (probe is { Verified: false } calibration)
         {
             bool verified = calibration.Observe(observation, aligned && duplex && !ptt);
@@ -85,7 +85,7 @@ internal sealed class StationAfcSession
             else controller.LockHere();
         }
         controller.Observe(observation, new AfcObservationContext(frequency, probe?.Sign ?? config.Sign, config.MaxCorrectionHz,
-            config.FmDeadbandHz, config.ToneDeadbandHz, ptt, aligned, attributed, !aligned || !duplex, nominal));
+            config.FmDeadbandHz, config.ToneDeadbandHz, ptt, aligned, attributed, !aligned || !duplex, nominal, UseRfResidual: true, ModelRfHz: modelRfHz));
     }
 
     internal void Apply(TrackingSnapshot prediction, DateTime now)

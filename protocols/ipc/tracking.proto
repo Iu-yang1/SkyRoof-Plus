@@ -511,6 +511,7 @@ message AfcMeasurement {
   double confidence = 5;
   bool absolute_reference = 6;
   bool ambiguous = 7;
+  double window_seconds = 8;
 }
 message AfcTargetChange {
   int64 generation = 1;

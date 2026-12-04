@@ -658,7 +658,8 @@ namespace SkyRoof.AFC
               CatReadbackIsTimeAligned: double.IsFinite(readback),
               ConfirmedOwnAfcReadback: ownReadback,
               CalibrationInProgress: false,
-              NominalSign: nominal));
+              NominalSign: nominal, UseRfResidual: true,
+              ModelRfHz: owner.GetAfcModelRfAt(observation.SampleUtc)));
           var tracking = owner.AfcController.Snapshot;
           if (tracking.State != lastLoggedLockState ||
               (observation.SampleUtc - lastLoggedAfcUtc).TotalSeconds >= 1)

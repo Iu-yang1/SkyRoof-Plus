@@ -95,7 +95,8 @@ namespace SkyRoof.AFC
       if (Math.Abs(hz-expectedHz)>55) return invalid;
       double sigma = Math.Max(.25, rate/count/Math.Sqrt(ratio));
       double confidence = Math.Clamp((10*Math.Log10(ratio)-5)/18,0,1);
-      return new(AfcSignalMode.CW, utc, generation, hz, sigma, confidence, confidence>=.6);
+      return new(AfcSignalMode.CW, utc, generation, hz, sigma, confidence, confidence>=.6,
+        WindowSeconds: count / rate);
     }
 
     private static double TonePower(Complex[] window, double hz, double rate)

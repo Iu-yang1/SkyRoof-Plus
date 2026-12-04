@@ -176,7 +176,7 @@ internal sealed partial class StationIpcForm
                     sent = obs.SampleUtc;
                     update.Measurement = new AfcMeasurement { SampleUtcMilliseconds = new DateTimeOffset(obs.SampleUtc).ToUnixTimeMilliseconds(),
                         Generation = obs.Generation, IfOffsetHz = obs.IfOffsetHz, SigmaHz = obs.SigmaHz, Confidence = obs.Confidence,
-                        AbsoluteReference = obs.HasAbsoluteReference, Ambiguous = obs.Ambiguous };
+                        AbsoluteReference = obs.HasAbsoluteReference, Ambiguous = obs.Ambiguous, WindowSeconds = obs.WindowSeconds };
                 }
                 var status = await client.UpdateAfcAsync(update, token);
                 if (IsDisposed) return;

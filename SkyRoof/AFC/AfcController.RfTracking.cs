@@ -1,0 +1,126 @@
+using System;
+
+namespace SkyRoof.AFC
+{
+  public sealed partial class AfcController
+  {
+    private readonly AfcResidualKalman rfKalman = new();
+    private bool rfActive;
+    private int rfSign;
+    private int rfHits;
+    private DateTime rfFirstUtc;
+
+    private void ResetRfTracking()
+    {
+      rfKalman.Reset();
+      rfActive = false;
+      rfSign = rfHits = 0;
+      rfFirstUtc = default;
+      state = state with { Stage = AfcTrackingStage.Acquire,
+        ResidualRateHzPerSecond = 0, ResidualSigmaHz = double.NaN };
+    }
+
+    private double RfHorizon => state.Mode == AfcSignalMode.CW ? 10 : 5;
+
+    private void ObserveRf(AfcObservation obs, AfcObservationContext context)
+    {
+      rfActive = true;
+      bool weakFm = weakFmGate.Observe(obs);
+      bool valid = obs.HasAbsoluteReference && !obs.Ambiguous &&
+        (obs.Confidence >= .6 || weakFm) && double.IsFinite(obs.IfOffsetHz) &&
+        double.IsFinite(obs.SigmaHz) && obs.SigmaHz >= 0 &&
+        obs.SigmaHz <= (obs.Mode == AfcSignalMode.FM ? 150 : 20);
+      if (!valid || context.Transmitting || context.CalibrationInProgress ||
+          !context.CatReadbackIsTimeAligned || !double.IsFinite(context.CatReadbackHz) ||
+          !double.IsFinite(context.ModelRfHz) || context.ModelRfHz <= 0)
+      {
+        TickRf(obs.SampleUtc, context.Transmitting, true);
+        return;
+      }
+      UpdatePolarityEvidence(obs, context.ConfiguredSign, true, context.CatReadbackHz);
+      int sign = context.ConfiguredSign is 1 or -1 ? context.ConfiguredSign :
+        inferredSign is 1 or -1 ? inferredSign : context.NominalSign;
+      if (sign is not (1 or -1)) return;
+
+      if (!anchored)
+      {
+        anchorIfHz = centerNext ? centerIfOffsetHz : obs.IfOffsetHz;
+        anchored = true;
+      }
+      // Keep polarity inference on the actual IF error, not the RF state.
+      bool recovering = TryHandleDivergence(obs, context, sign, obs.IfOffsetHz-anchorIfHz);
+      if (recovering || (rfSign != 0 && sign != rfSign))
+      {
+        rfKalman.Reset();
+        rfHits = 0;
+        rfFirstUtc = default;
+      }
+      if (recovering || waitForManualSign || obs.SampleUtc < recoveryUntilUtc) return;
+      rfSign = sign;
+      double z = AfcResidualKalman.ResidualHz(context.CatReadbackHz,
+        obs.IfOffsetHz, anchorIfHz, sign, context.ModelRfHz);
+      var previous = rfKalman.Estimate;
+      bool reacquiring = previous is { } old &&
+        (obs.SampleUtc-old.Utc).TotalSeconds > RfHorizon;
+      if (reacquiring)
+      {
+        rfKalman.Reset();
+        rfHits = 0;
+        rfFirstUtc = default;
+        previous = null;
+      }
+      double fraction = previous is { } prior
+        ? Math.Clamp((obs.SampleUtc-prior.Utc).TotalSeconds /
+          Math.Max(.05, obs.WindowSeconds > 0 ? obs.WindowSeconds : .8), .02, 1) : 1;
+      // CAT quantization, readback and orbit timing dominate sub-Hz DSP
+      // uncertainty. This floor is provisional until replay calibration.
+      double sigma = Math.Max(obs.Mode == AfcSignalMode.FM ? 5 : 2, obs.SigmaHz);
+      if (!rfKalman.Update(obs.SampleUtc,z,sigma,fraction))
+      {
+        TickRf(obs.SampleUtc, false, true);
+        return;
+      }
+      var estimate = rfKalman.Estimate!.Value;
+      if (rfHits++ == 0) rfFirstUtc = obs.SampleUtc;
+      double uncertainty = Math.Sqrt(estimate.FrequencyVariance);
+      bool coarse = rfHits >= 2 || (obs.Confidence >= .9 && uncertainty <= 5);
+      bool fine = coarse && rfHits >= 3 && (obs.SampleUtc-rfFirstUtc).TotalSeconds >= .25 &&
+        uncertainty <= (obs.Mode == AfcSignalMode.FM ? 30 : 5);
+      var stage = fine ? AfcTrackingStage.FineTrack : coarse ? AfcTrackingStage.CoarseLock :
+        reacquiring ? AfcTrackingStage.Reacquire : AfcTrackingStage.Acquire;
+      double error = sign * (estimate.FrequencyHz - (context.CatReadbackHz-context.ModelRfHz));
+      if (coarse && state.Control == AfcControlMode.Auto)
+      {
+        double target = Math.Clamp(estimate.FrequencyHz,-context.MaxCorrectionHz,context.MaxCorrectionHz);
+        double deadband = obs.Mode == AfcSignalMode.FM ? context.FmDeadbandHz : context.ToneDeadbandHz;
+        // Absolute residual target, not accumulated IF error; repeated old
+        // CAT readbacks cannot compound the same correction.
+        if (Math.Abs(target-acceptedCorrection) >= deadband)
+          acceptedCorrection = target;
+      }
+      state = state with { State = coarse ? AfcLockState.Locked : AfcLockState.Acquiring,
+        Stage = stage, MappingSign = sign, ObservedIfOffsetHz = obs.IfOffsetHz,
+        ErrorHz = error, CorrectionHz = acceptedCorrection, Confidence = obs.Confidence,
+        LastObservationUtc = obs.SampleUtc, ResidualRateHzPerSecond = estimate.RateHzPerSecond,
+        ResidualSigmaHz = uncertainty, Detail = stage.ToString() };
+    }
+
+    private void TickRf(DateTime utc, bool transmitting, bool missing = false)
+    {
+      if (rfKalman.Estimate is not { } last) return;
+      double age = (utc-last.Utc).TotalSeconds;
+      if (age < 0 || (!missing && age < .6 && !transmitting)) return;
+      bool lost = age > RfHorizon;
+      var forecast = rfKalman.Predict(utc);
+      double dt = lastDecayTickUtc == default ? 0 :
+        Math.Clamp((utc-lastDecayTickUtc).TotalSeconds,0,1);
+      lastDecayTickUtc = utc;
+      if (!transmitting && age > 30 && lossPolicy == AfcSignalLossPolicy.GentleRelease)
+        acceptedCorrection = Math.CopySign(Math.Max(0,Math.Abs(acceptedCorrection)-10*dt),acceptedCorrection);
+      state = state with { State = transmitting ? AfcLockState.Hold : lost ? AfcLockState.Lost : AfcLockState.Coasting,
+        Stage = lost ? AfcTrackingStage.Reacquire : AfcTrackingStage.Coast,
+        CorrectionHz = acceptedCorrection, ResidualSigmaHz = forecast is { } p ? Math.Sqrt(p.FrequencyVariance) : double.NaN,
+        Detail = transmitting ? "PTT active: AFC frozen" : lost ? "Reacquiring selected target" : "RF residual prediction; correction held" };
+    }
+  }
+}
