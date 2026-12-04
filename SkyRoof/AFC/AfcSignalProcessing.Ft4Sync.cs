@@ -98,46 +98,30 @@ namespace SkyRoof.AFC
 
     private Ft4Match? FindFt4Group(Complex[] data,double[] energy,DateTime startUtc,double narrowRate,int symbol)
     {
-      const double symbolSeconds=.048;
-      int length=data.Length;
       int stride=Math.Max(1,symbol/6);
+      var points=Ft4TimePoints(energy,startUtc,narrowRate,symbol,stride);
+      // No synchronization aperture is present between the known groups;
+      // avoid an expensive full frequency bank during payload tracking.
+      if(points.Count==0)return null;
       var hypotheses=new Dictionary<(int Axis,int Group,int Lane),Ft4Match>();
       double noisePower=Ft4MatchedNoise(data,narrowRate,symbol/2);
-      // 2.5 Hz spacing bounds phase error across the 192 ms group.
-      // Retain a best representative for each distinct spectral hypothesis.
       for(int axis=-1;axis<=1;axis+=2)
       {
         if(ft4AxisConfirmed && axis!=ft4TrackedAxis)continue;
         for(int step=-72;step<=72;step++)
         {
           double f=step*2.5;
+          double frequencyWeight=Math.Exp(-.5*Math.Pow(f/32,2));
           var prefix=Ft4Prefix(data,narrowRate,axis,f);
-          for(int start=0;start+4*symbol<=length;start+=stride)
+          foreach(var point in points)
           {
-            DateTime groupUtc=startUtc.AddSeconds(start/narrowRate);
-            if(lastFt4SyncUtc!=default && groupUtc<=lastFt4SyncUtc.AddMilliseconds(100)) continue;
-            double totalEnergy=energy[start+4*symbol]-energy[start];
-            if(totalEnergy<=1e-15)continue;
-            for(int g=0;g<4;g++)
-            {
-              DateTime frame=groupUtc.AddSeconds(-(.048+33*g*symbolSeconds));
-              double slotPhase=(frame.Ticks%75_000_000)/10_000_000.0;
-              if(slotPhase>1.2 && slotPhase<6.3)continue;
-              // Once a group establishes a slot timing hypothesis, a
-              // payload fragment must not start a new frame in that slot.
-              // The rule applies to provisional axes too; complementary
-              // Costas groups can otherwise masquerade as a new RF track.
-              if(!IsFt4GroupTimeCompatible(frame,g))continue;
-              var fit=ScoreFt4Group(prefix,energy,new(start,symbol,axis,g,f,totalEnergy,noisePower));
-              if(fit is not { } candidate)continue;
-              double dt=slotPhase>3.75?slotPhase-7.5:slotPhase;
-              // A selected frequency lane is a prior, not a license for
-              // the strongest adjacent signal to take over.
-              double rank=candidate.Score*Math.Exp(-.5*Math.Pow(f/32,2)-.5*Math.Pow((dt-.25)/.60,2));
-              candidate=candidate with { Rank=rank };
-              var key=(axis,g,(int)Math.Round(f/10));
-              if(!hypotheses.TryGetValue(key,out var old)||candidate.Score>old.Score)hypotheses[key]=candidate;
-            }
+            var fit=ScoreFt4Group(prefix,energy,
+              new(point.Start,symbol,axis,point.Group,f,point.Energy,noisePower));
+            if(fit is not { } candidate)continue;
+            double rank=candidate.Score*frequencyWeight*point.TimeWeight;
+            candidate=candidate with { Rank=rank };
+            var key=(axis,point.Group,(int)Math.Round(f/10));
+            if(!hypotheses.TryGetValue(key,out var old)||candidate.Score>old.Score)hypotheses[key]=candidate;
           }
         }
       }
@@ -159,6 +143,31 @@ namespace SkyRoof.AFC
         Math.Abs(x.Start-best.Start)<=2*stride && Math.Abs(x.Hz+x.Axis*31.25-physical)<=10 &&
         x.Rank*Math.Exp(.5*Math.Pow(x.Hz/32,2))>=.95*timeEvidence);
       return best with { Ambiguous=ambiguous };
+    }
+
+    private readonly record struct Ft4TimePoint(int Start,int Group,double Energy,double TimeWeight);
+
+    private List<Ft4TimePoint> Ft4TimePoints(double[] energy,DateTime startUtc,double rate,int symbol,int stride)
+    {
+      const double symbolSeconds=.048;
+      var points=new List<Ft4TimePoint>();
+      for(int start=0;start+4*symbol<energy.Length;start+=stride)
+      {
+        DateTime groupUtc=startUtc.AddSeconds(start/rate);
+        if(lastFt4SyncUtc!=default&&groupUtc<=lastFt4SyncUtc.AddMilliseconds(100))continue;
+        double totalEnergy=energy[start+4*symbol]-energy[start];
+        if(totalEnergy<=1e-15)continue;
+        for(int g=0;g<4;g++)
+        {
+          DateTime frame=groupUtc.AddSeconds(-(.048+33*g*symbolSeconds));
+          double slotPhase=(frame.Ticks%75_000_000)/10_000_000.0;
+          if(slotPhase>1.2&&slotPhase<6.3)continue;
+          if(!IsFt4GroupTimeCompatible(frame,g))continue;
+          double dt=slotPhase>3.75?slotPhase-7.5:slotPhase;
+          points.Add(new(start,g,totalEnergy,Math.Exp(-.5*Math.Pow((dt-.25)/.60,2))));
+        }
+      }
+      return points;
     }
 
     private bool IsFt4GroupTimeCompatible(DateTime frame,int group)
