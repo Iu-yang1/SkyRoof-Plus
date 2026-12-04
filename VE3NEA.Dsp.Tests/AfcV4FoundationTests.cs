@@ -23,6 +23,28 @@ public sealed class AfcV4FoundationTests
     }
 
     [Fact]
+    public void StreamingOverlapsMatchIndependentCwWindows()
+    {
+        var pcm=Enumerable.Range(0,16000).Select(i=>(float)(.4*Math.Cos(2*Math.PI*12137.4*i/48000))).ToArray();
+        var stream=new AfcSignalProcessing();
+        for (int end=4000;end<=16000;end+=2400)
+        {
+            int n=Math.Min(end,8000);
+            var window=pcm.AsSpan(end-n,n);
+            var time=Epoch.AddSeconds((end-n/2.0)/48000);
+            var a=stream.Analyze(window,AfcSignalMode.CW,time,1,137,
+              acquisitionPreset:AfcAcquisitionPreset.Adaptive,endSample:end);
+            var b=new AfcSignalProcessing().Analyze(window,AfcSignalMode.CW,time,1,137,
+              acquisitionPreset:AfcAcquisitionPreset.Adaptive);
+            Assert.True(a.HasAbsoluteReference);
+            Assert.InRange(a.IfOffsetHz-b.IfOffsetHz,-.15,.15);
+        }
+        var reset=stream.Analyze(pcm.AsSpan(0,4000),AfcSignalMode.CW,Epoch.AddSeconds(1),2,137,
+          acquisitionPreset:AfcAcquisitionPreset.Adaptive,endSample:4000);
+        Assert.True(reset.HasAbsoluteReference);
+    }
+
+    [Fact]
     public void TxLegacyProfileUnchanged()
     {
         Assert.Equal(12000,AfcTrackingProfile.For(AfcSignalMode.CW,true,AfcAcquisitionPreset.Adaptive,true).MinimumSamples);

@@ -13,6 +13,7 @@ namespace SkyRoof.AFC
   public sealed partial class AfcSignalProcessing
   {
     private readonly double[] taps;
+    private readonly AfcStreamingDdc streamingDdc;
     private readonly int sampleRate;
     private readonly double ifReferenceHz;
     private double[]? lastSsbSpectrum;
@@ -33,6 +34,7 @@ namespace SkyRoof.AFC
       this.sampleRate = sampleRate;
       this.ifReferenceHz = ifReferenceHz;
       taps = LowPass(81, 8800, sampleRate);
+      streamingDdc = new AfcStreamingDdc(taps, sampleRate, ifReferenceHz);
     }
 
     private static double[] LowPass(int count, double cutoffHz, double rate)
@@ -57,7 +59,7 @@ namespace SkyRoof.AFC
     public AfcObservation Analyze(ReadOnlySpan<float> pcm, AfcSignalMode mode,
       DateTime utc, long generation, double expectedOffsetHz = double.NaN,
       bool ssbPilot = false,
-      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced, bool legacyTone = false)
+      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced, bool legacyTone = false, long? endSample = null)
     {
       var profile = AfcTrackingProfile.For(mode, ssbPilot, acquisitionPreset, legacyTone);
       if (pcm.Length < profile.MinimumSamples)
@@ -67,7 +69,11 @@ namespace SkyRoof.AFC
       pcm = pcm.Slice(trim);
       if (!legacyTone && mode == AfcSignalMode.CW && acquisitionPreset == AfcAcquisitionPreset.Adaptive)
         utc = utc.AddSeconds(trim / (2.0 * sampleRate));
-      var bb = Downconvert(pcm);
+      bool adaptiveCw = !legacyTone && mode == AfcSignalMode.CW &&
+        acquisitionPreset == AfcAcquisitionPreset.Adaptive;
+      var bb = adaptiveCw && endSample.HasValue
+        ? streamingDdc.ReadWindow(pcm, endSample.Value, generation)
+        : Downconvert(pcm);
       bool toneMode = mode == AfcSignalMode.CW || (mode == AfcSignalMode.SSB && ssbPilot);
       if (carrierGeneration != generation || carrierMode != mode)
       {
@@ -75,6 +81,7 @@ namespace SkyRoof.AFC
         carrierMode = mode;
         carrierSearchHz = expectedOffsetHz;
         carrierTracked = false;
+        lastAdaptiveCwUtc = default;
         fmCandidateAcquired = false;
       }
       // Tone defaults to 0 Hz, but unselected FM must remain unrestricted.

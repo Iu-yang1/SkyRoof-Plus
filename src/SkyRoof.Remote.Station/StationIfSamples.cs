@@ -58,7 +58,7 @@ internal sealed class StationIfSamples
         lastUtc = default;
     }
 
-    internal (float[] Pcm, DateTime Utc, long Generation)? Take(AfcTrackingProfile profile, DateTime now)
+    internal (float[] Pcm, DateTime Utc, long Generation, long EndSample)? Take(AfcTrackingProfile profile, DateTime now)
     {
         lock (gate)
         {
@@ -69,7 +69,7 @@ internal sealed class StationIfSamples
             int start = (write - n + ring.Length) % ring.Length;
             for (int i = 0; i < n; i++) pcm[i] = ring[(start + i) % ring.Length];
             consumed = samples;
-            return (pcm, lastUtc.AddSeconds(-n / 96000.0), generation);
+            return (pcm, lastUtc.AddSeconds(-n / 96000.0), generation, samples);
         }
     }
 }

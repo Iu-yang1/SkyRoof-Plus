@@ -5,16 +5,20 @@ namespace SkyRoof.AFC
 {
   public sealed partial class AfcSignalProcessing
   {
+    private DateTime lastAdaptiveCwUtc;
+
     private AfcObservation EstimateAdaptiveCw(Complex[] bb, DateTime utc,
       long generation, double expectedHz)
     {
       double rate = sampleRate / 2.0;
-      AfcObservation best = new(AfcSignalMode.CW, utc, generation, 0, 9999, 0, false);
+      DateTime recentCenter = utc.AddSeconds(Math.Max(0, bb.Length - 1024) / (2 * rate));
+      AfcObservation best = new(AfcSignalMode.CW, recentCenter, generation, 0, 9999, 0, false);
       // 43/85/171/341/683 ms at the nominal 24 kHz complex sample rate.
       // A short reliable hypothesis takes precedence over inconsistent old energy.
       for (int count = 1024; count <= 16384 && count <= bb.Length; count *= 2)
       {
         var center = utc.AddSeconds((bb.Length - count) / (2 * rate));
+        if (center <= lastAdaptiveCwUtc) continue;
         var candidate = EstimateCwCandidate(bb, count, center, generation, expectedHz);
         if (!candidate.HasAbsoluteReference) continue;
         if (!best.HasAbsoluteReference ||
@@ -22,6 +26,7 @@ namespace SkyRoof.AFC
             candidate.SigmaHz < best.SigmaHz && candidate.Confidence >= best.Confidence - .12))
           best = candidate;
       }
+      if (best.SampleUtc > lastAdaptiveCwUtc) lastAdaptiveCwUtc = best.SampleUtc;
       return best;
     }
 
@@ -51,6 +56,14 @@ namespace SkyRoof.AFC
       }
       var invalid = new AfcObservation(AfcSignalMode.CW, utc, generation, 0, 9999, 0, false);
       if (peak <= 1e-18) return invalid;
+      // A distant strong tone can create deterministic Hann sidelobes even
+      // without receiver noise. Reject a candidate below -40 dBc of the
+      // strongest peak in the usable IF, pending the multi-track estimator.
+      double maximum = peak;
+      int usable = Math.Min(nfft / 2 - 1, (int)(8000 / bin));
+      for (int b = -usable; b <= usable; b++)
+        maximum = Math.Max(maximum, Power(spec, b));
+      if (peak < maximum * .0001) return invalid;
       double[] noise = new double[96];
       for (int i = 0; i < 48; i++)
       {

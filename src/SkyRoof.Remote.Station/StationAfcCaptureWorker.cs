@@ -136,7 +136,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             var profile = AfcTrackingProfile.For(mode, target.SsbPilot, preset);
             if (update.Target is null && buffer.Take(profile, DateTime.UtcNow) is { } frame)
             {
-                var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset);
+                var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset, endSample: frame.EndSample);
                 update.Measurement = new AfcMeasurement
                 {
                     SampleUtcMilliseconds = new DateTimeOffset(obs.SampleUtc).ToUnixTimeMilliseconds(), Generation = obs.Generation,

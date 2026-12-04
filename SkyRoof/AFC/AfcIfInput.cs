@@ -272,7 +272,7 @@ namespace SkyRoof.AFC
       {
         if (disposed || e.Count <= 0) return;
         float[]? pcm = null, displayPcm = null;
-        long gen = 0;
+        long gen = 0, endSample = 0;
         DateTime packetUtc;
         AfcSignalMode selected = default;
         AfcAcquisitionPreset preset = AfcAcquisitionPreset.Adaptive;
@@ -329,6 +329,7 @@ namespace SkyRoof.AFC
           {
             lastAnalysisMs = tick;
             scheduledAnalyses++;
+            endSample = totalSamples;
             int n = Math.Min(used, profile.WindowSamples);
             pcm = new float[n];
             int start = (write - n + buffer.Length) % buffer.Length;
@@ -375,7 +376,7 @@ namespace SkyRoof.AFC
             double centerLagSeconds = data.Length / 48000.0 / 2.0;
             DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
             AfcObservation obs = analyzer.Analyze(data, selected, analysisUtc,
-              version, expected, refPresent, preset, preserveLegacy);
+              version, expected, refPresent, preset, preserveLegacy, endSample);
             lock (sync)
             {
               if (disposed || version != generation) return;
