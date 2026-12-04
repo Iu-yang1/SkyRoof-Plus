@@ -9,7 +9,8 @@ internal static class ModeMatrix
     private const int Trials=12;
     private sealed record Case(string Mode,int Strength,int Deviation,int InterferenceDb,int Drift,int CatLatencyMs,bool CleanLeadIn=false);
     private sealed record Result(double? FirstMs,double? LockMs,double? AppliedMs,double? ReacquiredMs,
-        bool WrongLock,int Writes,double SumSquared,int ErrorCount,double DspMs,int Measurements);
+        bool WrongLock,int Writes,double SumSquared,int ErrorCount,double DspMs,int Measurements,
+        int WrongLockedWindows,int AppliedWithinToleranceWindows,int AppliedErrorWindows,double AppliedSquaredError);
     private static double Gaussian(Random r)=>Math.Sqrt(-2*Math.Log(1-r.NextDouble()))*Math.Cos(2*Math.PI*r.NextDouble());
 
     public static string Run()
@@ -33,7 +34,7 @@ internal static class ModeMatrix
         return JsonSerializer.Serialize(new
         {
             Seed=20261204,TrialsPerGroup=Trials,
-            Definitions="FM SNR in 6 kHz, FT4 SNR in 2.5 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, FT4 5 Hz, CW 10 Hz. Correct lock and applied time conditional on success. WrongLock is any locked command outside tolerance; RMSE includes all locked commands. FT4 uses Gaussian-shaped protocol-like simulated symbols, not native messages or CRC.",
+            Definitions="FM SNR in 6 kHz, FT4 SNR in 2.5 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, FT4 5 Hz, CW 10 Hz. Correct lock and applied time conditional on success. WrongLock is any locked command outside tolerance; RMSE includes all locked commands. FT4 uses Gaussian-shaped protocol-like simulated symbols, not native messages or CRC. Applied metrics use actual CAT readback over every evaluated window, including acquisition, hold and loss; locked window duty is reported separately.",
             Groups=groups
         },new JsonSerializerOptions{WriteIndented=true});
     }
@@ -46,7 +47,11 @@ internal static class ModeMatrix
             CorrectLock=Distribution(rows.Select(r=>r.LockMs)),ActualTune=Distribution(rows.Select(r=>r.AppliedMs)),
             Reacquisition=Distribution(rows.Select(r=>r.ReacquiredMs)),WrongLockTrials=rows.Count(r=>r.WrongLock),
             CatWrites=rows.Sum(r=>r.Writes),RmseHz=count==0?(double?)null:Math.Sqrt(rows.Sum(r=>r.SumSquared)/count),
-            DspMs=rows.Sum(r=>r.DspMs),Measurements=rows.Sum(r=>r.Measurements) };
+            DspMs=rows.Sum(r=>r.DspMs),Measurements=rows.Sum(r=>r.Measurements),
+            LockedWindows=count,WrongLockedWindows=rows.Sum(r=>r.WrongLockedWindows),
+            AppliedWithinToleranceWindows=rows.Sum(r=>r.AppliedWithinToleranceWindows),
+            AppliedErrorWindows=rows.Sum(r=>r.AppliedErrorWindows),
+            AppliedRmseHz=Math.Sqrt(rows.Sum(r=>r.AppliedSquaredError)/Math.Max(1,rows.Sum(r=>r.Measurements))) };
     }
 
     private static object Distribution(IEnumerable<double?> values)
@@ -75,7 +80,8 @@ internal static class ModeMatrix
         var timeline=new AfcCatTimeline();
         var commands=new Queue<(int Due,double Value)>();
         double actual=nominal,requested=nominal,cpu=0,ss=0;
-        int writes=0,n=0,measurements=0;
+        int writes=0,n=0,measurements=0,wrongWindows=0,appliedGood=0,appliedBad=0;
+        double appliedSquared=0;
         double? first=null,locked=null,applied=null,reacquired=null;
         bool wrong=false;
         int delay=(int)Math.Ceiling(c.CatLatencyMs/(double)profile.CadenceMilliseconds);
@@ -104,11 +110,14 @@ internal static class ModeMatrix
                 UseRfResidual:true,ModelRfHz:nominal,CatUncertaintyHz:uncertainty));
             ctrl.Tick(end);
             double truth=offset+c.Drift*(end-Epoch).TotalSeconds;
+            double appliedError=actual-nominal-truth;
+            appliedSquared+=appliedError*appliedError;
+            if(Math.Abs(appliedError)<=tolerance)appliedGood++;else appliedBad++;
             double target=Math.Round(nominal+ctrl.GetRxCorrectionAt(end,timeline.EstimatedLatencySeconds,false));
             if(ctrl.Snapshot.State==AfcLockState.Locked)
             {
                 double e=target-nominal-truth;ss+=e*e;n++;
-                if(Math.Abs(e)>tolerance)wrong=true;
+                if(Math.Abs(e)>tolerance){wrong=true;wrongWindows++;}
                 else
                 {
                     locked??=(end-Epoch).TotalMilliseconds;
@@ -123,7 +132,8 @@ internal static class ModeMatrix
                 commands.Enqueue((b+1+delay,target));
             }
         }
-        return new(first,locked,applied,reacquired,wrong,writes,ss,n,cpu,measurements);
+        return new(first,locked,applied,reacquired,wrong,writes,ss,n,cpu,measurements,
+            wrongWindows,appliedGood,appliedBad,appliedSquared);
     }
 
     private sealed class Waveform
