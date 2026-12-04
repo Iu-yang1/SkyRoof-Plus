@@ -9,6 +9,14 @@ if (args.Length > 0 && args[0] == "--ssb-ml")
     return;
 }
 
+if(args.Length==3&&args[0]=="--ssb-corpus")
+{
+    string corpusReport=SsbLearningTrial.RunCorpus(args[1]);
+    Console.WriteLine(corpusReport);
+    File.WriteAllText(args[2],corpusReport);
+    return;
+}
+
 const int trials = 24;
 var results = new List<object>();
 foreach (int cn0 in new[] { 15, 20, 25, 30, 35, 40 })

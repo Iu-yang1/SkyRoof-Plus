@@ -116,3 +116,7 @@ Windows 构建成功，2044/2045 测试通过；唯一失败为原生 FT4 GFSK �
 ### FT4 同源在线身份证据
 
 Desktop/Station IF 环形缓冲扩展至 7.5 秒，保留 Costas 帧历元、极性、代际及选定频率；完整 6.048s 同源 UTC slot 可用后独立下变频至 1500 Hz，异步调用独立 ft4_afc_coder 模块（不抢占普通 FT4 native 锁或 TX 编码）。仅在唯一报文位于 ±12Hz 选定 lane 时确认该 slot，跨代际、掉样、不完整或多报文不确认；UI/Station IPC/Web 显示同源身份。此为每 slot 身份证据，不以晚到解码回写过去的频率控制，也不把交替时隙不同呼号视为失锁。未验证前仍保持 early Costas 控制；真实 IF、频率快速变化与 DLL 打包待 CI。新增同源 native round-trip 与歧义测试。
+
+### SSB 真实说话者独立评价
+
+新增 OpenSLR LibriSpeech dev-clean (SLR12, CC BY 4.0, Vassil Panayotov 等, https://www.openslr.org/12/) 语音验证 workflow，校验归档 SHA256；对每位说话者至多4段话，每段4个 SNR（−5/5/15/25 dB，2400Hz），300–2700Hz 带限、Hilbert 单边带、USB/LSB、±60Hz CFO 与250ms 窗步进。训练/验证/测试按说话者 ID 60/20/20% 切分，不泄漏同说话者。原始语音不入仓，保留来源/种子/参数及统计 JSON。传统与 MLP 同候选、同测试集合，报告总试验正确覆盖率及错误接受率（包含无候选试验）。此是真实语音经模拟 IF，不是实际电台录制；尚待 CI 下载及运行。生产算法仍默认传统方法。

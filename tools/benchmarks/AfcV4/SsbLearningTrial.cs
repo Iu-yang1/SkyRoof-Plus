@@ -20,23 +20,58 @@ internal static class SsbLearningTrial
             if (example is null) missing++;
             else examples.Add(example);
         }
-        var train = examples.Where(x => x.Speaker < 18).ToArray();
-        var validation = examples.Where(x => x.Speaker is >= 18 and < 24).ToArray();
-        var test = examples.Where(x => x.Speaker >= 24).ToArray();
+        return Evaluate(examples,480,30,18,24,missing,
+            "Synthetic harmonic/formant speech-like pairs, not recorded human speech");
+    }
+
+    public sealed record CorpusPair(int Speaker, string Path, double OffsetHz, double EpochDeltaSeconds);
+    internal static string RunCorpus(string manifest)
+    {
+        var pairs=JsonSerializer.Deserialize<CorpusPair[]>(File.ReadAllText(manifest))
+            ?? throw new InvalidDataException("Corpus manifest is empty.");
+        var ids=pairs.Select(p=>p.Speaker).Distinct().Order().ToArray();
+        if(ids.Length<10)throw new InvalidDataException("Need at least ten distinct speakers.");
+        var examples=new List<Example>();
+        string folder=Path.GetDirectoryName(Path.GetFullPath(manifest)) ?? ".";
+        foreach(var pair in pairs)
+        {
+            var bytes=File.ReadAllBytes(Path.Combine(folder,pair.Path));
+            if(bytes.Length!=36000*2*sizeof(float))
+                throw new InvalidDataException("Invalid 48kHz paired IF length: "+pair.Path);
+            var pcm=new float[72000];
+            Buffer.BlockCopy(bytes,0,pcm,0,bytes.Length);
+            var example=ObservePair(Array.IndexOf(ids,pair.Speaker),pcm[..36000],pcm[36000..],
+                pair.OffsetHz,pair.EpochDeltaSeconds);
+            if(example is not null)examples.Add(example);
+        }
+        int trainEnd=ids.Length*3/5, validationEnd=ids.Length*4/5;
+        return Evaluate(examples,pairs.Length,ids.Length,trainEnd,validationEnd,
+            pairs.Length-examples.Count,"LibriSpeech dev-clean real speech; synthetic SSB IF and AWGN",
+            pairs.Count(p=>Array.IndexOf(ids,p.Speaker)>=validationEnd));
+    }
+
+    private static string Evaluate(List<Example> examples,int trials,int speakers,
+        int trainEnd,int validationEnd,int missing,string corpus,int testTrials=96)
+    {
+        var train = examples.Where(x => x.Speaker < trainEnd).ToArray();
+        var validation = examples.Where(x => x.Speaker >= trainEnd && x.Speaker < validationEnd).ToArray();
+        var test = examples.Where(x => x.Speaker >= validationEnd).ToArray();
+        if(train.Length==0||validation.Length==0||test.Length==0)
+            throw new InvalidDataException("No qualified candidates in one or more speaker partitions.");
         var model = new SmallNetwork();
         model.Fit(train);
         double threshold = SelectThreshold(model, validation);
         return JsonSerializer.Serialize(new
         {
-            Corpus = "Synthetic harmonic/formant speech-like pairs, not recorded human speech",
-            TrainSpeakers = 18, ValidationSpeakers = 6, TestSpeakers = 6,
-            Trials = 480, MissingCandidates = missing,
+            Corpus = corpus,
+            TrainSpeakers = trainEnd, ValidationSpeakers = validationEnd-trainEnd, TestSpeakers = speakers-validationEnd,
+            Trials = trials, MissingCandidates = missing, TestTrials=testTrials,
             TrainingCandidates = train.Length, ValidationCandidates = validation.Length,
             TestCandidates = test.Length,
             Definition = "Qualified relative observation; correct when frequency error <= 10 Hz",
             Threshold = threshold,
-            Classical = Metrics(test, x => x.X[0] >= .6 && x.X[1] <= 1),
-            Learned = Metrics(test, x => model.Predict(x.X) >= threshold),
+            Classical = Metrics(test, testTrials, x => x.X[0] >= .6 && x.X[1] <= 1),
+            Learned = Metrics(test, testTrials, x => model.Predict(x.X) >= threshold),
             Deployment = "Offline comparison only"
         }, new JsonSerializerOptions { WriteIndented = true });
     }
@@ -51,14 +86,19 @@ internal static class SsbLearningTrial
         double pitchShift = (trial % 4 == 0 ? .05 : .006) * pitch *
             (2 * random.NextDouble() - 1);
         double noise = Math.Pow(10, -(trial % 5 * 8 - 5) / 20.0);
-        var analyzer = new AfcSignalProcessing();
         var first = SpeechLike(pitch, formant, 0, noise, random);
         var next = SpeechLike(pitch + pitchShift, formant + 200 *
             (2 * random.NextDouble() - 1), offset, noise, random);
+        return ObservePair(speaker,first,next,offset,.5);
+    }
+
+    private static Example? ObservePair(int speaker,float[] first,float[] next,double offset,double epochDelta)
+    {
+        var analyzer=new AfcSignalProcessing();
         analyzer.Analyze(first, AfcSignalMode.SSB, Epoch, 1,
             acquisitionPreset: AfcAcquisitionPreset.Adaptive);
         var observation = analyzer.Analyze(next, AfcSignalMode.SSB,
-            Epoch.AddMilliseconds(500), 1, acquisitionPreset: AfcAcquisitionPreset.Adaptive);
+            Epoch.AddSeconds(epochDelta), 1, acquisitionPreset: AfcAcquisitionPreset.Adaptive);
         if (!observation.HasRelativeReference) return null;
         double error = observation.IfOffsetHz - offset;
         return new(speaker, new[] { observation.Confidence,
@@ -107,12 +147,13 @@ internal static class SsbLearningTrial
         return chosen;
     }
 
-    private static object Metrics(Example[] examples, Func<Example, bool> accept)
+    private static object Metrics(Example[] examples, int testTrials, Func<Example, bool> accept)
     {
         var selected = examples.Where(accept).ToArray();
         int good = selected.Count(x => x.Correct);
         return new { Candidates = examples.Length, Accepted = selected.Length,
             Correct = good, Incorrect = selected.Length - good,
+            TestTrials=testTrials, CorrectCoverage=good/(double)testTrials, FalseAcceptanceRate=(selected.Length-good)/(double)testTrials,
             Precision = selected.Length == 0 ? (double?)null : good / (double)selected.Length,
             RmseHz = selected.Length == 0 ? (double?)null :
                 Math.Sqrt(selected.Average(x => x.Error * x.Error)) };
