@@ -7,12 +7,14 @@ internal static class SsbLearningTrial
 {
     private const int Rate = 48000;
     private sealed record Example(int Speaker, double[] X, bool Correct, double Error);
+    private enum Variant { Classical, Voiced, Modulo }
     private static readonly DateTime Epoch = new(2026, 12, 4, 0, 0, 0, DateTimeKind.Utc);
 
     internal static string Run()
     {
         var examples = new List<Example>();
         var voicedExamples=new List<Example>();
+        var moduloExamples=new List<Example>();
         int missing = 0;
         for (int speaker = 0; speaker < 30; speaker++)
         for (int trial = 0; trial < 16; trial++)
@@ -20,11 +22,13 @@ internal static class SsbLearningTrial
             Example? example = Observe(speaker, trial);
             if (example is null) missing++;
             else examples.Add(example);
-            var voiced=Observe(speaker,trial,true);
+            var voiced=Observe(speaker,trial,Variant.Voiced);
             if(voiced is not null)voicedExamples.Add(voiced);
+            var modulo=Observe(speaker,trial,Variant.Modulo);
+            if(modulo is not null)moduloExamples.Add(modulo);
         }
         return Evaluate(examples,480,30,18,24,missing,
-            "Synthetic harmonic/formant speech-like pairs, not recorded human speech",96,voicedExamples);
+            "Synthetic harmonic/formant speech-like pairs, not recorded human speech",96,(voicedExamples,moduloExamples));
     }
 
     public sealed record CorpusPair(int Speaker, string Path, double OffsetHz, double EpochDeltaSeconds);
@@ -36,6 +40,7 @@ internal static class SsbLearningTrial
         if(ids.Length<10)throw new InvalidDataException("Need at least ten distinct speakers.");
         var examples=new List<Example>();
         var voicedExamples=new List<Example>();
+        var moduloExamples=new List<Example>();
         string folder=Path.GetDirectoryName(Path.GetFullPath(manifest)) ?? ".";
         foreach(var pair in pairs)
         {
@@ -48,17 +53,20 @@ internal static class SsbLearningTrial
                 pair.OffsetHz,pair.EpochDeltaSeconds);
             if(example is not null)examples.Add(example);
             var voiced=ObservePair(Array.IndexOf(ids,pair.Speaker),pcm[..36000],pcm[36000..],
-                pair.OffsetHz,pair.EpochDeltaSeconds,true);
+                pair.OffsetHz,pair.EpochDeltaSeconds,Variant.Voiced);
             if(voiced is not null)voicedExamples.Add(voiced);
+            var modulo=ObservePair(Array.IndexOf(ids,pair.Speaker),pcm[..36000],pcm[36000..],
+                pair.OffsetHz,pair.EpochDeltaSeconds,Variant.Modulo);
+            if(modulo is not null)moduloExamples.Add(modulo);
         }
         int trainEnd=ids.Length*3/5, validationEnd=ids.Length*4/5;
         return Evaluate(examples,pairs.Length,ids.Length,trainEnd,validationEnd,
             pairs.Length-examples.Count,"LibriSpeech dev-clean real speech; synthetic SSB IF and AWGN",
-            pairs.Count(p=>Array.IndexOf(ids,p.Speaker)>=validationEnd),voicedExamples);
+            pairs.Count(p=>Array.IndexOf(ids,p.Speaker)>=validationEnd),(voicedExamples,moduloExamples));
     }
 
     private static string Evaluate(List<Example> examples,int trials,int speakers,
-        int trainEnd,int validationEnd,int missing,string corpus,int testTrials=96,List<Example>? voicedExamples=null)
+        int trainEnd,int validationEnd,int missing,string corpus,int testTrials=96,(List<Example> Voiced,List<Example> Modulo)? experiments=null)
     {
         var train = examples.Where(x => x.Speaker < trainEnd).ToArray();
         var validation = examples.Where(x => x.Speaker >= trainEnd && x.Speaker < validationEnd).ToArray();
@@ -79,13 +87,15 @@ internal static class SsbLearningTrial
             Threshold = threshold,
             Classical = Metrics(test, testTrials, x => x.X[0] >= .6 && x.X[1] <= 1),
             Learned = Metrics(test, testTrials, x => model.Predict(x.X) >= threshold),
-            VoicedFallback = voicedExamples is null?null:Metrics(voicedExamples.Where(x=>x.Speaker>=validationEnd).ToArray(),testTrials,
-                x=>x.X[0]>=.6&&x.X[1]<=1),
+            VoicedFallback = experiments is { } v?Metrics(v.Voiced.Where(x=>x.Speaker>=validationEnd).ToArray(),testTrials,
+                x=>x.X[0]>=.6&&x.X[1]<=1):null,
+            ModuloConsensus = experiments is { } m?Metrics(m.Modulo.Where(x=>x.Speaker>=validationEnd).ToArray(),testTrials,
+                x=>x.X[0]>=.6&&x.X[1]<=1):null,
             Deployment = "Offline comparison only"
         }, new JsonSerializerOptions { WriteIndented = true });
     }
 
-    private static Example? Observe(int speaker, int trial,bool voicedFallback=false)
+    private static Example? Observe(int speaker, int trial,Variant variant=Variant.Classical)
     {
         var voice = new Random(71000 + speaker);
         var random = new Random(83000 + speaker * 100 + trial);
@@ -98,12 +108,13 @@ internal static class SsbLearningTrial
         var first = SpeechLike(pitch, formant, 0, noise, random);
         var next = SpeechLike(pitch + pitchShift, formant + 200 *
             (2 * random.NextDouble() - 1), offset, noise, random);
-        return ObservePair(speaker,first,next,offset,.5,voicedFallback);
+        return ObservePair(speaker,first,next,offset,.5,variant);
     }
 
-    private static Example? ObservePair(int speaker,float[] first,float[] next,double offset,double epochDelta,bool voicedFallback=false)
+    private static Example? ObservePair(int speaker,float[] first,float[] next,double offset,double epochDelta,Variant variant=Variant.Classical)
     {
-        var analyzer=new AfcSignalProcessing(ssbVoicedFallback:voicedFallback);
+        var analyzer=new AfcSignalProcessing(ssbVoicedFallback:variant==Variant.Voiced,
+            ssbModuloConsensus:variant==Variant.Modulo);
         analyzer.Analyze(first, AfcSignalMode.SSB, Epoch, 1,
             acquisitionPreset: AfcAcquisitionPreset.Adaptive);
         var observation = analyzer.Analyze(next, AfcSignalMode.SSB,
