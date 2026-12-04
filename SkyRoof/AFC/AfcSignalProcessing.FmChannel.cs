@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Linq;
 
 namespace SkyRoof.AFC
 {
@@ -7,6 +8,28 @@ namespace SkyRoof.AFC
   {
     // A selected FM lane gets its own DDC channel before discriminator
     // processing. Unselected FM retains the wide acquisition path.
+    // Expand only for bilateral occupied energy connected to the selected
+    // lane; a separate strong neighbor on one side does not widen it.
+    private static double SelectFmHalfBandwidth(Complex[] spectrum,double bin,double center)
+    {
+      double limit=Math.Min(6500,8100-Math.Abs(center));
+      if(limit<=3000) return Math.Max(1200,limit);
+      int sideBins=(int)(limit/bin);
+      var left=new double[sideBins+1]; var right=new double[sideBins+1];
+      int c=(int)Math.Round(center/bin);
+      for(int i=0;i<=sideBins;i++){left[i]=Power(spectrum,c-i);right[i]=Power(spectrum,c+i);}
+      double core=Math.Max(1e-18,Math.Min(left.Take((int)(2500/bin)).Sum(),right.Take((int)(2500/bin)).Sum()));
+      double result=3000;
+      for(int edge=3000;edge+500<=limit;edge+=500)
+      {
+        int lo=(int)(edge/bin),hi=Math.Min(sideBins+1,(int)((edge+500)/bin));
+        double a=left.Skip(lo).Take(hi-lo).Sum(),b=right.Skip(lo).Take(hi-lo).Sum();
+        if(Math.Min(a,b)<core*.015)break;
+        result=edge+500;
+      }
+      return result;
+    }
+
     private AfcObservation EstimateSelectedFm(Complex[] bb, DateTime utc,
       long generation, double center)
     {
@@ -24,7 +47,7 @@ namespace SkyRoof.AFC
       var noise = new System.Collections.Generic.List<double>();
       double signal = 0;
       int signalBins = 0;
-      const double bandwidth = 3000;
+      double bandwidth = SelectFmHalfBandwidth(spectrum, bin, center);
       for (int k = -(int)(8000 / bin); k <= (int)(8000 / bin); k++)
       {
         double delta = Math.Abs(k * bin - center);
@@ -41,9 +64,6 @@ namespace SkyRoof.AFC
       Complex step = Complex.FromPolarCoordinates(1, -2 * Math.PI * center / rate);
       for (int i = 0; i < bb.Length; i++)
       { shifted[i] = bb[i] * phase; phase *= step; }
-      // Narrow FM (2.5 kHz deviation class); wider overlapping signals
-      // remain on the unselected/legacy wide path until measured bandwidth
-      // selection is implemented. No claim of separating co-channel FM.
       double[] filter = LowPass(129, bandwidth, rate);
       var channel = new Complex[shifted.Length - filter.Length + 1];
       for (int i = 0; i < channel.Length; i++)

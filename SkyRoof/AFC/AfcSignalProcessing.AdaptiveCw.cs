@@ -22,7 +22,8 @@ namespace SkyRoof.AFC
       {
         var center = utc.AddSeconds((bb.Length - count) / (2 * rate));
         if (center <= lastAdaptiveCwUtc) continue;
-        var candidate = EstimateCwCandidate(bb, count, center, generation, expectedHz);
+        var candidate = EstimateCwCandidate(bb, count, center, generation, expectedHz,
+          hasRfPrediction ? toneTracks.SearchHalfWidth(center) : 55);
         if (!candidate.HasAbsoluteReference) continue;
         if (!best.HasAbsoluteReference ||
             (Math.Abs(best.IfOffsetHz - candidate.IfOffsetHz) <= Math.Max(8, 3 * best.SigmaHz) &&
@@ -91,7 +92,7 @@ namespace SkyRoof.AFC
     }
 
     private AfcObservation EstimateCwCandidate(Complex[] bb, int count, DateTime utc,
-      long generation, double expectedHz)
+      long generation, double expectedHz, double halfWidth)
     {
       int nfft = count * 4;
       double rate = sampleRate / 2.0, bin = rate / nfft;
@@ -104,8 +105,8 @@ namespace SkyRoof.AFC
       }
       Fourier(spec);
       // Preserve the explicit operator-selected lane; multi-target wide search is P1.
-      int lo = (int)Math.Ceiling((expectedHz - 55) / bin);
-      int hi = (int)Math.Floor((expectedHz + 55) / bin);
+      int lo = (int)Math.Ceiling((expectedHz - halfWidth) / bin);
+      int hi = (int)Math.Floor((expectedHz + halfWidth) / bin);
       double peak = 0;
       int k = 0;
       for (int b = lo; b <= hi; b++)
@@ -133,7 +134,9 @@ namespace SkyRoof.AFC
         noise[i + 48] = Power(spec, k + delta);
       }
       double ratio = peak / Math.Max(1e-18, Median(noise) / Math.Log(2));
-      if (ratio < 14) return invalid;
+      // CFAR search-volume penalty: the same per-bin false alarm rate
+      // cannot be used unchanged when the covariance broadens the search.
+      if (ratio < 14 + Math.Log(Math.Max(1,halfWidth/55))) return invalid;
       for (int b = lo; b <= hi; b++)
         if (Math.Abs(b-k) > 8 && Power(spec,b) > .4 * peak &&
             Power(spec,b) >= Power(spec,b-1) && Power(spec,b) >= Power(spec,b+1))
@@ -152,7 +155,7 @@ namespace SkyRoof.AFC
         { right=bHz; bHz=a; pb=pa; a=right-g*(right-left); pa=TonePower(window,a,rate); }
       }
       double hz = (left+right)/2;
-      if (Math.Abs(hz-expectedHz)>55) return invalid;
+      if (Math.Abs(hz-expectedHz)>halfWidth) return invalid;
       double sigma = Math.Max(.25, rate/count/Math.Sqrt(ratio));
       double confidence = Math.Clamp((10*Math.Log10(ratio)-3)/14,0,1);
       return new(AfcSignalMode.CW, utc, generation, hz, sigma, confidence, confidence>=.6,

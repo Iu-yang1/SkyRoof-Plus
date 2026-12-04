@@ -97,7 +97,7 @@ internal sealed class StationAfcSession
         controller.Tick(now, ptt);
         bool calibrating = probe is { Verified: false };
         double correction = prediction.RxHz > 0
-            ? (probe is { Verified: false } calibration ? calibration.Bias : controller.GetRxCorrection(ptt)) : 0;
+            ? (probe is { Verified: false } calibration ? calibration.Bias : controller.GetRxCorrectionAt(now,timeline.EstimatedLatencySeconds,ptt)) : 0;
         if (ptt) correction = lastApplied;
         if (!duplex) correction = 0;
         if (prediction.RxHz <= 0) correction = 0;

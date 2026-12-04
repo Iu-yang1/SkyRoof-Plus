@@ -173,7 +173,7 @@ namespace SkyRoof
       if (CwEchoMeasuring || ctx == null || ctx.Settings.Afc.Enabled != true ||
           !RadioLink.HasDownlink || IsAfcTransmitting) return;
       if (AfcController.Snapshot.Control != AfcControlMode.Auto) return;
-      double target = RadioLink.CorrectedDownlinkFrequency + AfcRxOffset;
+      double target = RadioLink.CorrectedDownlinkFrequency + AfcCatRxOffset;
       // Local SDR uses the latest residual immediately; CAT quantization
       // and command deduplication are a separate hardware output path.
       if (ctx.Settings.Transverter.SdrOffsetEnabled)
@@ -183,6 +183,10 @@ namespace SkyRoof
       SendCatRxFrequency(target, afcCalibrationActive
         ? AfcCatWriteSource.Calibration : AfcCatWriteSource.Afc);
     }
+
+    private double AfcCatRxOffset => (ctx?.Settings.Afc.Enabled == true
+      ? AfcController.GetRxCorrectionAt(DateTime.UtcNow,AfcCatTimeline.EstimatedLatencySeconds,
+          IsAfcTransmitting || CwEchoMeasuring) : 0) + afcCalibrationOffsetHz;
 
     private double AfcRxOffset => (ctx?.Settings.Afc.Enabled == true
       ? AfcController.GetRxCorrection(IsAfcTransmitting || CwEchoMeasuring) : 0) +
@@ -687,7 +691,7 @@ namespace SkyRoof
 
         if (ctx.CatControl.Rx != null)
           SendCatRxFrequency(
-            RadioLink.CorrectedDownlinkFrequency + AfcRxOffset,
+            RadioLink.CorrectedDownlinkFrequency + AfcCatRxOffset,
             afcCalibrationActive ? AfcCatWriteSource.Calibration :
             ctx.Settings.Afc.Enabled &&
               AfcController.Snapshot.Control == AfcControlMode.Auto &&

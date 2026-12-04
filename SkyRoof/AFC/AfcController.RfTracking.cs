@@ -10,6 +10,7 @@ namespace SkyRoof.AFC
     private int rfHits;
     private double rfEvidence;
     private DateTime rfFirstUtc;
+    private double rfMaxCorrection;
 
     private void ResetRfTracking()
     {
@@ -18,6 +19,7 @@ namespace SkyRoof.AFC
       rfSign = rfHits = 0;
       rfEvidence = 0;
       rfFirstUtc = default;
+      rfMaxCorrection = 0;
       state = state with { Stage = AfcTrackingStage.Acquire,
         ResidualRateHzPerSecond = 0, ResidualSigmaHz = double.NaN };
     }
@@ -27,6 +29,7 @@ namespace SkyRoof.AFC
     private void ObserveRf(AfcObservation obs, AfcObservationContext context)
     {
       rfActive = true;
+      rfMaxCorrection = context.MaxCorrectionHz;
       if (obs.Mode == AfcSignalMode.SSB && !obs.HasAbsoluteReference)
       {
         // Relative speech motion and modulo-pitch CFO are diagnostics, not
@@ -125,6 +128,23 @@ namespace SkyRoof.AFC
         ErrorHz = error, CorrectionHz = acceptedCorrection, Confidence = obs.Confidence,
         LastObservationUtc = obs.SampleUtc, ResidualRateHzPerSecond = estimate.RateHzPerSecond,
         ResidualSigmaHz = uncertainty, Detail = stage.ToString() };
+    }
+
+    // CAT worker remains the single hardware writer; extrapolate the fine
+    // estimate only over its measured response time. Coasting/PTT keeps
+    // the trusted correction and does not issue speculative updates.
+    public double GetRxCorrectionAt(DateTime utc,double latencySeconds,bool transmitting)
+    {
+      lock(sync)
+      {
+        if(state.Control!=AfcControlMode.Auto)return 0;
+        if(transmitting||state.Stage!=AfcTrackingStage.FineTrack||
+            rfKalman.Estimate is not { } last||utc<last.Utc||
+            (utc-last.Utc).TotalSeconds>.6||rfMaxCorrection<=0) return acceptedCorrection;
+        var forecast=rfKalman.Predict(utc.AddSeconds(Math.Clamp(latencySeconds,0,1)));
+        return forecast is { } p && Math.Sqrt(p.FrequencyVariance)<=5
+          ? Math.Clamp(p.FrequencyHz,-rfMaxCorrection,rfMaxCorrection) : acceptedCorrection;
+      }
     }
 
     public double PredictIfAt(DateTime utc, double actualCatRfHz, double modelRfHz)

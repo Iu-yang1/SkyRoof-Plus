@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using SkyRoof.AFC;
 
@@ -6,7 +5,7 @@ const int trials = 24;
 var results = new List<object>();
 foreach (int cn0 in new[] { 15, 20, 25, 30, 35, 40 })
 foreach (int wpm in new[] { 0, 25, 40 })
-foreach (int latency in new[] { 0, 250, 1000 })
+foreach (int latency in args.Length>1?new[] { int.Parse(args[1]) }:new[] { 0,250,1000 })
 {
     var group = Enumerable.Range(0,trials)
         .Select(i => CwTrial.Run(20261204+i,cn0,wpm,latency,i%2==0?1:-1))
@@ -17,7 +16,7 @@ var noise = Enumerable.Range(0,48).Select(i=>CwTrial.Run(42300+i,null,25,250,1))
 var report = new { Seed=20261204, TrialsPerGroup=trials,
     Definition="RF residual error <=10 Hz; lock is controller Locked; applied is actual CAT residual <=10 Hz. Noise-only runs 2 seconds each.",
     Groups=results, NoiseOnly=new { Trials=noise.Length, Seconds=noise.Length*2,
-        FalseLocks=noise.Count(x=>x.LockMs.HasValue), FalseCatWrites=noise.Sum(x=>x.Writes) } };
+        FalseLocks=noise.Count(x=>x.WrongLock), FalseCatWrites=noise.Sum(x=>x.Writes) } };
 string json=JsonSerializer.Serialize(report,new JsonSerializerOptions {WriteIndented=true});
 Console.WriteLine(json);
 if(args.Length>0) File.WriteAllText(args[0],json);

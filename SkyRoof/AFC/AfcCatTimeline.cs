@@ -16,6 +16,9 @@ namespace SkyRoof.AFC
     private readonly Queue<(DateTime Utc, long CatHz)> readbacks = new();
     private readonly Queue<(DateTime Utc, long CatHz, AfcCatWriteSource Source)> requests = new();
     private long sequence;
+    private double latencySeconds=.15;
+    private long lastAcknowledgedHz;
+    public double EstimatedLatencySeconds { get { lock(sync) return latencySeconds; } }
     public long RequestSequence { get { lock (sync) return sequence; } }
 
     public void RecordReadback(long catHz, DateTime utc)
@@ -23,6 +26,15 @@ namespace SkyRoof.AFC
       if (catHz <= 0 || utc.Kind != DateTimeKind.Utc) return;
       lock (sync)
       {
+        if(catHz!=lastAcknowledgedHz)
+        {
+          DateTime sent=default;
+          foreach(var request in requests)
+            if(request.CatHz==catHz&&request.Utc<=utc&&request.Utc>sent) sent=request.Utc;
+          if(sent!=default&&(utc-sent).TotalSeconds<=2)
+            latencySeconds=.8*latencySeconds+.2*Math.Clamp((utc-sent).TotalSeconds,0,1);
+          lastAcknowledgedHz=catHz;
+        }
         readbacks.Enqueue((utc, catHz));
         while (readbacks.Count > 256) readbacks.Dequeue();
       }
@@ -181,6 +193,8 @@ namespace SkyRoof.AFC
       {
         readbacks.Clear();
         requests.Clear();
+        latencySeconds=.15;
+        lastAcknowledgedHz=0;
         sequence++;
       }
     }

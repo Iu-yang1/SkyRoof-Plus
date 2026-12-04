@@ -18,15 +18,19 @@ namespace SkyRoof.AFC
     private long nextId;
     private long? selectedId;
     private DateTime lastUtc;
-    private bool hadPrediction;
-    private double previousHint;
+    public double SearchHalfWidth(DateTime utc)
+    {
+      var track=tracks.FirstOrDefault(t=>t.Id==selectedId);
+      return track?.Filter.Predict(utc) is { } p
+        ? Math.Clamp(4*Math.Sqrt(p.FrequencyVariance),55,300) : 55;
+    }
     public long? SelectedId => selectedId;
     public int Count => tracks.Count;
 
     public void Reset()
     {
       tracks.Clear(); selectedId=null; nextId=0; lastUtc=default;
-      hadPrediction=false; previousHint=0;
+      
     }
 
     public AfcObservation? Update(DateTime utc, double hint, bool hasPrediction,
@@ -36,13 +40,12 @@ namespace SkyRoof.AFC
       lastUtc=utc;
       if(hasPrediction)
       {
-        double delta=hadPrediction?hint-previousHint:0;
-        if(!hadPrediction && tracks.FirstOrDefault(t=>t.Id==selectedId) is { } active &&
-            active.Filter.Predict(utc) is { } predicted)
-          delta=hint-predicted.FrequencyHz;
-        foreach(var track in tracks) track.Filter.TranslateFrequency(delta);
+        // The RF prediction includes intrinsic drift. Translate by the
+        // innovation against the selected IF prediction, not raw hint delta,
+        // otherwise drift is counted twice by the IF Kalman.
+        if(tracks.FirstOrDefault(t=>t.Id==selectedId)?.Filter.Predict(utc) is { } predicted)
+          foreach(var track in tracks) track.Filter.TranslateFrequency(hint-predicted.FrequencyHz);
       }
-      previousHint=hint; hadPrediction=hasPrediction;
       tracks.RemoveAll(t=>t.Filter.Estimate is not { } e || (utc-e.Utc).TotalSeconds>10);
       if(selectedId.HasValue && tracks.All(t=>t.Id!=selectedId)) selectedId=null;
       var candidates=observations.Where(o=>o.HasAbsoluteReference&&!o.Ambiguous&&
@@ -70,18 +73,15 @@ namespace SkyRoof.AFC
         int j=assignment[i];
         if(j<0||j>=m||costs[i,j]>=16) continue;
         consumed[j]=true;
-        bool ambiguous=false;
-        if(tracks[i].Id==selectedId)
-        {
-          for(int k=0;k<n;k++)
-            if(k!=i && costs[k,j]<16 && Math.Abs(costs[k,j]-costs[i,j])<2) ambiguous=true;
-          for(int k=0;k<m;k++)
-            if(k!=j && costs[i,k]<16 && Math.Abs(costs[i,k]-costs[i,j])<2) ambiguous=true;
-        }
-        if(ambiguous) continue;
+        double probability=AssociationProbability(costs,i,j,m,n);
+        // PDA likelihood is conditional on feasible local associations,
+        // not a calibrated probability of detection. For the selected ID
+        // hold rather than average two distinct targets at a crossing.
+        if(tracks[i].Id==selectedId && probability<.73) continue;
         var candidate=candidates[j];
-        if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz,Math.Max(1,candidate.SigmaHz),.5,25))
-          matches[tracks[i].Id]=candidate;
+        double sigma=Math.Max(1,candidate.SigmaHz)/Math.Sqrt(Math.Max(.05,probability));
+        if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz,sigma,.5,25))
+          matches[tracks[i].Id]=candidate with { SigmaHz=sigma };
       }
       for(int j=0;j<m&&tracks.Count<16;j++)
       {
@@ -99,6 +99,14 @@ namespace SkyRoof.AFC
           selectedId=near[0].Id;
       }
       return selectedId is long id && matches.TryGetValue(id,out var selected)?selected:null;
+    }
+
+    private static double AssociationProbability(double[,] costs,int i,int j,int m,int n)
+    {
+      double match=Math.Exp(-.5*costs[i,j]), row=match+Math.Exp(-8), col=match+Math.Exp(-8);
+      for(int k=0;k<m;k++) if(k!=j&&costs[i,k]<16) row+=Math.Exp(-.5*costs[i,k]);
+      for(int k=0;k<n;k++) if(k!=i&&costs[k,j]<16) col+=Math.Exp(-.5*costs[k,j]);
+      return Math.Min(match/row,match/col);
     }
 
     // Rectangular Hungarian assignment with missed-detection dummy columns.
