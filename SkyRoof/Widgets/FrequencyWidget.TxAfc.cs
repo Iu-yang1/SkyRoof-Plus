@@ -1,0 +1,154 @@
+using SkyRoof.AFC;
+using SkyRoof.Orbit.Contracts;
+
+namespace SkyRoof;
+
+public partial class FrequencyWidget
+{
+    private readonly CheckBox TxAfcCheckbox = new();
+    private readonly Dictionary<(string Source,long Slot), EchoReference> echoReferences = new();
+    private EchoReference? pendingEcho;
+    private double pendingResidual;
+    private long appliedSlot = -1;
+    private bool synchronizingEcho;
+    internal bool CwEchoMeasuring { get; set; }
+    internal bool TxEchoAvailable => !RadioLink.IsTerrestrial &&
+        RadioLink.TxCust != null && RadioLink.IsTransponder && RadioLink.HasUplink;
+    internal bool TxEchoEnabled => ctx?.Settings.Afc.TxAfcEnabled == true;
+
+    internal sealed record EchoSignature(string Id, long ManualBase, long RxBase,
+        long Calibration, DateTime CalibrationUtc, double Position, double Rit,
+        double RxManual, double TxManual, Slicer.Mode RxMode, Slicer.Mode TxMode,
+        bool RxDoppler, bool TxDoppler, double RxAfc);
+    internal sealed record EchoReference(EchoSignature Signature, long Slot,
+        string Message, double ExpectedHz, double Response);
+
+    private EchoSignature? CurrentEchoSignature()
+    {
+        if (!TxEchoAvailable || RadioLink.Tx is not { } tx || RadioLink.TxCust is not { } cust) return null;
+        return new(tx.uuid, cust.UplinkBaseOffset, cust.DownlinkBaseOffset, cust.EchoCalibrationHz,
+            cust.EchoCalibrationUtc, cust.TransponderOffset, RadioLink.RitEnabled ? RadioLink.RitOffset : 0,
+            RadioLink.DownlinkManualCorrectionEnabled ? RadioLink.DownlinkManualCorrection : 0,
+            RadioLink.UplinkManualCorrectionEnabled ? RadioLink.UplinkManualCorrection : 0,
+            RadioLink.DownlinkMode, RadioLink.UplinkMode, RadioLink.DownlinkDopplerCorrectionEnabled,
+            RadioLink.UplinkDopplerCorrectionEnabled, AfcRxOffset);
+    }
+
+    private void InitializeTxAfc()
+    {
+        RxAfcCheckbox.Width = 70;
+        TxAfcCheckbox.SetBounds(RxAfcCheckbox.Left + 72, RxAfcCheckbox.Top, 70, RxAfcCheckbox.Height);
+        TxAfcCheckbox.Text = "TX AFC";
+        TxAfcCheckbox.Name = "TxAfcCheckbox";
+        TxAfcCheckbox.CheckedChanged += (_, _) =>
+        {
+            if (synchronizingEcho || ctx == null) return;
+            ctx.Settings.Afc.TxAfcEnabled = TxAfcCheckbox.Checked;
+            if (!TxAfcCheckbox.Checked) ResetEchoReferences();
+            ctx.Settings.SaveToFile();
+        };
+        Controls.Add(TxAfcCheckbox);
+        TxAfcCheckbox.BringToFront();
+        UplinkFrequencyLabel.DoubleClick += (_, _) => OpenAfcWindow(true);
+        UplinkLabel.ContextMenuStrip = contextMenuStrip1;
+        contextMenuStrip1.Items.Add("TX AFC", null, (_, _) => OpenAfcWindow(true));
+        toolTip1.SetToolTip(TxAfcCheckbox, "Automatic FT4 own-echo calibration; saved correction remains when off.");
+    }
+
+    internal void SynchronizeTxAfc()
+    {
+        synchronizingEcho = true;
+        try
+        {
+            TxAfcCheckbox.Enabled = TxEchoAvailable;
+            TxAfcCheckbox.Checked = TxEchoEnabled;
+        }
+        finally { synchronizingEcho = false; }
+    }
+
+    internal EchoReference? CreateEchoReference(long slot, string message, double expectedHz, int axis)
+    {
+        if (CurrentEchoSignature() is not { } signature || RadioLink.Tx is not { } tx) return null;
+        double response = EchoCalibrationMath.Response(tx.invert, axis, RadioLink.DopplerFactor,
+            RadioLink.UplinkDopplerCorrectionEnabled);
+        return new(signature, slot, NormalizeEchoMessage(message), expectedHz, response);
+    }
+
+    private static string NormalizeEchoMessage(string value) =>
+        string.Join(" ", value.Replace("<", "").Replace(">", "").ToUpperInvariant()
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    internal void CaptureFt4Echo(string source, long slot, string message, double audioHz)
+    {
+        if (!double.IsFinite(audioHz) || audioHz <= 0 || string.IsNullOrWhiteSpace(message)) return;
+        int axis = LsbModes.Contains(RadioLink.DownlinkMode) ? -1 : 1;
+        if (CreateEchoReference(slot, message, audioHz, axis) is not { } reference) return;
+        foreach (var key in echoReferences.Keys.Where(x => x.Slot < slot - 8).ToArray())
+            echoReferences.Remove(key);
+        echoReferences[(source,slot)] = reference;
+    }
+
+    internal bool AcceptFt4Echo(string source, long slot, string message, double audioHz, bool manual = false)
+    {
+        if ((!manual && !TxEchoEnabled) || CwEchoMeasuring || slot <= appliedSlot ||
+            !echoReferences.TryGetValue((source,slot), out var reference) ||
+            reference.Message != NormalizeEchoMessage(message)) return false;
+        return QueueEchoCorrection(reference, audioHz - reference.ExpectedHz);
+    }
+
+    internal bool QueueEchoCorrection(EchoReference reference, double residualHz)
+    {
+        if (reference.Signature != CurrentEchoSignature() ||
+            !EchoCalibrationMath.TryUpdate(reference.Signature.Calibration, residualHz,
+                reference.Response, out _)) return false;
+        if (pendingEcho != null) return false;
+        pendingEcho = reference;
+        pendingResidual = residualHz;
+        PollEchoCalibration();
+        return true;
+    }
+
+    private void PollEchoCalibration()
+    {
+        PollWsjtxEcho();
+        if (pendingEcho is not { } reference || IsAfcTransmitting) return;
+        pendingEcho = null;
+        if (reference.Signature != CurrentEchoSignature() ||
+            !EchoCalibrationMath.TryUpdate(reference.Signature.Calibration, pendingResidual,
+                reference.Response, out long next)) return;
+        if (reference.Slot >= 0) appliedSlot = Math.Max(appliedSlot, reference.Slot);
+        SetEchoCalibration(next);
+        Serilog.Log.Information("TX AFC applied {Hz} Hz, residual {Residual:F1} Hz", next, pendingResidual);
+    }
+
+    internal void SetEchoCalibration(long hz)
+    {
+        if (!TxEchoAvailable || RadioLink.TxCust is not { } target || IsAfcTransmitting) return;
+        ResetEchoReferences();
+        ctx.Settings.Satellites.SaveEchoCalibration(target, hz, DateTime.UtcNow);
+        ctx.Settings.SaveToFile();
+        RadioLink.ComputeFrequencies();
+        SuppressCatTuneFeedback();
+        RadioLinkToRadio();
+        RadioLinkToUi();
+    }
+
+    internal void SetEchoCalibrationGroup(string group)
+    {
+        if (!TxEchoAvailable || RadioLink.TxCust is not { } target || IsAfcTransmitting) return;
+        ResetEchoReferences();
+        target.CalibrationGroupId = string.IsNullOrWhiteSpace(group) ? null : RadioLink.Sat?.sat_id + ":" + group.Trim();
+        ctx.Settings.Satellites.LoadEchoCalibration(target);
+        ctx.Settings.SaveToFile();
+        RadioLink.ComputeFrequencies();
+        SuppressCatTuneFeedback();
+        RadioLinkToRadio();
+        RadioLinkToUi();
+    }
+
+    private void ResetEchoReferences()
+    {
+        echoReferences.Clear();
+        pendingEcho = null;
+    }
+}

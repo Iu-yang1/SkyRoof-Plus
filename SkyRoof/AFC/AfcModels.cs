@@ -18,7 +18,17 @@ namespace SkyRoof
     [DefaultValue(false)]
     public bool Enabled { get; set; } = false;
 
-    [DisplayName("AFC 音频输入 (12 kHz IF)")]
+    [Browsable(false)]
+    public bool TxAfcEnabled { get; set; }
+
+    [DisplayName("WSJT-X echo UDP port (0 = off)")]
+    [DefaultValue(0)]
+    public int WsjtxEchoPort { get; set; }
+
+    [DisplayName("WSJT-X RX instance ID (empty = TX instance)")]
+    public string WsjtxEchoReceiverId { get; set; } = "";
+
+    [DisplayName("AFC 音频输入 (12 kHz IF)") ]
     [Description("选择承载电台 USB 12 kHz IF 的 Windows 录音设备。若其他程序需要该 USB 声卡的 AF 音频，请使用独立输入通道。")]
     [TypeConverter(typeof(InputSoundcardNameConverter))]
     public string? InputDeviceId { get; set; } =

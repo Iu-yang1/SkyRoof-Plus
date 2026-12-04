@@ -9,7 +9,7 @@ namespace SkyRoof.AFC
   /// checked hides it; the IF capture/servo stays owned by this form until
   /// the RX AFC switch is cleared or the application exits.
   /// </summary>
-  public sealed class AfcControlForm : Form
+  public sealed partial class AfcControlForm : Form
   {
     private readonly Context ctx;
     private readonly FrequencyWidget owner;
@@ -313,6 +313,7 @@ namespace SkyRoof.AFC
       advancedPage.Controls.Add(settingsGrid);
       tabs.TabPages.Add(trackingPage);
       tabs.TabPages.Add(advancedPage);
+      AddTxEchoPage();
       Controls.Add(tabs);
 
       startButton.Click += (_, _) => { if (active) Stop(); else Start(); };
@@ -360,6 +361,7 @@ namespace SkyRoof.AFC
       renderedLanguage = SettingsLanguage.Current;
       tabs.TabPages[0].Text = T("实时追踪", "Live tracking");
       tabs.TabPages[1].Text = T("高级设置", "Advanced settings");
+      RefreshEchoLanguage();
       levelCaption.Text = T("AFC 控制等级", "AFC control level");
       string[] zhNames = { "多普勒预测", "残余频偏", "AFC 修正" };
       string[] enNames = { "Predicted Doppler", "Residual offset", "AFC correction" };
@@ -493,6 +495,7 @@ namespace SkyRoof.AFC
 
     private void OnTargetInvalidated()
     {
+      CancelCwEcho();
       AbortPolarityCalibration();
       if (!active) return;
       input.InvalidateTarget();
@@ -514,6 +517,7 @@ namespace SkyRoof.AFC
 
     private void OnSpectrumTargetSelected(double offset)
     {
+      if (SelectCwEchoTarget(offset)) return;
       if (!active || !AfcSpectrumReference.Select(
           ctx.Settings.Afc, currentMode, offset)) return;
       ReacquireSpectrumReference("Operator selected IF candidate");
@@ -624,6 +628,7 @@ namespace SkyRoof.AFC
           if (!active || IsDisposed || owner.IsDisposed ||
               observation.Mode != currentMode ||
               observation.Generation != input.Generation) return;
+          if (ObserveCwEcho(observation)) return;
           var cfg = ctx.Settings.Afc;
           double readback = owner.GetAfcReadbackAt(observation.SampleUtc);
           // Resolve the nominal IC-9700 12-kHz IF axis from the current
@@ -742,6 +747,7 @@ namespace SkyRoof.AFC
 
     private void Stop()
     {
+      CancelCwEcho();
       active = false;
       input.DisplayEnabled = false;
       input.Stop();
@@ -812,7 +818,8 @@ namespace SkyRoof.AFC
     private void RefreshDisplay()
     {
       RefreshLanguage();
-      owner.AfcController.Tick(DateTime.UtcNow, owner.IsAfcTransmitting);
+      RefreshEchoPage();
+      owner.AfcController.Tick(DateTime.UtcNow, owner.IsAfcTransmitting || CwEchoArmed);
       var watchdog = owner.AfcController.Snapshot;
       if (active && watchdog.State != lastLoggedLockState)
       {
@@ -832,7 +839,7 @@ namespace SkyRoof.AFC
       spectrum.SetReferenceLevel(cfg.SpectrumRefLevelDb);
       if (!ReferenceEquals(settingsGrid.SelectedObject, cfg))
         settingsGrid.SelectedObject = cfg;
-      AfcSignalMode mode = owner.CurrentAfcMode;
+      AfcSignalMode mode = CwEchoArmed ? AfcSignalMode.CW : owner.CurrentAfcMode;
       if (active && mode != currentMode)
       {
         currentMode = mode;
@@ -850,7 +857,7 @@ namespace SkyRoof.AFC
       }
       // CAT/disconnected receiver can change without changing the signal
       // mode. Do not leave the strip checked when Auto can no longer run.
-      if (active && cfg.Control == AfcControlMode.Auto && !AutoAllowed)
+      if (active && !CwEchoArmed && cfg.Control == AfcControlMode.Auto && !AutoAllowed)
       {
         cfg.Control = AfcControlMode.Assist;
         owner.AfcController.Configure(currentMode, AfcControlMode.Assist);
@@ -992,7 +999,7 @@ namespace SkyRoof.AFC
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-      if (e.CloseReason == CloseReason.UserClosing && owner.RxAfcChecked && active)
+      if (e.CloseReason == CloseReason.UserClosing && (owner.RxAfcChecked || CwEchoArmed) && active)
       {
         // The strip's RX AFC checkbox owns the automatic capture lifetime;
         // closing a *visible* console must not silently disable that switch.

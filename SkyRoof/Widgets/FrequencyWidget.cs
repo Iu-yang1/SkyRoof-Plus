@@ -125,6 +125,7 @@ namespace SkyRoof
 
     private void InvalidateAfcTarget(string reason)
     {
+      ResetEchoReferences();
       AfcController.Reset(reason);
       AfcTargetInvalidated?.Invoke();
       // Only clear chronology after restoring the temporary RX probe.
@@ -146,6 +147,7 @@ namespace SkyRoof
       afcCalibrationActive = active;
       if (changed) afcRestorePending = true;
       FlushAfcCalibrationRestoreIfSafe();
+      PollEchoCalibration();
     }
 
     /// <summary>
@@ -168,7 +170,7 @@ namespace SkyRoof
 
     internal void ApplyAfcRxCorrection()
     {
-      if (ctx == null || ctx.Settings.Afc.Enabled != true ||
+      if (CwEchoMeasuring || ctx == null || ctx.Settings.Afc.Enabled != true ||
           !RadioLink.HasDownlink || IsAfcTransmitting ||
           ctx.CatControl.Rx == null) return;
       if (AfcController.Snapshot.Control != AfcControlMode.Auto) return;
@@ -182,10 +184,10 @@ namespace SkyRoof
     }
 
     private double AfcRxOffset => (ctx?.Settings.Afc.Enabled == true
-      ? AfcController.GetRxCorrection(IsAfcTransmitting) : 0) +
+      ? AfcController.GetRxCorrection(IsAfcTransmitting || CwEchoMeasuring) : 0) +
         afcCalibrationOffsetHz;
 
-    private void OpenAfcWindow()
+    private void OpenAfcWindow(bool tx = false)
     {
       if (ctx == null) return;
       if (AfcWindow == null || AfcWindow.IsDisposed)
@@ -193,6 +195,7 @@ namespace SkyRoof
         AfcWindow = new AfcControlForm(ctx, this);
         AfcWindow.FormClosed += (_, _) => AfcWindow = null;
       }
+      AfcWindow.SelectEchoPage(tx);
       if (!AfcWindow.Visible) AfcWindow.Show(ctx.Presentation.Owner);
       else AfcWindow.Activate();
     }
@@ -238,6 +241,7 @@ namespace SkyRoof
     public FrequencyWidget()
     {
       InitializeComponent();
+      InitializeTxAfc();
       DownlinkRegularFont = DownlinkLabel.Font;
       DownlinkBoldFont = new Font(DownlinkLabel.Font, FontStyle.Bold);
       Changing = true;
@@ -365,6 +369,7 @@ namespace SkyRoof
     internal void SetUplinkBaseFrequency(double frequency)
     {
       if (!RadioLink.HasUplink || RadioLink.TxCust == null) return;
+      ResetEchoReferences();
       RadioLink.SetUplinkBaseFrequency(frequency);
       ctx.Settings.SaveToFile();
       RadioLinkToRadio();
@@ -1081,6 +1086,7 @@ namespace SkyRoof
       // The switch is positioned below the TX manual row for compactness,
       // but controls receiver AFC only. TX frequency is never affected.
       RxAfcCheckbox.Enabled = RadioLink.HasDownlink;
+      SynchronizeTxAfc();
 
       FrequenciesToUi();
       ctx.WaterfallPanel?.ScaleControl.Refresh();
@@ -1294,6 +1300,7 @@ namespace SkyRoof
     internal void ResetUplinkBaseFrequency()
     {
       if (!RadioLink.HasUplink || RadioLink.TxCust == null) return;
+      ResetEchoReferences();
       RadioLink.ResetUplinkBaseFrequency();
       if (RadioLink.TxCust is { } target)
         ctx.Settings.Satellites.SaveEchoCalibration(target, 0, DateTime.UtcNow);

@@ -159,12 +159,17 @@ namespace SkyRoof
       {
         MessageListWidget.BeginUpdateItems();
 
-        AddSeparator(Decoder.DecodedSlotNumber);
+        AddSeparator(e.Utc.Ticks / 75_000_000);
 
         if (e.Data.Length > 0)
         {
           double frequency = ctx.FrequencyControl.RadioLink.CorrectedDownlinkFrequency;
           var message = MakeDecodedItem(e.Data[0], e.Utc);
+
+          if (message.FromMe && !message.Decode.LowConfidence &&
+              Sender.ChangedDuringSlot != message.SlotNumber)
+            ctx.FrequencyControl.AcceptFt4Echo("native", message.SlotNumber,
+              message.Decode.Message, message.Decode.OffsetFrequencyHz);
 
           // to sequencer
           RxMessageToSequencer(message);
@@ -415,7 +420,7 @@ namespace SkyRoof
 
       item.Type = DecodedItemType.RxMessage;
       item.Utc = utc;
-      item.SlotNumber = Decoder.DecodedSlotNumber;
+      item.SlotNumber = utc.Ticks / 75_000_000;
       item.ToMe = item.Parse.DXCallsign == ctx.Settings.User.Call;
       item.FromMe = item.Parse.DECallsign == ctx.Settings.User.Call;
       item.SetColors(ctx.Settings.Ft4Console.Messages);
@@ -488,11 +493,16 @@ namespace SkyRoof
     private void Ft4Sender_BeforeTransmit(object? sender, EventArgs e)
     {
       Ft4TimeBar1.Transmitting = Sender.Mode == SenderMode.Sending;
+      var sent = Sender.LastEncoded;
+      long slot = Sender.Slot.SlotNumber;
+      bool digital = Sender.Mode == SenderMode.Sending;
 
       BeginInvoke(() =>
       {
         ctx.FrequencyControl.SetXit(Sender.XitOffset);
         ctx.FrequencyControl.SetPtt(true);
+        if (digital && sent != null && Sender.ChangedDuringSlot != slot)
+          ctx.FrequencyControl.CaptureFt4Echo("native", slot, sent.Message, sent.LogicalAudioHz);
         UpdateTxButtons();
 
         if (Ft4TimeBar1.Transmitting) // as opposed to tuning
@@ -675,11 +685,8 @@ namespace SkyRoof
     //--------------------------------------------------------------------------------------------------------------
     private void AdjustUplinkOffset(DecodedItem item)
     {
-      double error = item.Decode.OffsetFrequencyHz - AudioWaterfall.TxAudioFrequency;
-
-      if (Math.Abs(error) <= 1000)
-        ctx.FrequencyControl.AdjustUplinkOffset(error);
-      else
+      if (!ctx.FrequencyControl.AcceptFt4Echo("native", item.SlotNumber,
+            item.Decode.Message, item.Decode.OffsetFrequencyHz, manual: true))
         Console.Beep();
     }
   }

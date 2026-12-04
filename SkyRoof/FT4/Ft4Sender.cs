@@ -43,6 +43,9 @@ namespace SkyRoof
     public OutputSoundcard<float> Soundcard = new();
     public SenderMode Mode { get; private set; } = SenderMode.Off;
 
+    internal sealed record EncodedReference(string Message, int LogicalAudioHz, int ActualAudioHz);
+    internal EncodedReference? LastEncoded { get; private set; }
+    internal long ChangedDuringSlot { get; private set; } = -1;
     public event EventHandler? BeforeTransmit;
     public event EventHandler? AfterTransmit;
 
@@ -104,11 +107,17 @@ namespace SkyRoof
       int len = Math.Min(message.Length, MessageChars.Length - 1);
       Array.Clear(MessageChars);
       Encoding.ASCII.GetBytes(message, 0, len, MessageChars, 0);
-      float frequency = TxAudioFrequency - XitOffset;
+      int logicalHz = TxAudioFrequency;
+      int actualHz = logicalHz - XitOffset;
+      float frequency = actualHz;
       NativeFT4Coder.encode_ft4(MessageChars, ref frequency, NewWaveform);
 
       lock (lockObj)
       {
+        var encoded = new EncodedReference(message[..len], logicalHz, actualHz);
+        if (SenderPhase != SendingStage.Idle && LastEncoded != encoded)
+          ChangedDuringSlot = Slot.SlotNumber;
+        LastEncoded = encoded;
         if (SenderPhase != SendingStage.Idle)
           Soundcard.Buffer.ExecuteLocked(() =>
             {
