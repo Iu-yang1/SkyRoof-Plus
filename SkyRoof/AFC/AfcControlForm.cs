@@ -18,6 +18,8 @@ namespace SkyRoof.AFC
     private readonly AfcThemePalette palette = AfcThemePalette.Current;
     private readonly PropertyGrid settingsGrid = new();
     private readonly AfcSpectrumView spectrum = new();
+    private readonly TableLayoutPanel trackingLayout;
+    private readonly TableLayoutPanel spectrumBlock;
     private readonly ComboBox spanBox = new();
     private readonly ComboBox averageBox = new();
     private readonly CheckBox waterfallCheck = new();
@@ -93,7 +95,7 @@ namespace SkyRoof.AFC
       var advancedPage = new TabPage("高级设置")
         { BackColor = palette.Background, ForeColor = palette.Text };
 
-      var layout = new TableLayoutPanel
+      var layout = trackingLayout = new TableLayoutPanel
       {
         Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5,
         Padding = new Padding(12, 12, 12, 12),
@@ -124,7 +126,7 @@ namespace SkyRoof.AFC
       header.Controls.Add(startButton, 2, 0);
       layout.Controls.Add(header, 0, 0);
 
-      var spectrumBlock = new TableLayoutPanel
+      spectrumBlock = new TableLayoutPanel
       {
         Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
         Margin = new Padding(0, 3, 0, 10)
@@ -314,6 +316,7 @@ namespace SkyRoof.AFC
       tabs.TabPages.Add(trackingPage);
       tabs.TabPages.Add(advancedPage);
       AddTxEchoPage();
+      tabs.SelectedIndexChanged += (_, _) => MoveSharedSpectrum();
       Controls.Add(tabs);
 
       startButton.Click += (_, _) => { if (active) Stop(); else Start(); };
@@ -414,7 +417,12 @@ namespace SkyRoof.AFC
           clipFraction = frame.ClippingFraction;
           noiseFloorDb = frame.NoiseFloorDb;
           var snapshot = owner.AfcController.Snapshot;
-          spectrum.SetDisplayFrame(frame,
+          if (cwReference is { } echoReference)
+           {
+             spectrum.SetDisplayFrame(frame, cwCandidate?.IfOffsetHz, echoReference.ExpectedHz);
+             return;
+           }
+           spectrum.SetDisplayFrame(frame,
             snapshot.LastObservationUtc != default &&
               snapshot.Confidence > 0 && snapshot.State == AfcLockState.Locked
               ? snapshot.ObservedIfOffsetHz : null,
@@ -517,7 +525,7 @@ namespace SkyRoof.AFC
 
     private void OnSpectrumTargetSelected(double offset)
     {
-      if (SelectCwEchoTarget(offset)) return;
+      if (SelectCwEchoTarget(offset) || tabs.SelectedTab == echoPage) return;
       if (!active || !AfcSpectrumReference.Select(
           ctx.Settings.Afc, currentMode, offset)) return;
       ReacquireSpectrumReference("Operator selected IF candidate");
@@ -525,6 +533,7 @@ namespace SkyRoof.AFC
 
     private void OnSpectrumReferenceResetRequested()
     {
+      if (SelectCwEchoTarget(ctx.Settings.Afc.TargetOffsetHz) || tabs.SelectedTab == echoPage) return;
       AfcSpectrumReference.Reset(ctx.Settings.Afc, currentMode);
       ReacquireSpectrumReference("Operator reset IF reference");
     }
@@ -977,7 +986,7 @@ namespace SkyRoof.AFC
       startButton.Text = active ? T("停止 IF", "STOP IF") : T("启动 IF", "START IF");
       bool canLock = active && currentMode != AfcSignalMode.FM;
       lockButton.Enabled = centerButton.Enabled = canLock;
-      spectrum.SetTargetInteraction(active); // FM also accepts hints.
+      spectrum.SetTargetInteraction(active && (tabs.SelectedTab != echoPage || CwEchoArmed));
       offButton.Enabled = assistButton.Enabled = active;
       autoButton.Enabled = active && AutoAllowed;
       AfcControlMode level = active ? EffectiveControl() : AfcControlMode.Off;
