@@ -54,13 +54,14 @@ namespace SkyRoof
       get => RequiredTransmitterCustomization.UplinkBaseOffset;
       set => RequiredTransmitterCustomization.UplinkBaseOffset = value;
     }
+    public long EchoCalibrationHz => TxCust?.EchoCalibrationHz ?? 0;
     public double DatabaseDownlinkBaseFrequency => Tx?.downlink_low ?? 0;
     public double DatabaseUplinkBaseFrequency =>
       Tx?.uplink_low == null ? 0 :
       Tx.invert && Tx.uplink_high.HasValue ? Tx.uplink_high.Value : Tx.uplink_low.Value;
     public double BaseDownlinkFrequency => DatabaseDownlinkBaseFrequency + DownlinkBaseOffset;
     public double BaseUplinkFrequency =>
-      DatabaseUplinkBaseFrequency == 0 ? 0 : DatabaseUplinkBaseFrequency + UplinkBaseOffset;
+      DatabaseUplinkBaseFrequency == 0 ? 0 : DatabaseUplinkBaseFrequency + UplinkBaseOffset + EchoCalibrationHz;
 
     public double CtcssTone
     {
@@ -213,7 +214,7 @@ namespace SkyRoof
 
         // uplink nominal. Apply the same base offset to both passband edges so its width is unchanged.
         UplinkFrequency = Tx?.uplink_low.HasValue == true
-          ? Passband.UplinkNominal(UplinkBaseOffset, IsTransponder ? TransponderOffset : 0)
+          ? Passband.UplinkNominal(UplinkBaseOffset + EchoCalibrationHz, IsTransponder ? TransponderOffset : 0)
           : 0;
 
         CorrectedUplinkFrequency = UplinkFrequency > 0

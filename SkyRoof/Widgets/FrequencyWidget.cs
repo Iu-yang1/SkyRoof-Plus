@@ -644,6 +644,7 @@ namespace SkyRoof
         RadioLink.Tx = selectedTx;
         RadioLink.SatCust = ctx.Settings.Satellites.SatelliteCustomizations.GetOrCreate(RadioLink.Sat.sat_id);
         RadioLink.TxCust = ctx.Settings.Satellites.GetOrCreateTransmitterCustomization(selectedTx);
+        ctx.Settings.Satellites.LoadEchoCalibration(RadioLink.TxCust);
         RadioLink.ObserveSatellite(ctx.SdrPasses);
         isTerrestrial = RadioLink.IsTerrestrial; 
       }
@@ -1294,6 +1295,8 @@ namespace SkyRoof
     {
       if (!RadioLink.HasUplink || RadioLink.TxCust == null) return;
       RadioLink.ResetUplinkBaseFrequency();
+      if (RadioLink.TxCust is { } target)
+        ctx.Settings.Satellites.SaveEchoCalibration(target, 0, DateTime.UtcNow);
       ctx.Settings.SaveToFile();
       RadioLinkToRadio();
       RadioLinkToUi();

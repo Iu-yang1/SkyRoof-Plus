@@ -446,7 +446,7 @@ namespace SkyRoof
         {
           UplinkBaseValue.Text = $"{link.BaseUplinkFrequency:n0}";
           UplinkDatabaseValue.Text = $"{link.DatabaseUplinkBaseFrequency:n0} Hz";
-          UplinkCorrectionValue.Text = $"{link.UplinkBaseOffset:+0;-0;0} Hz";
+          UplinkCorrectionValue.Text = $"{link.UplinkBaseOffset:+0;-0;0} / AFC {link.EchoCalibrationHz:+0;-0;0} Hz";
         }
         else
         {
@@ -583,7 +583,8 @@ namespace SkyRoof
           this,
           $"Reset {direction} Base to the downloaded transmitter database value?\n\n" +
           $"Current: {current:N0} Hz\nDatabase: {reference:N0} Hz\n\n" +
-          "The saved manual Base correction for this direction will be discarded.",
+          (uplink ? "The saved manual and echo Base corrections will be discarded." :
+            "The saved manual Base correction for this direction will be discarded."),
           "Confirm Reset to Database",
           MessageBoxButtons.YesNo,
           MessageBoxIcon.Warning,
