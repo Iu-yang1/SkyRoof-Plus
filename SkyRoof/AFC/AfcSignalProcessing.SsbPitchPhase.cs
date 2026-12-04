@@ -57,7 +57,7 @@ namespace SkyRoof.AFC
       var phase=InterpolateCorrelation(corr,chosen.Lag)*
         Complex.FromPolarCoordinates(1,2*Math.PI*center*chosen.Lag/fs);
       double offset=phase.Phase*pitch/(2*Math.PI);
-      if(Math.Abs(offset)>=.40*pitch||chosen.Quality<.35)return null;
+      if((!ssbModuloConsensus&&Math.Abs(offset)>=.40*pitch)||chosen.Quality<.35)return null;
       // Phase scatter is measured by comparing the first and second period.
       var secondPhase=InterpolateCorrelation(corr,2*chosen.Lag)*
         Complex.FromPolarCoordinates(1,4*Math.PI*center*chosen.Lag/fs);
