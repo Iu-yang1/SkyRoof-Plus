@@ -15,19 +15,33 @@ namespace SkyRoof.AFC
       if(frames<2)return null;
       double rate=sampleRate/2.0,bin=rate/n;
       var estimates=new List<FmSymmetry>();
+      var spectra=new List<Complex[]>();
       for(int frame=0;frame<frames;frame++)
       {
         var spec=new Complex[n];
         int offset=bb.Length-(frame+1)*n;
         for(int i=0;i<n;i++)spec[i]=bb[offset+i]*(.5-.5*Math.Cos(2*Math.PI*i/(n-1)));
         Fourier(spec);
-        var estimate=FitFmSymmetry(spec,bin,center,bandwidth);
+        spectra.Add(spec);
+        var estimate=FitFmSymmetry(b=>Power(spec,b),bin,center,bandwidth,Math.Log(2));
         if(estimate is { } result)estimates.Add(result);
       }
-      if(estimates.Count<2)return null;
-      double hz=Median(estimates.Select(x=>x.Offset).ToArray());
-      var consistent=estimates.Where(x=>Math.Abs(x.Offset-hz)<=45).ToArray();
-      if(consistent.Length<2||consistent.Length*2<=frames)return null;
+      var consistent=ConsistentFmFits(estimates,frames);
+      // The individual Hann periodograms are very noisy near threshold.
+      // If four disjoint blocks are present, use two independent two-block
+      // Welch averages. A single pooled spectrum is not independent evidence.
+      if(consistent.Length==0&&spectra.Count==4)
+      {
+        estimates.Clear();
+        for(int i=0;i<4;i+=2)
+        {
+          var a=spectra[i];var b=spectra[i+1];
+          var fit=FitFmSymmetry(k=>(Power(a,k)+Power(b,k))*.5,bin,center,bandwidth,.839173495);
+          if(fit is { } value)estimates.Add(value);
+        }
+        consistent=ConsistentFmFits(estimates,2);
+      }
+      if(consistent.Length==0)return null;
       double average=consistent.Average(x=>x.Offset);
       double scatter=Math.Sqrt(consistent.Average(x=>Math.Pow(x.Offset-average,2)));
       DateTime end=utc.AddSeconds(bb.Length/(2*rate));
@@ -37,7 +51,16 @@ namespace SkyRoof.AFC
         WindowSeconds:frames*n/rate,WindowEndUtc:end);
     }
 
-    private static FmSymmetry? FitFmSymmetry(Complex[] spectrum,double bin,double center,double bandwidth)
+    private static FmSymmetry[] ConsistentFmFits(List<FmSymmetry> estimates,int independentFrames)
+    {
+      if(estimates.Count<2)return Array.Empty<FmSymmetry>();
+      double hz=Median(estimates.Select(x=>x.Offset).ToArray());
+      var consistent=estimates.Where(x=>Math.Abs(x.Offset-hz)<=45).ToArray();
+      return consistent.Length>=2&&consistent.Length*2>independentFrames
+        ?consistent:Array.Empty<FmSymmetry>();
+    }
+
+    private static FmSymmetry? FitFmSymmetry(Func<int,double> power,double bin,double center,double bandwidth,double medianToMeanRatio)
     {
       int middle=(int)Math.Round(center/bin);
       int radius=(int)Math.Floor(Math.Min(bandwidth-350,6500)/bin);
@@ -46,13 +69,13 @@ namespace SkyRoof.AFC
       var reference=new List<double>();
       int limit=(int)(8000/bin);
       for(int b=-limit;b<=limit;b++)
-        if(Math.Abs(b-middle)*bin>bandwidth+400)reference.Add(Power(spectrum,b));
+        if(Math.Abs(b-middle)*bin>bandwidth+400)reference.Add(power(b));
       if(reference.Count<32)return null;
-      double floor=Math.Max(1e-18,Median(reference.ToArray())/Math.Log(2));
+      double floor=Math.Max(1e-18,Median(reference.ToArray())/medianToMeanRatio);
       double excess=0,moment=0;
       for(int k=-radius;k<=radius;k++)
       {
-        double p=Power(spectrum,middle+k)-floor;
+        double p=power(middle+k)-floor;
         excess+=p;moment+=p*k*bin;
       }
       // Noise-only spectra have no significant excess integrated energy.
@@ -67,8 +90,8 @@ namespace SkyRoof.AFC
         double cross=0,energy=0;
         for(int k=0;k<=radius-search;k++)
         {
-          double l=Math.Max(0,Power(spectrum,middle+shift-k)-1.5*floor);
-          double r=Math.Max(0,Power(spectrum,middle+shift+k)-1.5*floor);
+          double l=Math.Max(0,power(middle+shift-k)-1.5*floor);
+          double r=Math.Max(0,power(middle+shift+k)-1.5*floor);
           cross+=2*l*r;energy+=l*l+r*r;
         }
         double score=cross/Math.Max(1e-18,energy);
