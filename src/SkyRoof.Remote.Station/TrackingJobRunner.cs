@@ -17,13 +17,16 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
 
     public async Task<TrackingJobStatus> StartJobAsync(TrackingJobStart request, CancellationToken ct)
     {
-        Validate(request);
+        request = request.Clone();
         await _gate.WaitAsync(ct);
         try
         {
+            if (request.Tracking is not null) store.LoadEchoCalibration(request.Tracking);
+            Validate(request);
             await EndScheduleLockedAsync(ct);
             if (_rotatorNeedsStop) await StopRotatorAsync(ct);
             var id = Guid.NewGuid().ToString("N");
+            if (request.Tracking.RadioLink is { } link) store.SaveEchoCalibration(link);
             if (request.ResumeAfterRestart) store.Save(id, request);
             else store.Clear();
             Activate(id, request);
@@ -65,6 +68,7 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
     private void Activate(string id, TrackingJobStart request)
     {
         _request = request.Clone();
+        store.LoadEchoCalibration(_request.Tracking);
         _afc = null;
         _pointingJob = schedule is not null ? ScheduledPointingOwner() : request.Tracking.PointRotator ? id : null;
         _status = new TrackingJobStatus
@@ -80,15 +84,4 @@ public sealed partial class TrackingJobRunner(TrackingService tracking, DeviceCo
 
     private bool PointingAllowed() => _pointingJob is { } owner && _suspendedPointingJob != owner;
 
-    private void Validate(TrackingJobStart request)
-    {
-        if (request.Tracking is null || request.IntervalMilliseconds < 100)
-            throw new RpcException(new Status(StatusCode.InvalidArgument,
-                "Tracking configuration and an interval of at least 100 ms are required."));
-        var current = request.Tracking.Clone();
-        current.UtcUnixMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        try { tracking.Calculate(current); }
-        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
-        { throw new RpcException(new Status(StatusCode.InvalidArgument, ex.Message)); }
-    }
 }

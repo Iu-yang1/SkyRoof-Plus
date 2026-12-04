@@ -3,7 +3,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
 
-public sealed partial class TrackingService(DeviceControlForwarder device, OrbitTrackingCalculator calculator) :
+public sealed partial class TrackingService(DeviceControlForwarder device, OrbitTrackingCalculator calculator, TrackingJobStore? store = null) :
     StationTracking.StationTrackingBase
 {
     private readonly SemaphoreSlim _apply = new(1, 1);
@@ -78,7 +78,12 @@ public sealed partial class TrackingService(DeviceControlForwarder device, Orbit
 
     internal TrackingSnapshot Calculate(TrackingRequest request)
     {
-        try { return calculator.Predict(request); }
+        try
+        {
+            request = request.Clone();
+            store?.LoadEchoCalibration(request);
+            return calculator.Predict(request);
+        }
         catch (Exception e) when (e is ArgumentException or FormatException or OverflowException or IOException or Newtonsoft.Json.JsonException or System.Text.Json.JsonException or org.orekit.errors.OrekitException)
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, e.Message));

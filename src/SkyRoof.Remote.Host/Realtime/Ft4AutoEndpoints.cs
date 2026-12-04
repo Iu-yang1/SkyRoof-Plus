@@ -7,6 +7,7 @@ public sealed record Ft4AutoRequest
     public string Target { get; init; } = "";
     public int Attempts { get; init; } = 4;
     public long FrequencyHz { get; init; }
+    public string TrackingJobId { get; init; } = "";
     public float AudioHz { get; init; } = 1500;
     public float Gain { get; init; } = 0.5f;
     public bool Odd { get; init; }
@@ -23,6 +24,6 @@ public static class Ft4AutoEndpoints
         {
             Mode = "FT4", Call = request.Call ?? "", Grid = request.Grid ?? "",
             Target = request.Target ?? "", Attempts = request.Attempts, FrequencyHz = request.FrequencyHz,
-            AudioHz = request.AudioHz, Gain = request.Gain, Odd = request.Odd
+            AudioHz = request.AudioHz, Gain = request.Gain, Odd = request.Odd, TrackingJobId = request.TrackingJobId ?? ""
         });
 }

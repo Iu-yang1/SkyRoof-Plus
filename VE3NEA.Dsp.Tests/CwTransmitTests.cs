@@ -152,6 +152,65 @@ namespace VE3NEA.Dsp.Tests
     }
 
     [Fact]
+    public async Task Calibration_UsesGuardedFiniteMessageAndScopedStop()
+    {
+      var factory = new FakeFactory
+      {
+        Status = new("IDLE", "CW", 1, false, 128, 435000012)
+      };
+      await using var controller = new CwTransmitController(EnabledSettings(), factory);
+      var id = Guid.NewGuid();
+      await controller.SendCalibrationAsync(id, 435000000);
+      factory.Session.SendCalls.Should().Be(0);
+      factory.Session.SendGuardedCalls.Should().Be(1);
+      factory.Session.LastExpectedTxHz.Should().Be(435000012);
+      factory.Session.LastToleranceHz.Should().Be(0);
+      controller.GetCalibrationTxHz(id).Should().Be(435000012);
+      controller.State.ActiveText.Should().Be(CwTransmitController.CalibrationText);
+      controller.IsCalibrationSending(id).Should().BeTrue();
+      await controller.StopCalibrationAsync(Guid.NewGuid());
+      factory.Session.StopCalls.Should().Be(0);
+      await controller.StopCalibrationAsync(id);
+      controller.IsCalibrationSending(id).Should().BeFalse();
+      factory.Session.StopCalls.Should().Be(1);
+      await controller.SendAsync("CQ");
+      await controller.StopCalibrationAsync(id);
+      controller.State.Sending.Should().BeTrue();
+      factory.Session.StopCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Calibration_RepeatsUntilScopedStop()
+    {
+      var factory = new FakeFactory
+      {
+        Status = new("IDLE", "CW", 1, false, 255, 435000012)
+      };
+      await using var controller = new CwTransmitController(EnabledSettings(), factory);
+      var id = Guid.NewGuid();
+      await controller.SendCalibrationAsync(id, 435000000);
+      using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+      while (factory.Session.SendGuardedCalls < 2)
+        await Task.Delay(30, timeout.Token);
+      controller.IsCalibrationSending(id).Should().BeTrue();
+      await controller.StopCalibrationAsync(id);
+      int sends = factory.Session.SendGuardedCalls;
+      await Task.Delay(2300);
+      factory.Session.SendGuardedCalls.Should().Be(sends);
+      controller.IsCalibrationSending(id).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Calibration_RejectsMissingTxReadback()
+    {
+      var factory = new FakeFactory();
+      await using var controller = new CwTransmitController(EnabledSettings(), factory);
+      Func<Task> send = () => controller.SendCalibrationAsync(Guid.NewGuid(), 435000000);
+      await send.Should().ThrowAsync<InvalidOperationException>();
+      factory.Session.SendGuardedCalls.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Controller_SetKeySpeedRequiresVerifiedStatusReadback()
     {
       var factory = new FakeFactory();

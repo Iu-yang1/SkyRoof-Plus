@@ -9,7 +9,7 @@ namespace SkyRoof.AFC
   /// checked hides it; the IF capture/servo stays owned by this form until
   /// the RX AFC switch is cleared or the application exits.
   /// </summary>
-  public sealed class AfcControlForm : Form
+  public sealed partial class AfcControlForm : Form
   {
     private readonly Context ctx;
     private readonly FrequencyWidget owner;
@@ -18,6 +18,8 @@ namespace SkyRoof.AFC
     private readonly AfcThemePalette palette = AfcThemePalette.Current;
     private readonly PropertyGrid settingsGrid = new();
     private readonly AfcSpectrumView spectrum = new();
+    private readonly TableLayoutPanel trackingLayout;
+    private readonly TableLayoutPanel spectrumBlock;
     private readonly ComboBox spanBox = new();
     private readonly ComboBox averageBox = new();
     private readonly CheckBox waterfallCheck = new();
@@ -88,12 +90,12 @@ namespace SkyRoof.AFC
               e.Bounds.Bottom - 2, e.Bounds.Right - 3, e.Bounds.Bottom - 2);
       };
 
-      var trackingPage = new TabPage("实时追踪")
+      var trackingPage = new TabPage("RX AFC")
         { BackColor = palette.Background, ForeColor = palette.Text };
       var advancedPage = new TabPage("高级设置")
         { BackColor = palette.Background, ForeColor = palette.Text };
 
-      var layout = new TableLayoutPanel
+      var layout = trackingLayout = new TableLayoutPanel
       {
         Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5,
         Padding = new Padding(12, 12, 12, 12),
@@ -124,7 +126,7 @@ namespace SkyRoof.AFC
       header.Controls.Add(startButton, 2, 0);
       layout.Controls.Add(header, 0, 0);
 
-      var spectrumBlock = new TableLayoutPanel
+      spectrumBlock = new TableLayoutPanel
       {
         Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
         Margin = new Padding(0, 3, 0, 10)
@@ -313,6 +315,8 @@ namespace SkyRoof.AFC
       advancedPage.Controls.Add(settingsGrid);
       tabs.TabPages.Add(trackingPage);
       tabs.TabPages.Add(advancedPage);
+      AddTxEchoPage();
+      tabs.SelectedIndexChanged += (_, _) => MoveSharedSpectrum();
       Controls.Add(tabs);
 
       startButton.Click += (_, _) => { if (active) Stop(); else Start(); };
@@ -358,8 +362,9 @@ namespace SkyRoof.AFC
     {
       if (renderedLanguage == SettingsLanguage.Current) return;
       renderedLanguage = SettingsLanguage.Current;
-      tabs.TabPages[0].Text = T("实时追踪", "Live tracking");
-      tabs.TabPages[1].Text = T("高级设置", "Advanced settings");
+      tabs.TabPages[0].Text = "RX AFC";
+      tabs.TabPages[2].Text = T("高级设置", "Advanced settings");
+      RefreshEchoLanguage();
       levelCaption.Text = T("AFC 控制等级", "AFC control level");
       string[] zhNames = { "多普勒预测", "残余频偏", "AFC 修正" };
       string[] enNames = { "Predicted Doppler", "Residual offset", "AFC correction" };
@@ -412,7 +417,12 @@ namespace SkyRoof.AFC
           clipFraction = frame.ClippingFraction;
           noiseFloorDb = frame.NoiseFloorDb;
           var snapshot = owner.AfcController.Snapshot;
-          spectrum.SetDisplayFrame(frame,
+          if (cwReference is { } echoReference)
+           {
+             spectrum.SetDisplayFrame(frame, cwCandidate?.IfOffsetHz, echoReference.ExpectedHz);
+             return;
+           }
+           spectrum.SetDisplayFrame(frame,
             snapshot.LastObservationUtc != default &&
               snapshot.Confidence > 0 && snapshot.State == AfcLockState.Locked
               ? snapshot.ObservedIfOffsetHz : null,
@@ -493,6 +503,7 @@ namespace SkyRoof.AFC
 
     private void OnTargetInvalidated()
     {
+      CancelCwEcho();
       AbortPolarityCalibration();
       if (!active) return;
       input.InvalidateTarget();
@@ -514,6 +525,7 @@ namespace SkyRoof.AFC
 
     private void OnSpectrumTargetSelected(double offset)
     {
+      if (SelectCwEchoTarget(offset) || tabs.SelectedTab == echoPage) return;
       if (!active || !AfcSpectrumReference.Select(
           ctx.Settings.Afc, currentMode, offset)) return;
       ReacquireSpectrumReference("Operator selected IF candidate");
@@ -521,6 +533,7 @@ namespace SkyRoof.AFC
 
     private void OnSpectrumReferenceResetRequested()
     {
+      if (SelectCwEchoTarget(ctx.Settings.Afc.TargetOffsetHz) || tabs.SelectedTab == echoPage) return;
       AfcSpectrumReference.Reset(ctx.Settings.Afc, currentMode);
       ReacquireSpectrumReference("Operator reset IF reference");
     }
@@ -624,6 +637,7 @@ namespace SkyRoof.AFC
           if (!active || IsDisposed || owner.IsDisposed ||
               observation.Mode != currentMode ||
               observation.Generation != input.Generation) return;
+          if (ObserveCwEcho(observation)) return;
           var cfg = ctx.Settings.Afc;
           double readback = owner.GetAfcReadbackAt(observation.SampleUtc);
           // Resolve the nominal IC-9700 12-kHz IF axis from the current
@@ -742,6 +756,7 @@ namespace SkyRoof.AFC
 
     private void Stop()
     {
+      CancelCwEcho();
       active = false;
       input.DisplayEnabled = false;
       input.Stop();
@@ -812,7 +827,8 @@ namespace SkyRoof.AFC
     private void RefreshDisplay()
     {
       RefreshLanguage();
-      owner.AfcController.Tick(DateTime.UtcNow, owner.IsAfcTransmitting);
+      RefreshEchoPage();
+      owner.AfcController.Tick(DateTime.UtcNow, owner.IsAfcTransmitting || CwEchoArmed);
       var watchdog = owner.AfcController.Snapshot;
       if (active && watchdog.State != lastLoggedLockState)
       {
@@ -832,7 +848,7 @@ namespace SkyRoof.AFC
       spectrum.SetReferenceLevel(cfg.SpectrumRefLevelDb);
       if (!ReferenceEquals(settingsGrid.SelectedObject, cfg))
         settingsGrid.SelectedObject = cfg;
-      AfcSignalMode mode = owner.CurrentAfcMode;
+      AfcSignalMode mode = CwEchoArmed ? AfcSignalMode.CW : owner.CurrentAfcMode;
       if (active && mode != currentMode)
       {
         currentMode = mode;
@@ -850,7 +866,7 @@ namespace SkyRoof.AFC
       }
       // CAT/disconnected receiver can change without changing the signal
       // mode. Do not leave the strip checked when Auto can no longer run.
-      if (active && cfg.Control == AfcControlMode.Auto && !AutoAllowed)
+      if (active && !CwEchoArmed && cfg.Control == AfcControlMode.Auto && !AutoAllowed)
       {
         cfg.Control = AfcControlMode.Assist;
         owner.AfcController.Configure(currentMode, AfcControlMode.Assist);
@@ -970,7 +986,7 @@ namespace SkyRoof.AFC
       startButton.Text = active ? T("停止 IF", "STOP IF") : T("启动 IF", "START IF");
       bool canLock = active && currentMode != AfcSignalMode.FM;
       lockButton.Enabled = centerButton.Enabled = canLock;
-      spectrum.SetTargetInteraction(active); // FM also accepts hints.
+      spectrum.SetTargetInteraction(active && (tabs.SelectedTab != echoPage || CwEchoArmed));
       offButton.Enabled = assistButton.Enabled = active;
       autoButton.Enabled = active && AutoAllowed;
       AfcControlMode level = active ? EffectiveControl() : AfcControlMode.Off;
@@ -992,6 +1008,7 @@ namespace SkyRoof.AFC
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+      if (CwEchoArmed) CancelCwEcho();
       if (e.CloseReason == CloseReason.UserClosing && owner.RxAfcChecked && active)
       {
         // The strip's RX AFC checkbox owns the automatic capture lifetime;

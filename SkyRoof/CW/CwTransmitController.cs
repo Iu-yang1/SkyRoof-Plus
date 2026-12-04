@@ -23,6 +23,11 @@ namespace SkyRoof.CW
       new(1, 1);
 
     private ICwKeyerSession? activeSession;
+    private Guid? activeCalibrationId, lastCalibrationId;
+    private long? activeCalibrationTxHz;
+    private string? lastCalibrationError;
+    public const string CalibrationText = "TTTTTTTTTTTT";
+    internal static readonly TimeSpan CalibrationLimit = TimeSpan.FromMinutes(2);
     private CancellationTokenSource? watchdogStop;
     private Task? watchdogTask;
     private Task? interlockMonitorTask;
@@ -315,9 +320,51 @@ namespace SkyRoof.CW
       }
     }
 
-    public async Task SendAsync(
-      string text,
-      CancellationToken cancellationToken = default)
+    public Task SendAsync(string text, CancellationToken cancellationToken = default) =>
+      SendCoreAsync(text, null, null, cancellationToken);
+
+    // A finite Command-17 message, not an unbounded carrier or PTT request.
+    public Task SendCalibrationAsync(Guid id, long expectedTxHz,
+      CancellationToken cancellationToken = default) =>
+      SendCoreAsync(CalibrationText, id, expectedTxHz, cancellationToken);
+
+    public bool IsCalibrationSending(Guid id)
+    {
+      lock (this)
+        return activeCalibrationId == id;
+    }
+
+    public long? GetCalibrationTxHz(Guid id)
+    {
+      lock (this)
+        return activeCalibrationId == id ? activeCalibrationTxHz : null;
+    }
+
+    public string? GetCalibrationError(Guid id)
+    {
+      lock (this)
+        return lastCalibrationId == id ? lastCalibrationError : null;
+    }
+
+    // A delayed AFC cancellation must never stop a subsequent CW Console QSO.
+    public async Task StopCalibrationAsync(Guid id)
+    {
+      lock (this)
+        if (activeCalibrationId == id) watchdogStop?.Cancel();
+      await operationLock.WaitAsync();
+      try
+      {
+        if (IsCalibrationSending(id))
+          await StopCoreAsync(CancellationToken.None, reportError: true);
+      }
+      finally
+      {
+        operationLock.Release();
+      }
+    }
+
+    private async Task SendCoreAsync(string text, Guid? calibrationId,
+      long? expectedTxHz, CancellationToken cancellationToken)
     {
       ThrowIfDisposed();
       CwMessageTiming.ValidateText(text);
@@ -374,7 +421,16 @@ namespace SkyRoof.CW
         // re-read and compared inside the same serial/lease critical section
         // immediately before Command 17. Terrestrial operation preserves the
         // legacy SEND command.
-        if (sendSnapshot.RequiresHardwareFrequencyGuard)
+        if (expectedTxHz is long calibrationHz)
+        {
+          if (status.ActualTxFrequencyHz is not long actualHz ||
+              Math.Abs(actualHz - calibrationHz) > 100)
+            throw new InvalidOperationException("CW calibration TX frequency does not match the active uplink.");
+          // The read-back RF must be exactly the RF used for this burst.
+          // SENDHZ compares it again inside the hardware transaction.
+          await session.SendGuardedAsync(actualHz, 0, text, cancellationToken);
+        }
+        else if (sendSnapshot.RequiresHardwareFrequencyGuard)
         {
           await session.SendGuardedAsync(
             sendSnapshot.ExpectedCatTxHz,
@@ -389,10 +445,8 @@ namespace SkyRoof.CW
             cancellationToken);
         }
 
-        TimeSpan watchdog =
-          CwMessageTiming.ComputeWatchdog(
-            text,
-            status.KeySpeedRaw);
+        TimeSpan watchdog = calibrationId.HasValue ? CalibrationLimit :
+          CwMessageTiming.ComputeWatchdog(text, status.KeySpeedRaw);
 
         DateTime due =
           DateTime.UtcNow + watchdog;
@@ -403,6 +457,13 @@ namespace SkyRoof.CW
         lock (this)
         {
           activeSession = session;
+          activeCalibrationId = calibrationId;
+          activeCalibrationTxHz = calibrationId.HasValue ? status.ActualTxFrequencyHz : null;
+          if (calibrationId.HasValue)
+          {
+            lastCalibrationId = calibrationId;
+            lastCalibrationError = null;
+          }
           session = null;
           activeInterlock = sendSnapshot;
           activeText = text;
@@ -412,10 +473,9 @@ namespace SkyRoof.CW
           lastError = null;
         }
 
-        watchdogTask =
-          RunWatchdogAsync(
-            watchdog,
-            watchdogCts.Token);
+        watchdogTask = calibrationId is Guid repeatId
+          ? RunCalibrationRepeatAsync(repeatId, status, due, watchdogCts.Token)
+          : RunWatchdogAsync(watchdog, watchdogCts.Token);
 
         interlockMonitorTask =
           RunInterlockMonitorAsync(
@@ -505,9 +565,25 @@ namespace SkyRoof.CW
       }
       finally
       {
-        await session.DisposeAsync();
-        transmitInterlock.SetTxWritesFrozen(
-          false);
+        try
+        {
+          await session.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+          error ??= ex;
+        }
+        finally
+        {
+          lock (this)
+          {
+            if (activeCalibrationId.HasValue)
+              lastCalibrationError = error?.Message;
+            activeCalibrationId = null;
+            activeCalibrationTxHz = null;
+          }
+          transmitInterlock.SetTxWritesFrozen(false);
+        }
       }
 
       if (error == null)
@@ -523,6 +599,68 @@ namespace SkyRoof.CW
 
       if (reportError)
         throw error;
+    }
+
+    // Command 17 only sends finite text. Reuse the connection and serialize
+    // STOP/idle readback/re-send under the same controller operation lock.
+    // Never enqueue a new burst after an operator STOP or a failed readback.
+    private async Task RunCalibrationRepeatAsync(Guid id, CwKeyerStatus status,
+      DateTime due, CancellationToken token)
+    {
+      try
+      {
+        while (true)
+        {
+          TimeSpan remaining = due - DateTime.UtcNow;
+          if (remaining <= TimeSpan.Zero) break;
+          TimeSpan delay = CwMessageTiming.EstimateDuration(CalibrationText, status.Wpm)
+            + TimeSpan.FromMilliseconds(250);
+          await Task.Delay(delay < remaining ? delay : remaining, token);
+          if (DateTime.UtcNow >= due) break;
+
+          await operationLock.WaitAsync(token);
+          try
+          {
+            token.ThrowIfCancellationRequested();
+            if (!IsCalibrationSending(id) || activeSession is not { } session ||
+                GetCalibrationTxHz(id) is not long hz) return;
+            await session.StopAsync(token);
+            // Semi break-in may hold TX after the final dash. Require hardware
+            // RX before the next SENDHZ; a concurrent PTT owner is rejected.
+            DateTime rxDeadline = DateTime.UtcNow.AddSeconds(5);
+            do
+            {
+              token.ThrowIfCancellationRequested();
+              status = await session.GetStatusAsync(token);
+              if (status.ReadyToSend) break;
+              if (status.Lease != "IDLE" || status.Mode is not ("CW" or "CW-R") ||
+                  status.BreakIn == 0 || DateTime.UtcNow >= rxDeadline)
+                throw new InvalidOperationException("CW calibration cannot restart: radio did not return to idle CW.");
+              await Task.Delay(100, token);
+            } while (true);
+            if (DateTime.UtcNow >= due) break;
+            if (status.ActualTxFrequencyHz != hz)
+              throw new InvalidOperationException("CW calibration TX frequency changed between bursts.");
+            token.ThrowIfCancellationRequested();
+            await session.SendGuardedAsync(hz, 0, CalibrationText, token);
+          }
+          finally { operationLock.Release(); }
+        }
+        await StopCalibrationAsync(id);
+      }
+      catch (OperationCanceledException) when (token.IsCancellationRequested)
+      {
+        Serilog.Log.Debug("CW calibration repeat cancelled");
+      }
+      catch (Exception ex)
+      {
+        string error = ex.Message;
+        try { await StopCalibrationAsync(id); }
+        catch (Exception stopError) { error += "; STOP: " + stopError.Message; }
+        lock (this)
+          if (lastCalibrationId == id) lastCalibrationError = error;
+        SetError(new InvalidOperationException(error, ex));
+      }
     }
 
     private async Task RunWatchdogAsync(
@@ -627,7 +765,7 @@ namespace SkyRoof.CW
 
       if (status.BreakIn == 0)
         throw new InvalidOperationException(
-          "IC-9700 BK-IN must already be Semi or Full.");
+          "Icom BK-IN must already be Semi or Full.");
 
       if (status.Transmitting)
         throw new InvalidOperationException(

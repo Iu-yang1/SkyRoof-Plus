@@ -10,7 +10,11 @@ function number(form: FormData, name: string, scale = 1) {
 
 export function readRadioLink(form: FormData) {
   if (!form.has('radioLink')) return null;
+  const echo = String(form.get('txEcho') ?? '').trim();
   return {
+    ...(echo ? { EchoCalibrationHz: Math.round(number(form, 'txEcho')) } : {}),
+    CalibrationKey: String(form.get('calibrationKey') ?? '').trim(),
+    TxAfcEnabled: form.has('txAfcEnabled'),
     DownlinkLowHz: Math.round(number(form, 'rx', 1e6)),
     DownlinkHighHz: Math.round(number(form, 'rxHigh', 1e6)),
     UplinkLowHz: Math.round(number(form, 'tx', 1e6)),
@@ -39,12 +43,15 @@ export function RadioLinkOptions({ seed }: { seed?: CatalogLink }) {
         <label>TX HIGH MHz<input name="txHigh" type="number" step="any" defaultValue={(seed?.uplinkHighHz ?? 0) / 1e6} /></label>
         <label>RX BASE Δ Hz<input name="rxBase" type="number" step="1" defaultValue="0" /></label>
         <label>TX BASE Δ Hz<input name="txBase" type="number" step="1" defaultValue="0" /></label>
+        <label>TX AFC calibration Hz<input name="txEcho" type="number" step="1" placeholder="Load saved" /></label>
+        <label>Calibration key / group<input name="calibrationKey" defaultValue={seed?.calibrationKey ?? ''} /></label>
         <label>POSITION Hz<input name="position" type="number" step="any" defaultValue="0" /></label>
         <label>RIT Hz<input name="rit" type="number" step="any" defaultValue="0" /></label>
         <label>XIT Hz<input name="xit" type="number" step="any" defaultValue="0" /></label>
         <label>RX MANUAL Hz<input name="rxManual" type="number" step="any" defaultValue="0" /></label>
         <label>TX MANUAL Hz<input name="txManual" type="number" step="any" defaultValue="0" /></label>
       </div>
+      <label><input type="checkbox" name="txAfcEnabled" /> TX AFC (FT4 own echo)</label>
       <label><input type="checkbox" name="inverting" defaultChecked={seed?.inverting ?? false} /> INVERTING TRANSPONDER</label>
       <small>Position is not clamped to the published database edges.</small>
     </fieldset>

@@ -1,3 +1,4 @@
+import { Q65TrackingSelector } from './Q65TrackingSelector';
 import { DetachedAutoStart } from './DetachedAutoStart';
 import { useEffect, useRef, useState } from 'react';
 import { readFt4Events, type Ft4AutoEvent } from './Ft4AutoEvents';
@@ -6,6 +7,7 @@ type Radio = { frequencyHz: number; audioHz: number; gain: number; odd: boolean 
 type Props = { available: boolean; radio: Radio; onRunning: (running: boolean) => void };
 
 export function Ft4AutoPanel({ available, radio, onRunning }: Props) {
+  const [trackingJobId, setTrackingJobId] = useState('');
   const [call, setCall] = useState('');
   const [grid, setGrid] = useState('');
   const [target, setTarget] = useState('');
@@ -18,7 +20,7 @@ export function Ft4AutoPanel({ available, radio, onRunning }: Props) {
 
   async function start() {
     if (!available || current.current) return;
-    if (!call.trim() || !grid.trim() || !Number.isFinite(radio.frequencyHz) || radio.frequencyHz <= 0 ||
+    if (!call.trim() || !grid.trim() || (!trackingJobId && (!Number.isFinite(radio.frequencyHz) || radio.frequencyHz <= 0)) ||
         !Number.isInteger(Number(attempts)) || Number(attempts) < 1) {
       setEvent({ state: 'error', error: 'Enter callsign, grid, TX MHz and positive retry count.' });
       return;
@@ -32,7 +34,7 @@ export function Ft4AutoPanel({ available, radio, onRunning }: Props) {
       const response = await fetch('/api/v1/dsp/ft4/auto', {
         method: 'POST', credentials: 'include', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...radio, call, grid, target, attempts: Number(attempts) })
+        body: JSON.stringify({ ...radio, trackingJobId, call, grid, target, attempts: Number(attempts) })
       });
       if (!response.ok) throw new Error(await response.text() || 'FT4 HTTP ' + response.status);
       if (!response.body) throw new Error('Missing FT4 session stream.');
@@ -50,6 +52,7 @@ export function Ft4AutoPanel({ available, radio, onRunning }: Props) {
 
   return <form onSubmit={e => { e.preventDefault(); void start(); }}>
     <header>FT4 AUTO QSO</header>
+    <Q65TrackingSelector satellite jobId={trackingJobId} onChange={setTrackingJobId} disabled={running} />
     <label>MY CALL <input value={call} onChange={e => setCall(e.target.value.toUpperCase())} disabled={running} /></label>
     <label>MY GRID <input value={grid} onChange={e => setGrid(e.target.value.toUpperCase())} disabled={running} /></label>
     <label>DX CALL (blank = CQ) <input value={target} onChange={e => setTarget(e.target.value.toUpperCase())} disabled={running} /></label>
@@ -57,7 +60,7 @@ export function Ft4AutoPanel({ available, radio, onRunning }: Props) {
     <button type="submit" disabled={!available || running}>START AUTO QSO</button>
     <button type="button" disabled={!running} onClick={() => current.current?.abort()}>STOP AUTO QSO</button>
     <DetachedAutoStart available={available && !running} request={() => ({
-      mode: 'FT4', ...radio, call, grid, target, attempts: Number(attempts)
+      mode: 'FT4', ...radio, trackingJobId, call, grid, target, attempts: Number(attempts)
     })} />
     <p role="status">AUTO QSO · {event.state}{event.stage ? ' · ' + event.stage : ''}{event.peer ? ' · ' + event.peer : ''}</p>
     {event.slotIndex != null && <p>SLOT {new Date(event.slotIndex * 7500).toISOString().slice(11, 23)} UTC</p>}

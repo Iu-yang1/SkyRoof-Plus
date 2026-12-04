@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -62,6 +62,33 @@ namespace SkyRoof
         TransmitterCustomizations.Add(tx.uuid, cust);
       }
       return cust;
+    }
+
+    // Groups are explicit operator assignments, not inferred from names.
+    internal void LoadEchoCalibration(TransmitterCustomization target)
+    {
+      if (string.IsNullOrWhiteSpace(target.CalibrationGroupId)) return;
+      var latest = TransmitterCustomizations.Values
+        .Where(x => x.CalibrationGroupId == target.CalibrationGroupId)
+        .OrderByDescending(x => x.EchoCalibrationUtc).FirstOrDefault();
+      if (latest != null)
+      {
+        target.EchoCalibrationHz = latest.EchoCalibrationHz;
+        target.EchoCalibrationUtc = latest.EchoCalibrationUtc;
+      }
+    }
+
+    internal void SaveEchoCalibration(TransmitterCustomization target, long hz, DateTime utc)
+    {
+      target.EchoCalibrationHz = hz;
+      target.EchoCalibrationUtc = utc;
+      if (string.IsNullOrWhiteSpace(target.CalibrationGroupId)) return;
+      foreach (var item in TransmitterCustomizations.Values)
+        if (item.CalibrationGroupId == target.CalibrationGroupId)
+        {
+          item.EchoCalibrationHz = hz;
+          item.EchoCalibrationUtc = utc;
+        }
     }
 
     internal void RemoveTransmitterCustomization(
@@ -220,6 +247,9 @@ namespace SkyRoof
     // correction still flows through while preserving the operator's local calibration.
     public long DownlinkBaseOffset;
     public long UplinkBaseOffset;
+    public long EchoCalibrationHz;
+    public DateTime EchoCalibrationUtc;
+    public string? CalibrationGroupId;
 
     // CTCSS encode on the uplink. the tone value and the on/off state are stored separately so that
     // turning the encoder off does not lose the tone selected for this transmitter

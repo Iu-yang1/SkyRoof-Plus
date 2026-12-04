@@ -12,6 +12,9 @@ public sealed record RemoteTrackingTune
     public double? UplinkManualHz { get; init; }
     public long? DownlinkBaseOffsetHz { get; init; }
     public long? UplinkBaseOffsetHz { get; init; }
+    public long? EchoCalibrationHz { get; init; }
+    public string? CalibrationKey { get; init; }
+    public bool? TxAfcEnabled { get; init; }
 
     internal TrackingJobTune ToIpc()
     {
@@ -23,6 +26,9 @@ public sealed record RemoteTrackingTune
         if (UplinkManualHz is { } tx) input.UplinkManualHz = tx;
         if (DownlinkBaseOffsetHz is { } rxBase) input.DownlinkBaseOffsetHz = rxBase;
         if (UplinkBaseOffsetHz is { } txBase) input.UplinkBaseOffsetHz = txBase;
+        if (EchoCalibrationHz is long echo) input.EchoCalibrationHz = echo;
+        if (CalibrationKey is string key) input.CalibrationKey = key;
+        if (TxAfcEnabled is bool enabled) input.TxAfcEnabled = enabled;
         return input;
     }
 }

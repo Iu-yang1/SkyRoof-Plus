@@ -8,8 +8,8 @@ namespace SkyRoof
   public enum AfcIfSource { WasapiCapture, PlaybackLoopback }
 
   /// <summary>
-  /// Frequency tracking is independent of the saved satellite/transponder
-  /// offsets and never changes the TX frequency model.
+  /// RX tracking remains transient; TX AFC controls event-driven updates to
+  /// the independently saved transponder echo calibration.
   /// </summary>
   public sealed class AfcSettings
   {
@@ -17,6 +17,18 @@ namespace SkyRoof
     [DisplayName("启用 AFC")]
     [DefaultValue(false)]
     public bool Enabled { get; set; } = false;
+
+    [Browsable(false)]
+    public bool TxAfcEnabled { get; set; }
+
+    [DisplayName("WSJT-X 回波 UDP 端口 (0=关闭)")]
+    [Description("接收 WSJT-X 自身回波相关的 Status 和 Decode 数据报。在 WSJT-X 的 Reporting 设置中将 UDP 服务器设为 127.0.0.1，并使用此端口。0 表示关闭监听。")]
+    [DefaultValue(0)]
+    public int WsjtxEchoPort { get; set; }
+
+    [DisplayName("WSJT-X 接收实例 ID (空=发射实例)")]
+    [Description("使用独立收发 WSJT-X 实例时填写接收实例的 ID，以关联同一发射时隙的回波。留空时使用发射实例自身的解码事件。")]
+    public string WsjtxEchoReceiverId { get; set; } = "";
 
     [DisplayName("AFC 音频输入 (12 kHz IF)")]
     [Description("选择承载电台 USB 12 kHz IF 的 Windows 录音设备。若其他程序需要该 USB 声卡的 AF 音频，请使用独立输入通道。")]

@@ -43,6 +43,9 @@ namespace SkyRoof
     public OutputSoundcard<float> Soundcard = new();
     public SenderMode Mode { get; private set; } = SenderMode.Off;
 
+    internal sealed record EncodedReference(string Message, int LogicalAudioHz, int ActualAudioHz);
+    internal EncodedReference? LastEncoded { get; private set; }
+    internal long ChangedDuringSlot { get; private set; } = -1;
     public event EventHandler? BeforeTransmit;
     public event EventHandler? AfterTransmit;
 
@@ -104,11 +107,17 @@ namespace SkyRoof
       int len = Math.Min(message.Length, MessageChars.Length - 1);
       Array.Clear(MessageChars);
       Encoding.ASCII.GetBytes(message, 0, len, MessageChars, 0);
-      float frequency = TxAudioFrequency - XitOffset;
+      int logicalHz = TxAudioFrequency;
+      int actualHz = logicalHz - XitOffset;
+      float frequency = actualHz;
       NativeFT4Coder.encode_ft4(MessageChars, ref frequency, NewWaveform);
 
       lock (lockObj)
       {
+        var encoded = new EncodedReference(message[..len], logicalHz, actualHz);
+        if (SenderPhase != SendingStage.Idle && LastEncoded != encoded)
+          ChangedDuringSlot = Slot.SlotNumber;
+        LastEncoded = encoded;
         if (SenderPhase != SendingStage.Idle)
           Soundcard.Buffer.ExecuteLocked(() =>
             {
@@ -299,7 +308,7 @@ namespace SkyRoof
             else if (now > startTime)
             {
               double missedSeconds = (now - startTime).TotalSeconds + PttOnSeconds;
-              StartInMiddle(missedSeconds);
+              StartInMiddle(missedSeconds, ref pttActive);
             }
             break;
 
@@ -328,7 +337,11 @@ namespace SkyRoof
             }
 
             // Odd/Even changed, stop sending
-            if (SampleIndex < WaveformSampleCount && startTime > now) RampDown();
+            if (SampleIndex < WaveformSampleCount && startTime > now)
+            {
+              ChangedDuringSlot = Slot.SlotNumber;
+              RampDown();
+            }
 
             break;
         }
@@ -339,6 +352,7 @@ namespace SkyRoof
       // aborted, stop audio and fire event
       if (SenderPhase == SendingStage.Sending)
       {
+        ChangedDuringSlot = Slot.SlotNumber;
         RampDown();
         SenderPhase = SendingStage.Idle;
         Thread.Sleep(PttOffMargin);
@@ -366,7 +380,7 @@ namespace SkyRoof
       }
     }
 
-    private void StartInMiddle(double missedSeconds)
+    private void StartInMiddle(double missedSeconds, ref bool pttActive)
     {
       {
         if (missedSeconds < NativeFT4Coder.ENCODE_SECONDS - PttOnSeconds - RampSeconds)
@@ -389,7 +403,8 @@ namespace SkyRoof
 
           // PTT switch
           SenderPhase = SendingStage.Sending;
-          BeforeTransmit?.Invoke(this, EventArgs.Empty);
+          ChangedDuringSlot = Slot.SlotNumber; // incomplete waveform, not an AFC reference
+          BeginTransmit(ref pttActive);
           Thread.Sleep(PttOnMargin);
         }
       }

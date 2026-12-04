@@ -16,7 +16,7 @@ namespace SkyRoof
     public void SetUplinkBaseFrequency(double frequency)
     {
       if (IsTerrestrial || Tx == null || TxCust == null || DatabaseUplinkBaseFrequency == 0) return;
-      UplinkBaseOffset = checked((long)Math.Round(frequency - DatabaseUplinkBaseFrequency));
+      UplinkBaseOffset = checked((long)Math.Round(frequency - DatabaseUplinkBaseFrequency - EchoCalibrationHz));
       ComputeFrequencies();
     }
 
@@ -31,6 +31,8 @@ namespace SkyRoof
     {
       if (TxCust == null) return;
       UplinkBaseOffset = 0;
+      TxCust.EchoCalibrationHz = 0;
+      TxCust.EchoCalibrationUtc = DateTime.UtcNow;
       ComputeFrequencies();
     }
 

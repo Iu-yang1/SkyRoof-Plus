@@ -60,7 +60,7 @@ public sealed partial class StationAutoQsoWorker : BackgroundService
                 throw new ArgumentException("Automatic QSO requires an owner and PCM level.");
             request.Call = request.Call.Trim().ToUpperInvariant();
             request.Target = request.Target.Trim().ToUpperInvariant();
-            if (request.Mode == "FT4" && request.FrequencyHz > 0 &&
+            if (request.Mode == "FT4" && (request.FrequencyHz > 0 || request.TrackingJobId.Length > 0) &&
                 float.IsFinite(request.AudioHz) && request.AudioHz is > 0 and < 24000)
                 return new Ft4QsoSequence(request.Call, request.Grid, request.Target, request.Attempts);
             if (request.Mode == "Q65" && request.Rx is not null &&
