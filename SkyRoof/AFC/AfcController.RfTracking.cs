@@ -121,7 +121,7 @@ namespace SkyRoof.AFC
       bool coarse = (rfHits >= 2 && rfEvidence >= 1.25 && uncertainty <= (obs.Mode == AfcSignalMode.FM ? 150 : 20)) ||
         (obs.Confidence >= .9 && uncertainty <= 5 &&
           (obs.Mode != AfcSignalMode.CW || rfHits >= 2 || uncertainty <= 2.5));
-      bool fine = coarse && rfHits >= 3 && (obs.SampleUtc-rfFirstUtc).TotalSeconds >= .25 &&
+      bool fine = coarse && rfHits >= (obs.Mode == AfcSignalMode.FT4 ? 2 : 3) && (obs.SampleUtc-rfFirstUtc).TotalSeconds >= .25 &&
         uncertainty <= (obs.Mode == AfcSignalMode.FM ? 30 : 5);
       var stage = fine ? AfcTrackingStage.FineTrack : coarse ? AfcTrackingStage.CoarseLock :
         reacquiring ? AfcTrackingStage.Reacquire : AfcTrackingStage.Acquire;
@@ -169,14 +169,14 @@ namespace SkyRoof.AFC
         if(state.Control!=AfcControlMode.Auto)return 0;
         if(transmitting||state.Stage!=AfcTrackingStage.FineTrack||
             rfKalman.Estimate is not { } last||utc<last.Utc||
-            (utc-last.Utc).TotalSeconds>.6||rfMaxCorrection<=0) return acceptedCorrection;
+            (utc-last.Utc).TotalSeconds>(state.Mode==AfcSignalMode.FT4?1.8:.6)||rfMaxCorrection<=0) return acceptedCorrection;
         // Keep the deadband-qualified absolute target as the baseline.
         // A rate estimate indistinguishable from zero is not evidence for
         // extra CAT writes. Lead only over the measured response time.
         if (Math.Abs(last.RateHzPerSecond) <= 2*Math.Sqrt(Math.Max(0,last.RateVariance)))
           return acceptedCorrection;
         var forecast=rfKalman.Predict(utc.AddSeconds(Math.Clamp(latencySeconds,0,1)));
-        if (forecast is not { } p || Math.Sqrt(p.FrequencyVariance)>5)
+        if (forecast is not { } p || Math.Sqrt(p.FrequencyVariance)>(state.Mode==AfcSignalMode.FT4?10:5))
           return acceptedCorrection;
         double lead=p.FrequencyHz-last.FrequencyHz;
         return Math.Abs(lead)>=Math.Max(1,rfDeadband)
