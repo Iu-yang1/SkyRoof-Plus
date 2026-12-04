@@ -27,6 +27,7 @@ namespace SkyRoof.CW
     private long? activeCalibrationTxHz;
     private string? lastCalibrationError;
     public const string CalibrationText = "TTTTTTTTTTTT";
+    internal static readonly TimeSpan CalibrationLimit = TimeSpan.FromMinutes(2);
     private CancellationTokenSource? watchdogStop;
     private Task? watchdogTask;
     private Task? interlockMonitorTask;
@@ -348,6 +349,8 @@ namespace SkyRoof.CW
     // A delayed AFC cancellation must never stop a subsequent CW Console QSO.
     public async Task StopCalibrationAsync(Guid id)
     {
+      lock (this)
+        if (activeCalibrationId == id) watchdogStop?.Cancel();
       await operationLock.WaitAsync();
       try
       {
@@ -442,10 +445,8 @@ namespace SkyRoof.CW
             cancellationToken);
         }
 
-        TimeSpan watchdog =
-          CwMessageTiming.ComputeWatchdog(
-            text,
-            status.KeySpeedRaw);
+        TimeSpan watchdog = calibrationId.HasValue ? CalibrationLimit :
+          CwMessageTiming.ComputeWatchdog(text, status.KeySpeedRaw);
 
         DateTime due =
           DateTime.UtcNow + watchdog;
@@ -472,10 +473,9 @@ namespace SkyRoof.CW
           lastError = null;
         }
 
-        watchdogTask =
-          RunWatchdogAsync(
-            watchdog,
-            watchdogCts.Token);
+        watchdogTask = calibrationId is Guid repeatId
+          ? RunCalibrationRepeatAsync(repeatId, status, due, watchdogCts.Token)
+          : RunWatchdogAsync(watchdog, watchdogCts.Token);
 
         interlockMonitorTask =
           RunInterlockMonitorAsync(
@@ -599,6 +599,68 @@ namespace SkyRoof.CW
 
       if (reportError)
         throw error;
+    }
+
+    // Command 17 only sends finite text. Reuse the connection and serialize
+    // STOP/idle readback/re-send under the same controller operation lock.
+    // Never enqueue a new burst after an operator STOP or a failed readback.
+    private async Task RunCalibrationRepeatAsync(Guid id, CwKeyerStatus status,
+      DateTime due, CancellationToken token)
+    {
+      try
+      {
+        while (true)
+        {
+          TimeSpan remaining = due - DateTime.UtcNow;
+          if (remaining <= TimeSpan.Zero) break;
+          TimeSpan delay = CwMessageTiming.EstimateDuration(CalibrationText, status.Wpm)
+            + TimeSpan.FromMilliseconds(250);
+          await Task.Delay(delay < remaining ? delay : remaining, token);
+          if (DateTime.UtcNow >= due) break;
+
+          await operationLock.WaitAsync(token);
+          try
+          {
+            token.ThrowIfCancellationRequested();
+            if (!IsCalibrationSending(id) || activeSession is not { } session ||
+                GetCalibrationTxHz(id) is not long hz) return;
+            await session.StopAsync(token);
+            // Semi break-in may hold TX after the final dash. Require hardware
+            // RX before the next SENDHZ; a concurrent PTT owner is rejected.
+            DateTime rxDeadline = DateTime.UtcNow.AddSeconds(5);
+            do
+            {
+              token.ThrowIfCancellationRequested();
+              status = await session.GetStatusAsync(token);
+              if (status.ReadyToSend) break;
+              if (status.Lease != "IDLE" || status.Mode is not ("CW" or "CW-R") ||
+                  status.BreakIn == 0 || DateTime.UtcNow >= rxDeadline)
+                throw new InvalidOperationException("CW calibration cannot restart: radio did not return to idle CW.");
+              await Task.Delay(100, token);
+            } while (true);
+            if (DateTime.UtcNow >= due) break;
+            if (status.ActualTxFrequencyHz != hz)
+              throw new InvalidOperationException("CW calibration TX frequency changed between bursts.");
+            token.ThrowIfCancellationRequested();
+            await session.SendGuardedAsync(hz, 0, CalibrationText, token);
+          }
+          finally { operationLock.Release(); }
+        }
+        await StopCalibrationAsync(id);
+      }
+      catch (OperationCanceledException) when (token.IsCancellationRequested)
+      {
+        Serilog.Log.Debug("CW calibration repeat cancelled");
+      }
+      catch (Exception ex)
+      {
+        string error = ex.Message;
+        try { await StopCalibrationAsync(id); }
+        catch (Exception stopError) { error += "; STOP: " + stopError.Message; }
+        lock (this)
+          if (lastCalibrationId == id) lastCalibrationError = error;
+        SetError(new InvalidOperationException(error, ex));
+      }
     }
 
     private async Task RunWatchdogAsync(

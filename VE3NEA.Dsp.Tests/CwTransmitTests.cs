@@ -180,6 +180,27 @@ namespace VE3NEA.Dsp.Tests
     }
 
     [Fact]
+    public async Task Calibration_RepeatsUntilScopedStop()
+    {
+      var factory = new FakeFactory
+      {
+        Status = new("IDLE", "CW", 1, false, 255, 435000012)
+      };
+      await using var controller = new CwTransmitController(EnabledSettings(), factory);
+      var id = Guid.NewGuid();
+      await controller.SendCalibrationAsync(id, 435000000);
+      using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+      while (factory.Session.SendGuardedCalls < 2)
+        await Task.Delay(30, timeout.Token);
+      controller.IsCalibrationSending(id).Should().BeTrue();
+      await controller.StopCalibrationAsync(id);
+      int sends = factory.Session.SendGuardedCalls;
+      await Task.Delay(2300);
+      factory.Session.SendGuardedCalls.Should().Be(sends);
+      controller.IsCalibrationSending(id).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Calibration_RejectsMissingTxReadback()
     {
       var factory = new FakeFactory();

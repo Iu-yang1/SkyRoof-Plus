@@ -90,7 +90,7 @@ namespace SkyRoof.AFC
               e.Bounds.Bottom - 2, e.Bounds.Right - 3, e.Bounds.Bottom - 2);
       };
 
-      var trackingPage = new TabPage("实时追踪")
+      var trackingPage = new TabPage("RX AFC")
         { BackColor = palette.Background, ForeColor = palette.Text };
       var advancedPage = new TabPage("高级设置")
         { BackColor = palette.Background, ForeColor = palette.Text };
@@ -362,8 +362,8 @@ namespace SkyRoof.AFC
     {
       if (renderedLanguage == SettingsLanguage.Current) return;
       renderedLanguage = SettingsLanguage.Current;
-      tabs.TabPages[0].Text = T("实时追踪", "Live tracking");
-      tabs.TabPages[1].Text = T("高级设置", "Advanced settings");
+      tabs.TabPages[0].Text = "RX AFC";
+      tabs.TabPages[2].Text = T("高级设置", "Advanced settings");
       RefreshEchoLanguage();
       levelCaption.Text = T("AFC 控制等级", "AFC control level");
       string[] zhNames = { "多普勒预测", "残余频偏", "AFC 修正" };

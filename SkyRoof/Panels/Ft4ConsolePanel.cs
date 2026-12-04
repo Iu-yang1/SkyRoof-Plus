@@ -1,3 +1,4 @@
+using SkyRoof.Orbit.Contracts;
 using System.Diagnostics;
 using FontAwesome;
 using Newtonsoft.Json.Linq;
@@ -169,7 +170,7 @@ namespace SkyRoof
           if (message.FromMe && !message.Decode.LowConfidence &&
               Sender.ChangedDuringSlot != message.SlotNumber)
             ctx.FrequencyControl.AcceptFt4Echo("native", message.SlotNumber,
-              message.Decode.Message, message.Decode.OffsetFrequencyHz);
+              EchoCalibrationMath.NativeFt4Message(message.RawText), message.Decode.OffsetFrequencyHz);
 
           // to sequencer
           RxMessageToSequencer(message);
@@ -499,7 +500,8 @@ namespace SkyRoof
 
       BeginInvoke(() =>
       {
-        ctx.FrequencyControl.SetXit(Sender.XitOffset);
+        ctx.FrequencyControl.SetXit(digital && sent != null
+          ? sent.LogicalAudioHz - sent.ActualAudioHz : Sender.XitOffset);
         ctx.FrequencyControl.SetPtt(true);
         if (digital && sent != null && Sender.ChangedDuringSlot != slot)
           ctx.FrequencyControl.CaptureFt4Echo("native", slot, sent.Message, sent.LogicalAudioHz, sent.ActualAudioHz);
@@ -522,6 +524,8 @@ namespace SkyRoof
       {
         ctx.FrequencyControl.ReleaseApplicationPtt();
         ctx.FrequencyControl.SetXit(0);
+        if (Sender.ChangedDuringSlot >= 0)
+          ctx.FrequencyControl.InvalidateFt4Echo("native", Sender.ChangedDuringSlot);
 
         if (Sender.Mode == SenderMode.Sending) // and not tuning
         {
@@ -685,8 +689,9 @@ namespace SkyRoof
     //--------------------------------------------------------------------------------------------------------------
     private void AdjustUplinkOffset(DecodedItem item)
     {
-      if (!ctx.FrequencyControl.AcceptFt4Echo("native", item.SlotNumber,
-            item.Decode.Message, item.Decode.OffsetFrequencyHz, manual: true))
+      if (item.Decode.LowConfidence || Sender.ChangedDuringSlot == item.SlotNumber ||
+          !ctx.FrequencyControl.AcceptFt4Echo("native", item.SlotNumber,
+            EchoCalibrationMath.NativeFt4Message(item.RawText), item.Decode.OffsetFrequencyHz, manual: true))
         Console.Beep();
     }
   }

@@ -616,7 +616,9 @@ namespace SkyRoof
     // FT4 XIT
     internal void SetXit(double xit)
     {
-      RadioLink.XitOffset = RadioLink.Tx?.invert == true ? -xit : xit;
+      // XIT moves the TX RF dial in the uplink sideband direction,
+      // not the transponder inversion direction (RX may also be LSB).
+      RadioLink.XitOffset = LsbModes.Contains(RadioLink.UplinkMode) ? -xit : xit;
       RadioLink.ComputeFrequencies();
       RadioLinkToRadio();
       FrequenciesToUi();

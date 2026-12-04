@@ -95,15 +95,24 @@ public partial class FrequencyWidget
     internal void CaptureFt4Echo(string source, long slot, string message, double audioHz, double? emittedAudioHz = null)
     {
         if (!TxEchoAvailable || !double.IsFinite(audioHz) || audioHz <= 0 || string.IsNullOrWhiteSpace(message)) return;
+        if (RadioLink.DownlinkMode is not (Slicer.Mode.USB or Slicer.Mode.USB_D or Slicer.Mode.LSB or Slicer.Mode.LSB_D) ||
+            RadioLink.UplinkMode is not (Slicer.Mode.USB or Slicer.Mode.USB_D or Slicer.Mode.LSB or Slicer.Mode.LSB_D))
+            return;
         int axis = LsbModes.Contains(RadioLink.DownlinkMode) ? -1 : 1;
         int txAxis = LsbModes.Contains(RadioLink.UplinkMode) ? -1 : 1;
-        int mapping = RadioLink.Tx?.invert == true ? -1 : 1;
-        double expected = axis * mapping * (txAxis * (emittedAudioHz ?? audioHz) + RadioLink.XitOffset);
+        double expected = EchoCalibrationMath.ExpectedFt4Audio(RadioLink.Tx?.invert == true,
+            axis, txAxis, emittedAudioHz ?? audioHz, emittedAudioHz.HasValue ? RadioLink.XitOffset : 0);
         if (expected <= 0 || CreateEchoReference(slot, message, expected, axis) is not { } reference) return;
         foreach (var expired in echoReferences.Keys.Where(x => x.Slot < slot - 8).ToArray())
             echoReferences.Remove(expired);
         var key = (source,slot);
         echoReferences[key] = reference;
+    }
+
+    internal void InvalidateFt4Echo(string source, long slot)
+    {
+        if (echoReferences.Remove((source, slot), out var invalid) && pendingEcho == invalid)
+            pendingEcho = null;
     }
 
     internal bool AcceptFt4Echo(string source, long slot, string message, double audioHz, bool manual = false)
@@ -112,6 +121,13 @@ public partial class FrequencyWidget
             Math.Abs(DateTime.UtcNow.Ticks / 75_000_000 - slot) > 3 ||
             !echoReferences.TryGetValue((source,slot), out var reference) ||
             reference.Message != NormalizeEchoMessage(message)) return false;
+        if (!double.IsFinite(audioHz) || audioHz <= 0) return false;
+        // Native capture is created before requesting PTT; an actual TX
+        // readback in that same slot distinguishes an emitted signal from
+        // a scheduled/failed transmission. WSJT-X supplies its own TX status.
+        if (source == "native" &&
+            ctx.CatControl.Tx?.LastPttOnHardwareReadbackUtc.Ticks / 75_000_000 != slot)
+            return false;
         return QueueEchoCorrection(reference, audioHz - reference.ExpectedHz);
     }
 

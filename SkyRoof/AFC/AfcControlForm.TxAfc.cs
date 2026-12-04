@@ -81,7 +81,7 @@ public sealed partial class AfcControlForm
         echoLayout.ColumnCount = 1;
         echoLayout.RowCount = 5;
         echoLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (int height in new[] { 44, 0, 76, 158, 58 })
+        foreach (int height in new[] { 44, 0, 88, 158, 58 })
             echoLayout.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
 
         var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
@@ -102,10 +102,17 @@ public sealed partial class AfcControlForm
         {
             metricsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
             var tile = EchoPanel(1, 2);
-            tile.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
-            tile.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            tile.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            tile.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
+            tile.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
             StyleEchoLabel(echoCaptions[i]);
-            StyleEchoLabel(echoValues[i], true);
+            echoCaptions[i].Margin = Padding.Empty;
+            echoCaptions[i].TextAlign = ContentAlignment.MiddleLeft;
+            StyleEchoLabel(echoValues[i]);
+            echoValues[i].AutoSize = false;
+            echoValues[i].Margin = Padding.Empty;
+            echoValues[i].Font = new Font("Segoe UI Semibold", 16, FontStyle.Regular);
+            echoValues[i].TextAlign = ContentAlignment.MiddleLeft;
             echoValues[i].ForeColor = palette.Accent;
             tile.Controls.Add(echoCaptions[i], 0, 0);
             tile.Controls.Add(echoValues[i], 0, 1);
@@ -171,7 +178,7 @@ public sealed partial class AfcControlForm
         status.Controls.Add(echoStatus, 0, 0);
         echoLayout.Controls.Add(status, 0, 4);
         echoPage.Controls.Add(echoLayout);
-        tabs.TabPages.Add(echoPage);
+        tabs.TabPages.Insert(1, echoPage);
         echoStart.Click += (_, _) =>
         {
             if (active) Stop();
@@ -197,7 +204,7 @@ public sealed partial class AfcControlForm
         echoCaptions[1].Text = T("已保存 TX AFC", "Saved TX AFC");
         echoCaptions[2].Text = T("CW 回波残差", "CW echo residual");
         echoCwTitle.Text = T("CW 单次校准", "One-shot CW");
-        echoCwHint.Text = T("ICOM CI-V · 单次测试", "ICOM CI-V · one shot");
+        echoCwHint.Text = T("ICOM CI-V · 手动停止", "ICOM CI-V · manual stop");
         sendSignal.Text = T("发送测试", "Send test");
         stopSignal.Text = T("停止发送", "Stop TX");
         echoManualTitle.Text = T("手动校准 (Hz) / 共享组", "Manual (Hz) / group");
@@ -402,14 +409,16 @@ public sealed partial class AfcControlForm
         displayedTarget = target?.uuid;
         displayedAutoEcho = owner.TxEchoEnabled;
 
-        if (cwReference is { } armed && !owner.IsEchoReferenceCurrent(armed))
+        if (cwReference is { } armed && (!owner.IsEchoReferenceCurrent(armed) ||
+            (CwSignalBusy && (!input.IsRunning || !available))))
         {
             CancelCwEcho();
             echoStatus.Text = T("校准参考已改变，请重新测量。", "Calibration reference changed; arm again.");
         }
         if (cwKeyId is Guid keyId && cwKeyController?.GetCalibrationError(keyId) is { } keyError)
             cwKeyError = keyError;
-        if (CwEchoArmed && DateTime.UtcNow - cwArmedUtc > TimeSpan.FromMinutes(2))
+        if (CwEchoArmed && !CwSignalBusy && cwKeyId == null &&
+            DateTime.UtcNow - cwArmedUtc > TimeSpan.FromMinutes(2))
         {
             CancelCwEcho();
             echoStatus.Text = T("测量已超时，可重新开始。", "Measurement timed out; arm again.");
@@ -425,7 +434,7 @@ public sealed partial class AfcControlForm
                 echoStatus.Text = transmitting
                     ? T("正在发射：点选自己的 CW 回波，等待有效测量。", "Transmitting: select your own CW echo and wait for a valid measurement.")
                     : cwKeyPending ? T("正在请求 CI-V 键控。", "Requesting CI-V keying.")
-                    : CwSignalBusy ? T("测试消息已提交，等待实际发射及回波。", "Test message submitted; awaiting RF and echo.")
+                    : CwSignalBusy ? T("循环 CW 测试中：点选回波，测量完成后停止发送。", "CW test repeating: select echo, then stop TX.")
                     : cwKeyId != null ? T("测试已结束；无有效回波时请取消并重新测量。", "Test ended; cancel and re-arm if no valid echo.")
                     : T("确认频率空闲后发送测试，也可使用物理电键。", "Confirm a clear frequency, then send test or use a physical key.");
         }

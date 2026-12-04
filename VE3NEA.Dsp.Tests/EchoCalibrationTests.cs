@@ -64,6 +64,24 @@ public sealed class EchoCalibrationTests
         Assert.Equal(-45, next);
     }
 
+    [Theory]
+    [InlineData(true, 1, -1)]
+    [InlineData(true, -1, 1)]
+    [InlineData(false, 1, 1)]
+    [InlineData(false, -1, -1)]
+    public void Ft4XitRespectsBothSidebands(bool invert, int rxAxis, int txAxis)
+    {
+        Assert.Equal(2500d, EchoCalibrationMath.ExpectedFt4Audio(invert, rxAxis, txAxis, 1500, txAxis * 1000));
+        Assert.Equal(1500d, EchoCalibrationMath.ExpectedFt4Audio(invert, rxAxis, txAxis, 1500, 0));
+    }
+
+    [Fact]
+    public void NativeFt4MessageExcludesDecoderAnnotations()
+    {
+        string raw = new string(' ', 24) + "CQ BG5JSU OL79".PadRight(35) + " a7";
+        Assert.Equal("CQ BG5JSU OL79", EchoCalibrationMath.NativeFt4Message(raw));
+    }
+
     [Fact]
     public void ExplicitGroupsShareAndClearWithoutAffectingOtherTransmitters()
     {

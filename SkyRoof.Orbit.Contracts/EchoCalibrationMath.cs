@@ -26,6 +26,15 @@ public static class EchoCalibrationMath
         return residualHz - rfErrorHz * propagationResponse;
     }
 
+    public static double ExpectedFt4Audio(bool inverting, int rxAxis, int txAxis,
+        double emittedAudioHz, double rfXitHz) =>
+        rxAxis * (inverting ? -1 : 1) * (txAxis * emittedAudioHz + rfXitHz);
+
+    // Native decoder output contains a 35-column message field, followed
+    // by decoder quality/AP annotations. They are not transmitted text.
+    public static string NativeFt4Message(string raw) =>
+        raw.Length <= 24 ? "" : raw.Substring(24, Math.Min(35, raw.Length - 24)).Trim();
+
     public static bool TryUpdate(long previousHz, double residualHz, double response,
         out long nextHz)
     {

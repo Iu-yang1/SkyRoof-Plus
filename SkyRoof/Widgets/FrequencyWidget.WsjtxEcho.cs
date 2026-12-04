@@ -73,10 +73,15 @@ public partial class FrequencyWidget
                 Math.Abs(dial - RadioLink.CorrectedUplinkFrequency) > 12000) return;
             if (known && previous.Keyed)
             {
-                if (previous.Slot != slot || previous.Message != status.Message || previous.Audio != status.TxAudioHz)
-                    echoReferences.Remove(("wsjtx:" + status.Id, previous.Slot));
+                // A periodic transmitting heartbeat arriving after the slot
+                // boundary is not evidence that the previous burst changed.
+                if (previous.Message != status.Message || previous.Audio != status.TxAudioHz)
+                    InvalidateFt4Echo("wsjtx:" + status.Id, previous.Slot);
                 return;
             }
+            // Ignore a late first TX status that cannot describe an FT4 burst
+            // in this slot; never synthesize a reference for the next slot.
+            if (utc.Ticks % 75_000_000 >= 60_000_000) return;
             wsjtxTx[status.Id] = (slot, status.Message, status.TxAudioHz, true);
             CaptureFt4Echo("wsjtx:" + status.Id, slot, status.Message, status.TxAudioHz);
         }

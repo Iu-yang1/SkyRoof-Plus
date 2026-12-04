@@ -308,7 +308,7 @@ namespace SkyRoof
             else if (now > startTime)
             {
               double missedSeconds = (now - startTime).TotalSeconds + PttOnSeconds;
-              StartInMiddle(missedSeconds);
+              StartInMiddle(missedSeconds, ref pttActive);
             }
             break;
 
@@ -337,7 +337,11 @@ namespace SkyRoof
             }
 
             // Odd/Even changed, stop sending
-            if (SampleIndex < WaveformSampleCount && startTime > now) RampDown();
+            if (SampleIndex < WaveformSampleCount && startTime > now)
+            {
+              ChangedDuringSlot = Slot.SlotNumber;
+              RampDown();
+            }
 
             break;
         }
@@ -348,6 +352,7 @@ namespace SkyRoof
       // aborted, stop audio and fire event
       if (SenderPhase == SendingStage.Sending)
       {
+        ChangedDuringSlot = Slot.SlotNumber;
         RampDown();
         SenderPhase = SendingStage.Idle;
         Thread.Sleep(PttOffMargin);
@@ -375,7 +380,7 @@ namespace SkyRoof
       }
     }
 
-    private void StartInMiddle(double missedSeconds)
+    private void StartInMiddle(double missedSeconds, ref bool pttActive)
     {
       {
         if (missedSeconds < NativeFT4Coder.ENCODE_SECONDS - PttOnSeconds - RampSeconds)
@@ -398,7 +403,8 @@ namespace SkyRoof
 
           // PTT switch
           SenderPhase = SendingStage.Sending;
-          BeforeTransmit?.Invoke(this, EventArgs.Empty);
+          ChangedDuringSlot = Slot.SlotNumber; // incomplete waveform, not an AFC reference
+          BeginTransmit(ref pttActive);
           Thread.Sleep(PttOnMargin);
         }
       }
