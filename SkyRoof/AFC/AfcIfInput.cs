@@ -107,12 +107,14 @@ namespace SkyRoof.AFC
     private double targetOffset;
     private double trackingHint = double.NaN,receiverCoordinate=double.NaN;
     private long trackingHintGeneration = -1;
+    private int trackingAxis;
 
-    public void SetTrackingHint(double hz,double coordinateHz=double.NaN,DateTime coordinateUtc=default)
+    public void SetTrackingHint(double hz,double coordinateHz=double.NaN,DateTime coordinateUtc=default,int spectrumAxis=0)
     {
       lock (sync)
       {
         trackingHint = hz; receiverCoordinate=coordinateHz; trackingHintGeneration = generation;
+        trackingAxis=spectrumAxis;
         if(mode==AfcSignalMode.FT4&&coordinateUtc!=default)
           ft4Identity.RecordReceiverCoordinate(generation,coordinateUtc,coordinateHz);
       }

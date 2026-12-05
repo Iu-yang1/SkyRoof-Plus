@@ -7,7 +7,7 @@ internal static class ModeMatrix
     private const int Rate=48000;
     private static readonly DateTime Epoch=new(2026,12,4,0,0,0,DateTimeKind.Utc);
     private const int Trials=12;
-    private sealed record Case(string Mode,int Strength,int Deviation,int InterferenceDb,int Drift,int CatLatencyMs,bool CleanLeadIn=false,int InitialOffsetSpanHz=60,double FrameStartSeconds=.5,bool TargetPresent=true);
+    private sealed record Case(string Mode,int Strength,int Deviation,int InterferenceDb,int Drift,int CatLatencyMs,bool CleanLeadIn=false,int InitialOffsetSpanHz=60,double FrameStartSeconds=.5,bool TargetPresent=true,bool KnownSpectrumAxis=false);
     private sealed record Result(double? FirstMs,double? LockMs,double? AppliedMs,double? ReacquiredMs,
         bool WrongLock,int Writes,double SumSquared,int ErrorCount,double DspMs,int Measurements,
         int WrongLockedWindows,int AppliedWithinToleranceWindows,int AppliedErrorWindows,double AppliedSquaredError,
@@ -43,7 +43,8 @@ internal static class ModeMatrix
             Seed=20261204,TrialsPerGroup=Trials,
             Definitions="FM SNR in 6 kHz, FT4 SNR in 2.5 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, FT4 5 Hz, CW 10 Hz. Correct lock and applied time conditional on success. WrongLock is any locked command outside tolerance; RMSE includes all locked commands. FT4 uses Gaussian-shaped protocol-like simulated symbols, not native messages or CRC. Applied metrics use actual CAT readback over every evaluated window, including acquisition, hold and loss; locked window duty is reported separately. NoAfc metrics are the unchanged nominal tune counterfactual. FmOffsetStress uses independent reporting with initial residual uniformly +/-500Hz, original Groups unchanged. Diagnostic traces retain observations and command transitions for selected deterministic FT4 trials. StableCatObservations additionally excludes CW/FT4 observations above the existing CAT uncertainty gate (FM has no such gate); this is not a controller acceptance count. ArrivalRmseHz and WrongArrivalWrites evaluate newly requested Locked-state commands at scheduled application epoch, separately from original now-epoch WrongLock and actual CAT RMSE.",
             Groups=groups,FmOffsetStress=fmStress,Ft4DiagnosticTraces=TraceFt4(),
-            Ft4TimingLatencyStress=Ft4TimingLatencyStress(),AbsentTarget=AbsentTargetStress()
+            Ft4TimingLatencyStress=Ft4TimingLatencyStress(),AbsentTarget=AbsentTargetStress(),
+            Ft4KnownAxis=Ft4KnownAxisStress()
         },new JsonSerializerOptions{WriteIndented=true});
     }
 
@@ -67,7 +68,8 @@ internal static class ModeMatrix
             new Case("FM",15,2500,-100,0,250,TargetPresent:false),
             new Case("FM",15,2500,10,0,250,TargetPresent:false),
             new Case("FT4",0,0,-100,0,250,TargetPresent:false),
-            new Case("FT4",0,0,6,0,250,TargetPresent:false)};
+            new Case("FT4",0,0,6,0,250,TargetPresent:false),
+            new Case("FT4",0,0,6,0,250,TargetPresent:false,KnownSpectrumAxis:true)};
         return scenarios.Select(c=>
         {
             var rows=Enumerable.Range(0,Trials).Select(i=>RunTrial(c,20261204+i)).ToArray();
@@ -76,6 +78,16 @@ internal static class ModeMatrix
                 FalseLockedWindows=rows.Sum(x=>x.ErrorCount),FalseCatWrites=rows.Sum(x=>x.Writes),
                 Measurements=rows.Sum(x=>x.Measurements) };
         }).ToArray();
+    }
+
+    private static object[] Ft4KnownAxisStress()
+    {
+        var groups=new List<object>();
+        foreach(int strength in new[]{-20,-15,-10,-5,0,10})
+        foreach(int drift in new[]{0,10,20})
+        foreach(int interference in new[]{-100,6})
+            groups.Add(Evaluate(new("FT4",strength,0,interference,drift,250,KnownSpectrumAxis:true)));
+        return groups.ToArray();
     }
 
     private static object Evaluate(Case c)
@@ -133,6 +145,7 @@ internal static class ModeMatrix
         var pcm=new float[block*blocks];
         var source=new Waveform(c,sign,center,offset,rng);
         var dsp=new AfcSignalProcessing();
+        if(c.KnownSpectrumAxis)dsp.SetFt4SpectrumAxis(sign);
         var ctrl=new AfcController();
         ctrl.Configure(mode,AfcControlMode.Auto);
         ctrl.CenterOn(center);

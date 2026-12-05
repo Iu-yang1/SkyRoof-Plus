@@ -240,3 +240,10 @@ FT4 3852 个 Locked 窗口中 2710 超 5Hz，不能以捕获覆盖率增加作�
 
 
 - 187f6f01 的 aislop 最终返回两项未基线化诊断（EstimateFt4Payload 7参数、EstimateFt4Sync 90行）。集中批次之后追加纯职责拆分：Ft4NarrowWindow、FindFt4Acquisition、ApplyFt4Group，不改频偏计算或门限；最终组合HEAD重新执行完整CI，不关闭门禁。
+
+### e7af41a 统一验收及集中修正
+
+- 12/12 CI通过，[Windows](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47470586902) 2080/2080；完整集成包、aislop均通过。性能仍不达标。[生产矩阵](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47470586819) FM 156/288曾正确、0超差，±500Hz压力9/16组改善、7/16无收益；FT4 217/432曾正确、201超差、实际CAT RMSE39.13Hz，CAT门限内1865观测592超差；仅邻道6/12错误锁定、21次写频。CW常规1296次11超差，15dB-Hz/25WPM三延迟17/16/17；原187f6f01仅3超差、相同弱信号覆盖率，故撤回稀疏积分及额外局部重拟合两项无净收益生产变更（恢复该基线两文件）。CW已建轨迹215/216曾正确、26超差；同时到达172/216、121超差，不能标记通过。
+- FT4 RF/IF已知极性接入同步搜索；Desktop使用手动设置或现有控制器映射，Station使用手动设置或状态映射。未知极性保留双轴搜索和原矩阵，另增加同种子432次已知轴矩阵及仅邻道压力，禁止用已知轴结果替换原未知轴数据。映射错误仍需用户覆盖/原极性校验，不能视作已实测。
+- [语料](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47470586901)：MatchedDense 28/13824合格、24正确、0写频、无RMSE收益；Voiced 128/7168合格116正确，Modulo 120/7168合格88正确、6次写频、略退化。Matched 0合格。追加VoicedDense/ModuloDense对照，所有新实验继续离线，不宣称已解决相对CFO可观测性。
+- 保留原全部验收指标、TX AFC V3和真实IF数据缺口，不合并、不发布；本批次完成后触发统一CI。

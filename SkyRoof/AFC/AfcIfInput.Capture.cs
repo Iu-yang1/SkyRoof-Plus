@@ -21,6 +21,7 @@ namespace SkyRoof.AFC
         bool refPresent = false, preserveLegacy = false;
         double expected = 0, predictedIf = double.NaN, coordinate=double.NaN;
         AfcSignalProcessing analyzer;
+        int spectrumAxis=0;
         lock (sync)
         {
           if (disposed) return;
@@ -74,13 +75,13 @@ namespace SkyRoof.AFC
             preserveLegacy = legacyTone;
             expected = targetOffset;
             if (!preserveLegacy && trackingHintGeneration == generation)
-            { predictedIf = trackingHint; coordinate=receiverCoordinate; }
+            { predictedIf = trackingHint; coordinate=receiverCoordinate; spectrumAxis=trackingAxis; }
           }
           analyzer = processor;
         }
         if(displayPcm!=null) DispatchDisplay(displayPcm,packetUtc,gen);
         if(pcm!=null) DispatchMeasurement(pcm,packetUtc,new AnalysisRequest(analyzer,selected,gen,
-          expected,refPresent,preset,preserveLegacy,endSample,predictedIf,coordinate));
+          expected,refPresent,preset,preserveLegacy,endSample,predictedIf,coordinate,spectrumAxis));
       }
       catch (Exception ex)
       {
@@ -92,7 +93,7 @@ namespace SkyRoof.AFC
 
     private readonly record struct AnalysisRequest(AfcSignalProcessing Analyzer,AfcSignalMode Mode,
       long Generation,double ExpectedHz,bool Pilot,AfcAcquisitionPreset Preset,bool Legacy,
-      long EndSample,double PredictionHz,double ReceiverCoordinateHz);
+      long EndSample,double PredictionHz,double ReceiverCoordinateHz,int SpectrumAxis);
 
     private void DispatchDisplay(float[] displayPcm,DateTime packetUtc,long gen)
     {
@@ -128,6 +129,7 @@ namespace SkyRoof.AFC
             // Different modes do NOT share a fictitious 2-second lag.
             double centerLagSeconds = data.Length / 48000.0 / 2.0;
             DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
+            if(request.Mode==AfcSignalMode.FT4)request.Analyzer.SetFt4SpectrumAxis(request.SpectrumAxis);
             if(request.Mode==AfcSignalMode.FT4 && ft4Identity.Latest(version,packetUtc) is { } identity)
               request.Analyzer.ConfirmFt4Identity(identity.Generation,identity.TrackId,identity.Axis,identity.SlotUtc);
             AfcObservation obs = request.Analyzer.Analyze(data, request.Mode, analysisUtc,

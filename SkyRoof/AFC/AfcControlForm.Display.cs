@@ -61,11 +61,13 @@ namespace SkyRoof.AFC
         DateTime now = DateTime.UtcNow;
         double cat=owner.GetAfcReadbackAt(now),model=owner.RadioLink.CorrectedDownlinkFrequency;
         int sign=owner.AfcController.Snapshot.MappingSign;
+        int configured=ctx.Settings.Afc.RfIfSign;
+        int spectrumAxis=configured is 1 or -1?configured:sign;
         DateTime readUtc=default;
         if(owner.TryGetAfcLatestReadbackAge(out double age)&&age<=1.2)
           readUtc=now.AddSeconds(-Math.Max(0,age));
         input.SetTrackingHint(owner.AfcController.PredictIfAt(now,cat,model),
-          owner.AfcController.ReceiverIfCoordinate(cat,model,sign),readUtc);
+          owner.AfcController.ReceiverIfCoordinate(cat,model,sign),readUtc,spectrumAxis);
       }
       if (active && watchdog.State != lastLoggedLockState)
       {

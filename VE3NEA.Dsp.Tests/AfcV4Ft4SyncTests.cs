@@ -212,6 +212,25 @@ public sealed class AfcV4Ft4SyncTests
         Assert.InRange(third.IfOffsetHz,35,45);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void KnownSpectrumAxisRejectsReversedAdjacentCostasAlias(int axis)
+    {
+        var dsp=new AfcSignalProcessing();
+        dsp.SetFt4SpectrumAxis(axis);
+        var utc=new DateTime(2026,12,5,0,0,0,DateTimeKind.Utc).AddSeconds(.175);
+        var neighbor=CostasPcm(new[]{2,3,1,0},axis,240);
+        var absent=dsp.Analyze(neighbor,AfcSignalMode.FT4,utc,1,120,
+            acquisitionPreset:AfcAcquisitionPreset.Adaptive);
+        Assert.False(absent.HasAbsoluteReference);
+        var present=dsp.Analyze(CostasPcm(new[]{0,1,3,2},axis,132),AfcSignalMode.FT4,
+            utc.AddSeconds(7.5),1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive);
+        Assert.True(present.HasAbsoluteReference);
+        Assert.Equal(axis,present.Ft4Axis);
+        Assert.InRange(present.IfOffsetHz,127,137);
+    }
+
     private static float[] CostasPcm(int[] tones,int axis,double hz)
     {
         var pcm=new float[16800];

@@ -117,6 +117,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
         using var display = new AfcIfDisplayAnalyzer();
         double predictedIf = double.NaN, receiverCoordinate=double.NaN;
         var identity = new AfcFt4IdentityCapture();
+        int spectrumAxis=request.Control.Sign;
         while (!token.IsCancellationRequested)
         {
             if (stopped.IsCompleted)
@@ -139,6 +140,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             var profile = AfcTrackingProfile.For(mode, target.SsbPilot, preset);
             if (update.Target is null && buffer.Take(profile, DateTime.UtcNow) is { } frame)
             {
+                if(mode==AfcSignalMode.FT4)processor.SetFt4SpectrumAxis(spectrumAxis);
                 if(mode==AfcSignalMode.FT4 && identity.Latest(frame.Generation,DateTime.UtcNow) is { } prior)
                     processor.ConfirmFt4Identity(prior.Generation,prior.TrackId,prior.Axis,prior.SlotUtc);
                 var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset, endSample: frame.EndSample, predictedIfHz: predictedIf,receiverCoordinateHz:receiverCoordinate);
@@ -150,6 +152,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             if (mode == AfcSignalMode.FT4) buffer.ScheduleIdentity(identity);
             var confirmed = mode == AfcSignalMode.FT4 ? identity.Latest(buffer.Generation,DateTime.UtcNow) : null;
             var status = await runner.UpdateAfcAsync(update, token);
+            spectrumAxis=request.Control.Sign is 1 or -1?request.Control.Sign:status.Sign;
             predictedIf = status.HasPredictedIfHz ? status.PredictedIfHz : double.NaN;
             receiverCoordinate=status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN;
             if(mode==AfcSignalMode.FT4&&status.ReceiverIfCoordinateUtcMs>0)

@@ -31,7 +31,7 @@ internal static class SsbStreamTrial
             {
                 var scenario=new Scenario(snr,drift,axis,latency);
                 // Common random numbers permit a paired algorithm comparison.
-                foreach(string variant in new[]{"Classical","Voiced","Modulo","Matched","MatchedDense"})
+                foreach(string variant in new[]{"Classical","Voiced","Modulo","Matched","MatchedDense","VoicedDense","ModuloDense"})
                     cases.Add(new(clip,scenario,variant,Replay(iq,scenario,variant,clip.Speaker)));
             }
         }
@@ -40,7 +40,7 @@ internal static class SsbStreamTrial
         return JsonSerializer.Serialize(new
         {
             Corpus="Held-out LibriSpeech continuous speech, simulated SSB IF; not over-the-air recording",
-            Definition="Operator starts at correct tune; frequency error evaluated at actual CAT readback, not command. 10 Hz tolerance. Phase-continuous residual drift and CAT steps; 1 s mute from 1.5 to 2.5 s. NoAfc is fixed initial tuning. MatchedDense uses 125 ms analysis cadence, compared to 250 ms for the other variants; compare rates and each variant's own no-AFC baseline, not raw window counts.",
+            Definition="Operator starts at correct tune; frequency error evaluated at actual CAT readback, not command. 10 Hz tolerance. Phase-continuous residual drift and CAT steps; 1 s mute from 1.5 to 2.5 s. NoAfc is fixed initial tuning. Dense variants use 125 ms analysis cadence, compared to 250 ms for the original variants; compare rates and each variant's own no-AFC baseline, not raw window counts.",
             Speakers=clips.Select(x=>x.Speaker).Distinct().Count(),Clips=clips.Length,Trials=cases.Count,Groups=groups,
             Deployment="Offline evaluation; no new SSB estimator enabled"
         },new JsonSerializerOptions{WriteIndented=true});
@@ -57,7 +57,7 @@ internal static class SsbStreamTrial
 
     private static Result Replay(float[] iq,Scenario scenario,string variant,int seed)
     {
-        var dsp=new AfcSignalProcessing(ssbVoicedFallback:variant=="Voiced",ssbModuloConsensus:variant=="Modulo",ssbMatchedHarmonics:variant is "Matched" or "MatchedDense");
+        var dsp=new AfcSignalProcessing(ssbVoicedFallback:variant is "Voiced" or "VoicedDense",ssbModuloConsensus:variant is "Modulo" or "ModuloDense",ssbMatchedHarmonics:variant is "Matched" or "MatchedDense");
         var controller=new AfcController();
         controller.Configure(AfcSignalMode.SSB,AfcControlMode.Auto);
         controller.LockHere();
@@ -67,7 +67,7 @@ internal static class SsbStreamTrial
         var pcm=new float[iq.Length/2];
         double actual=0,requested=0,squared=0,baseline=0;
         int windows=0,qualified=0,correct=0,locked=0,within=0,noAfcWithin=0,writes=0,gapWrites=0;
-        int block=variant=="MatchedDense"?Block/2:Block;
+        int block=variant.EndsWith("Dense",StringComparison.Ordinal)?Block/2:Block;
         double cadence=1000.0*block/Rate;
         int delay=(int)Math.Ceiling(scenario.Latency/cadence);
         for(int b=0;b<pcm.Length/block;b++)

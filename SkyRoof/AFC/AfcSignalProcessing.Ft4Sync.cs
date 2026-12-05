@@ -19,6 +19,22 @@ namespace SkyRoof.AFC
     private long ft4TrackId;
     private bool ft4AxisConfirmed,ft4FrameConfirmed,ft4Provisional;
     private double ft4LastRank;
+    private int ft4SpectrumAxis;
+
+    // Use the same known RF/IF convention as the servo. Reversed Costas
+    // pairs otherwise alias a neighboring physical lane into ours.
+    // Zero retains the original dual-axis search for unconfigured sources.
+    public void SetFt4SpectrumAxis(int axis)
+    {
+      int next=axis is 1 or -1?axis:0;
+      if(next==ft4SpectrumAxis)return;
+      ft4SpectrumAxis=next;
+      if(next!=0&&ft4TrackedAxis!=0&&next!=ft4TrackedAxis)
+      {
+        lastFt4SyncUtc=default;ft4AxisConfirmed=ft4FrameConfirmed=ft4Provisional=false;
+        lastFt4PayloadEndUtc=default;ft4ReceiverHistory.Clear();
+      }
+    }
 
     private AfcObservation EstimateFt4Sync(Complex[] bb, DateTime utc,
       long generation, double selectedHz,bool hasPrediction,double receiverCoordinateHz=double.NaN)
@@ -152,6 +168,7 @@ namespace SkyRoof.AFC
       double noisePower=Ft4MatchedNoise(data,narrowRate,symbol/2);
       for(int axis=-1;axis<=1;axis+=2)
       {
+        if(ft4SpectrumAxis!=0&&axis!=ft4SpectrumAxis)continue;
         if(ft4AxisConfirmed && axis!=ft4TrackedAxis)continue;
         for(int step=-72;step<=72;step++)
         {
