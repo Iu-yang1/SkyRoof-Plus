@@ -43,7 +43,7 @@ namespace SkyRoof.AFC
       Fourier(spectrum);
       double bin = rate / n;
       double bandwidth=SelectFmHalfBandwidth(spectrum,bin,center);
-      var primary=EstimateFmBand(bb,utc,generation,center,bandwidth,spectrum,bin,out bool usableBand);
+      var primary=EstimateFmBand(bb,utc,generation,center,(bandwidth,spectrum,bin),out bool usableBand);
       if(!usableBand)return primary;
       if(!primary.HasAbsoluteReference && EstimateFmSymmetry(bb,utc,generation,center,bandwidth) is { } fallback)
         return fallback;
@@ -54,8 +54,8 @@ namespace SkyRoof.AFC
       double limit=Math.Min(6500,8100-Math.Abs(center));
       double narrow=Math.Max(1200,bandwidth-700),wide=Math.Min(limit,bandwidth+700);
       if(wide-narrow<600)return primary;
-      var a=EstimateFmBand(bb,utc,generation,center,narrow,spectrum,bin,out _);
-      var b=EstimateFmBand(bb,utc,generation,center,wide,spectrum,bin,out _);
+      var a=EstimateFmBand(bb,utc,generation,center,(narrow,spectrum,bin),out _);
+      var b=EstimateFmBand(bb,utc,generation,center,(wide,spectrum,bin),out _);
       if(!a.HasAbsoluteReference||!b.HasAbsoluteReference||
          Math.Abs(a.IfOffsetHz-b.IfOffsetHz)>60||Math.Abs(a.IfOffsetHz-center)>1500||
          Math.Abs(b.IfOffsetHz-center)>1500)return primary;
@@ -65,8 +65,9 @@ namespace SkyRoof.AFC
     }
 
     private AfcObservation EstimateFmBand(Complex[] bb,DateTime utc,long generation,
-      double center,double bandwidth,Complex[] spectrum,double bin,out bool usableBand)
+      double center,(double Bandwidth,Complex[] Spectrum,double Bin) band,out bool usableBand)
     {
+      var (bandwidth,spectrum,bin)=band;
       double rate=sampleRate/2.0;
       // Robust raw spectrum noise estimate, before filtering.
       var noise=new System.Collections.Generic.List<double>();

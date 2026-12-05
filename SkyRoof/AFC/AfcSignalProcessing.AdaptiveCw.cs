@@ -11,9 +11,10 @@ namespace SkyRoof.AFC
     private readonly AfcToneTrackBank toneTracks = new();
 
     private AfcObservation EstimateAdaptiveCw(Complex[] bb, DateTime utc,
-      long generation, double expectedHz, bool hasRfPrediction,double receiverCoordinateHz,
-      AfcTrackingHintTimeline? trackingTimeline)
+      long generation, double expectedHz, bool hasRfPrediction,
+      (double ReceiverCoordinateHz,AfcTrackingHintTimeline? Timeline) tracking)
     {
+      var (receiverCoordinateHz,trackingTimeline)=tracking;
       double rate = sampleRate / 2.0;
       DateTime endUtc=utc.AddSeconds(bb.Length/(2*rate));
       double SearchAt(DateTime center)
@@ -68,14 +69,9 @@ namespace SkyRoof.AFC
         candidates.Insert(0,best);
       }
       if(cwEnvelopeAssociation)
-      {
-        for(int i=0;i<candidates.Count;i++)
-        {
-          var candidate=candidates[i];
-          if(candidate.HasAbsoluteReference)
-            candidates[i]=candidate with { Envelope=AfcCwEnvelope.Measure(bb,rate,endUtc,candidate.IfOffsetHz) };
-        }
-      }
+        candidates=candidates.Select(candidate=>candidate.HasAbsoluteReference
+          ?candidate with { Envelope=AfcCwEnvelope.Measure(bb,rate,endUtc,candidate.IfOffsetHz) }
+          :candidate).ToList();
       var associated = toneTracks.Update(endUtc, expectedHz, hasRfPrediction, candidates,receiverCoordinateHz,trackingTimeline);
       // Wide FFT candidates maintain track identity, but only a local
       // qualified CW measurement may drive the RF control estimator.

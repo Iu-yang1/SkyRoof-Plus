@@ -3,10 +3,7 @@ using System.Numerics;
 
 namespace SkyRoof.AFC
 {
-  // Time-aligned matched-tone power profile, derived from the same
-  // narrowband phasor/continuity evidence used by the CW Skimmer. No
-  // hard WPM or Morse character requirement, and no absolute amplitude
-  // comparison between radio gain settings.
+  // Time-aligned matched-tone envelope; invariant to constant receiver gain.
   public sealed record AfcCwEnvelope(DateTime FirstUtc,double HopSeconds,double[] LogPower)
   {
     public double SupportSeconds=>(LogPower.Length+1)*HopSeconds;

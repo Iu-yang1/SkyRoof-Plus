@@ -212,6 +212,10 @@ public sealed class SettingsChineseSupplementTests
         Property(afc, "AcquisitionPreset").DisplayName);
       Assert.Contains("HoldLast",
         Property(afc, "SignalLossPolicy").Description);
+      Assert.Equal("Analog IF-to-AF software AFC",
+        Property(afc, "SoftwareIfCorrectionEnabled").DisplayName);
+      Assert.Contains("actual CAT readback",
+        Property(afc, "SoftwareIfCorrectionEnabled").Description);
       Assert.Equal("Adaptive", Property(afc, "AcquisitionPreset")
         .Converter.ConvertToString(SkyRoof.AFC.AfcAcquisitionPreset.Adaptive));
       SettingsLanguage.Set(UiLanguage.SimplifiedChinese);

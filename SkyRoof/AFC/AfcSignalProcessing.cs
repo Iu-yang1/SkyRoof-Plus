@@ -4,6 +4,8 @@ using System.Linq;
 
 namespace SkyRoof.AFC
 {
+  public readonly record struct AfcDspExperimentOptions(bool CwEnvelopeAssociation,bool FmMultiscale);
+
   /// <summary>
   /// Offline-compatible, real 12-kHz IF PCM DSP. No Icom scope data is used as
   /// IQ; this is a true WASAPI/PCM path. Public Analyze is deterministic for
@@ -27,7 +29,7 @@ namespace SkyRoof.AFC
     private bool fmCandidateAcquired;
     public int SampleRate => sampleRate;
 
-    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false, bool ssbModuloConsensus = false, bool ssbMatchedHarmonics = false,bool cwEnvelopeAssociation=false,bool fmMultiscale=false)
+    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false, bool ssbModuloConsensus = false, bool ssbMatchedHarmonics = false,AfcDspExperimentOptions experiments=default)
     {
       if (sampleRate < 32000 || sampleRate > 192000 ||
           !double.IsFinite(ifReferenceHz) || ifReferenceHz <= 0 ||
@@ -38,8 +40,8 @@ namespace SkyRoof.AFC
       this.ssbVoicedFallback = ssbVoicedFallback || ssbModuloConsensus;
       this.ssbModuloConsensus = ssbModuloConsensus;
       this.ssbMatchedHarmonics=ssbMatchedHarmonics;
-      this.cwEnvelopeAssociation=cwEnvelopeAssociation;
-      this.fmMultiscale=fmMultiscale;
+      cwEnvelopeAssociation=experiments.CwEnvelopeAssociation;
+      fmMultiscale=experiments.FmMultiscale;
       taps = LowPass(81, 8800, sampleRate);
       streamingDdc = new AfcStreamingDdc(taps, sampleRate, ifReferenceHz);
     }
@@ -111,7 +113,7 @@ namespace SkyRoof.AFC
           EstimateSelectedFm(bb, utc, generation, double.IsFinite(predictedIfHz) ? predictedIfHz : expectedOffsetHz),
         AfcSignalMode.FM => EstimateFm(bb, utc, generation, acquisitionPreset),
         AfcSignalMode.CW when !legacyTone && acquisitionPreset == AfcAcquisitionPreset.Adaptive =>
-          EstimateAdaptiveCw(bb, utc, generation, search, double.IsFinite(predictedIfHz),receiverCoordinateHz,trackingTimeline),
+          EstimateAdaptiveCw(bb, utc, generation, search, double.IsFinite(predictedIfHz),(receiverCoordinateHz,trackingTimeline)),
         AfcSignalMode.CW => EstimateTone(bb, mode, utc, generation,
           search, acquisitionPreset),
         AfcSignalMode.SSB when ssbPilot =>

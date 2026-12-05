@@ -15,6 +15,7 @@ namespace SkyRoof
       ["AfcSettings.WsjtxEchoReceiverId"] = "WSJT-X RX instance ID (empty = TX instance)",
       ["AfcSettings.CaptureChannel"] = "IF capture channel",
       ["AfcSettings.SsbRelativeEnabled"] = "SSB relative drift tracking",
+      ["AfcSettings.SoftwareIfCorrectionEnabled"] = "Analog IF-to-AF software AFC",
       ["AfcSettings.AcquisitionPreset"] = "Acquisition strategy (speed / sensitivity)",
       ["AfcSettings.SignalLossPolicy"] = "AFC correction after signal loss",
       ["AfcSettings.FmReferenceCandidateHz"] = "FM candidate frequency (Hz)"
@@ -26,6 +27,7 @@ namespace SkyRoof
       ["AfcSettings.WsjtxEchoReceiverId"] = "For separate TX and RX WSJT-X instances, enter the receiving instance ID to associate echoes with the transmitted slot. Leave empty to use decodes from the transmitting instance.",
       ["AfcSettings.Enabled"] = "Enable automatic frequency control for the receive path.",
       ["AfcSettings.SsbRelativeEnabled"] = "Use the currently tuned speech as a relative reference. Does not infer absolute carrier or unknown offsets across speech gaps.",
+      ["AfcSettings.SoftwareIfCorrectionEnabled"] = "Correct the remaining analog frequency error before AF output, using actual CAT readback. Applies only to the shared IF path; digital wideband output is unchanged.",
       ["AfcSettings.InputDeviceId"] = "Windows recording device carrying real 12-kHz IF from the radio. Select IF, not demodulated AF.",
       ["AfcSettings.CaptureChannel"] = "Select the physical channel carrying the radio's 12-kHz USB IF. Mixing inverted stereo channels can cancel the signal.",
       ["AfcSettings.AcquisitionPreset"] = "Adaptive starts a short spectral window after about 250 ms and refines using overlapping multi-resolution FFTs. Fast minimizes delay; Balanced prioritizes stability; Sensitive increases integration for weak signals.",

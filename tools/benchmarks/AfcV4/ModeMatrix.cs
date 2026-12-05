@@ -105,7 +105,7 @@ internal static class ModeMatrix
         int block=Rate*profile.CadenceMilliseconds/1000,blocks=(int)Math.Ceiling(4*Rate/(double)block);
         var pcm=new float[block*blocks];
         var source=new Waveform(c,sign,center,offset,rng);
-        var dsp=new AfcSignalProcessing(cwEnvelopeAssociation:reuse,fmMultiscale:reuse);
+        var dsp=new AfcSignalProcessing(experiments:new(reuse,reuse));
         var ctrl=new AfcController();
         ctrl.Configure(mode,AfcControlMode.Auto);
         ctrl.CenterOn(center);

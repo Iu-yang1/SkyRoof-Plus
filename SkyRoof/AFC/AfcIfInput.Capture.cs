@@ -33,28 +33,7 @@ namespace SkyRoof.AFC
         lock (sync)
         {
           if (disposed) return;
-          int accepted = samples.Length;
-          bool sourceGap = sourceDiscontinuity ||
-            !AfcPcmRing.FramesContinuous(sharedNextSample,firstSampleIndex);
-          bool discontinuity=false;
-          packetUtc=hardwareTimestamp?sourceUtc:NormalizePacketUtc(sourceUtc,sourceGap?default:lastUtc,
-            sourceGap?default:lastSourceUtc,accepted,out discontinuity);
-          if (sourceGap || discontinuity)
-          {
-            generation++;
-            buffer.Clear();
-            lastResultUtc = default;
-            latestObservation = null;
-            scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
-            lastAnalysisMs = 0;
-          }
-          lastUtc = packetUtc;
-          lastSourceUtc = sourceUtc.Kind == DateTimeKind.Unspecified
-            ? DateTime.SpecifyKind(sourceUtc, DateTimeKind.Utc) :
-            sourceUtc.ToUniversalTime();
-          sharedNextSample = firstSampleIndex>=0?firstSampleIndex+accepted:-1;
-          totalSamples += accepted;
-          buffer.Append(samples);
+          packetUtc=AppendPacket(samples,sourceUtc,sourceDiscontinuity,firstSampleIndex,hardwareTimestamp);
           long tick = Environment.TickCount64;
           gen = generation;
           if (displayEnabled && used >= AfcIfDisplayAnalyzer.FftSize &&
@@ -103,6 +82,35 @@ namespace SkyRoof.AFC
         Interlocked.Exchange(ref displayBusy, 0);
         Log.Warning(ex, "AFC IF capture failed");
       }
+    }
+
+    // Caller holds sync; a discontinuity starts a fresh analysis generation.
+    private DateTime AppendPacket(ReadOnlySpan<float> samples,DateTime sourceUtc,
+      bool sourceDiscontinuity,long firstSampleIndex,bool hardwareTimestamp)
+    {
+      int accepted = samples.Length;
+      bool sourceGap = sourceDiscontinuity ||
+        !AfcPcmRing.FramesContinuous(sharedNextSample,firstSampleIndex);
+      bool discontinuity=false;
+      DateTime packetUtc=hardwareTimestamp?sourceUtc:NormalizePacketUtc(sourceUtc,sourceGap?default:lastUtc,
+        sourceGap?default:lastSourceUtc,accepted,out discontinuity);
+      if (sourceGap || discontinuity)
+      {
+        generation++;
+        buffer.Clear();
+        lastResultUtc = default;
+        latestObservation = null;
+        scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
+        lastAnalysisMs = 0;
+      }
+      lastUtc = packetUtc;
+      lastSourceUtc = sourceUtc.Kind == DateTimeKind.Unspecified
+        ? DateTime.SpecifyKind(sourceUtc, DateTimeKind.Utc) :
+        sourceUtc.ToUniversalTime();
+      sharedNextSample = firstSampleIndex>=0?firstSampleIndex+accepted:-1;
+      totalSamples += accepted;
+      buffer.Append(samples);
+      return packetUtc;
     }
 
     private readonly record struct AnalysisRequest(AfcSignalProcessing Analyzer,AfcSignalMode Mode,

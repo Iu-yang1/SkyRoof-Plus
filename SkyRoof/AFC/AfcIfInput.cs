@@ -184,13 +184,14 @@ namespace SkyRoof.AFC
       }
       int channel=source==AfcIfSource.PlaybackLoopback||ifChannel==AudioChannelChoice.Mix?-1:
         ifChannel==AudioChannelChoice.Right?1:0;
+      string? endpoint=source==AfcIfSource.PlaybackLoopback?loopbackDevice:device;
       try
       {
-        hardwareCapture=AfcHardwareIfCapture.TryStart(
-          (source==AfcIfSource.PlaybackLoopback?loopbackDevice:device)!,
+        if(!string.IsNullOrWhiteSpace(endpoint))
+          hardwareCapture=AfcHardwareIfCapture.TryStart(endpoint,
           source==AfcIfSource.PlaybackLoopback,channel,
           frame=>AcceptSamples(frame.Samples,frame.EndUtc,frame.Discontinuity,frame.FirstSampleIndex,frame.HardwareTimestamp),
-          ex=>Log.Warning(ex,"Timestamped IF capture ended"));
+          ex=>Log.Warning(ex,"Timestamped IF capture interrupted"),retry:true);
       }
       catch(Exception ex) { Log.Warning(ex,"Timestamped IF unavailable; using existing capture"); }
       if(hardwareCapture==null)
