@@ -26,18 +26,7 @@ namespace SkyRoof.AFC
         for(int i=0;i<noise.Length;i++)noise[i]=Power(spec,i-400);
         // Median over both AF sidebands is robust to a single SSB lane.
         double floor=Math.Max(1e-18,Median(noise)/Math.Log(2));
-        var lines=new List<HarmonicLine>();
-        int lo=(int)Math.Ceiling(250/bin),hi=(int)Math.Floor(2800/bin);
-        for(int k=-hi;k<=hi;k++)
-        {
-          if(Math.Abs(k)<lo)continue;
-          double v=Power(spec,k),a=Power(spec,k-1),b=Power(spec,k+1);
-          if(v<10*floor||v<a||v<b)continue;
-          double y0=Math.Log(Math.Max(a,1e-18)),y1=Math.Log(v),y2=Math.Log(Math.Max(b,1e-18));
-          double d=y0-2*y1+y2;
-          double frac=d< -1e-9?Math.Clamp(.5*(y0-y2)/d,-.5,.5):0;
-          lines.Add(new((k+frac)*bin,Math.Min(4,Math.Log(v/floor))));
-        }
+        var lines=ExtractSpeechLines(spec,bin,floor);
         var positive=lines.Where(x=>x.Hz>0).OrderByDescending(x=>x.Weight).Take(18).ToArray();
         var negative=lines.Where(x=>x.Hz<0).OrderByDescending(x=>x.Weight).Take(18).ToArray();
         int side=positive.Sum(x=>x.Weight)>=negative.Sum(x=>x.Weight)?1:-1;
