@@ -179,8 +179,7 @@ internal sealed partial class StationIpcForm
                 }
                 var status = await client.UpdateAfcAsync(update, token);
                 input.SetTrackingHint(status.HasPredictedIfHz ? status.PredictedIfHz : double.NaN,
-                    status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN,
-                    status.ReceiverIfCoordinateUtcMs>0?DateTimeOffset.FromUnixTimeMilliseconds(status.ReceiverIfCoordinateUtcMs).UtcDateTime:default);
+                    status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN);
                 if (IsDisposed) return;
                 AfcIfDisplayFrame? frame;
                 lock (gate) { frame = display; display = null; }
