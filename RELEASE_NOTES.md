@@ -1,3 +1,18 @@
+# SkyRoof-Plus v.2.0.2
+
+## 2026-12-05 — Unified RX AFC V4 / TX AFC own-echo acquisition
+
+- RX AFC：统一 CW、FM、带导频 SSB 的短窗捕获、精确估计、GNN/Kalman 跟踪与同历元 CAT/IF 坐标。普通 SSB 仅提供可辨识的相对漂移，不能承诺绝对载波恢复。
+- 统一桌面、共享 IF、Station 和远程客户端的生产入口。正式预设 Adaptive（默认）、Fast、Sensitive；旧 Balanced/Burst 自动迁移 Adaptive，旧枚举/IPC 兼容保留。精确估计器及原确认门槛不变。
+- 模拟共享 IF→AF 可选快速 NCO，软件信道滤波前移频，按实际 CAT 读回移交剩余补偿。原始 IF、数字宽带和 TX 校准身份互不干扰。Station 尚无对应模拟 AF 软件内环输出。
+- TX AFC：CW 单音自身回波使用统一快速/精确检测，短窗仅作显示提示；保留人工确认、发射历元、实际 PTT/CAT 读回及结束发射后校准。FT4 和 WSJT-X 按已有自身消息、时隙和发射身份确认，不以普通频谱峰代替。
+- 自动测试覆盖 150–3000 ms 突发、0–1000 ms CAT 延迟、双极性、强邻道、无目标、真实语音；三个新预设逐场景比对精确 CAT 请求序列，保留原稳态与数字业务回归。上一基线 d5a8a5e 已证明原精确路径序列等价；最终 2.0.2 以该版本实际 CI 为准。
+- 发布独立 v.2.0.2，不替换 v.2.0.1 或历史资产。发布前执行完整 Windows、集成安装、aislop、浏览器、Device 模拟、包清单与 SHA-256 校验。未完成 IC-9700 RF 实机、真实 USB IF 内部时延、公网和机械实机验收；安装器签名状态以发布流水线为准。弱 CW、多目标、FM 宽偏捕获和无导频 SSB 仍有性能边界，不能以 CI 成功宣称所有条件达标。
+
+**English:** Unified RX AFC V4 adds short-burst provisional AF correction while retaining the confirmed frequency estimator and CAT trace. Three acquisition presets share one production core; legacy presets migrate without changing wire values. Manual CW own-echo TX calibration reuses the new carrier estimator, whereas FT4/WSJT-X retain independent own-message identity. Release remains subject to full integration and artifact verification; RF hardware acceptance is separate.
+
+---
+
 # SkyRoof-Plus v.2.0.1
 
 ## 2026-12-03 — Desktop Icom LAN spectrum update

@@ -16,10 +16,31 @@ namespace SkyRoof.AFC
     Burst
   }
 
+  // Legacy numeric/string values remain readable by persisted settings and
+  // old IPC clients. They are no longer selectable production strategies.
+  public static class AfcProductionPresets
+  {
+    public static AfcAcquisitionPreset Normalize(AfcAcquisitionPreset preset)=>preset switch
+    {
+      AfcAcquisitionPreset.Fast=>AfcAcquisitionPreset.Fast,
+      AfcAcquisitionPreset.Sensitive=>AfcAcquisitionPreset.Sensitive,
+      _=>AfcAcquisitionPreset.Adaptive
+    };
+    public static string[] Names()=>new[]{"Adaptive","Fast","Sensitive"};
+  }
+
   public readonly record struct AfcTrackingProfile(
     int MinimumSamples, int WindowSamples, int CadenceMilliseconds,
     double CoastSeconds, double MaximumRateHzPerSecond)
   {
+    public static AfcTrackingProfile ForProduction(AfcSignalMode mode,bool pilot,AfcAcquisitionPreset preset)
+    {
+      var profile=For(mode,pilot,AfcAcquisitionPreset.Burst);
+      return AfcProductionPresets.Normalize(preset)==AfcAcquisitionPreset.Fast
+        ?profile with { CadenceMilliseconds=25 }:profile;
+    }
+
+    // Reference profiles for deterministic regression and migration tests.
     public static AfcTrackingProfile For(AfcSignalMode mode, bool ssbPilot,
       AfcAcquisitionPreset preset = AfcAcquisitionPreset.Balanced, bool legacyTone = false)
     {

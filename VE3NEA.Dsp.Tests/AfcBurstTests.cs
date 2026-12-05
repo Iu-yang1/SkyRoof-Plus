@@ -90,15 +90,31 @@ public sealed class AfcBurstTests
     }
 
     [Theory]
-    [InlineData(AfcSignalMode.CW,false,1)]
-    [InlineData(AfcSignalMode.CW,false,-1)]
-    [InlineData(AfcSignalMode.FM,false,1)]
-    [InlineData(AfcSignalMode.FM,false,-1)]
-    [InlineData(AfcSignalMode.SSB,true,1)]
-    [InlineData(AfcSignalMode.SSB,true,-1)]
-    [InlineData(AfcSignalMode.SSB,false,1)]
-    [InlineData(AfcSignalMode.SSB,false,-1)]
-    public void ConfirmedObservationAndControllerRemainEquivalent(AfcSignalMode mode,bool pilot,int sign)
+    [InlineData(AfcSignalMode.CW,false,1,AfcAcquisitionPreset.Adaptive)]
+    [InlineData(AfcSignalMode.CW,false,-1,AfcAcquisitionPreset.Adaptive)]
+    [InlineData(AfcSignalMode.FM,false,1,AfcAcquisitionPreset.Adaptive)]
+    [InlineData(AfcSignalMode.FM,false,-1,AfcAcquisitionPreset.Adaptive)]
+    [InlineData(AfcSignalMode.SSB,true,1,AfcAcquisitionPreset.Adaptive)]
+    [InlineData(AfcSignalMode.SSB,true,-1,AfcAcquisitionPreset.Adaptive)]
+    [InlineData(AfcSignalMode.SSB,false,1,AfcAcquisitionPreset.Adaptive)]
+    [InlineData(AfcSignalMode.SSB,false,-1,AfcAcquisitionPreset.Adaptive)]
+    [InlineData(AfcSignalMode.CW,false,1,AfcAcquisitionPreset.Fast)]
+    [InlineData(AfcSignalMode.CW,false,-1,AfcAcquisitionPreset.Fast)]
+    [InlineData(AfcSignalMode.FM,false,1,AfcAcquisitionPreset.Fast)]
+    [InlineData(AfcSignalMode.FM,false,-1,AfcAcquisitionPreset.Fast)]
+    [InlineData(AfcSignalMode.SSB,true,1,AfcAcquisitionPreset.Fast)]
+    [InlineData(AfcSignalMode.SSB,true,-1,AfcAcquisitionPreset.Fast)]
+    [InlineData(AfcSignalMode.SSB,false,1,AfcAcquisitionPreset.Fast)]
+    [InlineData(AfcSignalMode.SSB,false,-1,AfcAcquisitionPreset.Fast)]
+    [InlineData(AfcSignalMode.CW,false,1,AfcAcquisitionPreset.Sensitive)]
+    [InlineData(AfcSignalMode.CW,false,-1,AfcAcquisitionPreset.Sensitive)]
+    [InlineData(AfcSignalMode.FM,false,1,AfcAcquisitionPreset.Sensitive)]
+    [InlineData(AfcSignalMode.FM,false,-1,AfcAcquisitionPreset.Sensitive)]
+    [InlineData(AfcSignalMode.SSB,true,1,AfcAcquisitionPreset.Sensitive)]
+    [InlineData(AfcSignalMode.SSB,true,-1,AfcAcquisitionPreset.Sensitive)]
+    [InlineData(AfcSignalMode.SSB,false,1,AfcAcquisitionPreset.Sensitive)]
+    [InlineData(AfcSignalMode.SSB,false,-1,AfcAcquisitionPreset.Sensitive)]
+    public void ConfirmedObservationAndControllerRemainEquivalent(AfcSignalMode mode,bool pilot,int sign,AfcAcquisitionPreset preset)
     {
         const int rate=48000,block=1200;
         var adaptive=new AfcSignalProcessing();
@@ -109,7 +125,7 @@ public sealed class AfcBurstTests
         combined.Configure(mode,AfcControlMode.Auto);
         baseline.CenterOn(0);combined.CenterOn(0);
         var profile=AfcTrackingProfile.For(mode,pilot,AfcAcquisitionPreset.Adaptive);
-        var fastProfile=AfcTrackingProfile.For(mode,pilot,AfcAcquisitionPreset.Burst);
+        var fastProfile=AfcTrackingProfile.ForProduction(mode,pilot,preset);
         var pcm=new float[rate*3];
         var hints=new AfcTrackingHintTimeline();
         var random=new Random(1500);
@@ -141,8 +157,7 @@ public sealed class AfcBurstTests
             lastFast=end;
             var center=Epoch.AddSeconds((end-count*.5)/rate);
             var frame=pcm.AsSpan(end-count,count);
-            var actual=burst.Analyze(frame,mode,center,1,0,pilot,AfcAcquisitionPreset.Burst,
-                endSample:end,predictedIfHz:0,receiverCoordinateHz:-sign*cat,trackingTimeline:hints);
+            var actual=burst.AnalyzeProduction(frame,new(mode,center,1,0,pilot,preset,end,0,-sign*cat,hints));
             var ctx=new AfcObservationContext(Nominal+cat,sign,2000,20,2,false,UseRfResidual:true,
                 ModelRfHz:Nominal,AllowSsbRelative:!pilot&&mode==AfcSignalMode.SSB);
             if(due)

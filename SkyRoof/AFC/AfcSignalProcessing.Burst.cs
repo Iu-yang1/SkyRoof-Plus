@@ -7,10 +7,12 @@ namespace SkyRoof.AFC
   public sealed partial class AfcSignalProcessing
   {
     private readonly record struct BurstRequest(AfcSignalMode Mode,DateTime Center,long Generation,
-      double Target,bool Pilot,long? EndSample,double Prediction,double Coordinate,AfcTrackingHintTimeline? Timeline);
+      double Target,bool Pilot,long? EndSample,double Prediction,double Coordinate,AfcTrackingHintTimeline? Timeline,
+      AfcAcquisitionPreset Strategy=AfcAcquisitionPreset.Adaptive);
     private long burstGeneration=long.MinValue;
     private AfcSignalMode burstMode;
     private bool burstPilot;
+    private AfcAcquisitionPreset burstStrategy;
     private DateTime lastSteadyBurstUtc,previousSpeechUtc;
     private VoicedFit? previousBurstSpeech;
     private double previousSpeechCoordinate;
@@ -18,9 +20,9 @@ namespace SkyRoof.AFC
     private AfcObservation AnalyzeBurst(ReadOnlySpan<float> pcm,BurstRequest request)
     {
       DateTime end=request.Center.AddSeconds(pcm.Length/(2.0*sampleRate));
-      if(burstGeneration!=request.Generation||burstMode!=request.Mode||burstPilot!=request.Pilot)
+      if(burstGeneration!=request.Generation||burstMode!=request.Mode||burstPilot!=request.Pilot||burstStrategy!=request.Strategy)
       {
-        burstGeneration=request.Generation;burstMode=request.Mode;burstPilot=request.Pilot;
+        burstGeneration=request.Generation;burstMode=request.Mode;burstPilot=request.Pilot;burstStrategy=request.Strategy;
         lastSteadyBurstUtc=previousSpeechUtc=default;
         previousBurstSpeech=null;
       }
@@ -61,9 +63,10 @@ namespace SkyRoof.AFC
     {
       double rate=sampleRate*.5;
       var best=BurstEmpty(req,end,Math.Min(bb.Length,1024));
-      foreach(int count in new[]{1024,2048,4096})
+      int[] windows=req.Strategy==AfcAcquisitionPreset.Sensitive?new[]{4096,2048,1024}:new[]{1024,2048,4096};
+      foreach(int count in windows)
       {
-        if(bb.Length<count)break;
+        if(bb.Length<count)continue;
         var center=end.AddSeconds(-count/(2*rate));
         var h=req.Timeline?.At(center);
         double lane=h is { } hint&&double.IsFinite(hint.PredictedIfHz)?hint.PredictedIfHz:target;
@@ -89,7 +92,8 @@ namespace SkyRoof.AFC
 
     private AfcObservation BurstFm(Complex[] bb,DateTime end,BurstRequest req,double target)
     {
-      int n=bb.Length>=2048?2048:bb.Length>=1024?1024:0;
+      int n=req.Strategy==AfcAcquisitionPreset.Sensitive&&bb.Length>=4096?4096:
+        bb.Length>=2048?2048:bb.Length>=1024?1024:0;
       var empty=BurstEmpty(req,end,n);
       if(n==0||Math.Abs(target)>6800)return empty;
       double rate=sampleRate*.5,bin=rate/n;

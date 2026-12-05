@@ -31,7 +31,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             (target.HasCenterHz && (!double.IsFinite(target.CenterHz) || Math.Abs(target.CenterHz) > 6000)) ||
             !Enum.TryParse<AfcAcquisitionPreset>(target.Preset, true, out var preset) || !Enum.IsDefined(preset))
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid IF target or acquisition preset."));
-        return preset;
+        return AfcProductionPresets.Normalize(preset);
     }
 
     internal async Task<AfcCaptureStatus> BeginAsync(AfcCaptureStart request, CancellationToken token)
@@ -141,13 +141,12 @@ public sealed class StationAfcCaptureWorker : BackgroundService
                 if (target.HasCenterHz) update.Target.CenterHz = target.CenterHz;
             }
             var preset = Validate(target);
-            var profile = AfcTrackingProfile.For(mode, target.SsbPilot, preset);
+            var profile = AfcTrackingProfile.ForProduction(mode, target.SsbPilot, preset);
             if (update.Target is null && buffer.Take(profile, DateTime.UtcNow) is { } frame)
             {
                 var hint=hints.At(frame.Utc.AddSeconds(frame.Pcm.Length/96000.0));
-                var obs=processor.Analyze(frame.Pcm,mode,frame.Utc,frame.Generation,target.TargetHz,target.SsbPilot,preset,
-                    endSample:frame.EndSample,predictedIfHz:hint.PredictedIfHz,receiverCoordinateHz:hint.ReceiverCoordinateHz,
-                    trackingTimeline:hints);
+                var obs=processor.AnalyzeProduction(frame.Pcm,new(mode,frame.Utc,frame.Generation,target.TargetHz,
+                    target.SsbPilot,preset,frame.EndSample,hint.PredictedIfHz,hint.ReceiverCoordinateHz,hints));
                 update.Measurement = AfcMeasurementCodec.Encode(obs);
                 var frameDisplay = display.Analyze(frame.Pcm, frame.Utc.AddSeconds(frame.Pcm.Length / 96000.0), frame.Generation);
                 spectrum = EncodeSpectrum(frameDisplay);

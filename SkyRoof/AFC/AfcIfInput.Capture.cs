@@ -26,7 +26,7 @@ namespace SkyRoof.AFC
         DateTime packetUtc;
         AfcSignalMode selected = default;
         AfcAcquisitionPreset preset = AfcAcquisitionPreset.Adaptive;
-        bool refPresent = false, preserveLegacy = false;
+        bool refPresent = false;
         double expected = 0, predictedIf = double.NaN, coordinate=double.NaN;
         AfcSignalProcessing analyzer;
         AfcTrackingHintTimeline? sampledTimeline=null;
@@ -47,8 +47,8 @@ namespace SkyRoof.AFC
           // Mode-specific short bursts. Never analyze 2 seconds of stale
           // FM when a 400-ms SO-50 voice transmission is all we have.
           // CW and piloted SSB have dedicated (slightly longer) windows.
-          var profile = AfcTrackingProfile.For(mode, pilot,
-            (AfcAcquisitionPreset)acquisitionPreset, legacyTone);
+          var profile = AfcTrackingProfile.ForProduction(mode, pilot,
+            (AfcAcquisitionPreset)acquisitionPreset);
           if (used >= profile.MinimumSamples &&
               tick - lastAnalysisMs >= profile.CadenceMilliseconds &&
               Interlocked.CompareExchange(ref busy, 1, 0) == 0)
@@ -61,9 +61,8 @@ namespace SkyRoof.AFC
             selected = mode;
             preset = (AfcAcquisitionPreset)acquisitionPreset;
             refPresent = pilot;
-            preserveLegacy = legacyTone;
             expected = targetOffset;
-            if (!preserveLegacy && trackingHintGeneration == generation)
+            if (!echoMeasurement && trackingHintGeneration == generation)
             {
               var hint=trackingHints.At(packetUtc);
               predictedIf=hint.PredictedIfHz;coordinate=hint.ReceiverCoordinateHz;
@@ -74,7 +73,7 @@ namespace SkyRoof.AFC
         }
         if(displayPcm!=null) DispatchDisplay(displayPcm,packetUtc,gen);
         if(pcm!=null) DispatchMeasurement(pcm,packetUtc,new AnalysisRequest(analyzer,selected,gen,
-          expected,refPresent,preset,preserveLegacy,endSample,predictedIf,coordinate,sampledTimeline));
+          expected,refPresent,preset,endSample,predictedIf,coordinate,sampledTimeline));
       }
       catch (Exception ex)
       {
@@ -114,7 +113,7 @@ namespace SkyRoof.AFC
     }
 
     private readonly record struct AnalysisRequest(AfcSignalProcessing Analyzer,AfcSignalMode Mode,
-      long Generation,double ExpectedHz,bool Pilot,AfcAcquisitionPreset Preset,bool Legacy,
+      long Generation,double ExpectedHz,bool Pilot,AfcAcquisitionPreset Preset,
       long EndSample,double PredictionHz,double ReceiverCoordinateHz,AfcTrackingHintTimeline? TrackingTimeline);
 
     private void DispatchDisplay(float[] displayPcm,DateTime packetUtc,long gen)
@@ -151,8 +150,9 @@ namespace SkyRoof.AFC
             // Different modes do NOT share a fictitious 2-second lag.
             double centerLagSeconds = data.Length / 48000.0 / 2.0;
             DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
-            AfcObservation obs = request.Analyzer.Analyze(data, request.Mode, analysisUtc,
-              version, request.ExpectedHz, request.Pilot, request.Preset, request.Legacy, request.EndSample, request.PredictionHz,request.ReceiverCoordinateHz,request.TrackingTimeline);
+            AfcObservation obs=request.Analyzer.AnalyzeProduction(data,new(request.Mode,analysisUtc,
+              version,request.ExpectedHz,request.Pilot,request.Preset,request.EndSample,
+              request.PredictionHz,request.ReceiverCoordinateHz,request.TrackingTimeline));
             lock (sync)
             {
               if (disposed || version != generation) return;

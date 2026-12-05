@@ -74,7 +74,7 @@ public sealed partial class AfcControlForm
         owner.CwEchoMeasuring = true;
         cwArmedUtc = DateTime.UtcNow;
         currentMode = AfcSignalMode.CW;
-        input.UpdateTarget(currentMode, true, cfg.TargetOffsetHz, preserveLegacyTone: true);
+        input.UpdateTarget(currentMode, true, cfg.TargetOffsetHz, forEchoMeasurement: true);
         spectrum.SetMeasurement(null, cwReference.ExpectedHz);
         RefreshEchoPage();
     }
@@ -152,7 +152,7 @@ public sealed partial class AfcControlForm
         if (cwReference is not { } reference) return false;
         cwCandidate = null;
         preKeyTone = null;
-        input.UpdateTarget(AfcSignalMode.CW, true, hz, preserveLegacyTone: true);
+        input.UpdateTarget(AfcSignalMode.CW, true, hz, forEchoMeasurement: true);
         spectrum.SetMeasurement(null, reference.ExpectedHz);
         return true;
     }
@@ -170,13 +170,18 @@ public sealed partial class AfcControlForm
         if (!cwKeySeen)
         {
             cwKeySeen = true;
-            cwKeyedUtc = DateTime.UtcNow;
+            cwKeyedUtc = owner.GetCwEchoKeyedEpoch(cwArmedUtc);
         }
-        // Reject samples buffered before the actual PTT transition. The
-        // selected tone is operator-identified; no autonomous peak hopping.
-        if (observation.SampleUtc < cwKeyedUtc || !observation.HasAbsoluteReference ||
-            observation.Ambiguous || observation.Confidence < .6 || observation.SigmaHz > 20 ||
-            (preKeyTone is double old && Math.Abs(old - observation.IfOffsetHz) < 15)) return true;
+        // The provisional lane gives immediate visual feedback, not a
+        // calibration candidate. Only a precise aperture wholly within
+        // the keyed interval can authorize the existing manual apply.
+        if(!AfcTxEchoEvidence.IsFreshTone(observation,cwKeyedUtc,preKeyTone))return true;
+        if(observation.BurstKind==AfcBurstKind.AbsoluteCandidate)
+        {
+            spectrum.SetMeasurement(observation.IfOffsetHz,reference.ExpectedHz);
+            return true;
+        }
+        if(!AfcTxEchoEvidence.IsConfirmed(observation))return true;
         double residual = observation.IfOffsetHz - reference.ExpectedHz;
         if (cwKeyId is Guid keyId)
         {

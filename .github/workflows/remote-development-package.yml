@@ -30,6 +30,13 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Read package version
+        id: version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid integrated package version.' }
+          "number=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
@@ -159,17 +166,17 @@ jobs:
         run: ./deploy/remote/windows/Test-RemoteServiceUpgrade.ps1 -PackageRoot artifacts/remote-v1
       - name: Compress after smoke passes
         shell: pwsh
-        run: Compress-Archive -Path artifacts/remote-v1/* -DestinationPath artifacts/SkyRoof-2.0.1-Station-win-x64.zip -Force
+        run: Compress-Archive -Path artifacts/remote-v1/* -DestinationPath artifacts/SkyRoof-${{ steps.version.outputs.number }}-Station-win-x64.zip -Force
       - name: Verify first installation from final ZIP and state-preserving uninstall
         shell: pwsh
-        run: ./deploy/remote/windows/Test-RemoteStationInstall.ps1 -Archive artifacts/SkyRoof-2.0.1-Station-win-x64.zip
+        run: ./deploy/remote/windows/Test-RemoteStationInstall.ps1 -Archive artifacts/SkyRoof-${{ steps.version.outputs.number }}-Station-win-x64.zip
       - name: Build and test Windows station installer
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
-          $zip = (Resolve-Path artifacts/SkyRoof-2.0.1-Station-win-x64.zip).Path
+          $zip = (Resolve-Path artifacts/SkyRoof-${{ steps.version.outputs.number }}-Station-win-x64.zip).Path
           $output = (Resolve-Path artifacts).Path
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
           & $iscc "/DPackageZip=$zip" "/DOutputPath=$output" "/DStationAppVersion=$version" deploy/remote/windows/RemoteStation.iss
@@ -184,8 +191,8 @@ jobs:
       - name: Upload development artifact, not a release
         uses: actions/upload-artifact@v4
         with:
-          name: SkyRoof-2.0.1-Station-win-x64
-          path: artifacts/SkyRoof-2.0.1-Station-win-x64.zip
+          name: SkyRoof-${{ steps.version.outputs.number }}-Station-win-x64
+          path: artifacts/SkyRoof-${{ steps.version.outputs.number }}-Station-win-x64.zip
           retention-days: 5
 
   integrated-distribution:
@@ -193,6 +200,13 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Read package version
+        id: version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid integrated package version.' }
+          "number=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/download-artifact@v4
         with:
           name: SkyRoof-base-frequency-test-installer
@@ -220,12 +234,12 @@ jobs:
             }
           }
           $manifest | ConvertTo-Json -Depth 5 | Set-Content "$root/manifest.json" -Encoding utf8
-          Compress-Archive -Path "$root/*" -DestinationPath artifacts/SkyRoof-2.0.1-Integrated-win-x64.zip
-          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive artifacts/SkyRoof-2.0.1-Integrated-win-x64.zip -Revision $env:GITHUB_SHA
+          Compress-Archive -Path "$root/*" -DestinationPath artifacts/SkyRoof-${{ steps.version.outputs.number }}-Integrated-win-x64.zip
+          ./deploy/remote/windows/Test-IntegratedDistribution.ps1 -Archive artifacts/SkyRoof-${{ steps.version.outputs.number }}-Integrated-win-x64.zip -Revision $env:GITHUB_SHA
       - uses: actions/upload-artifact@v4
         with:
-          name: SkyRoof-2.0.1-Integrated-win-x64
-          path: artifacts/SkyRoof-2.0.1-Integrated-win-x64.zip
+          name: SkyRoof-${{ steps.version.outputs.number }}-Integrated-win-x64
+          path: artifacts/SkyRoof-${{ steps.version.outputs.number }}-Integrated-win-x64.zip
           if-no-files-found: error
           retention-days: 5
 
@@ -292,6 +306,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Read package version
+        id: version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid integrated package version.' }
+          "number=$version" >> $env:GITHUB_OUTPUT
       - name: Verify requested immutable release identity
         shell: pwsh
         run: |
@@ -312,7 +333,7 @@ jobs:
           }
       - uses: actions/download-artifact@v4
         with:
-          name: SkyRoof-2.0.1-Integrated-win-x64
+          name: SkyRoof-${{ steps.version.outputs.number }}-Integrated-win-x64
           path: artifacts/release
       - uses: actions/download-artifact@v4
         with:
@@ -324,7 +345,7 @@ jobs:
           path: artifacts/release
       - uses: actions/download-artifact@v4
         with:
-          name: SkyRoof-2.0.1-Station-win-x64
+          name: SkyRoof-${{ steps.version.outputs.number }}-Station-win-x64
           path: artifacts/release
       - name: Verify all assets and publish release
         shell: pwsh

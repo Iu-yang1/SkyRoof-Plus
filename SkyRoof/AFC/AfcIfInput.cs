@@ -37,6 +37,7 @@ namespace SkyRoof.AFC
     {
       if (!Enum.IsDefined(typeof(AfcAcquisitionPreset), preset))
         throw new ArgumentOutOfRangeException(nameof(preset));
+      preset=AfcProductionPresets.Normalize(preset);
       lock (sync)
       {
         if (acquisitionPreset == (int)preset) return;
@@ -102,7 +103,7 @@ namespace SkyRoof.AFC
     }
     private AfcSignalProcessing processor = new();
     private AfcSignalMode mode;
-    private bool pilot, legacyTone;
+    private bool pilot, echoMeasurement;
     private double targetOffset;
     private readonly AfcTrackingHintTimeline trackingHints=new();
     private long trackingHintGeneration=-1;
@@ -180,7 +181,7 @@ namespace SkyRoof.AFC
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
-        legacyTone = false;
+        echoMeasurement = false;
       }
       int channel=source==AfcIfSource.PlaybackLoopback||ifChannel==AudioChannelChoice.Mix?-1:
         ifChannel==AudioChannelChoice.Right?1:0;
@@ -214,7 +215,7 @@ namespace SkyRoof.AFC
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
-        legacyTone = false;
+        echoMeasurement = false;
       }
       sharedIf = hub;
       // Reuse the existing IF/AF service's explicit continuity metadata.
@@ -230,7 +231,7 @@ namespace SkyRoof.AFC
       lock(sync) sharedNextSample = -1;
     }
 
-    public void UpdateTarget(AfcSignalMode signalMode, bool ssbPilot, double offset, bool preserveLegacyTone = false)
+    public void UpdateTarget(AfcSignalMode signalMode, bool ssbPilot, double offset, bool forEchoMeasurement = false)
     {
       lock (sync)
       {
@@ -239,7 +240,7 @@ namespace SkyRoof.AFC
         bool targetChanged = double.IsNaN(offset)
           ? !double.IsNaN(targetOffset)
           : double.IsNaN(targetOffset) || Math.Abs(offset - targetOffset) > .5;
-        if (mode != signalMode || pilot != ssbPilot || targetChanged || legacyTone != preserveLegacyTone)
+        if (mode != signalMode || pilot != ssbPilot || targetChanged || echoMeasurement != forEchoMeasurement)
         {
           generation++;
           buffer.Clear();
@@ -251,7 +252,7 @@ namespace SkyRoof.AFC
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
-        legacyTone = preserveLegacyTone;
+        echoMeasurement = forEchoMeasurement;
       }
     }
 

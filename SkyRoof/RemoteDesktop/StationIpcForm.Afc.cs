@@ -38,7 +38,7 @@ internal sealed partial class StationIpcForm
         var panel = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         afcMode.Items.AddRange(new[]{nameof(AfcSignalMode.FM),nameof(AfcSignalMode.CW),nameof(AfcSignalMode.SSB)}); afcMode.SelectedIndex = 0;
         afcControl.Items.AddRange(new object[] { "Assist", "Auto" }); afcControl.SelectedIndex = 0;
-        afcPreset.Items.AddRange(Enum.GetNames<AfcAcquisitionPreset>()); afcPreset.SelectedIndex = 0;
+        afcPreset.Items.AddRange(AfcProductionPresets.Names()); afcPreset.SelectedIndex = 0;
         afcSign.Items.AddRange(new object[] { "0", "1", "-1" }); afcSign.SelectedIndex = 0;
         panel.Controls.Add(Row("Explicit 12 kHz IF endpoint", afcDevice, afcLoopback, ActionButton("SCAN IF", ScanIfAsync), afcRight));
         panel.Controls.Add(Row(afcMode, afcControl, afcPreset, "Sign", afcSign, afcPilot, afcRelative, "Max Hz", afcMax, afcRelease, afcAutoProbe));

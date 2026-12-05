@@ -119,3 +119,13 @@
 源码原因：原Burst首个短窗抢占首个精确窗，改变精确测量历元；同时快速证据调用BeginObservation、更新lastProcess，使后续长窗的真实测量中心可能被误判为旧数据；强制重写WindowEndUtc及短窗absence veto也会改变原精确路径。修复采用精确窗优先（原最小孔径及周期），快速窗只在空闲时隙运行，独立epoch/generation检查且不触及已确认状态。移除短窗对正式观测的改写/否决；短窗候选自身仍会过期。结束后CAT首次写入仍需独立研究，不能以短窗信号缺失否决已经验证的弱信号精确观测。新增精确观测序列/控制状态等价测试，覆盖四种模式、混合CAT坐标及迟到长孔径。原预设保留，未验收前不删除；后续收敛将保留Adaptive精确核心、移除旧独立重复路径及用户可见历史预设，保持旧配置和IPC兼容映射。
 
 新增严格CI门槛：每个短突发配对场景比较完整CAT请求（样本位置、目标Hz）序列，差异直接令job失败，而非只比较汇总；快速回调不调用CAT写入/确认watchdog，Desktop仅刷新软件补偿，Station保持独立周期Apply。四种模式双极性逐观测比对、迟到精确中心回归。实际线程调度/设备负载不属于确定性等价测试，需另外测量。
+
+## 生产路径收敛与TX CW回波迁移
+
+基线d5a8a5e：27/27生产和短突发仿真job、真实语音配对、Compile Check及aislop通过，完整集成包唯一失败为IcomScopeToolbarLayoutTests 1200px/200%DPI WinForms surrogate在10s内未完成（2107/2108），不判为AFC缺陷。将该非性能基准的fixture完成超时调整至30s，保留所有布局断言；需复验，不声称已修复实际渲染性能。
+
+统一生产入口AnalyzeProduction/ForProduction供Desktop、共享IF、远端客户端及Station；Adaptive默认即原已验收Burst策略，Fast 25ms短窗调度，Sensitive优先较长的短窗证据，三者精确估计孔径/周期不变。旧Balanced/Burst兼容读取并迁移Adaptive，枚举序号不变；PropertyGrid、Station客户端、Web只显示三个正式策略。原Analyze/For保留为独立回归参考，旧独立捕获策略不再由实时采集调用，尚未物理删除参考代码（避免抹除已验证的比较基准）。SSB pilot精确EstimateTone仍是已验收算法，不应作为旧路径删除。未降低CAT门槛。
+
+TX CW取消preserveLegacyTone运行时旁路，使用同一快速/精确核心；回波测量上下文不使用RX预测提示，保留独立操作员选定目标、PTT读回历元、整孔径位于发射之后、发射前同频载波排除、固定TX实际读回和现有EchoCalibrationMath、手动确认、结束发射后应用。短窗只显示候选，不提供TX校准授权。FT4/WSJT-X仍按自身消息/时隙/实际PTT及解码频率识别，不能用CW峰值代替。未增加FM/SSB语音的自主TX校准。新增真实生产入口24种模式/极性/策略逐观测等价和全部短突发/语料四方配对（参考、Adaptive、Fast、Sensitive），每场景严格CAT序列等价；新增旧配置迁移、数字旁路及TX选定单音/预键孔径回归。未实机测量。发布须以新HEAD完整CI、aislop、集成包及release gate为准。
+
+修复后d5a8a5e的250ms CAT同种子结果：CW 84→98/168正确估计，超差写频0→0，正确硬件56→56，150–500ms有效36.8147→45.5357%；FM 96→101/168正确，正确硬件38→38、超差0→0，短突发79.2478→83.4866%；导频79→87/168、正确硬件47→47、超差20→20、短突发31.8538→46.7979%。无导频合成SSB全窗46.1359→48.9071%，真实语音仍须按其独立结果判断。基线正式CAT序列等价不意味着所有场景无错误软件补偿或稳态弱信号指标达标。准备v.2.0.2：Directory.Build.props唯一版本源、rc-request新标签、双语release notes/changelog及版本驱动的Station/Integrated ZIP artifact名，发布仅在master不可变源及既有完整release gate后发生。保持旧v.2.0.1资产，不提前创建tag或发布。

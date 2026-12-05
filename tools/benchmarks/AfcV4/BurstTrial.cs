@@ -60,20 +60,23 @@ internal static class BurstTrial
 
     private static string Report(List<object> groups,string source)=>JsonSerializer.Serialize(new
     {
-        Source=source,Definition="25 ms physical blocks. Onset randomized below a block; measure only inside actual transmission. Adaptive and Burst share the noise, offsets, key phase and modulation. SSB speech starts correctly tuned: no absolute truth claim, evaluate differential drift. Pilot uses a distinguishable CW reference. Estimate time conditional on a qualified correct measurement; software and CAT applied timestamps refer to subsequent blocks, not requests. Effective time is sample-weighted within burst, including failed captures. Software correction is an ideal causal frequency allocation replay, not acoustic output or physical hardware verification. NoAfc holds initial tuning. Report false presence/candidates and software actions in target-absent trials separately.",
+        Source=source,Definition="25 ms physical blocks. Onset randomized below a block; measure only inside actual transmission. Confirmed reference and all three production presets share the noise, offsets, key phase and modulation. SSB speech starts correctly tuned: no absolute truth claim, evaluate differential drift. Pilot uses a distinguishable CW reference. Estimate time conditional on a qualified correct measurement; software and CAT applied timestamps refer to subsequent blocks, not requests. Effective time is sample-weighted within burst, including failed captures. Software correction is an ideal causal frequency allocation replay, not acoustic output or physical hardware verification. NoAfc holds initial tuning. Report false presence/candidates and software actions in target-absent trials separately.",
         Groups=groups
     },new JsonSerializerOptions{WriteIndented=true});
 
     private static void AddPair(List<object> groups,ReplayCase[] cases)
     {
         if(cases.Length==0)return;
-        var adaptive=cases.Select(c=>Replay(c,AfcAcquisitionPreset.Adaptive)).ToArray();
-        var burst=cases.Select(c=>Replay(c,AfcAcquisitionPreset.Burst)).ToArray();
-        for(int i=0;i<cases.Length;i++)
-            if(adaptive[i].CatTrace!=burst[i].CatTrace)
-                throw new InvalidDataException($"Confirmed CAT path changed: {cases[i].Scenario}, seed {cases[i].Seed}; Adaptive={adaptive[i].CatTrace}, Burst={burst[i].CatTrace}");
-        groups.Add(Summarize(cases[0].Scenario,AfcAcquisitionPreset.Adaptive,adaptive));
-        groups.Add(Summarize(cases[0].Scenario,AfcAcquisitionPreset.Burst,burst));
+        var reference=cases.Select(c=>Replay(c,null)).ToArray();
+        groups.Add(Summarize(cases[0].Scenario,"ConfirmedReference",reference));
+        foreach(var preset in new[]{AfcAcquisitionPreset.Adaptive,AfcAcquisitionPreset.Fast,AfcAcquisitionPreset.Sensitive})
+        {
+            var production=cases.Select(c=>Replay(c,preset)).ToArray();
+            for(int i=0;i<cases.Length;i++)
+                if(reference[i].CatTrace!=production[i].CatTrace)
+                    throw new InvalidDataException($"Confirmed CAT path changed: {cases[i].Scenario}, seed {cases[i].Seed}; Reference={reference[i].CatTrace}, {preset}={production[i].CatTrace}");
+            groups.Add(Summarize(cases[0].Scenario,preset.ToString(),production));
+        }
     }
 
     private static object Distribution(IEnumerable<double?> values)
@@ -83,12 +86,12 @@ internal static class BurstTrial
         return new{Count=sorted.Length,P50=Q(.5),P95=Q(.95)};
     }
 
-    private static object Summarize(Scenario scenario,AfcAcquisitionPreset preset,Result[] rows)
+    private static object Summarize(Scenario scenario,string variant,Result[] rows)
     {
         int samples=rows.Sum(x=>x.OnSamples);
         double? Fraction(int n)=>samples==0?null:n/(double)samples;
         double? Rmse(double n)=>samples==0?null:Math.Sqrt(n/samples);
-        return new {Scenario=scenario,Variant=preset.ToString(),Trials=rows.Length,ConfirmedCatTraceParity=true,
+        return new {Scenario=scenario,Variant=variant,Trials=rows.Length,ConfirmedCatTraceParity=true,
             Presence=Distribution(rows.Select(x=>x.PresenceMs)),Estimate=Distribution(rows.Select(x=>x.EstimateMs)),
             SoftwareApplied=Distribution(rows.Select(x=>x.SoftwareMs)),CatRequest=Distribution(rows.Select(x=>x.RequestMs)),
             CatApplied=Distribution(rows.Select(x=>x.AppliedMs)),OnSamples=samples,
@@ -182,7 +185,7 @@ internal static class BurstTrial
             string.Join(";",CatTrace.Select(x=>$"{x.Sample}:{x.Hz}")));
     }
 
-    private static Result Replay(ReplayCase c,AfcAcquisitionPreset preset)
+    private static Result Replay(ReplayCase c,AfcAcquisitionPreset? preset)
     {
         var source=new Source(c);
         var dsp=new AfcSignalProcessing();
@@ -192,7 +195,8 @@ internal static class BurstTrial
         var timeline=new AfcCatTimeline();
         var hints=new AfcTrackingHintTimeline();
         var state=new ReplayState();
-        var profile=AfcTrackingProfile.For(source.Mode,source.Pilot,preset);
+        var profile=preset is { } strategy?AfcTrackingProfile.ForProduction(source.Mode,source.Pilot,strategy):
+            AfcTrackingProfile.For(source.Mode,source.Pilot,AfcAcquisitionPreset.Adaptive);
         int blocks=(source.End+Rate/2+Block-1)/Block;
         var pcm=new float[blocks*Block];
         int lastAnalysis=-100000;
@@ -210,9 +214,14 @@ internal static class BurstTrial
             if(count<profile.MinimumSamples||finish-lastAnalysis<profile.CadenceMilliseconds*Rate/1000)continue;
             lastAnalysis=finish;
             long stamp=Stopwatch.GetTimestamp();
-            var obs=dsp.Analyze(pcm.AsSpan(finish-count,count),source.Mode,end.AddSeconds(-count/(2.0*Rate)),1,
-                source.Center,source.Pilot,preset,endSample:finish,predictedIfHz:ctrl.PredictIfAt(end,Nominal+state.Actual,Nominal),
-                receiverCoordinateHz:-source.Axis*state.Actual,trackingTimeline:hints);
+            var frame=pcm.AsSpan(finish-count,count);
+            var center=end.AddSeconds(-count/(2.0*Rate));
+            double prediction=ctrl.PredictIfAt(end,Nominal+state.Actual,Nominal);
+            var obs=preset is { } selected
+                ?dsp.AnalyzeProduction(frame,new(source.Mode,center,1,source.Center,source.Pilot,selected,
+                    finish,prediction,-source.Axis*state.Actual,hints))
+                :dsp.Analyze(frame,source.Mode,center,1,source.Center,source.Pilot,AfcAcquisitionPreset.Adaptive,
+                    endSample:finish,predictedIfHz:prediction,receiverCoordinateHz:-source.Axis*state.Actual,trackingTimeline:hints);
             state.DspMs+=Stopwatch.GetElapsedTime(stamp).TotalMilliseconds;
             bool aligned=timeline.TryWindowReadback(obs.SampleUtc,obs.WindowSeconds,out long cat,out double uncertainty);
             EvaluateObservation(c,source,state,obs,(finish,aligned,cat),timeline);

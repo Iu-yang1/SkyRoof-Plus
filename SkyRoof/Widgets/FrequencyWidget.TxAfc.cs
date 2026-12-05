@@ -134,6 +134,12 @@ public partial class FrequencyWidget
         return QueueEchoCorrection(reference, audioHz - reference.ExpectedHz);
     }
 
+    internal DateTime GetCwEchoKeyedEpoch(DateTime armedUtc)
+    {
+        DateTime readback=ctx.CatControl.Tx?.LastPttOnHardwareReadbackUtc??default;
+        return readback>=armedUtc&&readback<=DateTime.UtcNow?readback:DateTime.UtcNow;
+    }
+
     internal bool IsEchoReferenceCurrent(EchoReference reference) =>
         reference.Signature == CurrentEchoSignature();
 

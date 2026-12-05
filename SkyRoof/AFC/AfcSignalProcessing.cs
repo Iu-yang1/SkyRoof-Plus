@@ -5,6 +5,10 @@ using System.Linq;
 namespace SkyRoof.AFC
 {
   public readonly record struct AfcDspExperimentOptions(bool CwEnvelopeAssociation,bool FmMultiscale);
+  public readonly record struct AfcProductionRequest(AfcSignalMode Mode,DateTime CenterUtc,long Generation,
+    double ExpectedOffsetHz=double.NaN,bool Pilot=false,AfcAcquisitionPreset Preset=AfcAcquisitionPreset.Adaptive,
+    long? EndSample=null,double PredictionHz=double.NaN,double ReceiverCoordinateHz=double.NaN,
+    AfcTrackingHintTimeline? Timeline=null);
 
   /// <summary>
   /// Offline-compatible, real 12-kHz IF PCM DSP. No Icom scope data is used as
@@ -66,6 +70,16 @@ namespace SkyRoof.AFC
       return h;
     }
 
+    public AfcObservation AnalyzeProduction(ReadOnlySpan<float> pcm,AfcProductionRequest request)
+    {
+      if(request.Mode==AfcSignalMode.FT4)
+        return new(request.Mode,request.CenterUtc,request.Generation,0,double.PositiveInfinity,0,false);
+      return AnalyzeBurst(pcm,new(request.Mode,request.CenterUtc,request.Generation,request.ExpectedOffsetHz,request.Pilot,
+        request.EndSample,request.PredictionHz,request.ReceiverCoordinateHz,request.Timeline,AfcProductionPresets.Normalize(request.Preset)));
+    }
+
+    // Historical entry point retained as the independent regression oracle.
+    // All live capture uses AnalyzeProduction.
     public AfcObservation Analyze(ReadOnlySpan<float> pcm, AfcSignalMode mode,
       DateTime utc, long generation, double expectedOffsetHz = double.NaN,
       bool ssbPilot = false,
