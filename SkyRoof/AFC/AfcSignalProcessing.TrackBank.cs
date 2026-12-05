@@ -19,6 +19,7 @@ namespace SkyRoof.AFC
     private long? selectedId;
     private DateTime lastUtc;
     private double lastReceiverCoordinate=double.NaN;
+    private readonly List<(DateTime Utc,double Hz)> receiverHistory=new();
     public double SearchHalfWidth(DateTime utc)
     {
       var track=tracks.FirstOrDefault(t=>t.Id==selectedId);
@@ -33,7 +34,7 @@ namespace SkyRoof.AFC
     {
       tracks.Clear(); selectedId=null; nextId=0; lastUtc=default; SelectedAmbiguous=false;
       lastReceiverCoordinate=double.NaN;
-      
+      receiverHistory.Clear();
     }
 
     public AfcObservation? Update(DateTime utc, double hint, bool hasPrediction,
@@ -43,9 +44,8 @@ namespace SkyRoof.AFC
       lastUtc=utc;
       SelectedAmbiguous=false;
       AdvanceReceiverCoordinate(utc,hint,hasPrediction,receiverCoordinateHz);
-      var candidates=observations.Where(o=>o.HasAbsoluteReference&&!o.Ambiguous&&
-        double.IsFinite(o.IfOffsetHz)&&double.IsFinite(o.SigmaHz)&&o.SigmaHz>0)
-        .Take(16).ToArray();
+      var aligned=AlignCandidates(utc,observations,receiverCoordinateHz);
+      var candidates=aligned.Select(x=>x.Observation).ToArray();
       int n=tracks.Count,m=candidates.Length;
       var costs=new double[n,m+n];
       for(int i=0;i<n;i++)
@@ -54,7 +54,7 @@ namespace SkyRoof.AFC
         for(int j=0;j<m;j++)
         {
           double lag=ObservationLag(utc,candidates[j]);
-          double d=candidates[j].IfOffsetHz-forecast.FrequencyAtLag(lag);
+          double d=candidates[j].IfOffsetHz+aligned[j].Translation-forecast.FrequencyAtLag(lag);
           double variance=forecast.VarianceAtLag(lag)+candidates[j].SigmaHz*candidates[j].SigmaHz+
             tracks[i].Filter.ProcessNoise*lag*lag*lag/3;
           double nis=d*d/Math.Max(1,variance);
@@ -80,14 +80,14 @@ namespace SkyRoof.AFC
         { SelectedAmbiguous=true; continue; }
         var candidate=candidates[j];
         double sigma=Math.Max(1,candidate.SigmaHz)/Math.Sqrt(Math.Max(.05,probability));
-        if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz,sigma,.5,25,ObservationLag(utc,candidate)))
+        if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz+aligned[j].Translation,sigma,.5,25,ObservationLag(utc,candidate)))
           matches[tracks[i].Id]=candidate with { SigmaHz=sigma };
       }
       for(int j=0;j<m&&tracks.Count<16;j++)
       {
         if(consumed[j]) continue;
         var track=new Track(++nextId);
-        if(!track.Filter.Update(utc,candidates[j].IfOffsetHz,Math.Max(1,candidates[j].SigmaHz),
+        if(!track.Filter.Update(utc,candidates[j].IfOffsetHz+aligned[j].Translation,Math.Max(1,candidates[j].SigmaHz),
             measurementLagSeconds:ObservationLag(utc,candidates[j]))) continue;
         tracks.Add(track);matches[track.Id]=candidates[j];
       }
@@ -109,6 +109,49 @@ namespace SkyRoof.AFC
           Math.Abs(other.FrequencyHz-target.FrequencyHz)<=Math.Max(6,2*selected.SigmaHz)))
       { SelectedAmbiguous=true; return null; }
       return selected;
+    }
+
+    private readonly record struct AlignedCandidate(AfcObservation Observation,double Translation);
+
+    private AlignedCandidate[] AlignCandidates(DateTime utc,IReadOnlyList<AfcObservation> observations,double coordinate)
+    {
+      var result=new List<AlignedCandidate>();
+      if(double.IsFinite(coordinate))
+      {
+        receiverHistory.Add((utc,coordinate));
+        receiverHistory.RemoveAll(x=>(utc-x.Utc).TotalSeconds>3);
+      }
+      else receiverHistory.Clear();
+      foreach(var observation in observations)
+      {
+        if(!observation.HasAbsoluteReference||observation.Ambiguous||
+            !double.IsFinite(observation.IfOffsetHz)||!double.IsFinite(observation.SigmaHz)||observation.SigmaHz<=0)continue;
+        if(ReceiverTranslation(observation,coordinate) is not { } shift)continue;
+        result.Add(new(observation,shift));
+        if(result.Count>=16)break;
+      }
+      return result.ToArray();
+    }
+
+    // Coordinate samples describe the receiver at each analysis callback,
+    // not an exact CAT transition instant. A transition bracket intersecting
+    // a measurement aperture is ambiguous; do not assimilate that mixture.
+    // Stable older apertures are translated to the current IF coordinate.
+    private double? ReceiverTranslation(AfcObservation observation,double current)
+    {
+      if(receiverHistory.Count<2||!double.IsFinite(current))return 0;
+      double half=Math.Max(0,observation.WindowSeconds)*.5;
+      var start=observation.SampleUtc.AddSeconds(-half);
+      var end=observation.SampleUtc.AddSeconds(half);
+      double atSample=receiverHistory[0].Hz;
+      for(int i=1;i<receiverHistory.Count;i++)
+      {
+        var a=receiverHistory[i-1];var b=receiverHistory[i];
+        if(b.Utc<=observation.SampleUtc)atSample=b.Hz;
+        if(half>0&&a.Utc<end&&b.Utc>start&&
+            Math.Abs(b.Hz-a.Hz)>Math.Max(8,3*observation.SigmaHz))return null;
+      }
+      return current-atSample;
     }
 
     private static double ObservationLag(DateTime associationUtc,AfcObservation observation)
