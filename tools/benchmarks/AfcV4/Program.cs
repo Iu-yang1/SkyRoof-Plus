@@ -17,6 +17,14 @@ if(args.Length==3&&args[0]=="--ssb-corpus")
     return;
 }
 
+if(args.Length==3&&args[0]=="--ssb-stream")
+{
+    string streamReport=SsbStreamTrial.Run(args[1]);
+    Console.WriteLine(streamReport);
+    File.WriteAllText(args[2],streamReport);
+    return;
+}
+
 if(args.Length==2&&args[0]=="--modes")
 {
     string modeReport=ModeMatrix.Run();
