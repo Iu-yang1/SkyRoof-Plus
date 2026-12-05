@@ -3,7 +3,8 @@ on:
   pull_request:
     paths:
       - 'tools/benchmarks/AfcV4/**'
-      - 'SkyRoof/AFC/AfcSignalProcessing.Ssb.cs'
+      - 'SkyRoof/AFC/AfcSignalProcessing.Ssb*.cs'
+      - 'SkyRoof/AFC/AfcController*.cs'
       - '.github/workflows/afc-v4-ssb-corpus.yml'
   workflow_dispatch:
 permissions:
@@ -53,6 +54,9 @@ jobs:
           "$RUNNER_TEMP/afc-python/bin/python" tools/benchmarks/AfcV4/prepare_ssb_corpus.py "$RUNNER_TEMP/ssb-corpus/LibriSpeech/dev-clean" "$RUNNER_TEMP/if-pairs"
           dotnet run --project tools/benchmarks/AfcV4/AfcV4.csproj -c Release -- --ssb-corpus "$RUNNER_TEMP/if-pairs/manifest.json" artifacts/afc/ssb-corpus.json
           cp "$RUNNER_TEMP/if-pairs/manifest.json" artifacts/afc/ssb-manifest.json
+          "$RUNNER_TEMP/afc-python/bin/python" tools/benchmarks/AfcV4/prepare_ssb_streams.py "$RUNNER_TEMP/ssb-corpus/LibriSpeech/dev-clean" "$RUNNER_TEMP/if-streams"
+          dotnet run --project tools/benchmarks/AfcV4/AfcV4.csproj -c Release -- --ssb-stream "$RUNNER_TEMP/if-streams/manifest.json" artifacts/afc/ssb-stream.json
+          cp "$RUNNER_TEMP/if-streams/manifest.json" artifacts/afc/ssb-stream-manifest.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
