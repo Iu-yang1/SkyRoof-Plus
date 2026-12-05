@@ -38,7 +38,7 @@ namespace SkyRoof.AFC
     }
 
     public AfcObservation? Update(DateTime utc, double hint, bool hasPrediction,
-      IReadOnlyList<AfcObservation> observations,double receiverCoordinateHz=double.NaN,double? localAcquisitionHz=null)
+      IReadOnlyList<AfcObservation> observations,double receiverCoordinateHz=double.NaN)
     {
       if(lastUtc!=default && utc<=lastUtc) return null;
       lastUtc=utc;
@@ -91,20 +91,13 @@ namespace SkyRoof.AFC
             measurementLagSeconds:ObservationLag(utc,candidates[j]))) continue;
         tracks.Add(track);matches[track.Id]=candidates[j];
       }
-      if(!selectedId.HasValue && (!localAcquisitionHz.HasValue||double.IsFinite(localAcquisitionHz.Value)))
+      if(!selectedId.HasValue)
       {
         var near=tracks.Where(t=>matches.TryGetValue(t.Id,out var v)&&Math.Abs(v.IfOffsetHz-hint)<=55)
           .OrderBy(t=>Math.Abs(matches[t.Id].IfOffsetHz-hint)).ToArray();
         if(near.Length>0 && (near.Length==1 ||
             Math.Abs(matches[near[1].Id].IfOffsetHz-hint)-Math.Abs(matches[near[0].Id].IfOffsetHz-hint)>8))
-        {
-          var first=matches[near[0].Id];
-          // Wide FFT evidence can maintain a track but must not establish
-          // an operator's target without a corresponding local detector.
-          if(!localAcquisitionHz.HasValue||Math.Abs(first.IfOffsetHz-localAcquisitionHz.Value)<=Math.Max(4,2*first.SigmaHz))
-            selectedId=near[0].Id;
-          else SelectedAmbiguous=true;
-        }
+          selectedId=near[0].Id;
         else if(near.Length>1)SelectedAmbiguous=true;
       }
       if(selectedId is not long id || !matches.TryGetValue(id,out var selected))return null;

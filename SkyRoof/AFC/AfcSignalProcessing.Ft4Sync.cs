@@ -127,7 +127,9 @@ namespace SkyRoof.AFC
       double confidence=Math.Clamp(.45+.55*best.Strength,0,.99);
       // One high-quality group can seed the filter; weak groups need
       // corroboration from a distinct later group, not overlapping repeats.
-      bool strong=best.Strength>=.83 && best.Coherence>=.78 && best.Purity>=.48;
+      bool mirrorOutsideLane=ft4SpectrumAxis==0&&!ft4AxisConfirmed&&
+        Math.Abs(best.Hz+best.Axis*62.5)>100;
+      bool strong=best.Strength>=.83 && best.Coherence>=.78 && best.Purity>=.48 && !mirrorOutsideLane;
       if(!corroborated && !strong)confidence=Math.Min(confidence,.85);
       if(corroborated) confidence=Math.Max(confidence,.90);
       if(confidence>=.6)

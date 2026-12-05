@@ -55,6 +55,8 @@ namespace SkyRoof.AFC
         }
         consistent=ConsistentFmFits(estimates,2);
       }
+      if(consistent.Length==0&&spectra.Count==4)
+        consistent=FitRobustFmPairs(spectra,bin,center);
       if(consistent.Length==0)return null;
       double average=consistent.Average(x=>x.Offset);
       double scatter=Math.Sqrt(consistent.Average(x=>Math.Pow(x.Offset-average,2)));

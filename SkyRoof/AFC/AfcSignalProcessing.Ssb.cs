@@ -7,7 +7,7 @@ namespace SkyRoof.AFC
 {
   public sealed partial class AfcSignalProcessing
   {
-    private DateTime lastSsbUtc;
+    private DateTime lastSsbUtc,lastVoicedUtc;
 
     private AfcObservation EstimateSsbRelative(Complex[] bb, DateTime utc, long generation)
     {
@@ -32,8 +32,6 @@ namespace SkyRoof.AFC
       var harmonic=EstimateSsbHarmonic(powers,halfBins,bin,floor);
       invalid=invalid with { StatisticalOffsetHz=harmonic.Offset,StatisticalSigmaHz=harmonic.Sigma };
       var voiced=ssbVoicedFallback?EstimateVoicedWindow(bb):null;
-      var previousVoiced=lastVoiced;
-      lastVoiced=voiced;
       var previous=lastSsbSpectrum;
       DateTime referenceUtc=lastSsbUtc;
       bool fresh=previous!=null&&lastSsbGeneration==generation&&center>lastSsbUtc&&
@@ -41,8 +39,8 @@ namespace SkyRoof.AFC
       bool signalPresent=powers.Max()>=12*floor||voiced.HasValue;
       lastSsbSpectrum=signalPresent?profile:null;
       lastSsbGeneration=generation;lastSsbUtc=center;
-      var fallback=RelativeVoiced(previousVoiced,voiced,invalid,referenceUtc);
-      if(!fresh||!signalPresent||previous==null)return invalid;
+      var fallback=TrackVoicedReference(voiced,invalid,referenceUtc,signalPresent);
+      if(!fresh||!signalPresent||previous==null)return ssbVoicedBridge?fallback??invalid:invalid;
       var scores=new double[101];
       for(int shift=-50;shift<=50;shift++)
       {
@@ -67,6 +65,22 @@ namespace SkyRoof.AFC
       return fallback is { } candidate && spectral.Confidence<.6 &&
         Math.Abs(candidate.IfOffsetHz-spectral.IfOffsetHz)<=Math.Max(10,spectral.SigmaHz)
         ? candidate : spectral;
+    }
+
+    private AfcObservation? TrackVoicedReference(VoicedFit? voiced,AfcObservation observation,
+      DateTime previousSpectrumUtc,bool signalPresent)
+    {
+      var previous=lastVoiced;
+      DateTime epoch=ssbVoicedBridge?lastVoicedUtc:previousSpectrumUtc;
+      if(!ssbVoicedBridge||voiced.HasValue||!signalPresent||
+          (observation.SampleUtc-lastVoicedUtc).TotalSeconds>.375)
+      {
+        lastVoiced=voiced;
+        lastVoicedUtc=voiced.HasValue?observation.SampleUtc:default;
+      }
+      if(ssbVoicedBridge&&(epoch==default||(observation.SampleUtc-epoch).TotalSeconds is <=0 or >.375))
+        return null;
+      return RelativeVoiced(previous,voiced,observation,epoch);
     }
 
     private static (double Offset,double Sigma) EstimateSsbHarmonic(double[] p,int center,double bin,double floor)

@@ -31,7 +31,7 @@ internal static class SsbStreamTrial
             {
                 var scenario=new Scenario(snr,drift,axis,latency);
                 // Common random numbers permit a paired algorithm comparison.
-                foreach(string variant in new[]{"Classical","Voiced","Modulo","Matched","MatchedDense","VoicedDense","ModuloDense"})
+                foreach(string variant in new[]{"Classical","Voiced","Modulo","Matched","MatchedDense","VoicedDense","ModuloDense","VoicedBridgeDense"})
                     cases.Add(new(clip,scenario,variant,Replay(iq,scenario,variant,clip.Speaker)));
             }
         }
@@ -57,7 +57,7 @@ internal static class SsbStreamTrial
 
     private static Result Replay(float[] iq,Scenario scenario,string variant,int seed)
     {
-        var dsp=new AfcSignalProcessing(ssbVoicedFallback:variant is "Voiced" or "VoicedDense",ssbModuloConsensus:variant is "Modulo" or "ModuloDense",ssbMatchedHarmonics:variant is "Matched" or "MatchedDense");
+        var dsp=new AfcSignalProcessing(ssbVoicedFallback:variant is "Voiced" or "VoicedDense",ssbModuloConsensus:variant is "Modulo" or "ModuloDense",ssbMatchedHarmonics:variant is "Matched" or "MatchedDense",ssbVoicedBridge:variant=="VoicedBridgeDense");
         var controller=new AfcController();
         controller.Configure(AfcSignalMode.SSB,AfcControlMode.Auto);
         controller.LockHere();

@@ -22,10 +22,11 @@ namespace SkyRoof.AFC
         var samples=window.Data.AsSpan(start,width);
         double hz=cfo+match.Axis*tone/.048;
         var projection=ProjectFt4Symbol(samples,hz,window.Rate);
-        var adjacent=FindFt4Adjacent(samples,window.Rate,cfo,match.Axis,hz);
-        if(adjacent.Power>Math.Max(16*noise,1.2*SquaredMagnitude(projection)))
+        var adjacent=FindFt4Adjacent(samples,window.Rate,cfo,match.Axis,hz,projection);
+        var conditioned=RemoveFt4Projection(projection,adjacent,samples.Length,hz,window.Rate);
+        if(adjacent.Power>Math.Max(16*noise,1.2*SquaredMagnitude(conditioned)))
         {
-          projection=RemoveFt4Projection(projection,adjacent,samples.Length,hz,window.Rate);
+          projection=conditioned;
           removed++;
         }
         coherent+=projection*Complex.FromPolarCoordinates(1,-2*Math.PI*
@@ -40,17 +41,18 @@ namespace SkyRoof.AFC
     private readonly record struct Ft4Adjacent(double Hz,Complex Projection,double Power);
 
     private static Ft4Adjacent FindFt4Adjacent(ReadOnlySpan<Complex> samples,double rate,
-      double cfo,int axis,double wantedHz)
+      double cfo,int axis,double wantedHz,Complex wanted)
     {
-      double low=Math.Min(cfo,cfo+axis*3/.048)-15;
-      double high=Math.Max(cfo,cfo+axis*3/.048)+15;
+      double low=Math.Min(cfo,cfo+axis*3/.048)-5;
+      double high=Math.Max(cfo,cfo+axis*3/.048)+5;
+      var target=new Ft4Adjacent(wantedHz,wanted,SquaredMagnitude(wanted));
       var best=new Ft4Adjacent(0,Complex.Zero,0);
       for(int step=-50;step<=50;step++)
       {
         double hz=step*5;
-        if((hz>=low&&hz<=high)||Math.Abs(hz-wantedHz)<45)continue;
+        if((hz>=low&&hz<=high)||Math.Abs(hz-wantedHz)<25)continue;
         var p=ProjectFt4Symbol(samples,hz,rate);
-        double power=SquaredMagnitude(p);
+        double power=SquaredMagnitude(RemoveFt4Projection(p,target,samples.Length,hz,rate));
         if(power>best.Power)best=new(hz,p,power);
       }
       if(best.Power<=0)return best;
@@ -58,9 +60,9 @@ namespace SkyRoof.AFC
       for(int k=-4;k<=4;k++)
       {
         double hz=coarse+k;
-        if((hz>=low&&hz<=high)||Math.Abs(hz-wantedHz)<45)continue;
+        if((hz>=low&&hz<=high)||Math.Abs(hz-wantedHz)<25)continue;
         var p=ProjectFt4Symbol(samples,hz,rate);
-        double power=SquaredMagnitude(p);
+        double power=SquaredMagnitude(RemoveFt4Projection(p,target,samples.Length,hz,rate));
         if(power>best.Power)best=new(hz,p,power);
       }
       return best;
@@ -69,10 +71,12 @@ namespace SkyRoof.AFC
     private static Complex RemoveFt4Projection(Complex wanted,Ft4Adjacent adjacent,int count,
       double wantedHz,double rate)
     {
-      Complex step=Complex.FromPolarCoordinates(1,2*Math.PI*(adjacent.Hz-wantedHz)/rate);
-      Complex correlation=Complex.Zero,osc=Complex.One;
-      for(int i=0;i<count;i++){correlation+=osc;osc*=step;}
-      correlation/=count;
+      if(adjacent.Power<=0)return wanted;
+      double angle=2*Math.PI*(adjacent.Hz-wantedHz)/rate;
+      double denominator=Math.Sin(angle/2);
+      if(Math.Abs(denominator)<1e-12)return wanted;
+      Complex correlation=Complex.FromPolarCoordinates(1,angle*(count-1)/2)*
+        (Math.Sin(count*angle/2)/(count*denominator));
       // The normalized orthogonal matched filter retains the white-noise
       // variance of the original projection. It does not claim additional
       // independent samples or artificially increase matched-filter SNR.
