@@ -17,11 +17,16 @@ namespace SkyRoof.AFC
     // corroborated frame. Unknown payload symbols cannot acquire an axis,
     // start a track, confirm a slot or replace the native CRC identity.
     private AfcObservation EstimateFt4Payload(Complex[] data,DateTime startUtc,
-      double rate,int symbol,double selectedHz,AfcObservation invalid)
+      double rate,int symbol,double selectedHz,double receiverCoordinateHz,AfcObservation invalid)
     {
       if(!ft4FrameConfirmed||!ft4AxisConfirmed||lastFt4SyncUtc==default||ft4TrackedAxis is not (1 or -1))
         return invalid;
-      if(BuildFt4PayloadBlock(data,startUtc,rate,symbol) is not { } block)return invalid;
+      // Check the entire FIR support before consuming an independent
+      // payload block. The controller checks CAT chronology again before
+      // using the resulting physical IF observation.
+      double support=Ft4PayloadSymbols*.048+128/rate+256/(sampleRate/2.0)+80.0/sampleRate;
+      if(BuildFt4PayloadBlock(data,startUtc,rate,symbol) is not { } block||
+          !TryFt4ApertureCoordinate(block.Epoch,support,receiverCoordinateHz,out _))return invalid;
       var scores=new Ft4PayloadScore[2*Ft4PayloadSearchHz+1];
       int best=-1;
       for(int i=0;i<scores.Length;i++)
@@ -43,7 +48,6 @@ namespace SkyRoof.AFC
       if(!double.IsFinite(sigma)||sigma>8)return invalid;
       lastFt4PayloadEndUtc=block.Epoch.AddSeconds(Ft4PayloadSymbols*.048/2);
       // Include both FIR supports in the CAT chronology uncertainty check.
-      double support=Ft4PayloadSymbols*.048+128/rate+256/(sampleRate/2.0);
       return new(AfcSignalMode.FT4,block.Epoch,invalid.Generation,
         selectedHz+best-Ft4PayloadSearchHz+fraction,sigma,.84,true,
         WindowSeconds:support,WindowEndUtc:invalid.WindowEndUtc,
