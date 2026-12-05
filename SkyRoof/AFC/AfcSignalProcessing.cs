@@ -16,7 +16,7 @@ namespace SkyRoof.AFC
     private readonly AfcStreamingDdc streamingDdc;
     private readonly int sampleRate;
     private readonly double ifReferenceHz;
-    private readonly bool ssbVoicedFallback, ssbModuloConsensus;
+    private readonly bool ssbVoicedFallback, ssbModuloConsensus,ssbMatchedHarmonics;
     private double[]? lastSsbSpectrum;
     private long lastSsbGeneration = -1;
     private long carrierGeneration = -1;
@@ -26,7 +26,7 @@ namespace SkyRoof.AFC
     private bool fmCandidateAcquired;
     public int SampleRate => sampleRate;
 
-    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false, bool ssbModuloConsensus = false)
+    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false, bool ssbModuloConsensus = false, bool ssbMatchedHarmonics = false)
     {
       if (sampleRate < 32000 || sampleRate > 192000 ||
           !double.IsFinite(ifReferenceHz) || ifReferenceHz <= 0 ||
@@ -36,6 +36,7 @@ namespace SkyRoof.AFC
       this.ifReferenceHz = ifReferenceHz;
       this.ssbVoicedFallback = ssbVoicedFallback || ssbModuloConsensus;
       this.ssbModuloConsensus = ssbModuloConsensus;
+      this.ssbMatchedHarmonics=ssbMatchedHarmonics;
       taps = LowPass(81, 8800, sampleRate);
       streamingDdc = new AfcStreamingDdc(taps, sampleRate, ifReferenceHz);
     }
@@ -90,6 +91,7 @@ namespace SkyRoof.AFC
         lastSsbSpectrum = null;
         lastSsbUtc = default;
         lastVoiced = null;
+        lastMatchedSpeechFrame=null;
         fmCandidateAcquired = false;
       }
       // Tone defaults to 0 Hz, but unselected FM must remain unrestricted.
@@ -110,7 +112,7 @@ namespace SkyRoof.AFC
           search, acquisitionPreset),
         AfcSignalMode.SSB when ssbPilot =>
           EstimateTone(bb, mode, utc, generation, search, acquisitionPreset),
-        AfcSignalMode.SSB => EstimateSsbRelative(bb, utc, generation),
+        AfcSignalMode.SSB => ssbMatchedHarmonics?EstimateSsbMatched(bb,utc,generation,receiverCoordinateHz):EstimateSsbRelative(bb, utc, generation),
         _ => new(mode, utc, generation, 0, double.PositiveInfinity, 0, false)
       };
       if (!legacyTone && result.WindowSeconds <= 0 && bb.Length > 0)
