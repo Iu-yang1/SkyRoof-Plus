@@ -8,10 +8,26 @@ namespace SkyRoof.Remote.Station;
 internal sealed class StationIfSamples
 {
     private readonly object gate = new();
-    private readonly float[] ring = new float[48000];
-    private int write, used;
+    private readonly AfcPcmRing ring = new();
+    private int used => ring.Used;
     private long generation, samples, consumed;
-    private DateTime lastUtc;
+    private DateTime lastUtc,lastSourceUtc;
+    private long nextDeviceIndex=-1;
+
+    internal void Accept(AfcCapturedPcm frame)
+    {
+        lock(gate)
+        {
+            if(frame.Discontinuity||!AfcPcmRing.FramesContinuous(nextDeviceIndex,frame.FirstSampleIndex))
+                ResetLocked();
+            bool gap=false;
+            var utc=frame.HardwareTimestamp?frame.EndUtc:AfcPcmRing.NormalizePacketUtc(frame.EndUtc,lastUtc,lastSourceUtc,frame.Samples.Length,out gap);
+            if(gap)ResetLocked();
+            ring.Append(frame.Samples);samples+=frame.Samples.Length;
+            lastUtc=utc;lastSourceUtc=frame.EndUtc;
+            nextDeviceIndex=frame.FirstSampleIndex>=0?frame.FirstSampleIndex+frame.Samples.Length:-1;
+        }
+    }
     internal long Samples { get { lock (gate) return samples; } }
 
     internal void Accept(ReadOnlySpan<byte> bytes, WaveFormat format, int channel, DateTime utc)
@@ -26,8 +42,9 @@ internal sealed class StationIfSamples
             throw new InvalidDataException("Unsupported station IF sample format.");
         lock (gate)
         {
-            if (lastUtc != default && (utc < lastUtc || (utc - lastUtc).TotalMilliseconds > 250 + bytes.Length * 1000.0 / format.BlockAlign / 48000))
-                ResetLocked();
+            DateTime normalized=AfcPcmRing.NormalizePacketUtc(utc,lastUtc,lastSourceUtc,
+                bytes.Length/format.BlockAlign,out bool discontinuity);
+            if(discontinuity) ResetLocked();
             for (int i = channel * width; i + width <= bytes.Length; i += format.BlockAlign)
             {
                 var sample = bytes.Slice(i, width);
@@ -39,37 +56,37 @@ internal sealed class StationIfSamples
                         3 => ((sample[0] | sample[1] << 8 | sample[2] << 16) << 8 >> 8) / 8388608f,
                         _ => BinaryPrimitives.ReadInt32LittleEndian(sample) / 2147483648f
                     };
-                ring[write] = float.IsFinite(value) ? value : 0;
-                write = (write + 1) % ring.Length;
-                used = Math.Min(used + 1, ring.Length);
+                ring.Append(value);
                 samples++;
             }
-            lastUtc = utc;
+            lastUtc = normalized;
+            lastSourceUtc = utc;
         }
     }
+
+    internal long Generation { get { lock(gate) return generation; } }
 
     internal long Reset() { lock (gate) { ResetLocked(); return generation; } }
 
     private void ResetLocked()
     {
         generation++;
-        used = write = 0;
+        ring.Clear();
         consumed = samples;
-        lastUtc = default;
+        nextDeviceIndex=-1;
+        lastUtc = lastSourceUtc = default;
     }
 
-    internal (float[] Pcm, DateTime Utc, long Generation)? Take(AfcTrackingProfile profile, DateTime now)
+    internal (float[] Pcm, DateTime Utc, long Generation, long EndSample)? Take(AfcTrackingProfile profile, DateTime now)
     {
         lock (gate)
         {
             if (used < profile.MinimumSamples || samples == consumed || now < lastUtc || now - lastUtc > TimeSpan.FromMilliseconds(500))
                 return null;
             int n = Math.Min(used, profile.WindowSamples);
-            var pcm = new float[n];
-            int start = (write - n + ring.Length) % ring.Length;
-            for (int i = 0; i < n; i++) pcm[i] = ring[(start + i) % ring.Length];
+            var pcm = ring.Copy(0,n);
             consumed = samples;
-            return (pcm, lastUtc.AddSeconds(-n / 96000.0), generation);
+            return (pcm, lastUtc.AddSeconds(-n / 96000.0), generation, samples);
         }
     }
 }

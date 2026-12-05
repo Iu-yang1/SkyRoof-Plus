@@ -42,10 +42,15 @@ namespace SkyRoof
     public AudioChannelChoice CaptureChannel { get; set; } = AudioChannelChoice.Left;
 
     [DisplayName("捕获策略（速度 / 灵敏度）")]
-    [Description("Adaptive=约250ms开始短窗测频，随新增采样用多分辨率FFT和重叠窗改进精度；Fast=最短处理路径；Balanced=原有平衡策略；Sensitive=较长积分提高弱信号可靠性。不会降低CAT置信度/安全限制。")]
+    [Description("Adaptive=快速与精确联合；Fast=更密集的短窗调度；Sensitive=优先利用较长的短窗证据。三者共用已验证的精确跟踪与CAT确认算法。")]
     [DefaultValue(AFC.AfcAcquisitionPreset.Adaptive)]
-    public AFC.AfcAcquisitionPreset AcquisitionPreset { get; set; } =
-      AFC.AfcAcquisitionPreset.Adaptive;
+    [TypeConverter(typeof(AfcProductionPresetConverter))]
+    public AFC.AfcAcquisitionPreset AcquisitionPreset
+    {
+      get=>acquisitionPreset;
+      set=>acquisitionPreset=AFC.AfcProductionPresets.Normalize(value);
+    }
+    private AFC.AfcAcquisitionPreset acquisitionPreset=AFC.AfcAcquisitionPreset.Adaptive;
 
     [DisplayName("AFC 控制等级")]
     [DefaultValue(AFC.AfcControlMode.Assist)]
@@ -82,6 +87,16 @@ namespace SkyRoof
     [Description("“居中并锁定”要将所选信号移动到的位置，与目标搜索频率相互独立。")]
     [DefaultValue(0.0)]
     public double DesiredOffsetHz { get; set; } = 0;
+
+    [DisplayName("SSB 相对漂移跟踪")]
+    [Description("以当前已调谐语音为参考，仅补偿相对频移；无法确定绝对载波或跨语音间隙的未知频偏。")]
+    [DefaultValue(false)]
+    public bool SsbRelativeEnabled { get; set; }
+
+    [DisplayName("模拟 IF→AF 软件 AFC 内环")]
+    [Description("选中模拟信号时补偿尚未由实际 CAT 读回完成的残差，仅作用于同源 IF→AF 音频，数字宽带输出不变。初次使用建议验证音频和 CAT 时间轴。")]
+    [DefaultValue(false)]
+    public bool SoftwareIfCorrectionEnabled { get; set; }
 
     [DisplayName("SSB 导频参考可用")]
     [Description("仅当所选 IF 中存在稳定可识别的 CW/导频时才启用。普通抑制载波 SSB 语音无法提供唯一的绝对 AFC 参考。")]

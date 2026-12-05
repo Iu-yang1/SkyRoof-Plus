@@ -52,7 +52,10 @@ jobs:
         shell: bash
         run: |
           git fetch --no-tags origin "${{ github.base_ref }}"
-          npm exec --yes --package=aislop@0.18.1 -- aislop ci . --changes --base FETCH_HEAD > artifacts/quality/aislop-gate.json
+          status=0
+          npm exec --yes --package=aislop@0.18.1 -- aislop ci . --changes --base FETCH_HEAD > artifacts/quality/aislop-gate.json || status=$?
+          cat artifacts/quality/aislop-gate.json
+          exit "$status"
       - name: Gate new findings on master
         if: github.event_name != 'pull_request'
         shell: bash

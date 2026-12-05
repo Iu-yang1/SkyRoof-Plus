@@ -1,0 +1,65 @@
+name: RX AFC V4 recorded speech corpus
+on:
+  pull_request:
+    paths:
+      - 'tools/benchmarks/AfcV4/**'
+      - 'SkyRoof/AFC/AfcSignalProcessing.Ssb*.cs'
+      - 'SkyRoof/AFC/AfcController*.cs'
+      - '.github/workflows/afc-v4-ssb-corpus.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  corpus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore verified corpus archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/dev-clean.tar.gz
+          key: librispeech-dev-clean-sha256-76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3
+      - name: Download licensed LibriSpeech dev-clean and verify archive
+        run: |
+          mkdir -p "$RUNNER_TEMP/ssb-corpus" artifacts/afc
+          archive="$RUNNER_TEMP/dev-clean.tar.gz"
+          checksum=76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3
+          verified=false
+          if [ -f "$archive" ] && echo "$checksum  $archive" | sha256sum --check; then
+            verified=true
+          else
+            rm -f "$archive"
+            for host in www.openslr.org openslr.trmal.net openslr.elda.org openslr.magicdatatech.com; do
+              if curl -fL --retry 1 --connect-timeout 15 --max-time 240 "https://$host/resources/12/dev-clean.tar.gz" -o "$archive" &&
+                 echo "$checksum  $archive" | sha256sum --check; then
+                verified=true
+                break
+              fi
+              rm -f "$archive"
+            done
+          fi
+          if [ "$verified" != true ]; then
+            echo "::error::No verified LibriSpeech archive from OpenSLR mirrors"
+            exit 1
+          fi
+          tar -xzf "$RUNNER_TEMP/dev-clean.tar.gz" -C "$RUNNER_TEMP/ssb-corpus"
+      - name: Prepare independent speaker groups and run production estimator
+        run: |
+          python3 -m venv "$RUNNER_TEMP/afc-python"
+          "$RUNNER_TEMP/afc-python/bin/pip" install numpy==2.2.6 scipy==1.15.3 soundfile==0.13.1
+          "$RUNNER_TEMP/afc-python/bin/python" tools/benchmarks/AfcV4/prepare_ssb_corpus.py "$RUNNER_TEMP/ssb-corpus/LibriSpeech/dev-clean" "$RUNNER_TEMP/if-pairs"
+          dotnet run --project tools/benchmarks/AfcV4/AfcV4.csproj -c Release -- --ssb-corpus "$RUNNER_TEMP/if-pairs/manifest.json" artifacts/afc/ssb-corpus.json
+          cp "$RUNNER_TEMP/if-pairs/manifest.json" artifacts/afc/ssb-manifest.json
+          "$RUNNER_TEMP/afc-python/bin/python" tools/benchmarks/AfcV4/prepare_ssb_streams.py "$RUNNER_TEMP/ssb-corpus/LibriSpeech/dev-clean" "$RUNNER_TEMP/if-streams"
+          dotnet run --project tools/benchmarks/AfcV4/AfcV4.csproj -c Release -- --ssb-stream "$RUNNER_TEMP/if-streams/manifest.json" artifacts/afc/ssb-stream.json
+          cp "$RUNNER_TEMP/if-streams/manifest.json" artifacts/afc/ssb-stream-manifest.json
+          dotnet run --project tools/benchmarks/AfcV4/AfcV4.csproj -c Release -- --burst-speech "$RUNNER_TEMP/if-streams/manifest.json" artifacts/afc/ssb-burst.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: afc-v4-recorded-speech-corpus
+          path: artifacts/afc/

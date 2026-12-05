@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Diagnostics;
+using System.DirectoryServices;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using VE3NEA;
+using SkyRoof.AFC;
+
+namespace SkyRoof
+{
+  public partial class FrequencyWidget
+  {
+    public void SetTransmitter(bool returnToBase = false)
+    {
+      InvalidateAfcTarget("Satellite or transmitter changed");
+      // Tracking-only ephemeris objects (Moon/Sun/Venus) intentionally do not
+      // own radio frequencies. Selecting one must leave the current rig state.
+      if (ctx.SatelliteSelector.SelectedTransmitter == null)
+      {
+        ctx.RotatorControl.SetSatellite(
+          ctx.SatelliteSelector.SelectedSatellite);
+        UpdateTxButton();
+        return;
+      }
+
+      SettingsToRadioLink(false);
+      if (returnToBase)
+      {
+        SuppressCatTuneFeedback();
+        RadioLink.ReturnToBaseTuningPosition();
+      }
+      RadioLinkToUi();
+      ctx.CatControl.ApplyTune();
+      ctx.RotatorControl.SetSatellite(ctx.SatelliteSelector.SelectedSatellite);
+      RadioLinkToRadio();
+
+      // Reassert the saved TX CTCSS once the new frequency/mode pair has been written.
+      // On IC-9700 Duplex/SAT, SkyCAT may swap Main/Sub while resolving a cross-band
+      // frequency conflict; the final CTCSS write must therefore happen after that tune.
+      ctx.CatControl.Tx?.RequestCtcssReassertAfterTune();
+
+      UpdateTxButton();
+    }
+
+    public void SetTerrestrialFrequency(double frequency)
+    {
+      SettingsToRadioLink(true, frequency);
+      RadioLinkToUi();
+      ctx.CatControl.ApplyTune();
+      ctx.RotatorControl.SetSatellite(null);
+      RadioLinkToRadio();
+      UpdateTxButton();
+      // the telemetry panel decodes terrestrial signals from manually entered parameters, so it must learn
+      // that the radio has moved: nothing else tells it, and the tuned frequency is the pass identity there
+      ctx.TelemetryPanel?.SetTransmitter();
+    }
+
+    internal void SetDownlinkBaseFrequency(double frequency)
+    {
+      if (RadioLink.IsTerrestrial ||
+          !RadioLink.HasDownlink ||
+          RadioLink.TxCust == null)
+        return;
+      RadioLink.SetDownlinkBaseFrequency(frequency);
+      ctx.Settings.SaveToFile();
+      ctx.WaterfallPanel?.RefreshFrequencyLabels();
+      RadioLinkToRadio();
+      RadioLinkToUi();
+    }
+
+    internal void SetUplinkBaseFrequency(double frequency)
+    {
+      if (!RadioLink.HasUplink || RadioLink.TxCust == null) return;
+      ResetEchoReferences();
+      RadioLink.SetUplinkBaseFrequency(frequency);
+      ctx.Settings.SaveToFile();
+      RadioLinkToRadio();
+      RadioLinkToUi();
+    }
+
+    internal void SetTransponderOffset(SatnogsDbTransmitter transponder, double offset)
+    {
+      // Selecting a new transmitter normally resets tuning to Base. A waterfall click carries an
+      // explicit target offset, so select first and apply that target after the selection event.
+      if (transponder != RadioLink.Tx)
+        ctx.SatelliteSelector.SetSelectedTransmitter(transponder);
+
+      var transponderCust =
+        ctx.Settings.Satellites.GetOrCreateTransmitterCustomization(transponder);
+      transponderCust.TransponderOffset = offset;
+
+      if (transponder == RadioLink.Tx)
+        SetTransmitter(returnToBase: false);
+    }
+
+    internal void IncrementDownlinkFrequency(int delta)
+    {
+      IncrementDownlinkFrequencyCore(delta, false);
+    }
+
+    internal void IncrementDownlinkFrequencyLive(int delta)
+    {
+      IncrementDownlinkFrequencyCore(delta, true);
+    }
+
+    internal void CompleteDownlinkTuning()
+    {
+      // Continuous spectrum gestures may update persistent transponder/manual
+      // corrections many times per second. Persist once at gesture completion
+      // instead of writing the settings file on every drag sample.
+      ctx.Settings.SaveToFile();
+      RadioLinkToUi();
+    }
+
+    internal bool TuneDownlinkToFrequency(
+      double targetFrequency,
+      bool useRit,
+      bool lightweightUi)
+    {
+      if (!double.IsFinite(
+            targetFrequency))
+        return false;
+
+      TransverterSettings transverter =
+        ctx.Settings.Transverter;
+
+      if (transverter.RxCatOffsetEnabled)
+      {
+        TransverterBand? currentBand =
+          transverter.GetCatBand(
+            RadioLink.CorrectedDownlinkFrequency);
+        TransverterBand? targetBand =
+          transverter.GetCatBand(
+            targetFrequency);
+
+        // The IC-9700 scope is showing the current CAT/IF domain. Crossing into
+        // a different LO mapping from that same visual axis is ambiguous and can
+        // otherwise leave the model tuned while CAT correctly refuses the write.
+        if (currentBand == null ||
+            targetBand == null ||
+            currentBand.LoOffset !=
+              targetBand.LoOffset)
+          return false;
+      }
+
+      if (!RadioLink.SetCorrectedDownlinkFrequency(
+            targetFrequency,
+            useRit))
+        return false;
+
+      // CAT polling reads before writes. Ignore the old dial readback while
+      // the spectrum gesture is actively driving the new RX target.
+      SuppressCatTuneFeedback();
+      RadioLinkToRadio();
+
+      if (lightweightUi)
+        FrequenciesToUi();
+      else
+        RadioLinkToUi();
+
+      return true;
+    }
+
+    internal void ReturnToBaseTuningPosition()
+    {
+      if (RadioLink.IsTerrestrial) return;
+
+      // CAT polling reads before writes. Ignore stale dial feedback briefly so the radio's old
+      // frequency cannot be interpreted as a fresh manual tune immediately after the reset.
+      SuppressCatTuneFeedback();
+      RadioLink.ReturnToBaseTuningPosition();
+      ctx.Settings.SaveToFile();
+      RadioLinkToRadio();
+      RadioLinkToUi();
+    }
+
+    private void IncrementDownlinkFrequencyCore(int delta, bool lightweightUi)
+    {
+      // Ctrl-mousewheel/drag enables RIT.
+      RadioLink.RitEnabled = ModifierKeys.HasFlag(Keys.Control);
+      RadioLink.IncrementDownlinkFrequency(delta);
+      RadioLinkToRadio();
+
+      // During a continuous ruler drag, avoid expensive waterfall redraws and repeatedly
+      // reassigning every toolbar control. The full sync runs once when the gesture ends.
+      if (lightweightUi)
+        FrequenciesToUi();
+      else
+        RadioLinkToUi();
+    }
+
+    internal double GetDraggableFrequency()
+    {
+      return RadioLink.GetDraggableFrequency();
+    }
+
+    internal void SetDraggableFrequency(double freq)
+    {
+      RadioLink.SetDraggableFrequency(freq);
+      RadioLinkToRadio();
+      RadioLinkToUi();
+    }
+
+    internal void ClockTick()
+    {
+      PollEchoCalibration();
+      FlushAfcCalibrationRestoreIfSafe();
+      if (RadioLink.IsTerrestrial) return;
+      RadioLink.ObserveSatellite(ctx.SdrPasses);
+      RadioLink.ComputeFrequencies();
+      RadioLinkToRadio();
+      FrequenciesToUi();
+    }
+
+    internal void RxTuned()
+    {
+      if (!RadioLink.HasDownlink)
+        return;
+
+      if (IsCatTuneFeedbackSuppressed())
+      {
+        RadioLinkToRadio();
+        return;
+      }
+
+      double catRf = GetAfcRxReadbackRf();
+      if (!double.IsFinite(catRf)) return;
+      // CAT engine only raises RxTuned for a read that differs from both
+      // last written RX and TX. A queued own-write can be late; distinguish
+      // sources rather than assuming any unexplained readback is a dial turn.
+      if (AfcCatTimeline.ExpectedWriteSource(
+            ctx.CatControl.Rx?.LastReadRxFrequency ?? 0, DateTime.UtcNow)
+            is AfcCatWriteSource.Afc or AfcCatWriteSource.SatelliteModel
+              or AfcCatWriteSource.Calibration)
+        return;
+      double preTuneTarget = RadioLink.CorrectedDownlinkFrequency + AfcRxOffset;
+      int delta = (int)Math.Round(catRf - preTuneTarget);
+      if (delta == 0) return;
+      AfcController.OnUserTune();
+      AfcWindow?.AbortPolarityCalibration();
+      RadioLink.IncrementDownlinkFrequency(delta);
+      RadioLinkToRadio();
+      BeginInvoke(RadioLinkToUi);
+    }
+
+    internal void TxTuned()
+    {
+      if (IsCatTuneFeedbackSuppressed())
+      {
+        RadioLinkToRadio();
+        return;
+      }
+
+      // when FT4 XIT is on, ignore dial knob
+      if (RadioLink.XitOffset != 0) return;
+
+      if (ctx.CatControl.Tx is not { } tx) return;
+      int delta = (int)(tx.LastReadTxFrequency - RadioLink.CorrectedUplinkFrequency);
+      RadioLink.IncrementUplinkFrequency(delta);
+      RadioLinkToRadio();
+      BeginInvoke(RadioLinkToUi);
+    }
+
+    private void SuppressCatTuneFeedback()
+    {
+      SuppressCatTuneFeedbackUntil = Environment.TickCount64 + 1500;
+    }
+
+    private bool IsCatTuneFeedbackSuppressed()
+    {
+      return Environment.TickCount64 < SuppressCatTuneFeedbackUntil;
+    }
+
+    internal void ToggleRit()
+    {
+      RadioLink.RitEnabled = !RadioLink.RitEnabled;
+      RadioLink.ComputeFrequencies();
+      RadioLinkToRadio();
+      RadioLinkToUi();
+    }
+
+    internal void SetRitFrequency(double frequency)
+    {
+      var currentFrequency = RadioLink.CorrectedDownlinkFrequency;
+      if (RadioLink.RitEnabled) currentFrequency -= RadioLink.RitOffset;
+      var delta = frequency - currentFrequency;
+
+      RadioLink.RitEnabled = true;
+      RadioLink.RitOffset = delta;
+      RadioLink.ComputeFrequencies();
+
+      RadioLinkToRadio();
+      RadioLinkToUi();
+    }
+
+    internal void SetPtt(bool ptt)
+    {
+      if (ctx.CatControl.Tx == null) return;
+
+      ctx.CatControl.Tx.SetPtt(ptt);
+      UpdateTxButton();
+    }
+
+    internal void ReleaseApplicationPtt()
+    {
+      ctx.CatControl.Tx?.ReleaseApplicationPtt();
+      UpdateTxButton();
+    }
+
+    // from FT4 self-decode
+    internal void AdjustUplinkOffset(double error)
+    {
+      bool invert = RadioLink.Tx?.invert == true ^ LsbModes.Contains(RadioLink.DownlinkMode); 
+      RadioLink.UplinkManualCorrection -= RadioLink.Tx?.invert == true ? -error : error;
+      RadioLink.ComputeFrequencies();
+      RadioLinkToRadio();
+      FrequenciesToUi();
+    }
+
+    // FT4 XIT
+    internal void SetXit(double xit)
+    {
+      // XIT moves the TX RF dial in the uplink sideband direction,
+      // not the transponder inversion direction (RX may also be LSB).
+      RadioLink.XitOffset = LsbModes.Contains(RadioLink.UplinkMode) ? -xit : xit;
+      RadioLink.ComputeFrequencies();
+      RadioLinkToRadio();
+      FrequenciesToUi();
+    }
+    //                                     internal set
+  }
+}

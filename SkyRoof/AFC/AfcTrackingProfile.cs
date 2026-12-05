@@ -12,19 +12,54 @@ namespace SkyRoof.AFC
     Adaptive,
     Fast,
     Balanced,
-    Sensitive
+    Sensitive,
+    Burst
+  }
+
+  // Legacy numeric/string values remain readable by persisted settings and
+  // old IPC clients. They are no longer selectable production strategies.
+  public static class AfcProductionPresets
+  {
+    public static AfcAcquisitionPreset Normalize(AfcAcquisitionPreset preset)=>preset switch
+    {
+      AfcAcquisitionPreset.Fast=>AfcAcquisitionPreset.Fast,
+      AfcAcquisitionPreset.Sensitive=>AfcAcquisitionPreset.Sensitive,
+      _=>AfcAcquisitionPreset.Adaptive
+    };
+    public static string[] Names()=>new[]{"Adaptive","Fast","Sensitive"};
   }
 
   public readonly record struct AfcTrackingProfile(
     int MinimumSamples, int WindowSamples, int CadenceMilliseconds,
     double CoastSeconds, double MaximumRateHzPerSecond)
   {
-    public static AfcTrackingProfile For(AfcSignalMode mode, bool ssbPilot,
-      AfcAcquisitionPreset preset = AfcAcquisitionPreset.Balanced)
+    public static AfcTrackingProfile ForProduction(AfcSignalMode mode,bool pilot,AfcAcquisitionPreset preset)
     {
+      var profile=For(mode,pilot,AfcAcquisitionPreset.Burst);
+      return AfcProductionPresets.Normalize(preset)==AfcAcquisitionPreset.Fast
+        ?profile with { CadenceMilliseconds=25 }:profile;
+    }
+
+    // Reference profiles for deterministic regression and migration tests.
+    public static AfcTrackingProfile For(AfcSignalMode mode, bool ssbPilot,
+      AfcAcquisitionPreset preset = AfcAcquisitionPreset.Balanced, bool legacyTone = false)
+    {
+      if (mode == AfcSignalMode.FT4)
+        throw new ArgumentOutOfRangeException(nameof(mode), "FT4 has no RX AFC tracking profile.");
+
+      if(preset==AfcAcquisitionPreset.Burst)
+      {
+        if(legacyTone)return For(mode,ssbPilot,AfcAcquisitionPreset.Adaptive,true);
+        var steady=For(mode,ssbPilot,AfcAcquisitionPreset.Adaptive);
+        return steady with { MinimumSamples=2200,CadenceMilliseconds=mode==AfcSignalMode.CW||ssbPilot?25:50 };
+      }
+
       // Suppressed-carrier speech has no unique absolute frequency reference.
       if (mode == AfcSignalMode.SSB && !ssbPilot)
         return new(36000, 48000, 250, 0, 0);
+
+      if (!legacyTone && mode == AfcSignalMode.CW && preset == AfcAcquisitionPreset.Adaptive)
+        return new(2200, 76800, 50, 2.5, 35);
 
       return (mode, preset) switch
       {

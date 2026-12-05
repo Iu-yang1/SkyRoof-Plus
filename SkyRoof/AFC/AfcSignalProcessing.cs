@@ -4,6 +4,12 @@ using System.Linq;
 
 namespace SkyRoof.AFC
 {
+  public readonly record struct AfcDspExperimentOptions(bool CwEnvelopeAssociation,bool FmMultiscale);
+  public readonly record struct AfcProductionRequest(AfcSignalMode Mode,DateTime CenterUtc,long Generation,
+    double ExpectedOffsetHz=double.NaN,bool Pilot=false,AfcAcquisitionPreset Preset=AfcAcquisitionPreset.Adaptive,
+    long? EndSample=null,double PredictionHz=double.NaN,double ReceiverCoordinateHz=double.NaN,
+    AfcTrackingHintTimeline? Timeline=null);
+
   /// <summary>
   /// Offline-compatible, real 12-kHz IF PCM DSP. No Icom scope data is used as
   /// IQ; this is a true WASAPI/PCM path. Public Analyze is deterministic for
@@ -13,8 +19,11 @@ namespace SkyRoof.AFC
   public sealed partial class AfcSignalProcessing
   {
     private readonly double[] taps;
+    private readonly AfcStreamingDdc streamingDdc,burstDdc;
     private readonly int sampleRate;
     private readonly double ifReferenceHz;
+    private readonly bool ssbVoicedFallback, ssbModuloConsensus,ssbMatchedHarmonics;
+    private readonly bool cwEnvelopeAssociation,fmMultiscale;
     private double[]? lastSsbSpectrum;
     private long lastSsbGeneration = -1;
     private long carrierGeneration = -1;
@@ -24,7 +33,7 @@ namespace SkyRoof.AFC
     private bool fmCandidateAcquired;
     public int SampleRate => sampleRate;
 
-    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000)
+    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false, bool ssbModuloConsensus = false, bool ssbMatchedHarmonics = false,AfcDspExperimentOptions experiments=default)
     {
       if (sampleRate < 32000 || sampleRate > 192000 ||
           !double.IsFinite(ifReferenceHz) || ifReferenceHz <= 0 ||
@@ -32,7 +41,14 @@ namespace SkyRoof.AFC
         throw new ArgumentOutOfRangeException(nameof(sampleRate), "IF and full FM passband must fit below Nyquist.");
       this.sampleRate = sampleRate;
       this.ifReferenceHz = ifReferenceHz;
+      this.ssbVoicedFallback = ssbVoicedFallback || ssbModuloConsensus;
+      this.ssbModuloConsensus = ssbModuloConsensus;
+      this.ssbMatchedHarmonics=ssbMatchedHarmonics;
+      cwEnvelopeAssociation=experiments.CwEnvelopeAssociation;
+      fmMultiscale=experiments.FmMultiscale;
       taps = LowPass(81, 8800, sampleRate);
+      streamingDdc = new AfcStreamingDdc(taps, sampleRate, ifReferenceHz);
+      burstDdc=new AfcStreamingDdc(taps,sampleRate,ifReferenceHz);
     }
 
     private static double[] LowPass(int count, double cutoffHz, double rate)
@@ -54,17 +70,44 @@ namespace SkyRoof.AFC
       return h;
     }
 
+    public AfcObservation AnalyzeProduction(ReadOnlySpan<float> pcm,AfcProductionRequest request)
+    {
+      if(request.Mode==AfcSignalMode.FT4)
+        return new(request.Mode,request.CenterUtc,request.Generation,0,double.PositiveInfinity,0,false);
+      return AnalyzeBurst(pcm,new(request.Mode,request.CenterUtc,request.Generation,request.ExpectedOffsetHz,request.Pilot,
+        request.EndSample,request.PredictionHz,request.ReceiverCoordinateHz,request.Timeline,AfcProductionPresets.Normalize(request.Preset)));
+    }
+
+    // Historical entry point retained as the independent regression oracle.
+    // All live capture uses AnalyzeProduction.
     public AfcObservation Analyze(ReadOnlySpan<float> pcm, AfcSignalMode mode,
       DateTime utc, long generation, double expectedOffsetHz = double.NaN,
       bool ssbPilot = false,
-      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced)
+      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced, bool legacyTone = false, long? endSample = null, double predictedIfHz = double.NaN, double receiverCoordinateHz = double.NaN,
+      AfcTrackingHintTimeline? trackingTimeline=null)
     {
-      var profile = AfcTrackingProfile.For(mode, ssbPilot, acquisitionPreset);
+      // FT4 is a multi-signal decoder mode, not a shared RX CAT reference.
+      if(mode==AfcSignalMode.FT4)
+        return new(mode,utc,generation,0,double.PositiveInfinity,0,false);
+      if(acquisitionPreset==AfcAcquisitionPreset.Burst)
+      {
+        if(!legacyTone)return AnalyzeBurst(pcm,new(mode,utc,generation,expectedOffsetHz,ssbPilot,
+          endSample,predictedIfHz,receiverCoordinateHz,trackingTimeline));
+        acquisitionPreset=AfcAcquisitionPreset.Adaptive;
+      }
+      var profile = AfcTrackingProfile.For(mode, ssbPilot, acquisitionPreset, legacyTone);
       if (pcm.Length < profile.MinimumSamples)
         return new(mode, utc, generation, 0, double.PositiveInfinity, 0, false);
       // Only the newest mode-specific window contributes to this estimate.
-      pcm = pcm.Slice(Math.Max(0, pcm.Length - profile.WindowSamples));
-      var bb = Downconvert(pcm);
+      int trim = Math.Max(0, pcm.Length - profile.WindowSamples);
+      pcm = pcm.Slice(trim);
+      if (!legacyTone)
+        utc = utc.AddSeconds(trim / (2.0 * sampleRate));
+      bool adaptiveCw = !legacyTone && mode == AfcSignalMode.CW &&
+        acquisitionPreset == AfcAcquisitionPreset.Adaptive;
+      var bb = !legacyTone && acquisitionPreset == AfcAcquisitionPreset.Adaptive && endSample.HasValue
+        ? streamingDdc.ReadWindow(pcm, endSample.Value, generation)
+        : Downconvert(pcm);
       bool toneMode = mode == AfcSignalMode.CW || (mode == AfcSignalMode.SSB && ssbPilot);
       if (carrierGeneration != generation || carrierMode != mode)
       {
@@ -72,21 +115,35 @@ namespace SkyRoof.AFC
         carrierMode = mode;
         carrierSearchHz = expectedOffsetHz;
         carrierTracked = false;
+        lastAdaptiveCwUtc = default;
+        toneTracks.Reset();
+        lastSsbSpectrum = null;
+        lastSsbUtc = default;
+        lastVoiced = null;
+        lastMatchedSpeechFrame=null;
         fmCandidateAcquired = false;
       }
       // Tone defaults to 0 Hz, but unselected FM must remain unrestricted.
-      double search = toneMode && carrierTracked ? carrierSearchHz :
+      double search = adaptiveCw && double.IsFinite(predictedIfHz) ? predictedIfHz :
+        !adaptiveCw && toneMode && carrierTracked ? carrierSearchHz :
         double.IsFinite(expectedOffsetHz) ? expectedOffsetHz : 0;
       AfcObservation result = mode switch
       {
+        AfcSignalMode.FM when acquisitionPreset == AfcAcquisitionPreset.Adaptive &&
+          (double.IsFinite(predictedIfHz) || double.IsFinite(expectedOffsetHz)) =>
+          EstimateSelectedFm(bb, utc, generation, double.IsFinite(predictedIfHz) ? predictedIfHz : expectedOffsetHz),
         AfcSignalMode.FM => EstimateFm(bb, utc, generation, acquisitionPreset),
+        AfcSignalMode.CW when !legacyTone && acquisitionPreset == AfcAcquisitionPreset.Adaptive =>
+          EstimateAdaptiveCw(bb, utc, generation, search, double.IsFinite(predictedIfHz),(receiverCoordinateHz,trackingTimeline)),
         AfcSignalMode.CW => EstimateTone(bb, mode, utc, generation,
           search, acquisitionPreset),
         AfcSignalMode.SSB when ssbPilot =>
           EstimateTone(bb, mode, utc, generation, search, acquisitionPreset),
-        AfcSignalMode.SSB => EstimateSsbRelative(bb, utc, generation),
+        AfcSignalMode.SSB => ssbMatchedHarmonics?EstimateSsbMatched(bb,utc,generation,receiverCoordinateHz):EstimateSsbRelative(bb, utc, generation),
         _ => new(mode, utc, generation, 0, double.PositiveInfinity, 0, false)
       };
+      if (!legacyTone && result.WindowSeconds <= 0 && bb.Length > 0)
+        result = result with { WindowSeconds = bb.Length / (sampleRate / 2.0) };
       if (mode == AfcSignalMode.FM &&
           double.IsFinite(expectedOffsetHz) && !fmCandidateAcquired)
       {

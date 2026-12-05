@@ -51,7 +51,7 @@ namespace SkyRoof.AFC
     }
 
     private AfcObservation EstimateFmSingle(Complex[] bb, DateTime utc,
-      long generation)
+      long generation, double? channelQuality = null)
     {
       const int segments = 6;
       if (bb.Length < 1024) return new(AfcSignalMode.FM, utc, generation, 0, 9999, 0, false);
@@ -69,7 +69,7 @@ namespace SkyRoof.AFC
           if (d.Magnitude < 1e-14) continue;
           // Arithmetic mean of instantaneous angular velocity is equivalent
           // to the phase-slope estimate on unwrapped adjacent phase steps.
-          phase += Math.Atan2(d.Imaginary, d.Real);
+          phase += AfcDspPrimitives.PhaseIncrement(d);
           amp += bb[i].Magnitude * bb[i].Magnitude;
         }
         freq[k] = phase / Math.Max(1, hi - lo) * (sampleRate / 2.0) / (2 * Math.PI);
@@ -77,6 +77,20 @@ namespace SkyRoof.AFC
       }
       double median = Median(freq);
       double mad = Median(freq.Select(v => Math.Abs(v - median)).ToArray());
+      if (channelQuality.HasValue)
+      {
+        // Huber reweighting rejects short modulation/discriminator outliers.
+        double sum = 0, weights = 0;
+        double scale = Math.Max(12, 1.4826 * mad);
+        double referenceEnergy = Math.Max(1e-18, Median(energy));
+        for (int k = 0; k < segments; k++)
+        {
+          double weight = Math.Min(1, 1.5 * scale / Math.Max(1e-9, Math.Abs(freq[k] - median))) *
+            Math.Min(1, energy[k] / referenceEnergy);
+          sum += weight * freq[k]; weights += weight;
+        }
+        if (weights > 0) median = sum / weights;
+      }
       // The mean modulation can be nonzero for a finite speech interval.
       // High inter-segment variation is an explicit uncertainty indication;
       // it must not turn into an aggressive CAT correction.
@@ -84,7 +98,7 @@ namespace SkyRoof.AFC
       double power = Median(energy);
       // Frequency confidence should primarily depend on relative signal
       // quality, not the operator's Windows audio gain setting.
-      double snrRatio = EstimateFmSpectralQuality(bb);
+      double snrRatio = channelQuality ?? EstimateFmSpectralQuality(bb);
       double confidence = Math.Clamp(
         (snrRatio / (snrRatio + 2.0)) *
         Math.Max(0, 1 - mad / 500.0), 0, 1);

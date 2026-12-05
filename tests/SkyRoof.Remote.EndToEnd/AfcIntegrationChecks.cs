@@ -49,14 +49,23 @@ internal static class AfcIntegrationChecks
         for (int i = 0; i < 8; i++)
         {
             await Task.Delay(220, ct);
-            var current = await client.UpdateAfcAsync(TargetMeasurement(sessionId, 2, 90), ct);
-            if (Math.Abs(current.ObservedHz - 90) < 1 && current.State == "Locked" && Math.Abs(current.CorrectionHz) < 1)
+            var snapshot = (await client.TrackingAsync(ct)).Latest;
+            if (snapshot is not { CatApplied: true, CatReadbackUtcMilliseconds: > 0 }) continue;
+            // A synthetic target centered at 90 Hz in the orbit coordinate
+            // must move in IF when the fake radio's actual RF changes.
+            double nominal = snapshot.RxHz - Math.Round(snapshot.AfcCorrectionHz);
+            double offset = 90 + nominal - snapshot.ActualRxHz;
+            var measurement = TargetMeasurement(sessionId, 2, offset);
+            measurement.Measurement.SampleUtcMilliseconds = snapshot.CatReadbackUtcMilliseconds;
+            var current = await client.UpdateAfcAsync(measurement, ct);
+            if (Math.Abs(current.ObservedHz - offset) < 1 && current.State == "Locked" && Math.Abs(current.CorrectionHz) < 1)
             {
                 Console.WriteLine("PASS: AFC live target change, stale generation ignored, new carrier acquired within same session.");
                 return;
             }
         }
-        throw new InvalidDataException("AFC did not reacquire the new generation.");
+        var final = await client.UpdateAfcAsync(new AfcUpdateRequest { SessionId = sessionId }, ct);
+        throw new InvalidDataException($"AFC did not reacquire the new generation: {final.State}, observed={final.ObservedHz:F2}, correction={final.CorrectionHz:F2}, {final.Detail}.");
     }
 
     private static AfcUpdateRequest TargetMeasurement(string id, long generation, double offset) => new()

@@ -8,7 +8,7 @@ using SkyRoof.IF;
 namespace SkyRoof.AFC
 {
   /// <summary>True 12-kHz IF PCM input, independent of the CW AF decoder.</summary>
-  public sealed class AfcIfInput : IDisposable
+  public sealed partial class AfcIfInput : IDisposable
   {
     private InputSoundcard<float> input = new(
       captureBufferMilliseconds: 40, readerBlockSizeSamples: 1600,
@@ -16,6 +16,7 @@ namespace SkyRoof.AFC
     private AudioChannelChoice captureChannel = AudioChannelChoice.Left;
     private readonly LoopbackInputSoundcard loopback = new();
     private IfAfService? sharedIf;
+    private AfcHardwareIfCapture? hardwareCapture;
     private readonly object sync = new();
     private readonly object displayGate = new();
     private readonly AfcIfDisplayAnalyzer displayAnalyzer = new();
@@ -36,12 +37,13 @@ namespace SkyRoof.AFC
     {
       if (!Enum.IsDefined(typeof(AfcAcquisitionPreset), preset))
         throw new ArgumentOutOfRangeException(nameof(preset));
+      preset=AfcProductionPresets.Normalize(preset);
       lock (sync)
       {
         if (acquisitionPreset == (int)preset) return;
         acquisitionPreset = (int)preset;
         generation++;
-        write = used = 0;
+        buffer.Clear();
         lastResultUtc = default;
         latestObservation = null;
         lastAnalysisMs = 0;
@@ -59,9 +61,11 @@ namespace SkyRoof.AFC
       lock (displayGate)
         displayAnalyzer.Configure(blackmanHarris, haloReduction, smoothingMs);
     }
-    private readonly float[] buffer = new float[96000];
-    private int write, used, busy;
+    private readonly AfcPcmRing buffer = new();
+    private int busy;
+    private int used => buffer.Used;
     private long generation, lastAnalysisMs;
+    private long sharedNextSample = -1;
     private DateTime lastUtc, lastSourceUtc;
     private long totalSamples, scheduledAnalyses, completedAnalyses, failedAnalyses;
     private DateTime lastResultUtc;
@@ -95,39 +99,34 @@ namespace SkyRoof.AFC
       DateTime previousNormalized, DateTime previousSource, int samples,
       out bool discontinuity)
     {
-      discontinuity = false;
-      if (incoming.Kind != DateTimeKind.Utc)
-        incoming = incoming.Kind == DateTimeKind.Unspecified
-          ? DateTime.SpecifyKind(incoming, DateTimeKind.Utc)
-          : incoming.ToUniversalTime();
-      if (previousNormalized == default) return incoming;
-      // Compare original hardware timestamps to each other, not to the
-      // synthesized PCM clock. If WASAPI repeats a timestamp for twenty
-      // consecutive 33-ms buffers, normalized time is now ~660 ms ahead
-      // of that source stamp; that is NOT a backwards device jump.
-      if (previousSource != default &&
-          (previousSource - incoming).TotalMilliseconds > 250)
-      {
-        discontinuity = true;
-        return incoming;
-      }
-      DateTime next = previousNormalized.AddSeconds(
-        Math.Max(1, samples) / 48000.0);
-      // Never let coarse-grained timestamps rewind time; if hardware time
-      // leaps forward, take its newer absolute UTC instead.
-      return incoming > next ? incoming : next;
+      return AfcPcmRing.NormalizePacketUtc(incoming,previousNormalized,previousSource,samples,out discontinuity);
     }
     private AfcSignalProcessing processor = new();
     private AfcSignalMode mode;
-    private bool pilot;
+    private bool pilot, echoMeasurement;
     private double targetOffset;
+    private readonly AfcTrackingHintTimeline trackingHints=new();
+    private long trackingHintGeneration=-1;
+
+    public void SetTrackingHint(double hz,double coordinateHz=double.NaN,DateTime utc=default,
+      double coordinateRate=0,double predictionRate=0)
+    {
+      lock(sync)
+      {
+        if(trackingHintGeneration!=generation)trackingHints.Clear();
+        trackingHintGeneration=generation;
+        trackingHints.Record(new(utc==default?DateTime.UtcNow:utc,hz,coordinateHz,coordinateRate,predictionRate));
+      }
+    }
+
+    internal bool UsesSharedIf => sharedIf!=null;
 
     public event Action<AfcObservation>? ObservationAvailable;
-    public bool IsRunning => input.IsRunning || loopback.IsRunning ||
+    public bool IsRunning => hardwareCapture?.IsRunning == true || input.IsRunning || loopback.IsRunning ||
       sharedIf?.IsRunning == true;
     public long Generation { get { lock (sync) return generation; } }
     public string DeviceName => sharedIf?.IsRunning == true
-      ? "Shared USB 12 kHz IF" : loopback.IsRunning ? loopback.GetDisplayName()
+      ? "Shared USB 12 kHz IF" : hardwareCapture?.IsRunning == true ? hardwareCapture.DeviceName : loopback.IsRunning ? loopback.GetDisplayName()
         : input.GetDisplayName();
 
     public AfcIfInput()
@@ -150,6 +149,8 @@ namespace SkyRoof.AFC
         throw new ArgumentException("Select the remote IF playback endpoint.");
       var newProcessor = new AfcSignalProcessing(48000, referenceHz);
       DetachShared();
+      hardwareCapture?.Dispose();
+      hardwareCapture=null;
       input.Enabled = false;
       loopback.Enabled = false;
       if (source == AfcIfSource.WasapiCapture && ifChannel != captureChannel)
@@ -170,7 +171,7 @@ namespace SkyRoof.AFC
       lock (sync)
       {
         generation++;
-        write = used = 0;
+        buffer.Clear();
         lastUtc = lastSourceUtc = default;
         lastResultUtc = default;
         latestObservation = null;
@@ -180,9 +181,25 @@ namespace SkyRoof.AFC
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
+        echoMeasurement = false;
       }
-      if (source == AfcIfSource.PlaybackLoopback) loopback.Enabled = true;
-      else input.Enabled = true;
+      int channel=source==AfcIfSource.PlaybackLoopback||ifChannel==AudioChannelChoice.Mix?-1:
+        ifChannel==AudioChannelChoice.Right?1:0;
+      string? endpoint=source==AfcIfSource.PlaybackLoopback?loopbackDevice:device;
+      try
+      {
+        if(!string.IsNullOrWhiteSpace(endpoint))
+          hardwareCapture=AfcHardwareIfCapture.TryStart(endpoint,
+          source==AfcIfSource.PlaybackLoopback,channel,
+          frame=>AcceptSamples(frame.Samples,frame.EndUtc,frame.Discontinuity,frame.FirstSampleIndex,frame.HardwareTimestamp),
+          ex=>Log.Warning(ex,"Timestamped IF capture interrupted"),retry:true);
+      }
+      catch(Exception ex) { Log.Warning(ex,"Timestamped IF unavailable; using existing capture"); }
+      if(hardwareCapture==null)
+      {
+        if (source == AfcIfSource.PlaybackLoopback) loopback.Enabled = true;
+        else input.Enabled = true;
+      }
     }
 
     public void StartShared(IfAfService hub, double referenceHz,
@@ -198,19 +215,23 @@ namespace SkyRoof.AFC
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
+        echoMeasurement = false;
       }
       sharedIf = hub;
-      hub.RawIfAvailable += OnSamples;
+      // Reuse the existing IF/AF service's explicit continuity metadata.
+      // Legacy RawIfAvailable loses short network gaps and sample indices.
+      hub.RawIfFrameAvailable += OnSharedFrame;
     }
 
     private void DetachShared()
     {
       var hub = sharedIf;
       sharedIf = null;
-      if (hub != null) hub.RawIfAvailable -= OnSamples;
+      if (hub != null) hub.RawIfFrameAvailable -= OnSharedFrame;
+      lock(sync) sharedNextSample = -1;
     }
 
-    public void UpdateTarget(AfcSignalMode signalMode, bool ssbPilot, double offset)
+    public void UpdateTarget(AfcSignalMode signalMode, bool ssbPilot, double offset, bool forEchoMeasurement = false)
     {
       lock (sync)
       {
@@ -219,10 +240,10 @@ namespace SkyRoof.AFC
         bool targetChanged = double.IsNaN(offset)
           ? !double.IsNaN(targetOffset)
           : double.IsNaN(targetOffset) || Math.Abs(offset - targetOffset) > .5;
-        if (mode != signalMode || pilot != ssbPilot || targetChanged)
+        if (mode != signalMode || pilot != ssbPilot || targetChanged || echoMeasurement != forEchoMeasurement)
         {
           generation++;
-          write = used = 0;
+          buffer.Clear();
           lastResultUtc = default;
           latestObservation = null;
           scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
@@ -231,6 +252,7 @@ namespace SkyRoof.AFC
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
+        echoMeasurement = forEchoMeasurement;
       }
     }
 
@@ -241,7 +263,7 @@ namespace SkyRoof.AFC
       lock (sync)
       {
         generation++;
-        write = used = 0;
+        buffer.Clear();
         lastUtc = lastSourceUtc = lastResultUtc = default;
         latestObservation = null;
         scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
@@ -252,150 +274,18 @@ namespace SkyRoof.AFC
     public void Stop()
     {
       DetachShared();
+      hardwareCapture?.Dispose();
+      hardwareCapture=null;
       input.Enabled = false;
       loopback.Enabled = false;
       lock (sync)
       {
         generation++;
-        write = used = 0;
+        buffer.Clear();
         lastUtc = lastResultUtc = default;
         latestObservation = null;
         scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
         lastAnalysisMs = 0;
-      }
-    }
-
-    private void OnSamples(object? sender, DataEventArgs<float> e)
-    {
-      try
-      {
-        if (disposed || e.Count <= 0) return;
-        float[]? pcm = null, displayPcm = null;
-        long gen = 0;
-        DateTime packetUtc;
-        AfcSignalMode selected = default;
-        AfcAcquisitionPreset preset = AfcAcquisitionPreset.Adaptive;
-        bool refPresent = false;
-        double expected = 0;
-        AfcSignalProcessing analyzer;
-        lock (sync)
-        {
-          if (disposed) return;
-          int accepted = Math.Min(e.Count, e.Data.Length);
-          packetUtc = NormalizePacketUtc(e.Utc, lastUtc, lastSourceUtc,
-            accepted, out bool discontinuity);
-          if (discontinuity)
-          {
-            generation++;
-            write = used = 0;
-            lastResultUtc = default;
-            latestObservation = null;
-            scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
-            lastAnalysisMs = 0;
-          }
-          lastUtc = packetUtc;
-          lastSourceUtc = e.Utc.Kind == DateTimeKind.Unspecified
-            ? DateTime.SpecifyKind(e.Utc, DateTimeKind.Utc) :
-            e.Utc.ToUniversalTime();
-          totalSamples += accepted;
-          for (int i = 0; i < accepted; i++)
-          {
-            buffer[write] = e.Data[i];
-            write = (write + 1) % buffer.Length;
-            used = Math.Min(used + 1, buffer.Length);
-          }
-          long tick = Environment.TickCount64;
-          gen = generation;
-          if (displayEnabled && used >= AfcIfDisplayAnalyzer.FftSize &&
-              tick - lastDisplayMs >= 65 &&
-              Interlocked.CompareExchange(ref displayBusy, 1, 0) == 0)
-          {
-            lastDisplayMs = tick;
-            int n = AfcIfDisplayAnalyzer.FftSize;
-            displayPcm = new float[n];
-            int start = (write - n + buffer.Length) % buffer.Length;
-            for (int i = 0; i < n; i++)
-              displayPcm[i] = buffer[(start + i) % buffer.Length];
-          }
-          // Mode-specific short bursts. Never analyze 2 seconds of stale
-          // FM when a 400-ms SO-50 voice transmission is all we have.
-          // CW and piloted SSB have dedicated (slightly longer) windows.
-          var profile = AfcTrackingProfile.For(mode, pilot,
-            (AfcAcquisitionPreset)acquisitionPreset);
-          if (used >= profile.MinimumSamples &&
-              tick - lastAnalysisMs >= profile.CadenceMilliseconds &&
-              Interlocked.CompareExchange(ref busy, 1, 0) == 0)
-          {
-            lastAnalysisMs = tick;
-            scheduledAnalyses++;
-            int n = Math.Min(used, profile.WindowSamples);
-            pcm = new float[n];
-            int start = (write - n + buffer.Length) % buffer.Length;
-            for (int i = 0; i < n; i++)
-              pcm[i] = buffer[(start + i) % buffer.Length];
-            selected = mode;
-            preset = (AfcAcquisitionPreset)acquisitionPreset;
-            refPresent = pilot;
-            expected = targetOffset;
-          }
-          analyzer = processor;
-        }
-        if (displayPcm != null)
-        {
-          float[] displayData = displayPcm;
-          _ = Task.Run(() =>
-          {
-            try
-            {
-              AfcIfDisplayFrame frame;
-              lock (displayGate)
-                frame = displayAnalyzer.Analyze(displayData, packetUtc, gen);
-              lock (sync)
-                if (disposed || gen != generation || !displayEnabled) return;
-              DisplayFrameAvailable?.Invoke(frame);
-            }
-            catch (Exception ex)
-            {
-              if (!disposed) Log.Warning(ex, "AFC display-only IF FFT failed");
-            }
-            finally { Interlocked.Exchange(ref displayBusy, 0); }
-          });
-        }
-        if (pcm == null) return;
-        float[] data = pcm;
-        long version = gen;
-        _ = Task.Run(() =>
-        {
-          try
-          {
-            // Timestamp the physical center of this actual short window.
-            // Different modes do NOT share a fictitious 2-second lag.
-            double centerLagSeconds = data.Length / 48000.0 / 2.0;
-            DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
-            AfcObservation obs = analyzer.Analyze(data, selected, analysisUtc,
-              version, expected, refPresent, preset);
-            lock (sync)
-            {
-              if (disposed || version != generation) return;
-              completedAnalyses++;
-              lastResultUtc = obs.SampleUtc;
-              latestObservation = obs;
-            }
-            ObservationAvailable?.Invoke(obs);
-          }
-          catch (Exception ex)
-          {
-            lock (sync) failedAnalyses++;
-            if (!disposed) Log.Warning(ex, "AFC IF DSP failed");
-          }
-          finally { Interlocked.Exchange(ref busy, 0); }
-        });
-      }
-      catch (Exception ex)
-      {
-        Interlocked.Exchange(ref busy, 0);
-        Interlocked.Exchange(ref displayBusy, 0);
-        Log.Warning(ex, "AFC IF capture failed");
       }
     }
 

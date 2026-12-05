@@ -24,7 +24,10 @@ public partial class FrequencyWidget
             return false;
         double rf = RadioLink.CorrectedUplinkFrequency;
         if (ctx.Settings.Transverter.TxCatOffsetEnabled)
-            loHz = ctx.Settings.Transverter.GetCatBand(rf)!.LoOffset;
+        {
+            if (ctx.Settings.Transverter.GetCatBand(rf) is not { } band) return false;
+            loHz = band.LoOffset;
+        }
         hz = QuantizeCatHz(rf - loHz);
         return hz > 0;
     }
@@ -131,6 +134,12 @@ public partial class FrequencyWidget
         return QueueEchoCorrection(reference, audioHz - reference.ExpectedHz);
     }
 
+    internal DateTime GetCwEchoKeyedEpoch(DateTime armedUtc)
+    {
+        DateTime readback=ctx.CatControl.Tx?.LastPttOnHardwareReadbackUtc??default;
+        return readback>=armedUtc&&readback<=DateTime.UtcNow?readback:DateTime.UtcNow;
+    }
+
     internal bool IsEchoReferenceCurrent(EchoReference reference) =>
         reference.Signature == CurrentEchoSignature();
 
@@ -146,6 +155,30 @@ public partial class FrequencyWidget
             RadioLink.UplinkManualCorrectionEnabled ? RadioLink.UplinkManualCorrection : 0);
         return EchoCalibrationMath.RemoveFixedTxError(measuredIfHz - reference.ExpectedHz,
             actualTxRfHz - nominal, reference.Response, factor);
+    }
+
+    // Same-epoch nominal RX RF, excluding the volatile AFC correction.
+    internal double GetAfcWindowReadback(AfcObservation obs, out double uncertainty)
+    {
+        if (!AfcCatTimeline.TryWindowReadback(obs.SampleUtc, obs.WindowSeconds, out _, out uncertainty))
+            return double.NaN;
+        return GetAfcReadbackAt(obs.SampleUtc);
+    }
+
+    internal double GetAfcModelRfAt(DateTime utc)
+    {
+        if (RadioLink.IsTerrestrial) return RadioLink.CorrectedDownlinkFrequency;
+        if (!RadioLink.HasDownlink || RadioLink.SatCust == null) return double.NaN;
+        double factor = 0;
+        if (RadioLink.DownlinkDopplerCorrectionEnabled)
+        {
+            var observation = ctx.SdrPasses.ObserveSatellite(RadioLink.Sat, utc);
+            if (observation == null) return double.NaN;
+            factor = observation.RangeRate / global::SkyRoof.RadioLink.SpeedOfLightKmPerSecond;
+        }
+        return RadioLinkMath.CorrectDownlink(RadioLink.DownlinkFrequency, factor,
+            RadioLink.RitEnabled ? RadioLink.RitOffset : 0,
+            RadioLink.DownlinkManualCorrectionEnabled ? RadioLink.DownlinkManualCorrection : 0);
     }
 
     internal bool QueueEchoCorrection(EchoReference reference, double residualHz)

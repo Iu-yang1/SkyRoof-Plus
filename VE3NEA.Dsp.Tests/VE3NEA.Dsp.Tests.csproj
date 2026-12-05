@@ -20,11 +20,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SkyRoof\SkyRoof.csproj" />
+    <Compile Include="../src/SkyRoof.Remote.Station/StationAfcSession.cs" Link="StationAfcSession.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/StationIfSamples.cs" Link="StationIfSamples.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/StationAfcPolarityProbe.cs" Link="StationAfcPolarityProbe.cs" />
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\Vendor\ft4_coder\ft4_coder.dll" Link="ft4_coder.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Vendor\HamNoise\x64\hamnoise_skyroof.dll"
           Link="hamnoise_skyroof.dll"
           Condition="Exists('..\Vendor\HamNoise\x64\hamnoise_skyroof.dll')">

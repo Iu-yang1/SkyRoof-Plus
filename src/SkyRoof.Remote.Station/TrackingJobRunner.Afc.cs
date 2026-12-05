@@ -18,7 +18,12 @@ public sealed partial class TrackingJobRunner
                 throw new RpcException(new Status(StatusCode.AlreadyExists, "Another IF source owns this tracking AFC session."));
             try { _afc = new StationAfcSession(input); }
             catch (ArgumentException error) { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
-            if (_status.Latest is { } latest) _afc.Readback(latest);
+            if(_status.Latest is { CatApplied:true,CatReadbackUtcMilliseconds:>0 } latest)
+            {
+                var readEpoch=_request.Tracking.Clone();
+                readEpoch.UtcUnixMilliseconds=latest.CatReadbackUtcMilliseconds;
+                _afc.Readback(latest,tracking.Calculate(readEpoch).RxHz);
+            }
             return _afc.Status();
         }
         finally { _gate.Release(); }
@@ -34,7 +39,17 @@ public sealed partial class TrackingJobRunner
                 throw new RpcException(new Status(StatusCode.FailedPrecondition, "AFC session expired or tracking target changed."));
             try
             {
-                var status = active.Update(input.Measurement, input.Target, now);
+                double modelRfHz = double.NaN;
+                if (input.Measurement is { } measurement &&
+                    measurement.SampleUtcMilliseconds >= DateTimeOffset.UtcNow.AddSeconds(-2).ToUnixTimeMilliseconds() &&
+                    measurement.SampleUtcMilliseconds <= DateTimeOffset.UtcNow.AddMilliseconds(250).ToUnixTimeMilliseconds() &&
+                    _request is { } current)
+                {
+                    var request = current.Tracking.Clone();
+                    request.UtcUnixMilliseconds = measurement.SampleUtcMilliseconds;
+                    modelRfHz = tracking.Calculate(request).RxHz;
+                }
+                var status = active.Update(input.Measurement, input.Target, now, modelRfHz);
                 if (input.Target is not null) _nextTick = 0;
                 return status;
             }

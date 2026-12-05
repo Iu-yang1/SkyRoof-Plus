@@ -1,3 +1,12 @@
+# SkyRoof Fork v.2.0.2 / Unified RX AFC V4 and TX CW own-echo
+
+- Unified fast/precise production capture, sample-epoch CAT/IF alignment and optional pre-filter analog NCO.
+- Adaptive/Fast/Sensitive presets; migrate historical Balanced/Burst values, retain confirmed CAT parity and FT4/WSJT-X own-message isolation.
+- TX CW reuses the confirmed carrier estimator; only qualified post-key samples authorize manual calibration after TX.
+- Independent release, version-driven integrated assets and unchanged existing release gates. Final acceptance is based on this revision's CI, not historical metrics.
+
+---
+
 # SkyRoof Fork v.2.0.1 / Native 3D Spectrum and Stability
 
 - Native 2D/3D/hybrid/triple spectrum, Orekit prediction, cached CI-V passband readback.

@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using SkyRoof.AFC;
 
 namespace SkyRoof.IF
 {
@@ -17,6 +18,8 @@ namespace SkyRoof.IF
     private readonly Complex[] iqDelay = new Complex[SsbTaps];
     private readonly float[] rawDelay = new float[SsbTaps];
     private readonly double[][] realSsbWeights = new double[4][];
+    private readonly AfcComplexNco correctionNco=new(Rate);
+    private bool softwareCorrection;
     private readonly Complex[] sideband = new Complex[SsbTaps];
     private readonly double[] fmFilter = new double[FmTaps];
     private readonly float[] audioDelay = new float[AfTaps];
@@ -173,6 +176,22 @@ namespace SkyRoof.IF
     /// consistently with the receiver and stream configuration.</summary>
     public float Process(float sample) => ProcessCore(sample, out _);
 
+    // Analog-only receive correction; digital-wideband output is unchanged.
+    // Shift before the signed software channel filter; the physical
+    // radio passband remains the irrecoverable upstream limit.
+    public void SetSoftwareCorrection(bool enabled,double offsetHz=0,double rateHzPerSecond=0)
+    {
+      bool use=enabled && double.IsFinite(offsetHz) && double.IsFinite(rateHzPerSecond) &&
+        mode is not (IfAfMode.UsbDigital or IfAfMode.LsbDigital);
+      if(!use)
+      {
+        if(softwareCorrection)correctionNco.Reset();
+        softwareCorrection=false;return;
+      }
+      softwareCorrection=true;
+      correctionNco.SetFrequency(offsetHz,rateHzPerSecond);
+    }
+
     // The clean AF tap precedes all voice-only processing and host leveling.
     private float ProcessCore(float sample, out float cleanAf)
     {
@@ -185,65 +204,22 @@ namespace SkyRoof.IF
       // accumulation error and preserves exact phase across block boundaries.
       int phaseNow = phaseIndex++ & 3;
       rawDelay[write] = sample;
+      Complex mixed=phaseNow switch
+      {
+        0=>new(2*sample,0),1=>new(0,-2*sample),
+        2=>new(-2*sample,0),_=>new(0,2*sample)
+      };
+      iqDelay[write]=softwareCorrection?mixed*correctionNco.Next():mixed;
       double value, cleanValue;
       if (mode != IfAfMode.Fm)
       {
-        double sum = 0;
-        double[] weights = realSsbWeights[phaseNow];
-        int idx = write;
-        for (int k = 0; k < SsbTaps; k++)
-        {
-          sum += weights[k] * rawDelay[idx];
-          if (--idx < 0) idx = SsbTaps - 1;
-        }
-        value = sum;
-        if (mode is IfAfMode.CwUsb or IfAfMode.CwLsb)
-          value = cwAudio.Process(value);
+        value=ProcessSideband(phaseNow);
         cleanValue = value;
         value = voice.Process(value, mode);
       }
       else
       {
-        Complex mixed = phaseNow switch
-        {
-          0 => new Complex(2 * sample, 0),
-          1 => new Complex(0, -2 * sample),
-          2 => new Complex(-2 * sample, 0),
-          _ => new Complex(0, 2 * sample)
-        };
-        iqDelay[write] = mixed;
-        Complex filtered = Complex.Zero;
-        int idx = write;
-        for (int k = 0; k < FmTaps; k++)
-        {
-          filtered += fmFilter[k] * iqDelay[idx];
-          if (--idx < 0) idx = SsbTaps - 1;
-        }
-        double raw = 0;
-        double power = filtered.Real * filtered.Real +
-          filtered.Imaginary * filtered.Imaginary;
-        lastFmPower = power;
-        if (haveFm && power > 1e-10 && lastFm.Magnitude * lastFm.Magnitude > 1e-10)
-        {
-          Complex delta = filtered * Complex.Conjugate(lastFm);
-          raw = Math.Atan2(delta.Imaginary, delta.Real) *
-            Rate / (2 * Math.PI * fmDeviation);
-        }
-        haveFm = power > 1e-10;
-        lastFm = filtered;
-        // Doppler/carrier offset is DC at the discriminator output.
-        // A ~7.5-Hz DC blocker leaves 300–3000-Hz WSJT tones intact.
-        double alpha = 1 - Math.Exp(-2 * Math.PI * 7.5 / Rate);
-        fmDc += alpha * (raw - fmDc);
-        audioDelay[audioWrite] = (float)(raw - fmDc);
-        value = 0;
-        idx = audioWrite;
-        for (int k = 0; k < AfTaps; k++)
-        {
-          value += afFilter[k] * audioDelay[idx];
-          if (--idx < 0) idx = AfTaps - 1;
-        }
-        if (++audioWrite == AfTaps) audioWrite = 0;
+        value=ProcessFm(out double raw);
         cleanValue = value;
         value = voice.Process(value, mode, lastFmPower, raw);
       }
@@ -251,6 +227,58 @@ namespace SkyRoof.IF
       SamplesProcessed++;
       cleanAf = (float)(double.IsFinite(cleanValue) ? cleanValue : 0);
       return (float)(double.IsFinite(value) ? value : 0);
+    }
+
+    private double ProcessSideband(int phaseNow)
+    {
+      double value=0;
+      int idx=write;
+      double[] weights=realSsbWeights[phaseNow];
+      for(int k=0;k<SsbTaps;k++)
+      {
+        value+=softwareCorrection?(sideband[k]*iqDelay[idx]).Real:weights[k]*rawDelay[idx];
+        if(--idx<0)idx=SsbTaps-1;
+      }
+      if (mode is IfAfMode.CwUsb or IfAfMode.CwLsb)
+        value = cwAudio.Process(value);
+      return value;
+    }
+
+    private double ProcessFm(out double raw)
+    {
+      Complex filtered = Complex.Zero;
+      int idx = write;
+      for (int k = 0; k < FmTaps; k++)
+      {
+        filtered += fmFilter[k] * iqDelay[idx];
+        if (--idx < 0) idx = SsbTaps - 1;
+      }
+      raw = 0;
+      double power = filtered.Real * filtered.Real +
+        filtered.Imaginary * filtered.Imaginary;
+      lastFmPower = power;
+      if (haveFm && power > 1e-10 && lastFm.Magnitude * lastFm.Magnitude > 1e-10)
+      {
+        Complex delta = filtered * Complex.Conjugate(lastFm);
+        raw = AfcDspPrimitives.PhaseIncrement(delta) *
+          Rate / (2 * Math.PI * fmDeviation);
+      }
+      haveFm = power > 1e-10;
+      lastFm = filtered;
+      // Doppler/carrier offset is DC at the discriminator output.
+      // A ~7.5-Hz DC blocker leaves 300–3000-Hz WSJT tones intact.
+      double alpha = 1 - Math.Exp(-2 * Math.PI * 7.5 / Rate);
+      fmDc += alpha * (raw - fmDc);
+      audioDelay[audioWrite] = (float)(raw - fmDc);
+      double value = 0;
+      idx = audioWrite;
+      for (int k = 0; k < AfTaps; k++)
+      {
+        value += afFilter[k] * audioDelay[idx];
+        if (--idx < 0) idx = AfTaps - 1;
+      }
+      if (++audioWrite == AfTaps) audioWrite = 0;
+      return value;
     }
 
     public void Process(ReadOnlySpan<float> input, Span<float> output)
@@ -286,6 +314,8 @@ namespace SkyRoof.IF
       fmDc = 0;
       lastFmPower = 0;
       haveFm = false;
+      correctionNco.Reset();
+      softwareCorrection=false;
       voice.Reset();
       cwAudio.Reset();
       SamplesProcessed = NonFiniteSamples = 0;

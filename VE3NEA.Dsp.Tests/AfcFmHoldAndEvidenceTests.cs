@@ -113,6 +113,21 @@ namespace VE3NEA.Dsp.Tests
       gate.Consecutive.Should().Be(3);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void WeakFmCorroboratesSameCarrierAcrossCatCoordinates(int sign)
+    {
+      var gate = new AfcFmEvidenceGate();
+      AfcObservation Weak(int ms, double cat) =>
+        new(AfcSignalMode.FM, T0.AddMilliseconds(ms),14,sign*(400-cat),17,.26,true);
+      gate.Observe(Weak(0,0),true,0,sign).Should().BeFalse();
+      gate.Observe(Weak(100,150),true,sign*150,sign).Should().BeFalse();
+      gate.Observe(Weak(200,300),true,sign*300,sign).Should().BeTrue();
+      gate.Observe(Weak(300,300),true,-sign*300,-sign).Should().BeFalse();
+      gate.Consecutive.Should().Be(1);
+    }
+
     [Fact]
     public void WeakFmNoiseAndFrequencyHopsNeverTriggerReference()
     {

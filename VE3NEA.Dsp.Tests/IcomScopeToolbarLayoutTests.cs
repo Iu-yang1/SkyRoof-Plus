@@ -302,7 +302,9 @@ public sealed class IcomScopeToolbarLayoutTests
     });
     t.SetApartmentState(ApartmentState.STA);
     t.Start();
-    Assert.True(t.Join(TimeSpan.FromSeconds(10)),
+    // CI builds execute concurrent CPU-heavy DSP tests; this is a
+    // fixture completion timeout, not a measured UI performance target.
+    Assert.True(t.Join(TimeSpan.FromSeconds(30)),
       "Windows WinForms surrogate must render");
     if (failure != null) throw new Xunit.Sdk.XunitException(failure.ToString());
   }

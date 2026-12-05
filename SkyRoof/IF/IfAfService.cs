@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Serilog;
 using VE3NEA;
 using SkyRoof;
+using SkyRoof.AFC;
 
 namespace SkyRoof.IF
 {
@@ -31,6 +32,10 @@ namespace SkyRoof.IF
   public sealed partial class IfAfService : IDisposable
   {
     private InputSoundcard<float>? capture;
+    private AfcHardwareIfCapture? hardwareCapture;
+    private readonly AfcSoftwareIfTimeline softwareTuning=new();
+    internal void SetAfcSoftwareTuning(AfcSoftwareIfTuning? tuning)
+    { if(tuning is { } value)softwareTuning.Record(value);else softwareTuning.Clear(); }
     private OutputSoundcard<float> vac = new(samplingRate: 48000,
       latencyMilliseconds: 40, padSilenceOnUnderrun: true);
     private string? resolvedRenderId;
@@ -79,7 +84,7 @@ namespace SkyRoof.IF
         ? Interlocked.Read(ref lastUtcTicks) > 0 &&
           DateTime.UtcNow.Ticks - Interlocked.Read(ref lastUtcTicks) <
             TimeSpan.FromSeconds(2).Ticks
-        : capture?.IsRunning == true) &&
+        : (capture?.IsRunning == true || hardwareCapture?.IsRunning == true)) &&
       vac.IsRunning && worker?.IsCompleted == false;
     public string? InputDeviceId => settings?.InputDeviceId;
     public string? VacRenderDeviceId => resolvedRenderId;
@@ -248,9 +253,20 @@ namespace SkyRoof.IF
           networkFlushTask = Task.Run(() => FlushNetworkIfAsync(source.Token));
         if (capture != null)
         {
-          capture.Enabled = true;
-          if (!capture.IsRunning)
-            throw new InvalidOperationException("USB IF capture unavailable.");
+          int channel=config.CaptureChannel==AudioChannelChoice.Mix?-1:config.CaptureChannel==AudioChannelChoice.Right?1:0;
+          try
+          {
+            if(config.InputDeviceId is { } endpoint)
+              hardwareCapture=AfcHardwareIfCapture.TryStart(endpoint,false,channel,
+              frame=>PublishUsbFrame(frame.Samples,frame.EndUtc,frame.Discontinuity,frame.FirstSampleIndex,frame.HardwareTimestamp),
+              ex=>Log.Warning(ex,"Timestamped shared IF capture interrupted"),retry:true);
+          }
+          catch(Exception ex) { Log.Warning(ex,"Timestamped shared IF unavailable; using existing capture"); }
+          if(hardwareCapture==null)
+          {
+            capture.Enabled=true;
+            if(!capture.IsRunning)throw new InvalidOperationException("USB IF capture unavailable.");
+          }
         }
         detail = config.InputSource == IfAfInputSource.AuthenticatedLanIf
           ? "Awaiting authenticated Icom Direct LAN/WLAN IF audio; " +
@@ -269,139 +285,28 @@ namespace SkyRoof.IF
 
     private void CaptureSamples(object? sender, DataEventArgs<float> e)
     {
-      if (disposed || e.Count <= 0) return;
-      var target = queue;
-      if (target == null) return;
-      int count = Math.Min(e.Count, e.Data.Length);
-      var data = new float[count];
-      Array.Copy(e.Data, data, count);
-      long startIndex = Interlocked.Add(ref inputSamples, count) - count;
-      try { RawIfFrameAvailable?.Invoke(new RawIfPcmFrame(data, e.Utc, startIndex, false)); }
-      catch (Exception ex) { Log.Warning(ex, "IF continuity-aware consumer failed"); }
-      try { RawIfAvailable?.Invoke(this, e); }
-      catch (Exception ex) { Log.Warning(ex, "IF shared consumer failed"); }
-      Interlocked.Exchange(ref lastUtcTicks, e.Utc.Ticks);
-      if (!target.Writer.TryWrite(new Frame(data, e.Utc, generation, startIndex)))
+      if(disposed||e.Count<=0)return;
+      PublishUsbFrame(e.Data.AsSpan(0,Math.Min(e.Count,e.Data.Length)).ToArray(),e.Utc,false,-1,false);
+    }
+
+    private void PublishUsbFrame(float[] data,DateTime utc,bool discontinuity,long deviceIndex,bool hardwareTimestamp)
+    {
+      var target=queue;
+      if(disposed||target==null)return;
+      long index=Interlocked.Add(ref inputSamples,data.Length)-data.Length;
+      long startIndex=deviceIndex>=0?deviceIndex:index;
+      var e=new DataEventArgs<float>{Data=data,Count=data.Length,Utc=utc};
+      try { RawIfFrameAvailable?.Invoke(new RawIfPcmFrame(data,utc,startIndex,discontinuity,hardwareTimestamp)); }
+      catch(Exception ex) { Log.Warning(ex,"IF continuity-aware consumer failed"); }
+      try { RawIfAvailable?.Invoke(this,e); }
+      catch(Exception ex) { Log.Warning(ex,"IF shared consumer failed"); }
+      Interlocked.Exchange(ref lastUtcTicks,utc.Ticks);
+      if(!target.Writer.TryWrite(new Frame(data,utc,generation,startIndex,discontinuity)))
       {
         Interlocked.Increment(ref dropped);
         // Do not hide a fatal decoder exception behind later queue drops.
         if (!detail.StartsWith("IF-AF worker failed:", StringComparison.Ordinal))
           detail = "PCM overrun; decoder will reset on discontinuity";
-      }
-    }
-
-    private async Task RunAsync(ChannelReader<Frame> reader, CancellationToken stop,
-      int version, IfAfSettings audioConfig)
-    {
-      // DSP construction may throw (for example when a preset and its
-      // validation contract disagree). It must be inside the catch below.
-      try
-      {
-        var dsp = new IfAfDemodulator((IfAfMode)Volatile.Read(ref requestedMode),
-        audioConfig.EffectiveFmDeviationHz,
-        audioConfig.EffectiveSsbLowHz, audioConfig.EffectiveSsbHighHz,
-        audioConfig.EffectiveCwCenterHz, audioConfig.EffectiveCwBandwidthHz,
-        audioConfig.EffectiveFmIfCutoffHz, audioConfig.EffectiveFmAfCutoffHz,
-        audioConfig.FmVoiceProcessing, audioConfig.FmVoiceSquelchEnabled,
-        audioConfig.FmVoiceSquelchDbfs, audioConfig.SsbVoiceNotch,
-        audioConfig.SsbNoiseReduction,
-        audioConfig.FmVoiceHighpassEnabled, audioConfig.FmFadeBlankerEnabled,
-        audioConfig.FmSquelchSource, audioConfig.FmNoiseOpenDbfs);
-      var leveler = new IfAfAudioLeveler(audioConfig);
-      DateTime previous = default;
-      int previousSamples = 0;
-      long expectedStart = -1;
-        await foreach (var frame in reader.ReadAllAsync(stop))
-        {
-          if (version != generation) return;
-          IfAfMode mode = (IfAfMode)Volatile.Read(ref requestedMode);
-          if (mode != dsp.Mode) dsp.Configure(mode);
-          // Timestamp of captured block is its end. Discontinuities should
-          // not splice unrelated IF phases into one decodable WSJT symbol.
-          bool discontinuity = frame.Discontinuity ||
-            !FramesContinuous(expectedStart, frame.FirstSampleIndex);
-          if (previous != default)
-          {
-            double elapsed = (frame.Utc - previous).TotalSeconds;
-            double expected = previousSamples / 48000.0;
-            if (elapsed < -0.05 || elapsed > expected + .25)
-              discontinuity = true;
-          }
-          if (discontinuity)
-          {
-            dsp.Reset();
-            leveler.Reset(); // never adapt gain across missing IF samples
-          }
-          expectedStart = frame.FirstSampleIndex + frame.Data.Length;
-          previous = frame.Utc;
-          previousSamples = frame.Data.Length;
-          double queueLagMs = (DateTime.UtcNow - frame.Utc).TotalMilliseconds;
-          if (queueLagMs >= 0 && queueLagMs < 60000)
-            Interlocked.Exchange(ref lastProcessingLagUs,
-              (long)Math.Round(queueLagMs * 1000));
-          // WASAPI copies rented scratch AF before the buffer is returned.
-          long startedTicks = Stopwatch.GetTimestamp();
-          float[] af = ArrayPool<float>.Shared.Rent(frame.Data.Length);
-          var cleanListener = CleanDemodulatedAfAvailable;
-          float[]? cleanAf = cleanListener == null ? null :
-            ArrayPool<float>.Shared.Rent(frame.Data.Length);
-          try
-          {
-            int count = frame.Data.Length;
-            if (cleanAf != null)
-            {
-              dsp.Process(frame.Data, af.AsSpan(0, count), cleanAf.AsSpan(0, count));
-              if (cleanListener != null)
-                PublishCleanAf(cleanListener, cleanAf, count, frame.Utc);
-            }
-            else dsp.Process(frame.Data, af.AsSpan(0, count));
-            double inputPower = 0;
-            for (int i = 0; i < count; i++)
-              inputPower += (double)frame.Data[i] * frame.Data[i];
-            // Shared AFC/SSTV raw IF is unaffected by post-demod leveling.
-            IfAfLevelResult lev = leveler.Process(af.AsSpan(0, count), mode);
-            if (lev.ClippedSamples > 0)
-              Interlocked.Add(ref clipped, lev.ClippedSamples);
-            if (lev.PeakLimited) Interlocked.Increment(ref peakLimitedBlocks);
-            Volatile.Write(ref lastRmsDbfs, 10 *
-              Math.Log10(Math.Max(inputPower / count, 1e-15)));
-            Volatile.Write(ref lastOutputRmsDbfs, lev.OutputRmsDbfs);
-            Volatile.Write(ref lastOutputPeakBeforeLimitDbfs, lev.PreLimitPeakDbfs);
-            Volatile.Write(ref lastAppliedAfGainDb, lev.EffectiveGainDb);
-            Volatile.Write(ref lastPeakReductionDb, lev.PeakReductionDb);
-            Interlocked.Exchange(ref lastBlockClippedSamples, lev.ClippedSamples);
-            vac.AddSamples(af, 0, count);
-            Interlocked.Add(ref outputSamples, count);
-            if (DemodulatedAfAvailable != null)
-            {
-              var output = new DataEventArgs<float>
-              {
-                Data = af,
-                Count = count,
-                Utc = frame.Utc
-              };
-              try { DemodulatedAfAvailable.Invoke(this, output); }
-              catch (Exception ex) { Log.Warning(ex, "IF-AF PCM subscriber failed"); }
-            }
-          }
-          finally
-          {
-            ArrayPool<float>.Shared.Return(af);
-            if (cleanAf != null) ArrayPool<float>.Shared.Return(cleanAf);
-            Volatile.Write(ref lastDspBlockMs,
-              (Stopwatch.GetTimestamp() - startedTicks) *
-              1000.0 / Stopwatch.Frequency);
-          }
-        }
-      }
-      catch (OperationCanceledException) when(stop.IsCancellationRequested)
-      {
-        Log.Debug("IF-AF worker stopped by cancellation");
-      }
-      catch (Exception ex)
-      {
-        detail = "IF-AF worker failed: " + ex.Message;
-        Log.Error(ex, "IF-AF receiver pipeline failed");
       }
     }
 
@@ -415,6 +320,9 @@ namespace SkyRoof.IF
       cancel?.Cancel();
       cancel = null;
       networkFlushTask = null;
+      softwareTuning.Clear();
+      hardwareCapture?.Dispose();
+      hardwareCapture=null;
       if (capture != null)
       {
         capture.SamplesAvailable -= CaptureSamples;

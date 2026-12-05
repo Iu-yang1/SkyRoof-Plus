@@ -502,6 +502,7 @@ message AfcOpenRequest {
   optional double center_hz = 8;
   bool gentle_release = 9;
   bool auto_calibrate = 10;
+  bool ssb_relative = 11;
 }
 message AfcMeasurement {
   int64 sample_utc_milliseconds = 1;
@@ -511,6 +512,17 @@ message AfcMeasurement {
   double confidence = 5;
   bool absolute_reference = 6;
   bool ambiguous = 7;
+  double window_seconds = 8;
+  int64 window_end_utc_milliseconds = 9;
+  bool relative_reference = 10;
+  int64 relative_reference_utc_milliseconds = 11;
+  optional double statistical_offset_hz = 12;
+  optional double statistical_sigma_hz = 13;
+  // Retired RX FT4 tracking fields. Keep wire numbers for older clients.
+  int64 ft4_frame_utc_ms = 14 [deprecated = true];
+  int32 ft4_axis = 15 [deprecated = true];
+  int64 target_track_id = 16;
+  int32 burst_kind = 17;
 }
 message AfcTargetChange {
   int64 generation = 1;
@@ -533,6 +545,14 @@ message AfcSessionStatus {
   double confidence = 8;
   int32 sign = 9;
   string calibration_state = 10;
+  optional double predicted_if_hz = 11;
+  string stage = 12;
+  optional double residual_sigma_hz = 13;
+  double residual_rate_hz_per_second = 14;
+  optional double receiver_if_coordinate_hz = 15;
+  int64 receiver_if_coordinate_utc_ms = 16;
+  double receiver_if_coordinate_rate_hz_per_second = 17;
+  double predicted_if_rate_hz_per_second = 18;
 }
 
 service StationAfcCapture {
@@ -559,6 +579,9 @@ message AfcCaptureStatus {
   int64 samples = 3;
   AfcSessionStatus afc = 4;
   AfcIfSpectrum spectrum = 5;
+  // Retired RX identity fields; TX own-echo messages use separate APIs.
+  string ft4_identity = 6 [deprecated = true];
+  int64 ft4_identity_slot_utc_ms = 7 [deprecated = true];
 }
 message AfcIfSpectrum {
   int64 end_utc_ms = 1;

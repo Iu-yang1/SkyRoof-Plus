@@ -19,6 +19,7 @@ internal sealed partial class StationIpcForm
     private readonly NumericUpDown afcMax = new() { Minimum = 1, Maximum = 1000000, Value = 2000, Width = 80 };
     private readonly CheckBox afcAutoProbe = new() { Text = "Verify IF polarity", AutoSize = true };
     private readonly CheckBox afcPilot = new() { Text = "SSB pilot", AutoSize = true };
+    private readonly CheckBox afcRelative = new() { Text = "SSB relative", AutoSize = true };
     private readonly CheckBox afcCenterEnabled = new() { Text = "Center", AutoSize = true };
     private readonly CheckBox afcRelease = new() { Text = "Gentle release", AutoSize = true };
     private readonly Label afcStatus = new() { Dock = DockStyle.Bottom, Height = 45 };
@@ -35,12 +36,12 @@ internal sealed partial class StationIpcForm
     {
         var page = new TabPage("AFC / 12 kHz IF");
         var panel = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        afcMode.Items.AddRange(Enum.GetNames<AfcSignalMode>()); afcMode.SelectedIndex = 0;
+        afcMode.Items.AddRange(new[]{nameof(AfcSignalMode.FM),nameof(AfcSignalMode.CW),nameof(AfcSignalMode.SSB)}); afcMode.SelectedIndex = 0;
         afcControl.Items.AddRange(new object[] { "Assist", "Auto" }); afcControl.SelectedIndex = 0;
-        afcPreset.Items.AddRange(Enum.GetNames<AfcAcquisitionPreset>()); afcPreset.SelectedIndex = 0;
+        afcPreset.Items.AddRange(AfcProductionPresets.Names()); afcPreset.SelectedIndex = 0;
         afcSign.Items.AddRange(new object[] { "0", "1", "-1" }); afcSign.SelectedIndex = 0;
         panel.Controls.Add(Row("Explicit 12 kHz IF endpoint", afcDevice, afcLoopback, ActionButton("SCAN IF", ScanIfAsync), afcRight));
-        panel.Controls.Add(Row(afcMode, afcControl, afcPreset, "Sign", afcSign, afcPilot, "Max Hz", afcMax, afcRelease, afcAutoProbe));
+        panel.Controls.Add(Row(afcMode, afcControl, afcPreset, "Sign", afcSign, afcPilot, afcRelative, "Max Hz", afcMax, afcRelease, afcAutoProbe));
         panel.Controls.Add(Row("Search Hz", afcTarget, afcCenterEnabled, afcCenter, ActionButton("START AFC", StartAfcAsync),
             ActionButton("APPLY TARGET", QueueAfcTargetAsync), ActionButton("STOP AFC", () => StopStream(afcSource))));
         stationAfcPoll.Tick += async (_, _) =>
@@ -77,7 +78,7 @@ internal sealed partial class StationIpcForm
         if (activeTracking is not { Running: true } job) throw new InvalidOperationException("Start Station tracking first.");
         var profile = new AfcOpenRequest { JobId = job.JobId, Mode = afcMode.Text, Control = afcControl.Text,
             Sign = int.Parse(afcSign.Text), MaxCorrectionHz = (double)afcMax.Value,
-            FmDeadbandHz = 20, ToneDeadbandHz = 5, GentleRelease = afcRelease.Checked, AutoCalibrate = afcAutoProbe.Checked };
+            FmDeadbandHz = 20, ToneDeadbandHz = 5, GentleRelease = afcRelease.Checked, AutoCalibrate = afcAutoProbe.Checked, SsbRelative = afcRelative.Checked && !afcPilot.Checked };
         if (afcCenterEnabled.Checked) profile.CenterHz = (double)afcCenter.Value;
         ShowStationAfc(await client.StartStationAfcAsync(new AfcCaptureStart { Control = profile, Target = StationAfcTarget() }, lifetime.Token));
     }
@@ -99,7 +100,7 @@ internal sealed partial class StationIpcForm
                 value.Afc is { Confidence: > 0 } measured ? measured.ObservedHz : null, (double)afcTarget.Value);
         }
         afcStatus.Text = value.Afc is { } afc
-            ? $"Station IF · {value.Detail} · {value.Samples} samples · {afc.State} · IF {afc.ObservedHz:F1} Hz · correction {afc.CorrectionHz:F1} Hz"
+            ? $"Station IF · {value.Detail} · {value.Samples} samples · {afc.State}/{afc.Stage} · IF {afc.ObservedHz:F1} Hz · correction {afc.CorrectionHz:F1} Hz"
             : "Station IF · " + value.Detail;
     }
 
@@ -127,7 +128,7 @@ internal sealed partial class StationIpcForm
         var modeValue = Enum.Parse<AfcSignalMode>(afcMode.Text);
         var config = new AfcOpenRequest { JobId = job.JobId, Mode = afcMode.Text, Control = afcControl.Text,
             Sign = int.Parse(afcSign.Text), MaxCorrectionHz = (double)afcMax.Value,
-            FmDeadbandHz = 20, ToneDeadbandHz = 5, GentleRelease = afcRelease.Checked, AutoCalibrate = afcAutoProbe.Checked };
+            FmDeadbandHz = 20, ToneDeadbandHz = 5, GentleRelease = afcRelease.Checked, AutoCalibrate = afcAutoProbe.Checked, SsbRelative = afcRelative.Checked && !afcPilot.Checked };
         if (afcCenterEnabled.Checked) config.CenterHz = (double)afcCenter.Value;
         using var source = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         afcSource = source;
@@ -171,14 +172,17 @@ internal sealed partial class StationIpcForm
                     update.Target = RebaseAfcInput(input, modeValue);
                     sent = default;
                 }
-                else if (input.Diagnostics.LastObservation is { } obs && obs.SampleUtc > sent)
+                else if (input.Diagnostics.LastObservation is { } obs && (obs.WindowEndUtc == default ? obs.SampleUtc : obs.WindowEndUtc) > sent)
                 {
-                    sent = obs.SampleUtc;
-                    update.Measurement = new AfcMeasurement { SampleUtcMilliseconds = new DateTimeOffset(obs.SampleUtc).ToUnixTimeMilliseconds(),
-                        Generation = obs.Generation, IfOffsetHz = obs.IfOffsetHz, SigmaHz = obs.SigmaHz, Confidence = obs.Confidence,
-                        AbsoluteReference = obs.HasAbsoluteReference, Ambiguous = obs.Ambiguous };
+                    sent = obs.WindowEndUtc == default ? obs.SampleUtc : obs.WindowEndUtc;
+                    update.Measurement = AfcMeasurementCodec.Encode(obs);
                 }
                 var status = await client.UpdateAfcAsync(update, token);
+                if(status.ReceiverIfCoordinateUtcMs>0)
+                    input.SetTrackingHint(status.HasPredictedIfHz?status.PredictedIfHz:double.NaN,
+                        status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN,
+                        DateTimeOffset.FromUnixTimeMilliseconds(status.ReceiverIfCoordinateUtcMs).UtcDateTime,
+                        status.ReceiverIfCoordinateRateHzPerSecond,status.PredictedIfRateHzPerSecond);
                 if (IsDisposed) return;
                 AfcIfDisplayFrame? frame;
                 lock (gate) { frame = display; display = null; }

@@ -165,9 +165,9 @@ namespace VE3NEA.Dsp.Tests
 
     [Theory]
     [InlineData(AfcSignalMode.FM, false, 12000, 100)]
-    [InlineData(AfcSignalMode.CW, false, 12000, 100)]
+    [InlineData(AfcSignalMode.CW, false, 2200, 50)]
     [InlineData(AfcSignalMode.SSB, true, 12000, 125)]
-    public void AdaptivePresetCanSchedule250MillisecondFirstObservation(
+    public void AdaptivePresetSchedulesModeSpecificFirstObservation(
       AfcSignalMode mode, bool pilot, int minimum, int cadence)
     {
       var profile = AfcTrackingProfile.For(mode, pilot,

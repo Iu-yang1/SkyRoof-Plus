@@ -16,6 +16,9 @@ namespace SkyRoof.AFC
     private readonly Queue<(DateTime Utc, long CatHz)> readbacks = new();
     private readonly Queue<(DateTime Utc, long CatHz, AfcCatWriteSource Source)> requests = new();
     private long sequence;
+    private double latencySeconds=.15;
+    private long lastAcknowledgedHz;
+    public double EstimatedLatencySeconds { get { lock(sync) return latencySeconds; } }
     public long RequestSequence { get { lock (sync) return sequence; } }
 
     public void RecordReadback(long catHz, DateTime utc)
@@ -23,6 +26,15 @@ namespace SkyRoof.AFC
       if (catHz <= 0 || utc.Kind != DateTimeKind.Utc) return;
       lock (sync)
       {
+        if(catHz!=lastAcknowledgedHz)
+        {
+          DateTime sent=default;
+          foreach(var request in requests)
+            if(request.CatHz==catHz&&request.Utc<=utc&&request.Utc>sent) sent=request.Utc;
+          if(sent!=default&&(utc-sent).TotalSeconds<=2)
+            latencySeconds=.8*latencySeconds+.2*Math.Clamp((utc-sent).TotalSeconds,0,1);
+          lastAcknowledgedHz=catHz;
+        }
         readbacks.Enqueue((utc, catHz));
         while (readbacks.Count > 256) readbacks.Dequeue();
       }
@@ -45,8 +57,13 @@ namespace SkyRoof.AFC
     /// </summary>
     public bool TryReadbackAt(DateTime sampleUtc, out long catHz,
       double maximumAgeSeconds = 1.2)
+      => TryReadbackAt(sampleUtc,out catHz,out _,maximumAgeSeconds);
+
+    public bool TryReadbackAt(DateTime sampleUtc,out long catHz,out DateTime readUtc,
+      double maximumAgeSeconds=1.2)
     {
       catHz = 0;
+      readUtc=default;
       if (sampleUtc.Kind != DateTimeKind.Utc) return false;
       lock (sync)
       {
@@ -63,6 +80,64 @@ namespace SkyRoof.AFC
           catHz = 0;
           return false;
         }
+        readUtc=newest;
+        return true;
+      }
+    }
+
+    // Midpoint CAT coordinate with an uncertainty term for real tuning
+    // transitions and requests not yet confirmed at the sample epoch.
+    // Do not use later readbacks as the historical frequency itself.
+    public bool TryWindowReadback(DateTime centerUtc, double windowSeconds,
+      out long catHz, out double uncertaintyHz)
+    {
+      uncertaintyHz = 0;
+      lock (sync)
+      {
+        if (!TryReadbackAt(centerUtc, out catHz)) return false;
+        // Use the full reported aperture (keyed-CW support may be
+        // asymmetric and conservatively wider than two seconds).
+        double half = Math.Clamp(double.IsFinite(windowSeconds) ? windowSeconds / 2 : 0, 0, 4);
+        DateTime start = centerUtc.AddSeconds(-half), end = centerUtc.AddSeconds(half);
+        if (TryReadbackAt(start, out long first))
+          uncertaintyHz = Math.Abs(first-catHz);
+        DateTime lastRead = default;
+        (DateTime Utc,long CatHz)? previous = null;
+        foreach (var read in readbacks)
+        {
+          if (read.Utc <= centerUtc && read.Utc > lastRead) lastRead = read.Utc;
+          if (read.Utc >= start && read.Utc <= end)
+            uncertaintyHz = Math.Max(uncertaintyHz, Math.Abs(read.CatHz-catHz));
+          // A new CAT value establishes only the latest possible transition
+          // time. The change may have occurred anywhere since the last
+          // read of the old value. Even a read after the aperture can
+          // therefore expose uncertainty inside it; never replace the
+          // historical center coordinate with that future read.
+          if (previous is { } old && old.Utc < read.Utc && old.CatHz != read.CatHz &&
+              old.Utc < end && read.Utc > start)
+          {
+            // A recorded write is a tighter earliest possible transition
+            // for that requested frequency, not an execution timestamp.
+            // Only use it if it is the sole intervening distinct request.
+            DateTime earliest = old.Utc;
+            bool conflicting = false;
+            DateTime matching = default;
+            foreach (var write in requests)
+            {
+              if (write.Utc <= old.Utc || write.Utc > read.Utc || write.CatHz == old.CatHz) continue;
+              if (write.CatHz != read.CatHz) conflicting = true;
+              else if (matching == default || write.Utc < matching) matching = write.Utc;
+            }
+            if (!conflicting && matching != default) earliest = matching;
+            if (earliest < end)
+              uncertaintyHz = Math.Max(uncertaintyHz,
+                Math.Max(Math.Abs(old.CatHz-catHz),Math.Abs(read.CatHz-catHz)));
+          }
+          if (previous is null || read.Utc > previous.Value.Utc) previous = read;
+        }
+        foreach (var request in requests)
+          if (request.Utc >= lastRead && request.Utc <= end)
+            uncertaintyHz = Math.Max(uncertaintyHz, Math.Abs(request.CatHz-catHz));
         return true;
       }
     }
@@ -153,6 +228,8 @@ namespace SkyRoof.AFC
       {
         readbacks.Clear();
         requests.Clear();
+        latencySeconds=.15;
+        lastAcknowledgedHz=0;
         sequence++;
       }
     }

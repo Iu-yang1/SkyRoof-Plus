@@ -8,13 +8,15 @@ namespace SkyRoof.AFC
     // transitions and time-aligned CAT/IF evidence ordering.
     private bool BeginObservation(AfcObservation obs)
     {
+      if (generation >= 0 && obs.Generation < generation) return false;
       if (state.Control == AfcControlMode.Off)
       {
         state = state with { State = AfcLockState.Off, CorrectionHz = 0,
           Detail = "AFC disabled" };
         return false;
       }
-      if (obs.Mode != state.Mode || obs.SampleUtc <= lastProcess)
+      DateTime epoch = obs.WindowEndUtc == default ? obs.SampleUtc : obs.WindowEndUtc;
+      if (obs.Mode != state.Mode || epoch <= lastProcess)
         return false;
       if (generation != obs.Generation)
       {
@@ -29,12 +31,13 @@ namespace SkyRoof.AFC
         divergenceVotes = 0;
         previousConfirmedIfHz = double.NaN;
         predictor.Reset();
+        ResetRfTracking(preserveBurst:burstInputGeneration==obs.Generation);
         weakFmGate.Reset();
         recoveryUntilUtc = default;
         waitForManualSign = false;
         state = state with { CorrectionHz = 0, State = AfcLockState.Acquiring };
       }
-      lastProcess = obs.SampleUtc;
+      lastProcess = epoch;
       return true;
     }
 
