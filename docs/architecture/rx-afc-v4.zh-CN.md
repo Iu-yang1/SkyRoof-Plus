@@ -210,3 +210,17 @@ FT4 3852 个 Locked 窗口中 2710 超 5Hz，不能以捕获覆盖率增加作�
 - [真实语料](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47341283358)：ModuloConsensus 4接受、1正确、3错误、RMSE39.47Hz，较原后备2正确2错误/39.04Hz无收益；保持离线，不改变生产默认。
 - 新增prepare_ssb_streams.py、SsbStreamTrial.cs及--ssb-stream入口和语料CI接线：不修改原640对语料与随机种子；同一独立说话者划分，4秒真实语音解析基带、连续相位0/20Hz/s漂移、双极性、-5/5/15/25dB SNR、0/250ms CAT，1.5–2.5秒静音；比较三种估计器、10Hz容差、实际CAT RMSE、无AFC基线、合格观测与静音期间写频。该基准依赖初始正确人工调谐，只评价相对跟踪，不证明抑制载波语音可盲估绝对频率。最新语料闭环结果待CI；未启用任何新SSB生产算法。
 - 维持P0–P2原验收标准和TX AFC V3，不合并、不发布；继续核查最新Windows、统一回放、全量生产矩阵及aislop，不用功能测试通过替代性能达标。
+
+
+### 2026-12-05：1135f052 完整回归、RF 保持及接收机历元闭合
+
+- [1135f052 Windows](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47460989523) 2070/2070，生产仿真、语料和aislop通过。原集成包自动FT4通联E2E报 target slot missed；[同提交重跑](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47460989522) packaged-e2e通过，完整组装未完成，未确认根因，不修改TX AFC V3或时隙保护。
+- [1135f052 仿真](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47460989515)：FT4 218/432曾正确、215超差、实际CAT RMSE39.42Hz；FM 180/288曾正确、4超差、RMSE59.35Hz，宽频偏5000Hz/+10dB邻道压力场景RMSE退化至400.60/377.35Hz（5/25dB SNR）；CW同时到达159/216曾正确、122超差，已建轨迹214/216、24超差，常规CW 3/1296超差。
+- [163aa5e](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47464549185) 仅修正RX预测保持：FT4 219/432曾正确、212超差、实际RMSE39.14Hz；CW已建轨迹19/216超差、RMSE10.26Hz。Windows与aislop通过。旧行为由预测63Hz跳回22Hz，本轮保持最后有效绝对预测修正，不叠加lead；PTT及歧义依然停止外推。
+- c2b1f7a 恢复74873799的FM信道带宽选择，保留Welch后备；撤回已证实出现回退的噪声底扩展改动。不能将旧版本性能视作组合版本已通过。
+- 9737cd5/84b11bd CW轨迹关联加入历史接收机坐标及混合CAT步进测量筛除；原始IF/历元仍返回控制器。中间提交[Windows](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47464778354)、[aislop](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47464778271)通过，多模式统计待复验。
+- a24cc51/fb13038/2741d1c 区分持久FT4轴与当前帧确认，新的帧不能继承旧帧payload时钟，已确认时序采用1/4更新与24ms匹配先验；新增双极性跨slot回归，待正式CI。
+- [1135f052 连续语料](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47460989491)：16段、8说话者、3算法1536试验；各512次7168评价窗。Classical 2合格/2正确、Voiced 128/116、Modulo 120/88；三算法实际容差内均3584，Voiced及Classical与无AFC RMSE相同36.49Hz，Modulo略退化。合格观测未转化为连续闭环收益。新增Matched共同谐波差分回归，频偏为截距、基频变化为斜率；并列原语料、生产默认关闭；双极性合成回归及真实语料待复验。
+- 1c21188至d0e12f2：FT4记录分析时刻接收坐标，密集采样（<=250ms）夹住>8Hz调谐跳变且与实际滤波支持重叠时，不更新Costas状态或消耗payload窗；稀疏输入依然交由原CAT时间线检查，不能假设精确硬件跳变时刻。同步组跨接收坐标一致性使用测量历元坐标，模式/代次变化清理历史，新增双极性回归验证混合组不污染后续独立组。
+- 585aef5：追加StableCatObservations/WrongStableCatObservations（现有CAT门限内的观测，不等于控制器接受）及LockedWrites/WrongArrivalWrites/ArrivalRmseHz（新命令按模拟计划生效历元评估），不替换历史Locked误差或实际CAT误差，不改变容差。组合HEAD尚待全量CI。P0–P2未通过全部性能验收，保持Draft、不合并、不发布。
+
