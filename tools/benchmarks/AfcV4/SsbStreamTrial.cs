@@ -31,7 +31,7 @@ internal static class SsbStreamTrial
             {
                 var scenario=new Scenario(snr,drift,axis,latency);
                 // Common random numbers permit a paired algorithm comparison.
-                foreach(string variant in new[]{"Classical","Voiced","Modulo"})
+                foreach(string variant in new[]{"Classical","Voiced","Modulo","Matched"})
                     cases.Add(new(clip,scenario,variant,Replay(iq,scenario,variant,clip.Speaker)));
             }
         }
@@ -57,7 +57,7 @@ internal static class SsbStreamTrial
 
     private static Result Replay(float[] iq,Scenario scenario,string variant,int seed)
     {
-        var dsp=new AfcSignalProcessing(ssbVoicedFallback:variant=="Voiced",ssbModuloConsensus:variant=="Modulo");
+        var dsp=new AfcSignalProcessing(ssbVoicedFallback:variant=="Voiced",ssbModuloConsensus:variant=="Modulo",ssbMatchedHarmonics:variant=="Matched");
         var controller=new AfcController();
         controller.Configure(AfcSignalMode.SSB,AfcControlMode.Auto);
         controller.LockHere();
@@ -79,7 +79,7 @@ internal static class SsbStreamTrial
             if(count<Window)continue;
             var obs=dsp.Analyze(pcm.AsSpan((b+1)*Block-count,count),AfcSignalMode.SSB,
                 end.AddSeconds(-count/(2.0*Rate)),1,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
-                endSample:(b+1)*Block);
+                endSample:(b+1)*Block,receiverCoordinateHz:-scenario.Axis*actual);
             bool aligned=timeline.TryWindowReadback(obs.SampleUtc,obs.WindowSeconds,out long cat,out double uncertainty);
             if(aligned&&obs.HasRelativeReference&&!obs.Ambiguous&&obs.Confidence>=.6&&obs.RelativeReferenceUtc!=default&&
                 timeline.TryReadbackAt(obs.RelativeReferenceUtc,out long previous))
