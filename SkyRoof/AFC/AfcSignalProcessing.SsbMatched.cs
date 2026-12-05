@@ -58,10 +58,12 @@ namespace SkyRoof.AFC
         spec[i]=bb[bb.Length-count+i]*(.5-.5*Math.Cos(2*Math.PI*i/(count-1)));
       Fourier(spec);
       var noise=Enumerable.Range(-1000,2001).Select(k=>Power(spec,k)).ToArray();
-      double floor=Math.Max(1e-18,Median(noise)/Math.Log(2));
+      // A deterministic Hann sidelobe is not another harmonic. Keep a
+      // relative spectral dynamic-range floor even in noiseless replay.
+      double floor=Math.Max(Math.Max(1e-18,Median(noise)/Math.Log(2)),noise.Max()*1e-4);
       var lines=ExtractSpeechLines(spec,bin,floor);
       int side=lines.Where(x=>x.Hz>0).Sum(x=>x.Weight)>=lines.Where(x=>x.Hz<0).Sum(x=>x.Weight)?1:-1;
-      var lane=lines.Where(x=>side*x.Hz>0).OrderByDescending(x=>x.Weight).Take(20).ToArray();
+      var lane=lines.Where(x=>side*x.Hz>0).OrderByDescending(x=>Power(spec,(int)Math.Round(x.Hz/bin))).Take(14).ToArray();
       if(FitHarmonics(lane,side,true) is not { } fit)return null;
       var indexed=lane.Select(x=>new IndexedHarmonic((int)Math.Round((x.Hz-fit.Offset)/fit.Pitch),x.Hz,x.Weight))
         .Where(x=>Math.Abs(x.Hz-fit.Offset-x.Order*fit.Pitch)<=12)
