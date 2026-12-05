@@ -11,7 +11,8 @@ internal static class ModeMatrix
     private sealed record Result(double? FirstMs,double? LockMs,double? AppliedMs,double? ReacquiredMs,
         bool WrongLock,int Writes,double SumSquared,int ErrorCount,double DspMs,int Measurements,
         int WrongLockedWindows,int AppliedWithinToleranceWindows,int AppliedErrorWindows,double AppliedSquaredError,
-        int QualifiedObservations,int WrongQualifiedObservations,int NoAfcWithinToleranceWindows,double NoAfcSquaredError);
+        int QualifiedObservations,int WrongQualifiedObservations,int NoAfcWithinToleranceWindows,double NoAfcSquaredError,
+        int StableCatObservations,int WrongStableCatObservations,int LockedWrites,int WrongArrivalWrites,double ArrivalSquaredError);
     private static double Gaussian(Random r)=>Math.Sqrt(-2*Math.Log(1-r.NextDouble()))*Math.Cos(2*Math.PI*r.NextDouble());
 
     public static string Run()
@@ -40,7 +41,7 @@ internal static class ModeMatrix
         return JsonSerializer.Serialize(new
         {
             Seed=20261204,TrialsPerGroup=Trials,
-            Definitions="FM SNR in 6 kHz, FT4 SNR in 2.5 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, FT4 5 Hz, CW 10 Hz. Correct lock and applied time conditional on success. WrongLock is any locked command outside tolerance; RMSE includes all locked commands. FT4 uses Gaussian-shaped protocol-like simulated symbols, not native messages or CRC. Applied metrics use actual CAT readback over every evaluated window, including acquisition, hold and loss; locked window duty is reported separately. NoAfc metrics are the unchanged nominal tune counterfactual. FmOffsetStress uses independent reporting with initial residual uniformly +/-500Hz, original Groups unchanged. Diagnostic traces retain observations and command transitions for selected deterministic FT4 trials.",
+            Definitions="FM SNR in 6 kHz, FT4 SNR in 2.5 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, FT4 5 Hz, CW 10 Hz. Correct lock and applied time conditional on success. WrongLock is any locked command outside tolerance; RMSE includes all locked commands. FT4 uses Gaussian-shaped protocol-like simulated symbols, not native messages or CRC. Applied metrics use actual CAT readback over every evaluated window, including acquisition, hold and loss; locked window duty is reported separately. NoAfc metrics are the unchanged nominal tune counterfactual. FmOffsetStress uses independent reporting with initial residual uniformly +/-500Hz, original Groups unchanged. Diagnostic traces retain observations and command transitions for selected deterministic FT4 trials. StableCatObservations additionally excludes CW/FT4 observations above the existing CAT uncertainty gate (FM has no such gate); this is not a controller acceptance count. ArrivalRmseHz and WrongArrivalWrites evaluate newly requested Locked-state commands at scheduled application epoch, separately from original now-epoch WrongLock and actual CAT RMSE.",
             Groups=groups,FmOffsetStress=fmStress,Ft4DiagnosticTraces=TraceFt4()
         },new JsonSerializerOptions{WriteIndented=true});
     }
@@ -60,6 +61,10 @@ internal static class ModeMatrix
             AppliedRmseHz=Math.Sqrt(rows.Sum(r=>r.AppliedSquaredError)/Math.Max(1,rows.Sum(r=>r.Measurements))),
             QualifiedObservations=rows.Sum(r=>r.QualifiedObservations),
             WrongQualifiedObservations=rows.Sum(r=>r.WrongQualifiedObservations),
+            StableCatObservations=rows.Sum(r=>r.StableCatObservations),
+            WrongStableCatObservations=rows.Sum(r=>r.WrongStableCatObservations),
+            LockedWrites=rows.Sum(r=>r.LockedWrites),WrongArrivalWrites=rows.Sum(r=>r.WrongArrivalWrites),
+            ArrivalRmseHz=rows.Sum(r=>r.LockedWrites)==0?(double?)null:Math.Sqrt(rows.Sum(r=>r.ArrivalSquaredError)/rows.Sum(r=>r.LockedWrites)),
             NoAfcWithinToleranceWindows=rows.Sum(r=>r.NoAfcWithinToleranceWindows),
             NoAfcRmseHz=Math.Sqrt(rows.Sum(r=>r.NoAfcSquaredError)/Math.Max(1,rows.Sum(r=>r.Measurements))) };
     }
@@ -104,7 +109,8 @@ internal static class ModeMatrix
         double actual=nominal,requested=nominal,cpu=0,ss=0;
         int writes=0,n=0,measurements=0,wrongWindows=0,appliedGood=0,appliedBad=0;
         double appliedSquared=0,noAfcSquared=0;
-        int qualified=0,wrongQualified=0,noAfcGood=0;
+        int qualified=0,wrongQualified=0,noAfcGood=0,stable=0,wrongStable=0,lockedWrites=0,wrongArrival=0;
+        double arrivalSquared=0;
         double? first=null,locked=null,applied=null,reacquired=null;
         bool wrong=false;
         int delay=(int)Math.Ceiling(c.CatLatencyMs/(double)profile.CadenceMilliseconds);
@@ -132,6 +138,11 @@ internal static class ModeMatrix
             if(observationError is { } measured)
             {
                 qualified++;
+                if(mode==AfcSignalMode.FM||uncertainty<=Math.Max(8,3*obs.SigmaHz))
+                {
+                    stable++;
+                    if(Math.Abs(measured)>tolerance)wrongStable++;
+                }
                 if(Math.Abs(measured)<=tolerance)first??=(end-Epoch).TotalMilliseconds;
                 else wrongQualified++;
             }
@@ -166,12 +177,21 @@ internal static class ModeMatrix
                     TrueResidualHz=truth,CommandResidualHz=target-nominal,AppliedResidualHz=actual-nominal });
             if(target!=requested)
             {
+                if(ctrl.Snapshot.State==AfcLockState.Locked)
+                {
+                    // The simulator applies this command at the start of
+                    // block b+1+delay. Keep the old now-epoch metric too.
+                    double error=target-nominal-(truth+c.Drift*delay*block/Rate);
+                    lockedWrites++;arrivalSquared+=error*error;
+                    if(Math.Abs(error)>tolerance)wrongArrival++;
+                }
                 requested=target;writes++;timeline.RecordRequest((long)target,end,AfcCatWriteSource.Afc);
                 commands.Enqueue((b+1+delay,target));
             }
         }
         return new(first,locked,applied,reacquired,wrong,writes,ss,n,cpu,measurements,
-            wrongWindows,appliedGood,appliedBad,appliedSquared,qualified,wrongQualified,noAfcGood,noAfcSquared);
+            wrongWindows,appliedGood,appliedBad,appliedSquared,qualified,wrongQualified,noAfcGood,noAfcSquared,
+            stable,wrongStable,lockedWrites,wrongArrival,arrivalSquared);
     }
 
     private sealed class Waveform
