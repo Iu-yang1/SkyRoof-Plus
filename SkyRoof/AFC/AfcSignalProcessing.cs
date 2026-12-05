@@ -87,6 +87,7 @@ namespace SkyRoof.AFC
         carrierTracked = false;
         lastAdaptiveCwUtc = default;
         lastFt4SyncUtc = default;
+        ft4ReceiverHistory.Clear();
         toneTracks.Reset();
         lastSsbSpectrum = null;
         lastSsbUtc = default;
