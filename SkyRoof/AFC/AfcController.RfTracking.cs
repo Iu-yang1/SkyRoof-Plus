@@ -183,10 +183,17 @@ namespace SkyRoof.AFC
         var forecast=rfKalman.Predict(utc.AddSeconds(Math.Clamp(latencySeconds,0,1)));
         if (forecast is not { } p || Math.Sqrt(p.FrequencyVariance)>(state.Mode==AfcSignalMode.FT4?10:5))
           return acceptedCorrection;
-        double lead=p.FrequencyHz-last.FrequencyHz;
-        return Math.Abs(lead)>=Math.Max(1,rfDeadband)
-          ? Math.Clamp(acceptedCorrection+lead,-rfMaxCorrection,rfMaxCorrection)
-          : acceptedCorrection;
+        // Commit the absolute predicted correction, not an additive lead
+        // on the old measurement. When prediction expires or a crossing
+        // enters Coast, hold the last emitted command instead of jumping
+        // backwards to the last measurement epoch.
+        double target=Math.Clamp(p.FrequencyHz,-rfMaxCorrection,rfMaxCorrection);
+        if(Math.Abs(target-acceptedCorrection)>=Math.Max(1,rfDeadband))
+        {
+          acceptedCorrection=target;
+          state=state with { CorrectionHz=acceptedCorrection };
+        }
+        return acceptedCorrection;
       }
     }
 
