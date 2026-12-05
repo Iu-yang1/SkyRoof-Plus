@@ -4,15 +4,13 @@ namespace SkyRoof.AFC
 {
   public sealed partial class AfcController
   {
-    private DateTime ssbReferenceUtc,ssbPendingUtc;
-    private double ssbPendingCoordinate,ssbPendingUncertainty;
+    private DateTime ssbReferenceUtc;
     private double ssbReferenceCoordinate,ssbResidual,ssbVariance;
     private int ssbHits,ssbSign;
 
     private void ResetSsbRelative()
     {
-      ssbReferenceUtc=ssbPendingUtc=default;ssbReferenceCoordinate=ssbResidual=ssbVariance=0;
-      ssbPendingCoordinate=ssbPendingUncertainty=0;
+      ssbReferenceUtc=default;ssbReferenceCoordinate=ssbResidual=ssbVariance=0;
       ssbHits=ssbSign=0;
     }
 
@@ -30,28 +28,22 @@ namespace SkyRoof.AFC
         return;
       }
       double coordinate=ctx.CatReadbackHz-ctx.ModelRfHz;
-      bool linked=ssbSign==sign&&IsSpeechLink(obs,ssbReferenceUtc);
-      if(!linked&&ssbSign==sign&&IsSpeechLink(obs,ssbPendingUtc))
-      {
-        SetSpeechAnchor(ssbPendingUtc,ssbPendingCoordinate,ssbPendingUncertainty,sign);
-        linked=true;
-      }
+      bool linked=ssbReferenceUtc!=default&&obs.RelativeReferenceUtc==ssbReferenceUtc&&
+        obs.SampleUtc>ssbReferenceUtc&&(obs.SampleUtc-ssbReferenceUtc).TotalSeconds<=1&&
+        ssbSign==sign&&obs.HasRelativeReference&&!obs.Ambiguous&&obs.Confidence>=.6&&
+        double.IsFinite(obs.IfOffsetHz)&&double.IsFinite(obs.SigmaHz)&&obs.SigmaHz>0&&obs.SigmaHz<=30;
       if(!linked)
       {
-        // A missing fit does not erase a recent real anchor immediately.
-        // Only an explicit future differential observation can bridge it.
-        if(ssbReferenceUtc!=default&&ssbSign==sign&&
-            (obs.SampleUtc-ssbReferenceUtc).TotalSeconds is >0 and <=.375)
-        {
-          ssbPendingUtc=obs.SampleUtc;ssbPendingCoordinate=coordinate;
-          ssbPendingUncertainty=ctx.CatUncertaintyHz;
-        }
-        else SetSpeechAnchor(obs.SampleUtc,coordinate,ctx.CatUncertaintyHz,sign);
+        // Rebase to actual tuning, not the requested CAT frequency, when
+        // the speech reference changes. Keep the last correction on hold.
+        ssbReferenceUtc=obs.SampleUtc;ssbReferenceCoordinate=coordinate;
+        ssbResidual=coordinate;ssbVariance=4;ssbHits=0;ssbSign=sign;
+        rfKalman.Reset();
+        rfKalman.Update(obs.SampleUtc,ssbResidual,2);
         state=state with { State=AfcLockState.Coasting,Stage=AfcTrackingStage.Coast,
           Detail="SSB relative reference rebased; correction held",Confidence=obs.Confidence };
         return;
       }
-      ssbPendingUtc=default;
       double elapsed=(obs.SampleUtc-ssbReferenceUtc).TotalSeconds;
       ssbResidual+=coordinate-ssbReferenceCoordinate+sign*obs.IfOffsetHz;
       ssbVariance+=obs.SigmaHz*obs.SigmaHz+ctx.CatUncertaintyHz*ctx.CatUncertaintyHz;
@@ -76,20 +68,6 @@ namespace SkyRoof.AFC
         ResidualRateHzPerSecond=estimate.RateHzPerSecond,
         ResidualSigmaHz=Math.Sqrt(estimate.FrequencyVariance),
         Detail="SSB differential tracking (operator reference)" };
-    }
-
-    private static bool IsSpeechLink(AfcObservation obs,DateTime epoch)
-      => epoch!=default&&obs.RelativeReferenceUtc==epoch&&obs.SampleUtc>epoch&&
-        (obs.SampleUtc-epoch).TotalSeconds<=1&&obs.HasRelativeReference&&!obs.Ambiguous&&
-        obs.Confidence>=.6&&double.IsFinite(obs.IfOffsetHz)&&double.IsFinite(obs.SigmaHz)&&
-        obs.SigmaHz>0&&obs.SigmaHz<=30;
-
-    private void SetSpeechAnchor(DateTime epoch,double coordinate,double uncertainty,int sign)
-    {
-      ssbReferenceUtc=epoch;ssbReferenceCoordinate=ssbResidual=coordinate;
-      ssbVariance=4+uncertainty*uncertainty;ssbHits=0;ssbSign=sign;ssbPendingUtc=default;
-      rfKalman.Reset();
-      rfKalman.Update(epoch,ssbResidual,Math.Sqrt(ssbVariance));
     }
   }
 }

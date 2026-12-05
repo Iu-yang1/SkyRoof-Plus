@@ -117,7 +117,7 @@ namespace SkyRoof.AFC
       var window = new Complex[count];
       for (int i = 0; i < count; i++)
       {
-        window[i] = bb[bb.Length - count + i] * CwAcquisitionWeight(i,count);
+        window[i] = bb[bb.Length - count + i] * (.5 - .5 * Math.Cos(2 * Math.PI * i / (count - 1)));
         spec[i] = window[i];
       }
       Fourier(spec);
@@ -153,7 +153,7 @@ namespace SkyRoof.AFC
       double ratio = peak / Math.Max(1e-18, Median(noise) / Math.Log(2));
       // CFAR search-volume penalty: the same per-bin false alarm rate
       // cannot be used unchanged when the covariance broadens the search.
-      if (ratio < (count==32768?16:14) + Math.Log(Math.Max(1,halfWidth/55))) return invalid;
+      if (ratio < 14 + Math.Log(Math.Max(1,halfWidth/55))) return invalid;
       for (int b = lo; b <= hi; b++)
         if (Math.Abs(b-k) > 8 && Power(spec,b) > .4 * peak &&
             Power(spec,b) >= Power(spec,b-1) && Power(spec,b) >= Power(spec,b+1))
@@ -177,16 +177,6 @@ namespace SkyRoof.AFC
       double confidence = Math.Clamp((10*Math.Log10(ratio)-3)/14,0,1);
       return new(AfcSignalMode.CW, utc, generation, hz, sigma, confidence, confidence>=.6,
         WindowSeconds: count / rate);
-    }
-
-    private static double CwAcquisitionWeight(int index,int count)
-    {
-      double x=index/(double)(count-1);
-      if(count!=32768)return .5-.5*Math.Cos(2*Math.PI*x);
-      // A long weak keyed carrier benefits from lower coherent energy loss.
-      // Retain cosine edge tapers (Tukey alpha=.25) to limit leakage.
-      double edge=Math.Min(x,1-x);
-      return edge>=.125?1:.5-.5*Math.Cos(Math.PI*edge/.125);
     }
 
     private static double TonePower(Complex[] window, double hz, double rate)

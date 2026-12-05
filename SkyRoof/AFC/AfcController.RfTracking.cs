@@ -81,7 +81,7 @@ namespace SkyRoof.AFC
         rfHits = 0;
         rfEvidence = 0;
         rfFirstUtc = default;
-        }
+      }
       if (recovering || waitForManualSign || obs.SampleUtc < recoveryUntilUtc) return;
       rfSign = sign;
       if(obs.TargetTrackId>0 && rfTrackId>0 && obs.TargetTrackId!=rfTrackId)
@@ -106,7 +106,7 @@ namespace SkyRoof.AFC
         rfEvidence = 0;
         rfFirstUtc = default;
         previous = null;
-        }
+      }
       double fraction = previous is { } prior
         ? Math.Clamp((obs.SampleUtc-prior.Utc).TotalSeconds /
           Math.Max(.05, obs.WindowSeconds > 0 ? obs.WindowSeconds : .8), .02, 1) : 1;

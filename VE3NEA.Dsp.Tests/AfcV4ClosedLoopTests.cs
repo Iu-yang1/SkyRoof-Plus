@@ -120,6 +120,7 @@ public sealed class AfcV4ClosedLoopTests
         c.CenterOn(0);
         c.Observe(new(AfcSignalMode.CW,Epoch,1,40,1,.99,true),ctx);
         double before=c.GetRxCorrection(false);
+        Assert.InRange(before,39,41);
         for(int i=1;i<=6;i++)
             c.Observe(new(AfcSignalMode.FT4,Epoch.AddMilliseconds(i*100),1,800,1,1,true),ctx);
         Assert.Equal(before,c.GetRxCorrection(false));

@@ -61,7 +61,7 @@ namespace SkyRoof.AFC
       this.owner = owner;
       SettingsLanguage.Set(ctx.Settings.Ui.Language);
       currentMode = owner.CurrentAfcMode;
-      Text = "SkyRoof - FM / CW / SSB / FT4 AFC";
+      Text = "SkyRoof - FM / CW / SSB RX AFC + TX own-echo calibration";
       Font = new Font("Segoe UI", 9.5f);
       AutoScaleMode = AutoScaleMode.Dpi;
       StartPosition = FormStartPosition.CenterParent;

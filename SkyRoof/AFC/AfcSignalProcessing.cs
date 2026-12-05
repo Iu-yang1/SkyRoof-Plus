@@ -16,7 +16,7 @@ namespace SkyRoof.AFC
     private readonly AfcStreamingDdc streamingDdc;
     private readonly int sampleRate;
     private readonly double ifReferenceHz;
-    private readonly bool ssbVoicedFallback, ssbModuloConsensus,ssbMatchedHarmonics,ssbVoicedBridge;
+    private readonly bool ssbVoicedFallback, ssbModuloConsensus,ssbMatchedHarmonics;
     private double[]? lastSsbSpectrum;
     private long lastSsbGeneration = -1;
     private long carrierGeneration = -1;
@@ -26,7 +26,7 @@ namespace SkyRoof.AFC
     private bool fmCandidateAcquired;
     public int SampleRate => sampleRate;
 
-    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false, bool ssbModuloConsensus = false, bool ssbMatchedHarmonics = false, bool ssbVoicedBridge = false)
+    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false, bool ssbModuloConsensus = false, bool ssbMatchedHarmonics = false)
     {
       if (sampleRate < 32000 || sampleRate > 192000 ||
           !double.IsFinite(ifReferenceHz) || ifReferenceHz <= 0 ||
@@ -34,8 +34,7 @@ namespace SkyRoof.AFC
         throw new ArgumentOutOfRangeException(nameof(sampleRate), "IF and full FM passband must fit below Nyquist.");
       this.sampleRate = sampleRate;
       this.ifReferenceHz = ifReferenceHz;
-      this.ssbVoicedFallback = ssbVoicedFallback || ssbModuloConsensus || ssbVoicedBridge;
-      this.ssbVoicedBridge=ssbVoicedBridge;
+      this.ssbVoicedFallback = ssbVoicedFallback || ssbModuloConsensus;
       this.ssbModuloConsensus = ssbModuloConsensus;
       this.ssbMatchedHarmonics=ssbMatchedHarmonics;
       taps = LowPass(81, 8800, sampleRate);
@@ -94,7 +93,6 @@ namespace SkyRoof.AFC
         lastSsbSpectrum = null;
         lastSsbUtc = default;
         lastVoiced = null;
-        lastVoicedUtc=default;
         lastMatchedSpeechFrame=null;
         fmCandidateAcquired = false;
       }
