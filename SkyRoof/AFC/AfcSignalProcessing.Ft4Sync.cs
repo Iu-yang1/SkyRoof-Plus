@@ -17,7 +17,7 @@ namespace SkyRoof.AFC
     private double ft4LastReceiverCoordinate=double.NaN;
     private int ft4LastGroup = -1, ft4TrackedAxis;
     private long ft4TrackId;
-    private bool ft4AxisConfirmed,ft4Provisional;
+    private bool ft4AxisConfirmed,ft4FrameConfirmed,ft4Provisional;
     private double ft4LastRank;
 
     private AfcObservation EstimateFt4Sync(Complex[] bb, DateTime utc,
@@ -47,6 +47,7 @@ namespace SkyRoof.AFC
       if(lastFt4SyncUtc==default || (endUtc-lastFt4SyncUtc).TotalSeconds>20)
       {
         ft4AxisConfirmed=false;
+        ft4FrameConfirmed=false;
         ft4Provisional=false;
         ft4LastReceiverCoordinate=double.NaN;
       }
@@ -87,19 +88,23 @@ namespace SkyRoof.AFC
             (ft4TrackedAxis!=0 && ft4TrackedAxis!=best.Axis) ||
             ((found-lastFt4SyncUtc).TotalSeconds<5 && (!sameFrame||!frequencyConsistent)))
         { ft4TrackId++; ft4AxisConfirmed=false; lastFt4PayloadEndUtc=default; }
-        if(corroborated) ft4AxisConfirmed=true;
-        ft4Provisional=!ft4AxisConfirmed&&!strong;
+        if(!sameFrame||revisit)ft4FrameConfirmed=false;
+        if(corroborated)ft4AxisConfirmed=ft4FrameConfirmed=true;
+        ft4Provisional=!ft4FrameConfirmed&&!strong;
         ft4LastRank=best.Rank;
         ft4TrackedAxis=best.Axis;
         lastFt4SyncUtc=found;
-        ft4FrameUtc=frameUtc;
+        // Preserve the common symbol clock instead of shifting the payload
+        // aperture by every noisy individual Costas timing estimate.
+        ft4FrameUtc=corroborated&&!revisit
+          ?ft4FrameUtc.AddTicks((frameUtc-ft4FrameUtc).Ticks/4):frameUtc;
         ft4LastHz=hz;
         ft4LastReceiverCoordinate=receiverCoordinateHz;
         ft4LastGroup=best.Group;
       }
       return new(AfcSignalMode.FT4,epoch,generation,hz,Math.Max(1.5,8*(1-best.Strength)),
         confidence,confidence>=.6,WindowSeconds:4*symbolSeconds,WindowEndUtc:endUtc,
-        Ft4FrameUtc:frameUtc,Ft4Axis:best.Axis,TargetTrackId:ft4TrackId);
+        Ft4FrameUtc:ft4FrameUtc,Ft4Axis:best.Axis,TargetTrackId:ft4TrackId);
     }
 
     private readonly record struct Ft4Match(int Start,int Group,int Axis,double Hz,double Score,double Purity,
@@ -175,7 +180,10 @@ namespace SkyRoof.AFC
           if(slotPhase>1.2&&slotPhase<6.3)continue;
           if(!revisit&&!IsFt4GroupTimeCompatible(frame,g))continue;
           double dt=slotPhase>3.75?slotPhase-7.5:slotPhase;
-          points.Add(new(start,g,totalEnergy,Math.Exp(-.5*Math.Pow((dt-.25)/.60,2))));
+          double weight=Math.Exp(-.5*Math.Pow((dt-.25)/.60,2));
+          if(ft4FrameConfirmed&&Math.Abs((frame-ft4FrameUtc).TotalSeconds)<.12)
+            weight*=Math.Exp(-.5*Math.Pow((frame-ft4FrameUtc).TotalSeconds/.024,2));
+          points.Add(new(start,g,totalEnergy,weight));
         }
       }
       return points;
@@ -183,7 +191,7 @@ namespace SkyRoof.AFC
 
     private bool IsFt4ProvisionalRevisit(DateTime groupUtc,DateTime windowEnd)
     {
-      return ft4Provisional&&!ft4AxisConfirmed&&lastFt4SyncUtc!=default&&
+      return ft4Provisional&&!ft4FrameConfirmed&&lastFt4SyncUtc!=default&&
         Math.Abs((groupUtc-lastFt4SyncUtc).TotalSeconds)<=.14&&
         (windowEnd-lastFt4SyncUtc).TotalSeconds<=.50;
     }
@@ -281,7 +289,7 @@ namespace SkyRoof.AFC
     {
       if(carrierMode!=AfcSignalMode.FT4||carrierGeneration!=generation||
           trackId<=0||trackId!=ft4TrackId||axis!=ft4TrackedAxis||lastFt4SyncUtc==default)return;
-      if(Math.Abs((ft4FrameUtc-slotUtc).TotalSeconds)<=1.25)ft4AxisConfirmed=true;
+      if(Math.Abs((ft4FrameUtc-slotUtc).TotalSeconds)<=1.25)ft4AxisConfirmed=ft4FrameConfirmed=true;
     }
 
     private static double RefineFt4Group(Complex[] data,double narrowRate,int symbol,Ft4Match match)
