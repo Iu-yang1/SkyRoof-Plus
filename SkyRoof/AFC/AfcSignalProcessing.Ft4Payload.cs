@@ -19,7 +19,7 @@ namespace SkyRoof.AFC
     private AfcObservation EstimateFt4Payload(Complex[] data,DateTime startUtc,
       double rate,int symbol,double selectedHz,AfcObservation invalid)
     {
-      if(!ft4AxisConfirmed||lastFt4SyncUtc==default||ft4TrackedAxis is not (1 or -1))
+      if(!ft4FrameConfirmed||!ft4AxisConfirmed||lastFt4SyncUtc==default||ft4TrackedAxis is not (1 or -1))
         return invalid;
       if(BuildFt4PayloadBlock(data,startUtc,rate,symbol) is not { } block)return invalid;
       var scores=new Ft4PayloadScore[2*Ft4PayloadSearchHz+1];
