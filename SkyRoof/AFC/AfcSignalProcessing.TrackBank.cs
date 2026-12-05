@@ -199,12 +199,32 @@ namespace SkyRoof.AFC
         for(int k=0;k<tracks.Count;k++)
         {
           if(k==selectedIndex||tracks[k].Filter.Predict(utc) is not { } rival)continue;
-          if(Math.Abs(rival.FrequencyHz-crossingTarget.FrequencyHz)>resolution)continue;
+          bool unresolved=Math.Abs(rival.FrequencyHz-crossingTarget.FrequencyHz)<=resolution;
+          // A delayed FFT aperture can contain a crossing which has already
+          // separated at the analysis callback. Compare predictions over the
+          // actual assigned measurement supports before updating either ID.
+          int rivalAssigned=assignment[k];
+          if(assigned>=0&&assigned<candidates.Length)
+            unresolved|=CrossesAperture(utc,crossingTarget,rival,candidates[assigned]);
+          if(rivalAssigned>=0&&rivalAssigned<candidates.Length&&rivalAssigned!=assigned)
+            unresolved|=CrossesAperture(utc,crossingTarget,rival,candidates[rivalAssigned]);
+          if(!unresolved)continue;
           crossing[k]=crossing[selectedIndex]=true;
         }
         SelectedAmbiguous=crossing[selectedIndex];
       }
       return crossing;
+    }
+
+    private static bool CrossesAperture(DateTime utc,AfcResidualEstimate target,
+      AfcResidualEstimate rival,AfcObservation observation)
+    {
+      double lag=ObservationLag(utc,observation);
+      double half=Math.Max(0,observation.WindowSeconds)*.5;
+      double signedEarly=target.FrequencyAtLag(lag+half)-rival.FrequencyAtLag(lag+half);
+      double signedLate=target.FrequencyAtLag(Math.Max(0,lag-half))-rival.FrequencyAtLag(Math.Max(0,lag-half));
+      double separation=signedEarly*signedLate<=0?0:Math.Min(Math.Abs(signedEarly),Math.Abs(signedLate));
+      return separation<=Math.Max(6,2*observation.SigmaHz);
     }
 
     private static double AssociationProbability(double[,] costs,int i,int j,int m,int n)

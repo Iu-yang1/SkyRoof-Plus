@@ -67,6 +67,57 @@ public sealed class AfcV4TrackBankTests
         Assert.True(bank.Count>=2);
     }
 
+    [Fact]
+    public void DelayedCrossingApertureRemainsAmbiguousAfterTracksSeparate()
+    {
+        var bank=new AfcToneTrackBank();
+        for(int i=0;i<20;i++)
+        {
+            double t=i*.1;
+            var utc=T.AddSeconds(t);
+            bank.Update(utc,100+20*t,true,new[]{Obs(utc,100+20*t),Obs(utc,220-20*t)},0);
+        }
+        var id=bank.SelectedId;
+        Assert.NotNull(id);
+        // At the callback the predicted carriers have separated by 40Hz,
+        // but the historical FFT aperture contains their crossing.
+        var merged=Obs(T.AddSeconds(3),161) with { WindowSeconds=.2 };
+        Assert.Null(bank.Update(T.AddSeconds(4),180,true,new[]{merged},0));
+        Assert.True(bank.SelectedAmbiguous);
+        Assert.Equal(id,bank.SelectedId);
+        Assert.Equal(2,bank.Count);
+    }
+
+    [Fact]
+    public void EstablishedCwTrackCanRefineItsOwnPeakWithStrongerNeighbor()
+    {
+        var dsp=new AfcSignalProcessing();
+        var rng=new Random(83491);
+        const int length=9600;
+        long id=0;
+        int measured=0;
+        for(int frame=0;frame<24;frame++)
+        {
+            var pcm=new float[length];
+            for(int i=0;i<pcm.Length;i++)
+            {
+                double t=(frame*length+i)/48000.0;
+                double noise=Math.Sqrt(-2*Math.Log(1-rng.NextDouble()))*Math.Cos(2*Math.PI*rng.NextDouble());
+                pcm[i]=(float)(noise+.9*Math.Cos(2*Math.PI*12000*t)+
+                    (frame>=10?2.5*Math.Cos(2*Math.PI*12042*t):0));
+            }
+            var obs=dsp.Analyze(pcm,AfcSignalMode.CW,T.AddSeconds(.2*frame+.1),1,0,
+                acquisitionPreset:AfcAcquisitionPreset.Adaptive,predictedIfHz:0,receiverCoordinateHz:0);
+            if(!obs.HasAbsoluteReference)continue;
+            Assert.InRange(obs.IfOffsetHz,-5,5);
+            if(id==0)id=obs.TargetTrackId;
+            Assert.Equal(id,obs.TargetTrackId);
+            if(frame>=10)measured++;
+        }
+        Assert.True(id>0);
+        Assert.True(measured>0,"Established target must remain observable in the presence of the stronger neighbor.");
+    }
+
     [Theory]
     [InlineData(-300)]
     [InlineData(300)]

@@ -37,7 +37,7 @@ internal static class ModeMatrix
         return JsonSerializer.Serialize(new
         {
             Seed=20261204,TrialsPerGroup=Trials,
-            Definitions="FM SNR in 6 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, CW 10 Hz. Correct lock and applied time conditional on success. WrongLock is any locked command outside tolerance; RMSE includes all locked commands. Applied metrics use actual CAT readback over every evaluated window, including acquisition, hold and loss; locked window duty is reported separately. NoAfc metrics are the unchanged nominal tune counterfactual. FmOffsetStress uses independent reporting with initial residual uniformly +/-500Hz, original FM/CW Groups unchanged. StableCatObservations excludes CW observations above the existing CAT uncertainty gate (FM has no such gate); this is not a controller acceptance count. ArrivalRmseHz and WrongArrivalWrites evaluate newly requested Locked-state commands at scheduled application epoch, separately from original now-epoch WrongLock and actual CAT RMSE. FT4 multi-signal decoding and TX own-echo calibration are covered by their independent regression suites; no digital single-target RX servo.",
+            Definitions="FM SNR in 6 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, CW 10 Hz. Correct lock and applied time conditional on success. FirstObservation retains elapsed simulation time; FirstObservationFromTargetOnset subtracts the original 100 ms lead-in (not the later clean-neighbor lead-in). WrongLock is any locked command outside tolerance; RMSE includes all locked commands. Applied metrics use actual CAT readback over every evaluated window, including acquisition, hold and loss; locked window duty is reported separately. NoAfc metrics are the unchanged nominal tune counterfactual. FmOffsetStress uses independent reporting with initial residual uniformly +/-500Hz, original FM/CW Groups unchanged. StableCatObservations excludes CW observations above the existing CAT uncertainty gate (FM has no such gate); this is not a controller acceptance count. ArrivalRmseHz and WrongArrivalWrites evaluate newly requested Locked-state commands at scheduled application epoch, separately from original now-epoch WrongLock and actual CAT RMSE. FT4 multi-signal decoding and TX own-echo calibration are covered by their independent regression suites; no digital single-target RX servo.",
             Groups=groups,FmOffsetStress=fmStress,AbsentTarget=AbsentTargetStress()
         },new JsonSerializerOptions{WriteIndented=true});
     }
@@ -66,6 +66,8 @@ internal static class ModeMatrix
         var rows=Enumerable.Range(0,Trials).Select(i=>RunTrial(c,20261204+i)).ToArray();
         int count=rows.Sum(r=>r.ErrorCount);
         return new { Scenario=c,Trials=rows.Length,FirstObservation=Distribution(rows.Select(r=>r.FirstMs)),
+            FirstObservationFromTargetOnset=Distribution(rows.Select(r=>r.FirstMs is double ms
+                ? (double?)Math.Max(0,ms-.1*1000):null)),
             CorrectLock=Distribution(rows.Select(r=>r.LockMs)),ActualTune=Distribution(rows.Select(r=>r.AppliedMs)),
             Reacquisition=Distribution(rows.Select(r=>r.ReacquiredMs)),WrongLockTrials=rows.Count(r=>r.WrongLock),
             CatWrites=rows.Sum(r=>r.Writes),RmseHz=count==0?(double?)null:Math.Sqrt(rows.Sum(r=>r.SumSquared)/count),
