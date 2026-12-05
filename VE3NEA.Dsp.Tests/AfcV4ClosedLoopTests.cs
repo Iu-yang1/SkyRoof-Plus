@@ -93,4 +93,24 @@ public sealed class AfcV4ClosedLoopTests
         Assert.Equal(AfcLockState.Coasting,c.Snapshot.State);
         Assert.Equal(before,c.GetRxCorrectionAt(Epoch.AddMilliseconds(550),.25,false));
     }
+
+    [Fact]
+    public void Ft4CoastHoldsLastForecastRatherThanOldMeasurement()
+    {
+        var c=new AfcController();
+        c.Configure(AfcSignalMode.FT4,AfcControlMode.Auto);
+        c.CenterOn(0);
+        var ctx=new AfcObservationContext(145000000,1,1000,20,1,false,
+            UseRfResidual:true,ModelRfHz:145000000);
+        for(int i=0;i<12;i++)
+            c.Observe(new(AfcSignalMode.FT4,Epoch.AddMilliseconds(i*200),1,10+4*i,1,.99,true,
+                WindowSeconds:.19,TargetTrackId:1),ctx);
+        Assert.Equal(AfcTrackingStage.FineTrack,c.Snapshot.Stage);
+        var before=c.GetRxCorrectionAt(Epoch.AddSeconds(2.5),.25,false);
+        Assert.InRange(before,59,70);
+        c.Observe(new(AfcSignalMode.FT4,Epoch.AddSeconds(2.6),1,0,9999,0,false,Ambiguous:true),ctx);
+        Assert.Equal(AfcTrackingStage.Coast,c.Snapshot.Stage);
+        Assert.Equal(before,c.GetRxCorrectionAt(Epoch.AddSeconds(2.7),.25,false));
+        Assert.Equal(before,c.Snapshot.CorrectionHz);
+    }
 }
