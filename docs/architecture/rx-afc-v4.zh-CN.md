@@ -64,3 +64,21 @@
 [生产仿真](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47487020555)：常规CW超差10/1296（0/250/1000ms分别7/1/2，原1/1/1），强信号最差Locked RMSE 5.612Hz（原<1Hz）；同时到达167/216曾正确、119超差、实际19.53Hz；已建215/216曾正确、25超差、实际9.20Hz。虽两类多目标实际RMSE下降，但单目标和已建轨迹超差回退，不满足原指标。撤回局部重新拟合与该实验专有回归（历史ea21f56可恢复），保留独立孔径交叉修复及其测试，下一轮隔离验证。弱CW 17/16/17、P95 4850ms未改善。FM常规156/288、宽偏96/192，均0超差；缺失目标与纯噪声零误锁/写入。FM未捕获组往往没有合格观测，不能靠改变锁定门限解决。FM 5kHz偏移+强邻道场景中信号占用频谱重叠，不能假定线性窄带滤波可唯一分离。真实SSB未新增算法，仍待优化。
 
 [Windows](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47487020526) 2066/2066，aislop通过；查询时10/11工作流已通过、集成包仍运行。新轮修正FM弱证据在时间对齐CAT/RF残差坐标累计，保持原IF范围与信号置信度判据，使用CAT不确定度合成后的sigma；未对齐、PTT或极性变化不能积累同一证据。新增两种极性、跨CAT步进、PTT、未对齐和混合孔径回归。保留原统计矩阵、数字隔离、TX、SSB及验收指标。新HEAD待验证，未声称性能已经达标。
+
+## RF/IF 同历元与 DSP 复用研究（2026-12-05）
+
+5832512 完整生产统计：[仿真](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47488239969)、[Windows](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/47488239773)。2069/2069；CW常规3/1296超差、强信号最差0.989Hz；同时到达161/216曾正确、120超差、实际20.06Hz；已建214/216、20超差、实际9.96Hz；FM常规156/288、宽偏96/192，均0超差，实际17.373/195.903Hz。SSB未更改，极端场景不宣称达标。
+
+用户允许复用现有 IF→AF DSP 和相关成熟实现，优先建立物理采样/频率时间轴，避免纯参数迭代。以下是源码审计后的实施决策：
+
+| 来源 | 借鉴 | 取舍 |
+|---|---|---|
+| [GNU Radio stream tags](https://www.gnuradio.org/doc/doxygen-3.7.5/page_stream_tags.html) / [UHD RX metadata](https://uhd.readthedocs.io/en/latest/structuhd_1_1rx__metadata__t.html) / [timed commands](https://uhd.readthedocs.io/en/uhd-4.11/page_timedcmds.html) | sample index、rx_time、rx_freq、显式断流与硬件调谐历元 | IC-9700 CAT 不提供 USRP 等价硬件时钟，保留实际读回区间与不确定性，不假设命令即执行 |
+| [WASAPI GetBuffer](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudiocaptureclient-getbuffer) / [NAudio recorder](https://github.com/naudio/NAudio/blob/main/Docs/WasapiRecorder.md) | 首帧 device position / QPC、timestamp error、discontinuity | 当前项目 NAudio 2.3.0，不能假设 main 的新 API 可用；后续实现原生时间戳适配并保持旧端点兼容 |
+| [liquid-dsp NCO](https://liquidsdr.org/doc/nco/) / [firdecim](https://liquidsdr.org/doc/firdecim/) / [freqdem](https://liquidsdr.org/doc/freqmodem/) / [MIT](https://github.com/jgaeddert/liquid-dsp/blob/master/LICENSE) | NCO/PLL、抽取和鉴频 | SkyRoof Slicer 已绑定 liquid-dsp，优先复用，核实现有二进制导出、架构、ABI 与分发许可；不先新增依赖 |
+| [SDRangel Frequency Tracker](https://github.com/f4exb/sdrangel/blob/master/plugins/channelrx/freqtracker/readme.md) / [GNSS-SDR FLL/PLL](https://github.com/gnss-sdr/gnss-sdr/blob/main/src/algorithms/tracking/libs/tracking_FLL_PLL_filter.cc) | 信道化快速 FLL/PLL，外层低速 CAT 控制 | 只参考架构，GNSS 已知码/连续载波不能直接套用至键控 CW、FM 语音及无导频 SSB；移植前核对许可证 |
+| [Quinn IEEE TSP 1994](https://researchers.mq.edu.au/en/publications/estimating-frequency-by-interpolation-using-fourier-coefficients/) / [Rife & Boorstyn](https://doi.org/10.1109/TIT.1974.1055282) / [Kay](https://doi.org/10.1109/29.45547) | 亚频点 FFT、相位斜率、CRLB及门限效应 | 与现有连续频率搜索做同随机种子配对比较，不能直接保证低SNR性能 |
+
+实际缺陷：Desktop InputSoundcard/LoopbackInputSoundcard 在读取缓存时 DateTime.UtcNow；Station 在 DataAvailable 回调时 DateTime.UtcNow；两者都不是设备首样本时钟。IfAfService 已有 RawIfFrameAvailable（含 discontinuity 与 FirstSampleIndex），AFC 此前订阅丢失连续性信息的 RawIfAvailable。新提交改为复用原始 IF frame 元数据；即使缺失仅10ms网络帧，也重置 AFC 流式 DDC/轨迹代次；未知索引的LAN路径仍按显式 discontinuity。CAT 窗口读回保留中心历元的旧值，利用之后的真实读回判断未知切换区间；唯一匹配的请求可缩紧区间但不是实际执行时间；较长键控孔径不再以1秒半宽截断。新增手动步进、已知请求发生于孔径之后、长孔径及样本索引回归。
+
+下一阶段：①真正 WASAPI device-position/QPC 采样时钟，统一 UTC 映射，处理重采样延迟及网络端时钟不可观测性；②Desktop 与 Station 将带历元的 CAT 坐标/预测传入分析器，而非把 UI 刷新或上一轮 RPC 的 hint 当作当前采样；③可确认的 CAT 段先做 phase-continuous NCO 去旋转，未知切换段不做相干拼接，可分段做非相干证据；④复用 IfAfDemodulator 的复数通道与 Slicer 的 liquid-dsp/DopplerRamp，快速 NCO 内环和慢速 CAT 外环（实际读回反馈，不重复补偿），先在回放中比较，不改变用户默认发射/FT4；⑤复用 CwFrameRidgeScanner/CwNarrowbandCarrierEvidence 的键控时序、相干性、局部脊线作为多目标关联的辅助特征，分别评估同时到达/已建/无目标；⑥FM 复数鉴频 DC 保留分支与 AF 语音 DC blocker 分离，使用信道化/噪声与调制统计，不把AF DC阻断后的音频当作绝对CFO；⑦SSB 使用显式相对先验，保持无导频绝对频偏不可辨识的约束。此提交仅完成连续性及CAT孔径修复，不声称已完成硬件时间戳或原生DSP迁移，现有性能矩阵和门限不变。

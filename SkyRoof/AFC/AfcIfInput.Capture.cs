@@ -3,16 +3,24 @@ using System.Threading;
 using System.Threading.Tasks;
 using Serilog;
 using VE3NEA;
+using SkyRoof.IF;
 
 namespace SkyRoof.AFC
 {
   public sealed partial class AfcIfInput
   {
     private void OnSamples(object? sender, DataEventArgs<float> e)
+      => AcceptSamples(e.Data.AsSpan(0,Math.Clamp(e.Count,0,e.Data.Length)),e.Utc);
+
+    private void OnSharedFrame(RawIfPcmFrame frame)
+      => AcceptSamples(frame.Samples,frame.Utc,frame.Discontinuity,frame.FirstSampleIndex);
+
+    private void AcceptSamples(ReadOnlySpan<float> samples,DateTime sourceUtc,
+      bool sourceDiscontinuity=false,long firstSampleIndex=-1)
     {
       try
       {
-        if (disposed || e.Count <= 0) return;
+        if (disposed || samples.IsEmpty) return;
         float[]? pcm = null, displayPcm = null;
         long gen = 0, endSample = 0;
         DateTime packetUtc;
@@ -24,10 +32,12 @@ namespace SkyRoof.AFC
         lock (sync)
         {
           if (disposed) return;
-          int accepted = Math.Min(e.Count, e.Data.Length);
-          packetUtc = NormalizePacketUtc(e.Utc, lastUtc, lastSourceUtc,
-            accepted, out bool discontinuity);
-          if (discontinuity)
+          int accepted = samples.Length;
+          bool sourceGap = sourceDiscontinuity ||
+            !AfcPcmRing.FramesContinuous(sharedNextSample,firstSampleIndex);
+          packetUtc = NormalizePacketUtc(sourceUtc, sourceGap?default:lastUtc,
+            sourceGap?default:lastSourceUtc, accepted, out bool discontinuity);
+          if (sourceGap || discontinuity)
           {
             generation++;
             buffer.Clear();
@@ -37,11 +47,12 @@ namespace SkyRoof.AFC
             lastAnalysisMs = 0;
           }
           lastUtc = packetUtc;
-          lastSourceUtc = e.Utc.Kind == DateTimeKind.Unspecified
-            ? DateTime.SpecifyKind(e.Utc, DateTimeKind.Utc) :
-            e.Utc.ToUniversalTime();
+          lastSourceUtc = sourceUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(sourceUtc, DateTimeKind.Utc) :
+            sourceUtc.ToUniversalTime();
+          sharedNextSample = firstSampleIndex>=0?firstSampleIndex+accepted:-1;
           totalSamples += accepted;
-          buffer.Append(e.Data.AsSpan(0,accepted));
+          buffer.Append(samples);
           long tick = Environment.TickCount64;
           gen = generation;
           if (displayEnabled && used >= AfcIfDisplayAnalyzer.FftSize &&

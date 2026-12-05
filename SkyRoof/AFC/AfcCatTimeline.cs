@@ -89,16 +89,45 @@ namespace SkyRoof.AFC
       lock (sync)
       {
         if (!TryReadbackAt(centerUtc, out catHz)) return false;
-        double half = Math.Clamp(double.IsFinite(windowSeconds) ? windowSeconds / 2 : 0, 0, 1);
+        // Use the full reported aperture (keyed-CW support may be
+        // asymmetric and conservatively wider than two seconds).
+        double half = Math.Clamp(double.IsFinite(windowSeconds) ? windowSeconds / 2 : 0, 0, 4);
         DateTime start = centerUtc.AddSeconds(-half), end = centerUtc.AddSeconds(half);
         if (TryReadbackAt(start, out long first))
           uncertaintyHz = Math.Abs(first-catHz);
         DateTime lastRead = default;
+        (DateTime Utc,long CatHz)? previous = null;
         foreach (var read in readbacks)
         {
           if (read.Utc <= centerUtc && read.Utc > lastRead) lastRead = read.Utc;
           if (read.Utc >= start && read.Utc <= end)
             uncertaintyHz = Math.Max(uncertaintyHz, Math.Abs(read.CatHz-catHz));
+          // A new CAT value establishes only the latest possible transition
+          // time. The change may have occurred anywhere since the last
+          // read of the old value. Even a read after the aperture can
+          // therefore expose uncertainty inside it; never replace the
+          // historical center coordinate with that future read.
+          if (previous is { } old && old.Utc < read.Utc && old.CatHz != read.CatHz &&
+              old.Utc < end && read.Utc > start)
+          {
+            // A recorded write is a tighter earliest possible transition
+            // for that requested frequency, not an execution timestamp.
+            // Only use it if it is the sole intervening distinct request.
+            DateTime earliest = old.Utc;
+            bool conflicting = false;
+            DateTime matching = default;
+            foreach (var write in requests)
+            {
+              if (write.Utc <= old.Utc || write.Utc > read.Utc || write.CatHz == old.CatHz) continue;
+              if (write.CatHz != read.CatHz) conflicting = true;
+              else if (matching == default || write.Utc < matching) matching = write.Utc;
+            }
+            if (!conflicting && matching != default) earliest = matching;
+            if (earliest < end)
+              uncertaintyHz = Math.Max(uncertaintyHz,
+                Math.Max(Math.Abs(old.CatHz-catHz),Math.Abs(read.CatHz-catHz)));
+          }
+          if (previous is null || read.Utc > previous.Value.Utc) previous = read;
         }
         foreach (var request in requests)
           if (request.Utc >= lastRead && request.Utc <= end)

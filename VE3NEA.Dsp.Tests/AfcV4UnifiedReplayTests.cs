@@ -124,6 +124,17 @@ public sealed class AfcV4UnifiedReplayTests
     }
 
     [Theory]
+    [InlineData(480,480,true)]
+    [InlineData(480,960,false)]
+    [InlineData(480,0,false)]
+    [InlineData(-1,480,true)]
+    [InlineData(480,-1,true)]
+    public void ExplicitIfSampleIndexDetectsShortGaps(long expected,long actual,bool continuous)
+    {
+        Assert.Equal(continuous,AfcPcmRing.FramesContinuous(expected,actual));
+    }
+
+    [Theory]
     [InlineData("FT4","Auto")]
     [InlineData("FT4","Assist")]
     [InlineData("3","Auto")]

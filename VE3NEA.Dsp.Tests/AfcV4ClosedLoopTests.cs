@@ -95,6 +95,44 @@ public sealed class AfcV4ClosedLoopTests
     }
 
     [Fact]
+    public void ReadbackAfterApertureRevealsUncertainManualTransition()
+    {
+        var timeline=new AfcCatTimeline();
+        timeline.RecordReadback(145000000,Epoch);
+        timeline.RecordReadback(145000300,Epoch.AddMilliseconds(300));
+        Assert.True(timeline.TryWindowReadback(Epoch.AddMilliseconds(150),.1,out long hz,out double sigma));
+        Assert.Equal(145000000L,hz);
+        Assert.Equal(300d,sigma);
+        Assert.True(timeline.TryWindowReadback(Epoch.AddMilliseconds(400),.1,out hz,out sigma));
+        Assert.Equal(145000300L,hz);
+        Assert.Equal(0d,sigma);
+    }
+
+    [Fact]
+    public void KnownRequestAfterApertureDoesNotInvalidateEarlierSamples()
+    {
+        var timeline=new AfcCatTimeline();
+        timeline.RecordReadback(145000000,Epoch);
+        timeline.RecordRequest(145000300,Epoch.AddMilliseconds(250),AfcCatWriteSource.Afc);
+        timeline.RecordReadback(145000300,Epoch.AddMilliseconds(300));
+        Assert.True(timeline.TryWindowReadback(Epoch.AddMilliseconds(150),.1,out long hz,out double sigma));
+        Assert.Equal(145000000L,hz);
+        Assert.Equal(0d,sigma);
+    }
+
+    [Fact]
+    public void LongKeyedApertureIncludesEarlierCatMotion()
+    {
+        var timeline=new AfcCatTimeline();
+        timeline.RecordReadback(145000000,Epoch);
+        timeline.RecordReadback(145000300,Epoch.AddMilliseconds(300));
+        timeline.RecordReadback(145000300,Epoch.AddSeconds(1.5));
+        Assert.True(timeline.TryWindowReadback(Epoch.AddSeconds(1.6),3,out long hz,out double sigma));
+        Assert.Equal(145000300L,hz);
+        Assert.Equal(300d,sigma);
+    }
+
+    [Fact]
     public void InvalidRecentWindowDoesNotBlockOlderButNewValidLongWindow()
     {
         var c=new AfcController();

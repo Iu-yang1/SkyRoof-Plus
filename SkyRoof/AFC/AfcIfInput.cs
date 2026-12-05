@@ -63,6 +63,7 @@ namespace SkyRoof.AFC
     private int busy;
     private int used => buffer.Used;
     private long generation, lastAnalysisMs;
+    private long sharedNextSample = -1;
     private DateTime lastUtc, lastSourceUtc;
     private long totalSamples, scheduledAnalyses, completedAnalyses, failedAnalyses;
     private DateTime lastResultUtc;
@@ -193,14 +194,17 @@ namespace SkyRoof.AFC
         legacyTone = false;
       }
       sharedIf = hub;
-      hub.RawIfAvailable += OnSamples;
+      // Reuse the existing IF/AF service's explicit continuity metadata.
+      // Legacy RawIfAvailable loses short network gaps and sample indices.
+      hub.RawIfFrameAvailable += OnSharedFrame;
     }
 
     private void DetachShared()
     {
       var hub = sharedIf;
       sharedIf = null;
-      if (hub != null) hub.RawIfAvailable -= OnSamples;
+      if (hub != null) hub.RawIfFrameAvailable -= OnSharedFrame;
+      lock(sync) sharedNextSample = -1;
     }
 
     public void UpdateTarget(AfcSignalMode signalMode, bool ssbPilot, double offset, bool preserveLegacyTone = false)

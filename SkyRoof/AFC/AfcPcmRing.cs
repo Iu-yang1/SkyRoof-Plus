@@ -35,6 +35,9 @@ namespace SkyRoof.AFC
       return result;
     }
 
+    public static bool FramesContinuous(long expectedStart,long actualStart)
+      => expectedStart<0 || actualStart<0 || expectedStart==actualStart;
+
     public static DateTime NormalizePacketUtc(DateTime incoming,DateTime previousNormalized,
       DateTime previousSource,int samples,out bool discontinuity)
     {
