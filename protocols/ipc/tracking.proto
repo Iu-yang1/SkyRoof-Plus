@@ -518,8 +518,9 @@ message AfcMeasurement {
   int64 relative_reference_utc_milliseconds = 11;
   optional double statistical_offset_hz = 12;
   optional double statistical_sigma_hz = 13;
-  int64 ft4_frame_utc_ms = 14;
-  int32 ft4_axis = 15;
+  // Retired RX FT4 tracking fields. Keep wire numbers for older clients.
+  int64 ft4_frame_utc_ms = 14 [deprecated = true];
+  int32 ft4_axis = 15 [deprecated = true];
   int64 target_track_id = 16;
 }
 message AfcTargetChange {
@@ -575,8 +576,9 @@ message AfcCaptureStatus {
   int64 samples = 3;
   AfcSessionStatus afc = 4;
   AfcIfSpectrum spectrum = 5;
-  string ft4_identity = 6;
-  int64 ft4_identity_slot_utc_ms = 7;
+  // Retired RX identity fields; TX own-echo messages use separate APIs.
+  string ft4_identity = 6 [deprecated = true];
+  int64 ft4_identity_slot_utc_ms = 7 [deprecated = true];
 }
 message AfcIfSpectrum {
   int64 end_utc_ms = 1;

@@ -56,18 +56,13 @@ namespace SkyRoof.AFC
       RefreshEchoPage();
       owner.AfcController.Tick(DateTime.UtcNow, owner.IsAfcTransmitting || CwEchoArmed);
       var watchdog = owner.AfcController.Snapshot;
-      if (active && !CwEchoArmed && currentMode is AfcSignalMode.CW or AfcSignalMode.FM or AfcSignalMode.FT4)
+      if (active && !CwEchoArmed && currentMode is AfcSignalMode.CW or AfcSignalMode.FM)
       {
         DateTime now = DateTime.UtcNow;
         double cat=owner.GetAfcReadbackAt(now),model=owner.RadioLink.CorrectedDownlinkFrequency;
         int sign=owner.AfcController.Snapshot.MappingSign;
-        int configured=ctx.Settings.Afc.RfIfSign;
-        int spectrumAxis=configured is 1 or -1?configured:sign;
-        DateTime readUtc=default;
-        if(owner.TryGetAfcLatestReadbackAge(out double age)&&age<=1.2)
-          readUtc=now.AddSeconds(-Math.Max(0,age));
         input.SetTrackingHint(owner.AfcController.PredictIfAt(now,cat,model),
-          owner.AfcController.ReceiverIfCoordinate(cat,model,sign),readUtc,spectrumAxis);
+          owner.AfcController.ReceiverIfCoordinate(cat,model,sign));
       }
       if (active && watchdog.State != lastLoggedLockState)
       {
@@ -241,8 +236,6 @@ namespace SkyRoof.AFC
               $"  ·  {calibrationEn}  ·  Noise {noiseFloorDb:F0} dBFS  ·  Clipping {clipFraction:P1}")
         : T("请在「高级设置」配置真正的 12 kHz IF 输入，再启动 IF 采集。",
             "Select a real 12 kHz IF input under Advanced settings, then start capture.");
-      if (active && currentMode == AfcSignalMode.FT4 && input.Ft4Identity is { } identity)
-        stateDetail.Text += $"  ·  FT4 {identity.SlotUtc:HH:mm:ss}Z: {identity.Message}";
     }
 
     private void UpdateControlDisplay(AfcSettings cfg)

@@ -83,11 +83,6 @@ namespace SkyRoof
     [DefaultValue(0.0)]
     public double DesiredOffsetHz { get; set; } = 0;
 
-    [DisplayName("SSB 接收使用 FT4 同步")]
-    [Description("跟踪频谱中明确选择的 FT4 基音；不同 QSO 信号不作为公共电台频偏。关闭时保留常规 SSB 跟踪。")]
-    [DefaultValue(false)]
-    public bool Ft4SyncEnabled { get; set; }
-
     [DisplayName("SSB 相对漂移跟踪")]
     [Description("以当前已调谐语音为参考，仅补偿相对频移；无法确定绝对载波或跨语音间隙的未知频偏。")]
     [DefaultValue(false)]

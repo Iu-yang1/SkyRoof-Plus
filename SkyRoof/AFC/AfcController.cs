@@ -81,6 +81,8 @@ namespace SkyRoof.AFC
     /// </summary>
     public void Configure(AfcSignalMode mode, AfcControlMode control)
     {
+      if(mode==AfcSignalMode.FT4)
+        throw new ArgumentOutOfRangeException(nameof(mode), "FT4 uses wideband decoding and TX own-echo calibration, not RX AFC.");
       lock (sync)
       {
         if (state.Mode == mode && state.State != AfcLockState.Off &&
@@ -97,7 +99,7 @@ namespace SkyRoof.AFC
             Detail = "Control level changed; reacquiring target"
           };
           anchored = false;
-          centerNext = mode is not (AfcSignalMode.CW or AfcSignalMode.FT4);
+          centerNext = mode != AfcSignalMode.CW;
           centerIfOffsetHz = 0;
           acceptedCorrection = 0;
           previousConfirmedError = previousConfirmedCatHz = double.NaN;
@@ -121,7 +123,7 @@ namespace SkyRoof.AFC
           Detail = "Awaiting fresh IF signal"
         };
         anchored = false;
-        centerNext = mode is not (AfcSignalMode.CW or AfcSignalMode.FT4);
+        centerNext = mode != AfcSignalMode.CW;
         centerIfOffsetHz = 0;
         confirmations = 0;
         generation = -1;
@@ -242,7 +244,7 @@ namespace SkyRoof.AFC
       {
         // Divergence is recoverable. Never latch Fault while leaving an
         // old nonzero AFC correction attached to the Doppler model.
-        if (!BeginObservation(obs)) return;
+        if (obs.Mode==AfcSignalMode.FT4 || !BeginObservation(obs)) return;
         if (context.UseRfResidual) { ObserveRf(obs, context); return; }
         double deltaTime = state.LastObservationUtc == default ? 1 :
           Math.Clamp((obs.SampleUtc - state.LastObservationUtc).TotalSeconds, 0.01, 5);

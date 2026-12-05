@@ -36,7 +36,7 @@ internal sealed partial class StationIpcForm
     {
         var page = new TabPage("AFC / 12 kHz IF");
         var panel = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        afcMode.Items.AddRange(Enum.GetNames<AfcSignalMode>()); afcMode.SelectedIndex = 0;
+        afcMode.Items.AddRange(new[]{nameof(AfcSignalMode.FM),nameof(AfcSignalMode.CW),nameof(AfcSignalMode.SSB)}); afcMode.SelectedIndex = 0;
         afcControl.Items.AddRange(new object[] { "Assist", "Auto" }); afcControl.SelectedIndex = 0;
         afcPreset.Items.AddRange(Enum.GetNames<AfcAcquisitionPreset>()); afcPreset.SelectedIndex = 0;
         afcSign.Items.AddRange(new object[] { "0", "1", "-1" }); afcSign.SelectedIndex = 0;
@@ -102,7 +102,6 @@ internal sealed partial class StationIpcForm
         afcStatus.Text = value.Afc is { } afc
             ? $"Station IF · {value.Detail} · {value.Samples} samples · {afc.State}/{afc.Stage} · IF {afc.ObservedHz:F1} Hz · correction {afc.CorrectionHz:F1} Hz"
             : "Station IF · " + value.Detail;
-        if (!string.IsNullOrEmpty(value.Ft4Identity)) afcStatus.Text += " · FT4 " + value.Ft4Identity;
     }
 
     private Task QueueAfcTargetAsync()

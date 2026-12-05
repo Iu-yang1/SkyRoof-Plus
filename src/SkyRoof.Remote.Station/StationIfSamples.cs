@@ -48,14 +48,6 @@ internal sealed class StationIfSamples
         }
     }
 
-    internal void ScheduleIdentity(AfcFt4IdentityCapture identity)
-    {
-        lock(gate)
-            if(lastUtc!=default) identity.TrySchedule(generation,lastUtc,used,12000,CopyWindow);
-    }
-
-    private float[] CopyWindow(int tail,int count) => ring.Copy(tail,count);
-
     internal long Generation { get { lock(gate) return generation; } }
 
     internal long Reset() { lock (gate) { ResetLocked(); return generation; } }

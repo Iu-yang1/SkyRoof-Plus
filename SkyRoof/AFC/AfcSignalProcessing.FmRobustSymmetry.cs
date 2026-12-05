@@ -56,8 +56,7 @@ namespace SkyRoof.AFC
       }
       var ordered=(double[])values.Clone();Array.Sort(ordered);
       double floor=Math.Max(1e-18,ordered[(int)(.25*(ordered.Length-1))]/.78);
-      for(int i=0;i<values.Length;i++)values[i]=Math.Log(1+Math.Max(0,values[i]/floor-1));
-      return values;
+      return values.Select(value=>Math.Log(1+Math.Max(0,value/floor-1))).ToArray();
     }
 
     private static FmMirrorScore? ScoreFmMirror(double[] profile,int center,int shift,int radius,double bin)

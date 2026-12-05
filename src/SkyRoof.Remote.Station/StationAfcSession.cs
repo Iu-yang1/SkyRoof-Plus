@@ -26,13 +26,13 @@ internal sealed class StationAfcSession
     internal StationAfcSession(AfcOpenRequest input)
     {
         config = input.Clone();
-        if (!Enum.TryParse(input.Mode, true, out mode) || !Enum.IsDefined(mode) ||
+        if (!Enum.TryParse(input.Mode, true, out mode) || !Enum.IsDefined(mode) || mode==AfcSignalMode.FT4 ||
             !Enum.TryParse(input.Control, true, out control) || control is not (AfcControlMode.Assist or AfcControlMode.Auto) ||
             input.Sign is < -1 or > 1 || !double.IsFinite(input.MaxCorrectionHz) || input.MaxCorrectionHz <= 0 ||
             !double.IsFinite(input.FmDeadbandHz) || input.FmDeadbandHz <= 0 ||
             !double.IsFinite(input.ToneDeadbandHz) || input.ToneDeadbandHz <= 0 ||
             (input.HasCenterHz && !double.IsFinite(input.CenterHz)))
-            throw new ArgumentException("Invalid AFC control profile.");
+            throw new ArgumentException("Invalid RX AFC control profile. Supported modes: FM, CW, SSB; FT4 uses TX own-echo calibration.");
         // Speech-relative observations cannot validate an absolute carrier probe.
         if (control == AfcControlMode.Auto && input.AutoCalibrate && input.Sign == 0 &&
             !(mode == AfcSignalMode.SSB && input.SsbRelative))

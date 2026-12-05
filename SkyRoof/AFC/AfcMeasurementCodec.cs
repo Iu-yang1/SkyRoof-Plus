@@ -16,7 +16,7 @@ namespace SkyRoof.AFC
         AbsoluteReference=obs.HasAbsoluteReference,Ambiguous=obs.Ambiguous,
         WindowSeconds=obs.WindowSeconds,WindowEndUtcMilliseconds=Ms(obs.WindowEndUtc),
         RelativeReference=obs.HasRelativeReference,RelativeReferenceUtcMilliseconds=Ms(obs.RelativeReferenceUtc),
-        Ft4FrameUtcMs=Ms(obs.Ft4FrameUtc),Ft4Axis=obs.Ft4Axis,TargetTrackId=obs.TargetTrackId
+        TargetTrackId=obs.TargetTrackId
       };
       if(double.IsFinite(obs.StatisticalOffsetHz))result.StatisticalOffsetHz=obs.StatisticalOffsetHz;
       if(double.IsFinite(obs.StatisticalSigmaHz))result.StatisticalSigmaHz=obs.StatisticalSigmaHz;
@@ -30,6 +30,6 @@ namespace SkyRoof.AFC
         StatisticalOffsetHz:value.HasStatisticalOffsetHz?value.StatisticalOffsetHz:double.NaN,
         StatisticalSigmaHz:value.HasStatisticalSigmaHz?value.StatisticalSigmaHz:double.NaN,
         RelativeReferenceUtc:Utc(value.RelativeReferenceUtcMilliseconds),
-        Ft4FrameUtc:Utc(value.Ft4FrameUtcMs),Ft4Axis:value.Ft4Axis,TargetTrackId:value.TargetTrackId);
+        TargetTrackId:value.TargetTrackId);
   }
 }

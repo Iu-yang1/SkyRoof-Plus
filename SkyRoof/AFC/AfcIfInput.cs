@@ -60,9 +60,6 @@ namespace SkyRoof.AFC
         displayAnalyzer.Configure(blackmanHarris, haloReduction, smoothingMs);
     }
     private readonly AfcPcmRing buffer = new();
-    private readonly AfcFt4IdentityCapture ft4Identity = new();
-    private double captureReferenceHz = 12000;
-    public AfcFt4Identity? Ft4Identity { get { lock(sync) return ft4Identity.Latest(generation,DateTime.UtcNow); } }
     private int busy;
     private int used => buffer.Used;
     private long generation, lastAnalysisMs;
@@ -107,16 +104,12 @@ namespace SkyRoof.AFC
     private double targetOffset;
     private double trackingHint = double.NaN,receiverCoordinate=double.NaN;
     private long trackingHintGeneration = -1;
-    private int trackingAxis;
 
-    public void SetTrackingHint(double hz,double coordinateHz=double.NaN,DateTime coordinateUtc=default,int spectrumAxis=0)
+    public void SetTrackingHint(double hz,double coordinateHz=double.NaN)
     {
       lock (sync)
       {
         trackingHint = hz; receiverCoordinate=coordinateHz; trackingHintGeneration = generation;
-        trackingAxis=spectrumAxis;
-        if(mode==AfcSignalMode.FT4&&coordinateUtc!=default)
-          ft4Identity.RecordReceiverCoordinate(generation,coordinateUtc,coordinateHz);
       }
     }
 
@@ -175,7 +168,6 @@ namespace SkyRoof.AFC
         totalSamples = scheduledAnalyses = completedAnalyses = failedAnalyses = 0;
         lastDisplayMs = 0;
         processor = newProcessor;
-        captureReferenceHz = referenceHz;
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;
@@ -195,7 +187,6 @@ namespace SkyRoof.AFC
       {
         generation++;
         processor = new AfcSignalProcessing(48000, referenceHz);
-        captureReferenceHz = referenceHz;
         mode = signalMode;
         pilot = ssbPilot;
         targetOffset = offset;

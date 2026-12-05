@@ -19,7 +19,6 @@ public sealed class AfcV4UnifiedReplayTests
     [InlineData(AfcSignalMode.CW,-1)]
     [InlineData(AfcSignalMode.FM,1)]
     [InlineData(AfcSignalMode.SSB,-1)]
-    [InlineData(AfcSignalMode.FT4,1)]
     public void DesktopAndStationReceiveIdenticalReplay(AfcSignalMode mode,int sign)
     {
         var desktop=new AfcController();
@@ -73,7 +72,6 @@ public sealed class AfcV4UnifiedReplayTests
             var wire=AfcMeasurement.Parser.ParseFrom(AfcMeasurementCodec.Encode(r).ToByteArray());
             var decoded=AfcMeasurementCodec.Decode(mode,wire);
             Assert.Equal(r.TargetTrackId,decoded.TargetTrackId);
-            Assert.Equal(r.Ft4Axis,decoded.Ft4Axis);
             // Compare at identical millisecond wire epochs and actual RF
             // readback support; the unquantized DSP parity is checked above.
             bool aligned=timeline.TryWindowReadback(decoded.SampleUtc,decoded.WindowSeconds,out long rf,out double uncertainty);
@@ -93,20 +91,11 @@ public sealed class AfcV4UnifiedReplayTests
     private static float[] MakeBlock(int index,int count,AfcSignalMode mode,int sign)
     {
         var pcm=new float[count];
-        int[] costas={0,1,3,2};
         for(int i=0;i<count;i++)
         {
             double t=(index*count+i)/(double)Rate;
             double phase=2*Math.PI*(12000+sign*25)*t;
             if(mode==AfcSignalMode.FM)phase+=1.3*Math.Sin(2*Math.PI*300*t);
-            if(mode==AfcSignalMode.FT4)
-            {
-                int j=(int)Math.Floor((t-.048)/.048);
-                if(j<0||j>=4)continue;
-                double cycles=0;
-                for(int k=0;k<j;k++)cycles+=sign*costas[k];
-                phase=2*Math.PI*((12000+25)*t+cycles+sign*costas[j]*(t-.048-j*.048)/.048);
-            }
             if(mode==AfcSignalMode.SSB)
             {
                 double v=0;
@@ -132,5 +121,18 @@ public sealed class AfcV4UnifiedReplayTests
         ring.Clear();
         Assert.Equal(0,ring.Used);
         Assert.Throws<ArgumentOutOfRangeException>(()=>ring.Copy(0,1));
+    }
+
+    [Theory]
+    [InlineData("FT4","Auto")]
+    [InlineData("FT4","Assist")]
+    [InlineData("3","Auto")]
+    public void StationRejectsRetiredDigitalRxAfcProfile(string mode,string control)
+    {
+        Assert.Throws<ArgumentException>(()=>new StationAfcSession(new AfcOpenRequest
+        {
+            JobId="digital",Mode=mode,Control=control,Sign=1,
+            MaxCorrectionHz=2000,FmDeadbandHz=20,ToneDeadbandHz=1
+        }));
     }
 }

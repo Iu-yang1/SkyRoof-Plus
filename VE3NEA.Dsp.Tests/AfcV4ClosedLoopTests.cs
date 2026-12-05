@@ -95,41 +95,34 @@ public sealed class AfcV4ClosedLoopTests
     }
 
     [Fact]
-    public void Ft4CoastHoldsLastForecastRatherThanOldMeasurement()
+    public void RetiredFt4ModeCannotAcquireOrMoveSharedReceiveCat()
     {
         var c=new AfcController();
-        c.Configure(AfcSignalMode.FT4,AfcControlMode.Auto);
-        c.CenterOn(0);
+        Assert.Throws<ArgumentOutOfRangeException>(()=>c.Configure(AfcSignalMode.FT4,AfcControlMode.Auto));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>AfcTrackingProfile.For(AfcSignalMode.FT4,false));
+        var dsp=new AfcSignalProcessing();
+        var pcm=new float[48000];
+        for(int i=0;i<pcm.Length;i++)
+        {
+            double t=i/48000.0;
+            pcm[i]=(float)(.15*Math.Cos(2*Math.PI*12800*t)+.3*Math.Cos(2*Math.PI*13500*t)+
+                .2*Math.Cos(2*Math.PI*14200*t));
+        }
+        var obs=dsp.Analyze(pcm,AfcSignalMode.FT4,Epoch,1,800,
+            acquisitionPreset:AfcAcquisitionPreset.Adaptive);
+        Assert.False(obs.HasAbsoluteReference);
+        Assert.False(obs.HasRelativeReference);
         var ctx=new AfcObservationContext(145000000,1,1000,20,1,false,
             UseRfResidual:true,ModelRfHz:145000000);
-        for(int i=0;i<12;i++)
-            c.Observe(new(AfcSignalMode.FT4,Epoch.AddMilliseconds(i*200),1,10+4*i,1,.99,true,
-                WindowSeconds:.19,TargetTrackId:1),ctx);
-        Assert.Equal(AfcTrackingStage.FineTrack,c.Snapshot.Stage);
-        var before=c.GetRxCorrectionAt(Epoch.AddSeconds(2.5),.25,false);
-        Assert.InRange(before,59,70);
-        c.Observe(new(AfcSignalMode.FT4,Epoch.AddSeconds(2.6),1,0,9999,0,false,Ambiguous:true),ctx);
-        Assert.Equal(AfcTrackingStage.Coast,c.Snapshot.Stage);
-        Assert.Equal(before,c.GetRxCorrectionAt(Epoch.AddSeconds(2.7),.25,false));
-        Assert.Equal(before,c.Snapshot.CorrectionHz);
-    }
-
-    [Fact]
-    public void DelayedFt4MeasurementDoesNotReplaceFutureCommandWithOldEpoch()
-    {
-        var c=new AfcController();
-        c.Configure(AfcSignalMode.FT4,AfcControlMode.Auto);
+        // Even a stale legacy producer claiming a perfect observation
+        // cannot modify a valid analog RX session.
+        c.Configure(AfcSignalMode.CW,AfcControlMode.Auto);
         c.CenterOn(0);
-        var ctx=new AfcObservationContext(145000000,1,1000,20,1,false,
-            UseRfResidual:true,ModelRfHz:145000000);
-        for(int i=0;i<12;i++)
-            c.Observe(new(AfcSignalMode.FT4,Epoch.AddMilliseconds(i*200),1,10+4*i,1,.99,true,
-                WindowSeconds:.19,TargetTrackId:1),ctx);
-        double before=c.GetRxCorrectionAt(Epoch.AddSeconds(2.5),.25,false);
-        // New evidence is valid but older than the epoch of the previous
-        // predictive command. It must be compared at the command epoch.
-        c.Observe(new(AfcSignalMode.FT4,Epoch.AddSeconds(2.4),1,58,1,.99,true,
-            WindowSeconds:.19,TargetTrackId:1,WindowEndUtc:Epoch.AddSeconds(2.6)),ctx);
-        Assert.InRange(c.GetRxCorrection(false),before-2,before+2);
+        c.Observe(new(AfcSignalMode.CW,Epoch,1,40,1,.99,true),ctx);
+        double before=c.GetRxCorrection(false);
+        for(int i=1;i<=6;i++)
+            c.Observe(new(AfcSignalMode.FT4,Epoch.AddMilliseconds(i*100),1,800,1,1,true),ctx);
+        Assert.Equal(before,c.GetRxCorrection(false));
+        Assert.Equal(AfcSignalMode.CW,c.Snapshot.Mode);
     }
 }

@@ -22,7 +22,8 @@ namespace SkyRoof.AFC
     public static AfcTrackingProfile For(AfcSignalMode mode, bool ssbPilot,
       AfcAcquisitionPreset preset = AfcAcquisitionPreset.Balanced, bool legacyTone = false)
     {
-      if (mode == AfcSignalMode.FT4) return new(12000, 48000, 100, 20, 20);
+      if (mode == AfcSignalMode.FT4)
+        throw new ArgumentOutOfRangeException(nameof(mode), "FT4 has no RX AFC tracking profile.");
 
       // Suppressed-carrier speech has no unique absolute frequency reference.
       if (mode == AfcSignalMode.SSB && !ssbPilot)

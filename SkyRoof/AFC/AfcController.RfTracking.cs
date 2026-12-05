@@ -13,7 +13,6 @@ namespace SkyRoof.AFC
     private DateTime rfFirstUtc;
     private double rfMaxCorrection;
     private double rfDeadband;
-    private DateTime rfCommandEpochUtc;
 
     private void ResetRfTracking()
     {
@@ -25,12 +24,11 @@ namespace SkyRoof.AFC
       rfEvidence = 0;
       rfFirstUtc = default;
       rfMaxCorrection = rfDeadband = 0;
-      rfCommandEpochUtc=default;
       state = state with { Stage = AfcTrackingStage.Acquire,
         ResidualRateHzPerSecond = 0, ResidualSigmaHz = double.NaN };
     }
 
-    private double RfHorizon => state.Mode switch { AfcSignalMode.FT4 => 20, AfcSignalMode.CW => 10, _ => 5 };
+    private double RfHorizon => state.Mode==AfcSignalMode.CW?10:5;
 
     private void ObserveRf(AfcObservation obs, AfcObservationContext context)
     {
@@ -59,7 +57,7 @@ namespace SkyRoof.AFC
       // A large actual/pending CAT step inside the PCM support produces
       // a mixture of RF coordinates, not one stationary tone. A narrowband
       // observation cannot be made precise by inflating R alone.
-      if (obs.Mode is AfcSignalMode.CW or AfcSignalMode.FT4 &&
+      if (obs.Mode == AfcSignalMode.CW &&
           context.CatUncertaintyHz > Math.Max(8,3*obs.SigmaHz))
       {
         TickRf(obs.SampleUtc,false,true);
@@ -83,13 +81,12 @@ namespace SkyRoof.AFC
         rfHits = 0;
         rfEvidence = 0;
         rfFirstUtc = default;
-        rfCommandEpochUtc=default;
-      }
+        }
       if (recovering || waitForManualSign || obs.SampleUtc < recoveryUntilUtc) return;
       rfSign = sign;
       if(obs.TargetTrackId>0 && rfTrackId>0 && obs.TargetTrackId!=rfTrackId)
       {
-        rfKalman.Reset();rfHits=0;rfEvidence=0;rfFirstUtc=default;rfCommandEpochUtc=default;
+        rfKalman.Reset();rfHits=0;rfEvidence=0;rfFirstUtc=default;
       }
       if(obs.TargetTrackId>0) rfTrackId=obs.TargetTrackId;
       double z = AfcResidualKalman.ResidualHz(context.CatReadbackHz,
@@ -109,8 +106,7 @@ namespace SkyRoof.AFC
         rfEvidence = 0;
         rfFirstUtc = default;
         previous = null;
-        rfCommandEpochUtc=default;
-      }
+        }
       double fraction = previous is { } prior
         ? Math.Clamp((obs.SampleUtc-prior.Utc).TotalSeconds /
           Math.Max(.05, obs.WindowSeconds > 0 ? obs.WindowSeconds : .8), .02, 1) : 1;
@@ -130,7 +126,7 @@ namespace SkyRoof.AFC
       bool coarse = (rfHits >= 2 && rfEvidence >= 1.25 && uncertainty <= (obs.Mode == AfcSignalMode.FM ? 150 : 20)) ||
         (obs.Confidence >= .9 && uncertainty <= (obs.Mode==AfcSignalMode.FM?30:5) &&
           (obs.Mode != AfcSignalMode.CW || rfHits >= 2 || uncertainty <= 2.5));
-      bool fine = coarse && rfHits >= (obs.Mode == AfcSignalMode.FT4 ? 2 : 3) && (obs.SampleUtc-rfFirstUtc).TotalSeconds >= .25 &&
+      bool fine = coarse && rfHits >= 3 && (obs.SampleUtc-rfFirstUtc).TotalSeconds >= .25 &&
         uncertainty <= (obs.Mode == AfcSignalMode.FM ? 30 : 5);
       var stage = fine ? AfcTrackingStage.FineTrack : coarse ? AfcTrackingStage.CoarseLock :
         reacquiring ? AfcTrackingStage.Reacquire : AfcTrackingStage.Acquire;
@@ -149,23 +145,11 @@ namespace SkyRoof.AFC
     private void UpdateMeasuredRfCommand(AfcObservation obs,AfcObservationContext context,AfcResidualEstimate estimate)
     {
       double target=estimate.FrequencyHz;
-      DateTime epoch=estimate.Utc;
-      // A delayed FT4 aperture may precede the epoch of an already emitted
-      // predictive command. Compare the posterior at that same epoch,
-      // instead of replacing a future command with a historical residual.
-      if(obs.Mode==AfcSignalMode.FT4&&rfCommandEpochUtc>epoch)
-      {
-        if(rfKalman.Predict(rfCommandEpochUtc) is not { } predicted||
-            Math.Sqrt(predicted.FrequencyVariance)>10)return;
-        target=predicted.FrequencyHz;
-        epoch=rfCommandEpochUtc;
-      }
       target=Math.Clamp(target,-context.MaxCorrectionHz,context.MaxCorrectionHz);
       double deadband=obs.Mode==AfcSignalMode.FM?context.FmDeadbandHz:context.ToneDeadbandHz;
       if(Math.Abs(target-acceptedCorrection)>=deadband)
       {
         acceptedCorrection=target;
-        rfCommandEpochUtc=epoch;
       }
     }
 
@@ -196,14 +180,14 @@ namespace SkyRoof.AFC
         if(state.Control!=AfcControlMode.Auto)return 0;
         if(transmitting||state.Stage!=AfcTrackingStage.FineTrack||
             rfKalman.Estimate is not { } last||utc<last.Utc||
-            (utc-last.Utc).TotalSeconds>(state.Mode==AfcSignalMode.FT4?1.8:.6)||rfMaxCorrection<=0) return acceptedCorrection;
+            (utc-last.Utc).TotalSeconds>.6||rfMaxCorrection<=0) return acceptedCorrection;
         // Keep the deadband-qualified absolute target as the baseline.
         // A rate estimate indistinguishable from zero is not evidence for
         // extra CAT writes. Lead only over the measured response time.
         if (Math.Abs(last.RateHzPerSecond) <= 2*Math.Sqrt(Math.Max(0,last.RateVariance)))
           return acceptedCorrection;
         var forecast=rfKalman.Predict(utc.AddSeconds(Math.Clamp(latencySeconds,0,1)));
-        if (forecast is not { } p || Math.Sqrt(p.FrequencyVariance)>(state.Mode==AfcSignalMode.FT4?10:5))
+        if (forecast is not { } p || Math.Sqrt(p.FrequencyVariance)>5)
           return acceptedCorrection;
         // Commit the absolute predicted correction, not an additive lead
         // on the old measurement. When prediction expires or a crossing
@@ -213,7 +197,6 @@ namespace SkyRoof.AFC
         if(Math.Abs(target-acceptedCorrection)>=Math.Max(1,rfDeadband))
         {
           acceptedCorrection=target;
-          rfCommandEpochUtc=p.Utc;
           state=state with { CorrectionHz=acceptedCorrection };
         }
         return acceptedCorrection;
@@ -258,7 +241,7 @@ namespace SkyRoof.AFC
         return;
       }
       double age = (utc-last.Utc).TotalSeconds;
-      if (age < 0 || (age < (state.Mode == AfcSignalMode.FT4 ? 1.8 : .6) && !transmitting && !waitForManualSign)) return;
+      if (age < 0 || (age < .6 && !transmitting && !waitForManualSign)) return;
       bool lost = age > RfHorizon;
       var forecast = rfKalman.Predict(utc);
       double dt = lastDecayTickUtc == default ? 0 :

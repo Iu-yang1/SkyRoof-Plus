@@ -66,6 +66,9 @@ namespace SkyRoof.AFC
       bool ssbPilot = false,
       AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced, bool legacyTone = false, long? endSample = null, double predictedIfHz = double.NaN, double receiverCoordinateHz = double.NaN)
     {
+      // FT4 is a multi-signal decoder mode, not a shared RX CAT reference.
+      if(mode==AfcSignalMode.FT4)
+        return new(mode,utc,generation,0,double.PositiveInfinity,0,false);
       var profile = AfcTrackingProfile.For(mode, ssbPilot, acquisitionPreset, legacyTone);
       if (pcm.Length < profile.MinimumSamples)
         return new(mode, utc, generation, 0, double.PositiveInfinity, 0, false);
@@ -87,8 +90,6 @@ namespace SkyRoof.AFC
         carrierSearchHz = expectedOffsetHz;
         carrierTracked = false;
         lastAdaptiveCwUtc = default;
-        lastFt4SyncUtc = default;
-        ft4ReceiverHistory.Clear();
         toneTracks.Reset();
         lastSsbSpectrum = null;
         lastSsbUtc = default;
@@ -103,8 +104,6 @@ namespace SkyRoof.AFC
         double.IsFinite(expectedOffsetHz) ? expectedOffsetHz : 0;
       AfcObservation result = mode switch
       {
-        AfcSignalMode.FT4 => EstimateFt4Sync(bb, utc, generation,
-          double.IsFinite(predictedIfHz) ? predictedIfHz : search,double.IsFinite(predictedIfHz),receiverCoordinateHz),
         AfcSignalMode.FM when acquisitionPreset == AfcAcquisitionPreset.Adaptive &&
           (double.IsFinite(predictedIfHz) || double.IsFinite(expectedOffsetHz)) =>
           EstimateSelectedFm(bb, utc, generation, double.IsFinite(predictedIfHz) ? predictedIfHz : expectedOffsetHz),
