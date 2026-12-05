@@ -4,12 +4,37 @@ namespace SkyRoof.AFC
 {
   public sealed partial class AfcController
   {
-    private DateTime burstUntil,burstReferenceUtc,burstObservedUtc;
+    private DateTime burstUntil,burstReferenceUtc,burstObservedUtc,burstLastInput;
+    private long burstInputGeneration=-1;
     private double burstResidual,burstReferenceCoordinate;
     private int burstSign;
     private bool burstValid;
     private double? burstAnchor;
     private void ResetBurst()
+    {
+      burstInputGeneration=-1;
+      burstLastInput=default;
+      ClearBurstCandidate();
+    }
+
+    // Independent epoch/version ordering. A fast window must not advance
+    // lastProcess, reset the confirmed estimator, or consume a CAT vote.
+    private bool BeginBurstObservation(AfcObservation obs)
+    {
+      if(state.Control==AfcControlMode.Off||obs.Mode!=state.Mode||
+         obs.Generation<generation||obs.Generation<burstInputGeneration)return false;
+      DateTime end=obs.WindowEndUtc==default?obs.SampleUtc:obs.WindowEndUtc;
+      if(obs.Generation!=burstInputGeneration)
+      {
+        ResetBurst();
+        burstInputGeneration=obs.Generation;
+      }
+      if(end<=burstLastInput)return false;
+      burstLastInput=end;
+      return true;
+    }
+
+    private void ClearBurstCandidate()
     {
       burstUntil=burstReferenceUtc=burstObservedUtc=default;burstResidual=burstReferenceCoordinate=0;
       burstSign=0;burstValid=false;burstAnchor=null;
@@ -23,14 +48,14 @@ namespace SkyRoof.AFC
          !double.IsFinite(context.CatReadbackHz)||!double.IsFinite(context.ModelRfHz)||
          context.ModelRfHz<=0||sign is not (1 or -1)||waitForManualSign||
          obs.Ambiguous||!double.IsFinite(context.CatUncertaintyHz))
-      { ResetBurst();return; }
+      { ClearBurstCandidate();return; }
       if(obs.BurstKind==AfcBurstKind.NoSignal)
       {
-        if(obs.Mode!=AfcSignalMode.CW)ResetBurst();
+        if(obs.Mode!=AfcSignalMode.CW)ClearBurstCandidate();
         return;
       }
       double coordinate=context.CatReadbackHz-context.ModelRfHz;
-      if(burstSign!=sign)ResetBurst();
+      if(burstSign!=sign)ClearBurstCandidate();
       burstSign=sign;
       if(obs.BurstKind is AfcBurstKind.StatisticalCandidate or AfcBurstKind.RelativeCandidate)
       {
@@ -70,7 +95,8 @@ namespace SkyRoof.AFC
 
     private AfcSoftwareIfTuning? TryBurstTuning(DateTime utc,double cat,double model,double modelRate)
     {
-      if(!burstValid||utc<burstObservedUtc||utc>=burstUntil||utc<recoveryUntilUtc)return null;
+      if(!burstValid||burstInputGeneration<generation||utc<burstObservedUtc||
+         utc>=burstUntil||utc<recoveryUntilUtc)return null;
       return new(utc,state.Mode,AfcSoftwareIfTuning.RemainingHz(burstSign,burstResidual,cat,model),
         burstSign*modelRate,burstUntil);
     }

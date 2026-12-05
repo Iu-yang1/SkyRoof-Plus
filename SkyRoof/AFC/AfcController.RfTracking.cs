@@ -14,11 +14,11 @@ namespace SkyRoof.AFC
     private double rfMaxCorrection;
     private double rfDeadband;
 
-    private void ResetRfTracking()
+    private void ResetRfTracking(bool preserveBurst=false)
     {
       rfKalman.Reset();
       ResetSsbRelative();
-      ResetBurst();
+      if(!preserveBurst)ResetBurst();
       rfActive = false;
       rfSign = rfHits = 0;
       rfTrackId=0;

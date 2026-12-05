@@ -212,6 +212,13 @@ namespace SkyRoof.AFC
               NominalSign: nominal, UseRfResidual: true,
               ModelRfHz: owner.GetAfcModelRfAt(observation.SampleUtc), CatUncertaintyHz: catUncertainty,
               AllowSsbRelative: cfg.SsbRelativeEnabled && !cfg.SsbPilotEnabled));
+          if(observation.BurstKind!=AfcBurstKind.None)
+          {
+            // A provisional callback updates only AF; do not invoke the
+            // CAT writer, watchdog or confirmed-target hint calculation.
+            RefreshSoftwareIfTuning();
+            return;
+          }
           var tracking = owner.AfcController.Snapshot;
           if (tracking.State != lastLoggedLockState ||
               (observation.SampleUtc - lastLoggedAfcUtc).TotalSeconds >= 1)
@@ -234,7 +241,7 @@ namespace SkyRoof.AFC
             lastLoggedAfcUtc = observation.SampleUtc;
           }
           spectrum.SetMeasurement(
-            (observation.HasAbsoluteReference || observation.BurstKind==AfcBurstKind.AbsoluteCandidate) && observation.Confidence > 0
+            observation.HasAbsoluteReference && observation.Confidence > 0
               ? observation.IfOffsetHz : null,
             AfcSpectrumReference.DisplayMarker(cfg, currentMode));
           owner.ApplyAfcRxCorrection();

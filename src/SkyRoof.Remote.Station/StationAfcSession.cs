@@ -51,8 +51,13 @@ internal sealed class StationAfcSession
         lastContact = now;
         if (target is not null) Retarget(target);
         if (measurement is not null) Observe(measurement, now, modelRfHz);
-        probe?.Tick(now);
-        controller.Tick(now, ptt);
+        // Fast-only measurements do not advance the confirmed watchdog.
+        // Apply() remains the normal periodic station CAT/watchdog owner.
+        if(measurement is null||measurement.BurstKind==0||target is not null)
+        {
+            probe?.Tick(now);
+            controller.Tick(now, ptt);
+        }
         return Status();
     }
 

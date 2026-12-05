@@ -14,8 +14,6 @@ namespace SkyRoof.AFC
     private DateTime lastSteadyBurstUtc,previousSpeechUtc;
     private VoicedFit? previousBurstSpeech;
     private double previousSpeechCoordinate;
-    private bool fastBurstSeen;
-    private DateTime lastFastPresence,lastFastAbsence;
 
     private AfcObservation AnalyzeBurst(ReadOnlySpan<float> pcm,BurstRequest request)
     {
@@ -23,44 +21,33 @@ namespace SkyRoof.AFC
       if(burstGeneration!=request.Generation||burstMode!=request.Mode||burstPilot!=request.Pilot)
       {
         burstGeneration=request.Generation;burstMode=request.Mode;burstPilot=request.Pilot;
-        lastSteadyBurstUtc=previousSpeechUtc=lastFastPresence=lastFastAbsence=default;
-        previousBurstSpeech=null;fastBurstSeen=false;
+        lastSteadyBurstUtc=previousSpeechUtc=default;
+        previousBurstSpeech=null;
       }
       var steady=AfcTrackingProfile.For(request.Mode,request.Pilot,AfcAcquisitionPreset.Adaptive);
-      // Interleave the existing confirmation estimator with a short lane.
-      // Do not count the same overlapping fast FFT as an extra CAT vote.
-      if(fastBurstSeen&&pcm.Length>=steady.MinimumSamples&&
-          (lastSteadyBurstUtc==default||(end-lastSteadyBurstUtc).TotalMilliseconds>=steady.CadenceMilliseconds))
+      // The verified estimator owns its original earliest opportunity and
+      // cadence. Fast evidence only uses intervening slots; it never
+      // postpones, rewrites or vetoes an Adaptive observation.
+      if(pcm.Length>=steady.MinimumSamples&&
+          (lastSteadyBurstUtc==default||(end-lastSteadyBurstUtc).TotalMilliseconds>=steady.CadenceMilliseconds-.001))
       {
         lastSteadyBurstUtc=end;
-        var confirmed=Analyze(pcm,request.Mode,request.Center,request.Generation,request.Target,request.Pilot,
+        return Analyze(pcm,request.Mode,request.Center,request.Generation,request.Target,request.Pilot,
           AfcAcquisitionPreset.Adaptive,endSample:request.EndSample,predictedIfHz:request.Prediction,
           receiverCoordinateHz:request.Coordinate,trackingTimeline:request.Timeline);
-        // A recently observed transmission followed by a sustained absence
-        // cannot be newly acquired solely from its old, long-window energy.
-        double gap=request.Mode==AfcSignalMode.CW?200:150;
-        if(lastFastPresence!=default&&lastFastAbsence>lastFastPresence&&
-          lastFastPresence>=confirmed.SampleUtc.AddSeconds(-Math.Max(0,confirmed.WindowSeconds)*.5)&&
-          (end-lastFastPresence).TotalMilliseconds>=gap)
-          confirmed=confirmed with { HasAbsoluteReference=false,HasRelativeReference=false };
-        return confirmed with { WindowEndUtc=end };
       }
-      fastBurstSeen=true;
       int count=Math.Min(pcm.Length,(int)Math.Round(sampleRate*.18));
       var tail=pcm.Slice(pcm.Length-count);
       var bb=request.EndSample is long index?burstDdc.ReadWindow(tail,index,request.Generation):Downconvert(tail);
       double target=double.IsFinite(request.Prediction)?request.Prediction:
         double.IsFinite(request.Target)?request.Target:0;
-      var result=request.Mode switch
+      return request.Mode switch
       {
         AfcSignalMode.FM=>BurstFm(bb,end,request,target),
         AfcSignalMode.CW=>BurstTone(bb,end,request,target),
         AfcSignalMode.SSB when request.Pilot=>BurstTone(bb,end,request,target),
         _=>BurstSpeech(bb,end,request)
       };
-      if(result.BurstKind==AfcBurstKind.NoSignal)lastFastAbsence=end;
-      else lastFastPresence=end;
-      return result;
     }
 
     private AfcObservation BurstEmpty(BurstRequest req,DateTime end,int count,AfcBurstKind kind=AfcBurstKind.NoSignal)

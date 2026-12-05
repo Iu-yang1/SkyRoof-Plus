@@ -11,7 +11,7 @@ internal static class BurstTrial
     private sealed record Scenario(string Mode,int Strength,int DurationMs,int LatencyMs,int InterferenceDb,bool TargetPresent,int OffsetSpanHz);
     private sealed record Result(double? PresenceMs,double? EstimateMs,double? SoftwareMs,double? RequestMs,double? AppliedMs,
         int OnSamples,int GoodSamples,int BaselineSamples,int HardwareGoodSamples,int SoftwareSamples,int WrongSoftwareSamples,
-        int Writes,int WrongWrites,int PostBurstWrites,int FalsePresence,int FalseCandidates,double Squared,double HardwareSquared,double NoAfcSquared,double DspMs);
+        int Writes,int WrongWrites,int PostBurstWrites,int FalsePresence,int FalseCandidates,double Squared,double HardwareSquared,double NoAfcSquared,double DspMs,string CatTrace);
     private sealed record ReplayCase(Scenario Scenario,int Seed,float[]? Speech=null);
     private sealed record Clip(int Speaker,string Path,int Samples);
 
@@ -67,11 +67,13 @@ internal static class BurstTrial
     private static void AddPair(List<object> groups,ReplayCase[] cases)
     {
         if(cases.Length==0)return;
-        foreach(var preset in new[]{AfcAcquisitionPreset.Adaptive,AfcAcquisitionPreset.Burst})
-        {
-            var results=cases.Select(c=>Replay(c,preset)).ToArray();
-            groups.Add(Summarize(cases[0].Scenario,preset,results));
-        }
+        var adaptive=cases.Select(c=>Replay(c,AfcAcquisitionPreset.Adaptive)).ToArray();
+        var burst=cases.Select(c=>Replay(c,AfcAcquisitionPreset.Burst)).ToArray();
+        for(int i=0;i<cases.Length;i++)
+            if(adaptive[i].CatTrace!=burst[i].CatTrace)
+                throw new InvalidDataException($"Confirmed CAT path changed: {cases[i].Scenario}, seed {cases[i].Seed}; Adaptive={adaptive[i].CatTrace}, Burst={burst[i].CatTrace}");
+        groups.Add(Summarize(cases[0].Scenario,AfcAcquisitionPreset.Adaptive,adaptive));
+        groups.Add(Summarize(cases[0].Scenario,AfcAcquisitionPreset.Burst,burst));
     }
 
     private static object Distribution(IEnumerable<double?> values)
@@ -86,7 +88,7 @@ internal static class BurstTrial
         int samples=rows.Sum(x=>x.OnSamples);
         double? Fraction(int n)=>samples==0?null:n/(double)samples;
         double? Rmse(double n)=>samples==0?null:Math.Sqrt(n/samples);
-        return new {Scenario=scenario,Variant=preset.ToString(),Trials=rows.Length,
+        return new {Scenario=scenario,Variant=preset.ToString(),Trials=rows.Length,ConfirmedCatTraceParity=true,
             Presence=Distribution(rows.Select(x=>x.PresenceMs)),Estimate=Distribution(rows.Select(x=>x.EstimateMs)),
             SoftwareApplied=Distribution(rows.Select(x=>x.SoftwareMs)),CatRequest=Distribution(rows.Select(x=>x.RequestMs)),
             CatApplied=Distribution(rows.Select(x=>x.AppliedMs)),OnSamples=samples,
@@ -174,8 +176,10 @@ internal static class BurstTrial
         internal double? Presence,Estimate,Software,Request,Applied;
         internal int Samples,Good,Base,HardwareGood,SoftwareSamples,WrongSoftware,Writes,WrongWrites,Post,FalsePresence,FalseCandidates;
         internal double Squared,HardwareSquared,NoAfcSquared,DspMs;
+        internal readonly List<(int Sample,long Hz)> CatTrace=new();
         internal Result Result()=>new(Presence,Estimate,Software,Request,Applied,Samples,Good,Base,HardwareGood,SoftwareSamples,WrongSoftware,
-            Writes,WrongWrites,Post,FalsePresence,FalseCandidates,Squared,HardwareSquared,NoAfcSquared,DspMs);
+            Writes,WrongWrites,Post,FalsePresence,FalseCandidates,Squared,HardwareSquared,NoAfcSquared,DspMs,
+            string.Join(";",CatTrace.Select(x=>$"{x.Sample}:{x.Hz}")));
     }
 
     private static Result Replay(ReplayCase c,AfcAcquisitionPreset preset)
@@ -214,6 +218,7 @@ internal static class BurstTrial
             EvaluateObservation(c,source,state,obs,(finish,aligned,cat),timeline);
             ctrl.Observe(obs,new AfcObservationContext(cat,source.Axis,2000,20,2,false,CatReadbackIsTimeAligned:aligned,
                 UseRfResidual:true,ModelRfHz:Nominal,CatUncertaintyHz:uncertainty,AllowSsbRelative:!source.Pilot&&source.Mode==AfcSignalMode.SSB));
+            if(obs.BurstKind!=AfcBurstKind.None)continue;
             ctrl.Tick(end);
             double target=Math.Round(ctrl.GetRxCorrectionAt(end,timeline.EstimatedLatencySeconds,false));
             if(target==state.Requested)continue;
@@ -281,6 +286,7 @@ internal static class BurstTrial
     private static void RecordCommand(ReplayCase c,Source source,ReplayState state,double target,int finish)
     {
         state.Writes++;state.Requested=target;
+        state.CatTrace.Add((finish,(long)target));
         if(finish>=source.End)state.Post++;
         int arrival=finish+(int)Math.Ceiling(c.Scenario.LatencyMs/25.0)*Block;
         if(!c.Scenario.TargetPresent||Math.Abs(target-source.Truth(arrival))>source.Tolerance)state.WrongWrites++;

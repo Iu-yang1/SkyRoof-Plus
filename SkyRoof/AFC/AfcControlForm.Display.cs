@@ -74,15 +74,7 @@ namespace SkyRoof.AFC
             readUtc,coordinateRate,predictionRate);
         }
       }
-      if(ctx.IfAf is { } hub)
-      {
-        DateTime epoch=DateTime.UtcNow;
-        var tuning=active&&input.UsesSharedIf&&ctx.Settings.Afc.SoftwareIfCorrectionEnabled&&!CwEchoArmed
-          ?owner.AfcController.SoftwareIfTuningAt(epoch,owner.GetAfcReadbackAt(epoch),
-             owner.GetAfcModelRfAt(epoch),owner.PredictedRxCatRateHzPerSecond,owner.IsAfcTransmitting)
-          :null;
-        hub.SetAfcSoftwareTuning(tuning);
-      }
+      RefreshSoftwareIfTuning();
       if (active && watchdog.State != lastLoggedLockState)
       {
         Serilog.Log.Information(
@@ -130,6 +122,19 @@ namespace SkyRoof.AFC
       UpdateMeasurementDisplay(cfg);
       UpdateStateDetail(cfg);
       UpdateControlDisplay(cfg);
+    }
+
+    private void RefreshSoftwareIfTuning()
+    {
+      if(ctx.IfAf is { } hub)
+      {
+        DateTime epoch=DateTime.UtcNow;
+        var tuning=active&&input.UsesSharedIf&&ctx.Settings.Afc.SoftwareIfCorrectionEnabled&&!CwEchoArmed
+          ?owner.AfcController.SoftwareIfTuningAt(epoch,owner.GetAfcReadbackAt(epoch),
+             owner.GetAfcModelRfAt(epoch),owner.PredictedRxCatRateHzPerSecond,owner.IsAfcTransmitting)
+          :null;
+        hub.SetAfcSoftwareTuning(tuning);
+      }
     }
 
     private void UpdateMeasurementDisplay(AfcSettings cfg)
