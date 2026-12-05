@@ -18,7 +18,12 @@ public sealed partial class TrackingJobRunner
                 throw new RpcException(new Status(StatusCode.AlreadyExists, "Another IF source owns this tracking AFC session."));
             try { _afc = new StationAfcSession(input); }
             catch (ArgumentException error) { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
-            if (_status.Latest is { } latest) _afc.Readback(latest);
+            if(_status.Latest is { CatApplied:true,CatReadbackUtcMilliseconds:>0 } latest)
+            {
+                var readEpoch=_request.Tracking.Clone();
+                readEpoch.UtcUnixMilliseconds=latest.CatReadbackUtcMilliseconds;
+                _afc.Readback(latest,tracking.Calculate(readEpoch).RxHz);
+            }
             return _afc.Status();
         }
         finally { _gate.Release(); }

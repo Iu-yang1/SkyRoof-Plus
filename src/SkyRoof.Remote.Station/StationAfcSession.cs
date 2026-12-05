@@ -20,6 +20,8 @@ internal sealed class StationAfcSession
     private double lastApplied;
     private double predictedIf = double.NaN, receiverCoordinate=double.NaN;
     private long receiverCoordinateUtcMs;
+    private double previousModelHz=double.NaN,coordinateRate,predictionRate;
+    private DateTime previousModelUtc;
     private long minimumGeneration = -1, observedGeneration = -1;
     internal bool Expired(DateTime now) => now - lastContact > TimeSpan.FromSeconds(8);
 
@@ -65,6 +67,7 @@ internal sealed class StationAfcSession
         center = target.HasCenterHz ? target.CenterHz : null;
         predictedIf = receiverCoordinate = double.NaN;
         receiverCoordinateUtcMs=0;
+        previousModelHz=double.NaN;previousModelUtc=default;coordinateRate=predictionRate=0;
         probe?.Restart(DateTime.UtcNow);
         controller.OnUserTune();
         if (target.HasCenterHz) controller.CenterOn(target.CenterHz);
@@ -111,7 +114,7 @@ internal sealed class StationAfcSession
         timeline.RecordRequest(target, now, calibrating ? AfcCatWriteSource.Calibration : correction != lastApplied ? AfcCatWriteSource.Afc : AfcCatWriteSource.SatelliteModel);
     }
 
-    internal void Readback(TrackingSnapshot snapshot)
+    internal void Readback(TrackingSnapshot snapshot,double modelRfHz=double.NaN)
     {
         if (!snapshot.CatApplied || snapshot.CatReadbackUtcMilliseconds <= 0) return;
         ptt = snapshot.ActualPtt;
@@ -119,12 +122,20 @@ internal sealed class StationAfcSession
         rxMode = snapshot.ActualRxMode;
         var utc = DateTimeOffset.FromUnixTimeMilliseconds(snapshot.CatReadbackUtcMilliseconds).UtcDateTime;
         timeline.RecordReadback(snapshot.ActualRxHz, utc);
-        long nominal = snapshot.RxHz - (long)Math.Round(snapshot.AfcCorrectionHz);
+        double nominal=double.IsFinite(modelRfHz)?modelRfHz:
+            snapshot.RxHz-(long)Math.Round(snapshot.AfcCorrectionHz);
         predictedIf = controller.PredictIfAt(utc, snapshot.ActualRxHz, nominal);
-        int sign=config.Sign is 1 or -1?config.Sign:rxMode.StartsWith("LSB",StringComparison.OrdinalIgnoreCase)?-1:1;
+        var state=controller.Snapshot;
+        int sign=state.MappingSign is 1 or -1?state.MappingSign:
+            config.Sign is 1 or -1?config.Sign:rxMode.StartsWith("LSB",StringComparison.OrdinalIgnoreCase)?-1:1;
+        double dt=(utc-previousModelUtc).TotalSeconds;
+        if(double.IsFinite(previousModelHz)&&dt>0&&dt<=2)coordinateRate=sign*(nominal-previousModelHz)/dt;
+        else if(dt!=0)coordinateRate=0;
+        previousModelUtc=utc;previousModelHz=nominal;
+        predictionRate=coordinateRate+sign*state.ResidualRateHzPerSecond;
         receiverCoordinate=controller.ReceiverIfCoordinate(snapshot.ActualRxHz,nominal,sign);
         receiverCoordinateUtcMs=snapshot.CatReadbackUtcMilliseconds;
-        long applied = snapshot.ActualRxHz - nominal;
+        long applied=snapshot.ActualRxHz-(snapshot.RxHz-(long)Math.Round(snapshot.AfcCorrectionHz));
         probe?.Readback(duplex, ptt, rxMode, applied, utc);
         if (applied == (long)Math.Round(snapshot.AfcCorrectionHz) || applied == snapshot.AfcHoldCorrectionHz)
             lastApplied = applied;
@@ -146,6 +157,8 @@ internal sealed class StationAfcSession
         {
             status.ReceiverIfCoordinateHz=receiverCoordinate;
             status.ReceiverIfCoordinateUtcMs=receiverCoordinateUtcMs;
+            status.ReceiverIfCoordinateRateHzPerSecond=coordinateRate;
+            status.PredictedIfRateHzPerSecond=predictionRate;
         }
         return status;
     }

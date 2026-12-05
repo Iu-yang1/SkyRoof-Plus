@@ -178,8 +178,11 @@ internal sealed partial class StationIpcForm
                     update.Measurement = AfcMeasurementCodec.Encode(obs);
                 }
                 var status = await client.UpdateAfcAsync(update, token);
-                input.SetTrackingHint(status.HasPredictedIfHz ? status.PredictedIfHz : double.NaN,
-                    status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN);
+                if(status.ReceiverIfCoordinateUtcMs>0)
+                    input.SetTrackingHint(status.HasPredictedIfHz?status.PredictedIfHz:double.NaN,
+                        status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN,
+                        DateTimeOffset.FromUnixTimeMilliseconds(status.ReceiverIfCoordinateUtcMs).UtcDateTime,
+                        status.ReceiverIfCoordinateRateHzPerSecond,status.PredictedIfRateHzPerSecond);
                 if (IsDisposed) return;
                 AfcIfDisplayFrame? frame;
                 lock (gate) { frame = display; display = null; }

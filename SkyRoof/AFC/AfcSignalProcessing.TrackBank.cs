@@ -11,6 +11,7 @@ namespace SkyRoof.AFC
     {
       internal readonly long Id;
       internal readonly AfcResidualKalman Filter = new(9,15);
+      internal AfcCwEnvelope? Envelope;
       internal Track(long id) { Id=id; }
     }
 
@@ -38,13 +39,14 @@ namespace SkyRoof.AFC
     }
 
     public AfcObservation? Update(DateTime utc, double hint, bool hasPrediction,
-      IReadOnlyList<AfcObservation> observations,double receiverCoordinateHz=double.NaN)
+      IReadOnlyList<AfcObservation> observations,double receiverCoordinateHz=double.NaN,
+      AfcTrackingHintTimeline? trackingTimeline=null)
     {
       if(lastUtc!=default && utc<=lastUtc) return null;
       lastUtc=utc;
       SelectedAmbiguous=false;
       AdvanceReceiverCoordinate(utc,hint,hasPrediction,receiverCoordinateHz);
-      var aligned=AlignCandidates(utc,observations,receiverCoordinateHz);
+      var aligned=AlignCandidates(utc,observations,receiverCoordinateHz,trackingTimeline);
       var candidates=aligned.Select(x=>x.Observation).ToArray();
       int n=tracks.Count,m=candidates.Length;
       var costs=new double[n,m+n];
@@ -58,7 +60,11 @@ namespace SkyRoof.AFC
           double variance=forecast.VarianceAtLag(lag)+candidates[j].SigmaHz*candidates[j].SigmaHz+
             tracks[i].Filter.ProcessNoise*lag*lag*lag/3;
           double nis=d*d/Math.Max(1,variance);
-          costs[i,j]=nis<=16?nis:1e6;
+          // The optional envelope feature can distinguish independently
+          // keyed carriers only in overlapping, varying, time-aligned
+          // segments. It never overrides the physical frequency gate.
+          double identity=tracks[i].Envelope?.Distance(candidates[j].Envelope)??0;
+          costs[i,j]=nis<=16?nis+identity:1e6;
         }
         for(int j=m;j<m+n;j++) costs[i,j]=16;
       }
@@ -81,8 +87,11 @@ namespace SkyRoof.AFC
         var candidate=candidates[j];
         double sigma=Math.Max(1,candidate.SigmaHz)/Math.Sqrt(Math.Max(.05,probability));
         if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz+aligned[j].Translation,sigma,.5,25,ObservationLag(utc,candidate)))
+        {
+          tracks[i].Envelope=candidate.Envelope;
           matches[tracks[i].Id]=(candidate with { SigmaHz=sigma },
             candidate.IfOffsetHz+aligned[j].Translation);
+        }
       }
       for(int j=0;j<m&&tracks.Count<16;j++)
       {
@@ -90,6 +99,7 @@ namespace SkyRoof.AFC
         var track=new Track(++nextId);
         if(!track.Filter.Update(utc,candidates[j].IfOffsetHz+aligned[j].Translation,Math.Max(1,candidates[j].SigmaHz),
             measurementLagSeconds:ObservationLag(utc,candidates[j]))) continue;
+        track.Envelope=candidates[j].Envelope;
         tracks.Add(track);
         matches[track.Id]=(candidates[j],candidates[j].IfOffsetHz+aligned[j].Translation);
       }
@@ -119,7 +129,8 @@ namespace SkyRoof.AFC
 
     private readonly record struct AlignedCandidate(AfcObservation Observation,double Translation);
 
-    private AlignedCandidate[] AlignCandidates(DateTime utc,IReadOnlyList<AfcObservation> observations,double coordinate)
+    private AlignedCandidate[] AlignCandidates(DateTime utc,IReadOnlyList<AfcObservation> observations,double coordinate,
+      AfcTrackingHintTimeline? trackingTimeline)
     {
       var result=new List<AlignedCandidate>();
       if(double.IsFinite(coordinate))
@@ -132,8 +143,22 @@ namespace SkyRoof.AFC
       {
         if(!observation.HasAbsoluteReference||observation.Ambiguous||
             !double.IsFinite(observation.IfOffsetHz)||!double.IsFinite(observation.SigmaHz)||observation.SigmaHz<=0)continue;
-        if(ReceiverTranslation(observation,coordinate) is not { } shift)continue;
-        result.Add(new(observation,shift));
+        double? Translate(AfcObservation observationAtEpoch)
+        {
+          if(trackingTimeline!=null&&trackingTimeline.TryTranslate(observationAtEpoch.SampleUtc,
+              observationAtEpoch.WindowSeconds,observationAtEpoch.SigmaHz,utc,coordinate,out var known))
+            return known;
+          return ReceiverTranslation(observationAtEpoch,coordinate);
+        }
+        if(Translate(observation) is not { } shift)continue;
+        // Envelope support can extend beyond the FFT aperture. Suppress
+        // this optional identity feature across a CAT coordinate transition.
+        var candidate=observation;
+        if(candidate.Envelope is { } envelope &&
+           Translate(candidate with { SampleUtc=envelope.CenterUtc,
+             WindowSeconds=envelope.SupportSeconds }) is null)
+          candidate=candidate with { Envelope=null };
+        result.Add(new(candidate,shift));
         if(result.Count>=16)break;
       }
       return result.ToArray();

@@ -15,37 +15,37 @@ internal static class ModeMatrix
         int StableCatObservations,int WrongStableCatObservations,int LockedWrites,int WrongArrivalWrites,double ArrivalSquaredError);
     private static double Gaussian(Random r)=>Math.Sqrt(-2*Math.Log(1-r.NextDouble()))*Math.Cos(2*Math.PI*r.NextDouble());
 
-    public static string Run()
+    public static string Run(bool reuse=false)
     {
         var groups=new List<object>();
         foreach(int strength in new[]{-5,5,15,25})
         foreach(int deviation in new[]{1500,2500,5000})
         foreach(int interference in new[]{-100,10})
-            groups.Add(Evaluate(new("FM",strength,deviation,interference,5,250)));
+            groups.Add(Evaluate(new("FM",strength,deviation,interference,5,250),reuse));
         foreach(int strength in new[]{20,30,40})
         foreach(int separation in new[]{25,50,100})
         foreach(int interference in new[]{0,10})
         {
-            groups.Add(Evaluate(new("CW",strength,separation,interference,5,250)));
-            groups.Add(Evaluate(new("CW",strength,separation,interference,5,250,true)));
+            groups.Add(Evaluate(new("CW",strength,separation,interference,5,250),reuse));
+            groups.Add(Evaluate(new("CW",strength,separation,interference,5,250,true),reuse));
         }
         var fmStress=new List<object>();
         foreach(int strength in new[]{-5,5,15,25})
         foreach(int deviation in new[]{1500,5000})
         foreach(int interference in new[]{-100,10})
-            fmStress.Add(Evaluate(new("FM",strength,deviation,interference,5,250,InitialOffsetSpanHz:1000)));
+            fmStress.Add(Evaluate(new("FM",strength,deviation,interference,5,250,InitialOffsetSpanHz:1000),reuse));
         return JsonSerializer.Serialize(new
         {
-            Seed=20261204,TrialsPerGroup=Trials,
+            Seed=20261204,TrialsPerGroup=Trials,Variant=reuse?"CwEnvelope+FmMultiscale":"Production",
             Definitions="FM SNR in 6 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, CW 10 Hz. Correct lock and applied time conditional on success. FirstObservation retains elapsed simulation time; FirstObservationFromTargetOnset subtracts the original 100 ms lead-in (not the later clean-neighbor lead-in). WrongLock is any locked command outside tolerance; RMSE includes all locked commands. Applied metrics use actual CAT readback over every evaluated window, including acquisition, hold and loss; locked window duty is reported separately. NoAfc metrics are the unchanged nominal tune counterfactual. FmOffsetStress uses independent reporting with initial residual uniformly +/-500Hz, original FM/CW Groups unchanged. StableCatObservations excludes CW observations above the existing CAT uncertainty gate (FM has no such gate); this is not a controller acceptance count. ArrivalRmseHz and WrongArrivalWrites evaluate newly requested Locked-state commands at scheduled application epoch, separately from original now-epoch WrongLock and actual CAT RMSE. FT4 multi-signal decoding and TX own-echo calibration are covered by their independent regression suites; no digital single-target RX servo.",
-            Groups=groups,FmOffsetStress=fmStress,AbsentTarget=AbsentTargetStress()
+            Groups=groups,FmOffsetStress=fmStress,AbsentTarget=AbsentTargetStress(reuse)
         },new JsonSerializerOptions{WriteIndented=true});
     }
 
     // Separate one-factor stress suites; original matrix, seeds and
     // historical metrics are unchanged. Absent target means any lock
     // or AFC write is reported, even if accidentally near the nominal IF.
-    private static object[] AbsentTargetStress()
+    private static object[] AbsentTargetStress(bool reuse)
     {
         var scenarios=new[]{new Case("CW",30,100,-100,0,250,TargetPresent:false),
             new Case("CW",30,100,10,0,250,TargetPresent:false),
@@ -53,7 +53,7 @@ internal static class ModeMatrix
             new Case("FM",15,2500,10,0,250,TargetPresent:false)};
         return scenarios.Select(c=>
         {
-            var rows=Enumerable.Range(0,Trials).Select(i=>RunTrial(c,20261204+i)).ToArray();
+            var rows=Enumerable.Range(0,Trials).Select(i=>RunTrial(c,20261204+i,reuse)).ToArray();
             return (object)new { Scenario=c,Trials=rows.Length,
                 FalseLockTrials=rows.Count(x=>x.ErrorCount>0),
                 FalseLockedWindows=rows.Sum(x=>x.ErrorCount),FalseCatWrites=rows.Sum(x=>x.Writes),
@@ -61,9 +61,9 @@ internal static class ModeMatrix
         }).ToArray();
     }
 
-    private static object Evaluate(Case c)
+    private static object Evaluate(Case c,bool reuse)
     {
-        var rows=Enumerable.Range(0,Trials).Select(i=>RunTrial(c,20261204+i)).ToArray();
+        var rows=Enumerable.Range(0,Trials).Select(i=>RunTrial(c,20261204+i,reuse)).ToArray();
         int count=rows.Sum(r=>r.ErrorCount);
         return new { Scenario=c,Trials=rows.Length,FirstObservation=Distribution(rows.Select(r=>r.FirstMs)),
             FirstObservationFromTargetOnset=Distribution(rows.Select(r=>r.FirstMs is double ms
@@ -93,7 +93,7 @@ internal static class ModeMatrix
         return new { Count=v.Length,P50=Q(.5),P95=Q(.95),P99=Q(.99) };
     }
 
-    private static Result RunTrial(Case c,int seed)
+    private static Result RunTrial(Case c,int seed,bool reuse)
     {
         var rng=new Random(seed);
         var mode=Enum.Parse<AfcSignalMode>(c.Mode);
@@ -105,11 +105,12 @@ internal static class ModeMatrix
         int block=Rate*profile.CadenceMilliseconds/1000,blocks=(int)Math.Ceiling(4*Rate/(double)block);
         var pcm=new float[block*blocks];
         var source=new Waveform(c,sign,center,offset,rng);
-        var dsp=new AfcSignalProcessing();
+        var dsp=new AfcSignalProcessing(cwEnvelopeAssociation:reuse,fmMultiscale:reuse);
         var ctrl=new AfcController();
         ctrl.Configure(mode,AfcControlMode.Auto);
         ctrl.CenterOn(center);
         var timeline=new AfcCatTimeline();
+        var hints=new AfcTrackingHintTimeline();
         var commands=new Queue<(int Due,double Value)>();
         double actual=nominal,requested=nominal,cpu=0,ss=0;
         int writes=0,n=0,measurements=0,wrongWindows=0,appliedGood=0,appliedBad=0;
@@ -124,6 +125,7 @@ internal static class ModeMatrix
             while(commands.Count>0&&commands.Peek().Due<=b)actual=commands.Dequeue().Value;
             DateTime start=Epoch.AddSeconds(b*block/(double)Rate),end=start.AddSeconds(block/(double)Rate);
             timeline.RecordReadback((long)actual,start);
+            hints.Record(new(start,ctrl.PredictIfAt(start,actual,nominal),sign*(nominal-actual)));
             for(int j=0;j<block;j++)
             {
                 int index=b*block+j;
@@ -134,7 +136,7 @@ internal static class ModeMatrix
             var hint=ctrl.PredictIfAt(end,actual,nominal);
             long stamp=Stopwatch.GetTimestamp();
             var obs=dsp.Analyze(pcm.AsSpan(endSample-window,window),mode,end.AddSeconds(-window/(2.0*Rate)),1,
-                center,acquisitionPreset:AfcAcquisitionPreset.Adaptive,endSample:endSample,predictedIfHz:hint,receiverCoordinateHz:sign*(nominal-actual));
+                center,acquisitionPreset:AfcAcquisitionPreset.Adaptive,endSample:endSample,predictedIfHz:hint,receiverCoordinateHz:sign*(nominal-actual),trackingTimeline:hints);
             cpu+=Stopwatch.GetElapsedTime(stamp).TotalMilliseconds;measurements++;
             bool aligned=timeline.TryWindowReadback(obs.SampleUtc,obs.WindowSeconds,out long cat,out double uncertainty);
             double sampleTruth=offset+c.Drift*(obs.SampleUtc-Epoch).TotalSeconds;

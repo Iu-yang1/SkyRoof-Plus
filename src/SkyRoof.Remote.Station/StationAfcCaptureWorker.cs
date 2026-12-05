@@ -78,11 +78,17 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             using var device = enumerator.GetDevice(endpoint);
             bool loopback = string.Equals(Environment.GetEnvironmentVariable("SKYROOF_AFC_IF_LOOPBACK"), "true", StringComparison.OrdinalIgnoreCase);
             int channel = string.Equals(Environment.GetEnvironmentVariable("SKYROOF_AFC_IF_CHANNEL"), "right", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            var buffer = new StationIfSamples();
+            var stopped = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var timed=AfcHardwareIfCapture.TryStart(endpoint,loopback,channel,buffer.Accept,ex=>stopped.TrySetResult(ex));
+            if(timed!=null)
+            {
+                await RunAsync(buffer,request,session,stopped.Task,token);
+                return;
+            }
             using WasapiCapture input = loopback ? new WasapiLoopbackCapture(device) : new WasapiCapture(device);
             if (input.WaveFormat.SampleRate != 48000 || channel >= input.WaveFormat.Channels)
                 throw new InvalidDataException("Set station IF endpoint to 48 kHz with the selected channel.");
-            var buffer = new StationIfSamples();
-            var stopped = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
             input.DataAvailable += (_, e) =>
             {
                 try { buffer.Accept(e.Buffer.AsSpan(0, e.BytesRecorded), input.WaveFormat, channel, DateTime.UtcNow); }
@@ -115,7 +121,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
         var target = request.Target;
         var processor = new AfcSignalProcessing();
         using var display = new AfcIfDisplayAnalyzer();
-        double predictedIf = double.NaN, receiverCoordinate=double.NaN;
+        var hints=new AfcTrackingHintTimeline();
         while (!token.IsCancellationRequested)
         {
             if (stopped.IsCompleted)
@@ -129,7 +135,7 @@ public sealed class StationAfcCaptureWorker : BackgroundService
                 target = change;
                 var generation = buffer.Reset();
                 processor = new AfcSignalProcessing();
-                predictedIf = receiverCoordinate = double.NaN;
+                hints.Clear();
                 display.Reset();
                 update.Target = new AfcTargetChange { Generation = generation };
                 if (target.HasCenterHz) update.Target.CenterHz = target.CenterHz;
@@ -138,14 +144,20 @@ public sealed class StationAfcCaptureWorker : BackgroundService
             var profile = AfcTrackingProfile.For(mode, target.SsbPilot, preset);
             if (update.Target is null && buffer.Take(profile, DateTime.UtcNow) is { } frame)
             {
-                var obs = processor.Analyze(frame.Pcm, mode, frame.Utc, frame.Generation, target.TargetHz, target.SsbPilot, preset, endSample: frame.EndSample, predictedIfHz: predictedIf,receiverCoordinateHz:receiverCoordinate);
+                var hint=hints.At(frame.Utc.AddSeconds(frame.Pcm.Length/96000.0));
+                var obs=processor.Analyze(frame.Pcm,mode,frame.Utc,frame.Generation,target.TargetHz,target.SsbPilot,preset,
+                    endSample:frame.EndSample,predictedIfHz:hint.PredictedIfHz,receiverCoordinateHz:hint.ReceiverCoordinateHz,
+                    trackingTimeline:hints);
                 update.Measurement = AfcMeasurementCodec.Encode(obs);
                 var frameDisplay = display.Analyze(frame.Pcm, frame.Utc.AddSeconds(frame.Pcm.Length / 96000.0), frame.Generation);
                 spectrum = EncodeSpectrum(frameDisplay);
             }
             var status = await runner.UpdateAfcAsync(update, token);
-            predictedIf = status.HasPredictedIfHz ? status.PredictedIfHz : double.NaN;
-            receiverCoordinate=status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN;
+            if(status.ReceiverIfCoordinateUtcMs>0)
+                hints.Record(new(DateTimeOffset.FromUnixTimeMilliseconds(status.ReceiverIfCoordinateUtcMs).UtcDateTime,
+                    status.HasPredictedIfHz?status.PredictedIfHz:double.NaN,
+                    status.HasReceiverIfCoordinateHz?status.ReceiverIfCoordinateHz:double.NaN,
+                    status.ReceiverIfCoordinateRateHzPerSecond,status.PredictedIfRateHzPerSecond));
             lock (stateGate)
             {
                 state.Afc = status;

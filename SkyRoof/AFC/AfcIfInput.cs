@@ -16,6 +16,7 @@ namespace SkyRoof.AFC
     private AudioChannelChoice captureChannel = AudioChannelChoice.Left;
     private readonly LoopbackInputSoundcard loopback = new();
     private IfAfService? sharedIf;
+    private AfcHardwareIfCapture? hardwareCapture;
     private readonly object sync = new();
     private readonly object displayGate = new();
     private readonly AfcIfDisplayAnalyzer displayAnalyzer = new();
@@ -103,23 +104,28 @@ namespace SkyRoof.AFC
     private AfcSignalMode mode;
     private bool pilot, legacyTone;
     private double targetOffset;
-    private double trackingHint = double.NaN,receiverCoordinate=double.NaN;
-    private long trackingHintGeneration = -1;
+    private readonly AfcTrackingHintTimeline trackingHints=new();
+    private long trackingHintGeneration=-1;
 
-    public void SetTrackingHint(double hz,double coordinateHz=double.NaN)
+    public void SetTrackingHint(double hz,double coordinateHz=double.NaN,DateTime utc=default,
+      double coordinateRate=0,double predictionRate=0)
     {
-      lock (sync)
+      lock(sync)
       {
-        trackingHint = hz; receiverCoordinate=coordinateHz; trackingHintGeneration = generation;
+        if(trackingHintGeneration!=generation)trackingHints.Clear();
+        trackingHintGeneration=generation;
+        trackingHints.Record(new(utc==default?DateTime.UtcNow:utc,hz,coordinateHz,coordinateRate,predictionRate));
       }
     }
 
+    internal bool UsesSharedIf => sharedIf!=null;
+
     public event Action<AfcObservation>? ObservationAvailable;
-    public bool IsRunning => input.IsRunning || loopback.IsRunning ||
+    public bool IsRunning => hardwareCapture?.IsRunning == true || input.IsRunning || loopback.IsRunning ||
       sharedIf?.IsRunning == true;
     public long Generation { get { lock (sync) return generation; } }
     public string DeviceName => sharedIf?.IsRunning == true
-      ? "Shared USB 12 kHz IF" : loopback.IsRunning ? loopback.GetDisplayName()
+      ? "Shared USB 12 kHz IF" : hardwareCapture?.IsRunning == true ? hardwareCapture.DeviceName : loopback.IsRunning ? loopback.GetDisplayName()
         : input.GetDisplayName();
 
     public AfcIfInput()
@@ -142,6 +148,8 @@ namespace SkyRoof.AFC
         throw new ArgumentException("Select the remote IF playback endpoint.");
       var newProcessor = new AfcSignalProcessing(48000, referenceHz);
       DetachShared();
+      hardwareCapture?.Dispose();
+      hardwareCapture=null;
       input.Enabled = false;
       loopback.Enabled = false;
       if (source == AfcIfSource.WasapiCapture && ifChannel != captureChannel)
@@ -174,8 +182,22 @@ namespace SkyRoof.AFC
         targetOffset = offset;
         legacyTone = false;
       }
-      if (source == AfcIfSource.PlaybackLoopback) loopback.Enabled = true;
-      else input.Enabled = true;
+      int channel=source==AfcIfSource.PlaybackLoopback||ifChannel==AudioChannelChoice.Mix?-1:
+        ifChannel==AudioChannelChoice.Right?1:0;
+      try
+      {
+        hardwareCapture=AfcHardwareIfCapture.TryStart(
+          (source==AfcIfSource.PlaybackLoopback?loopbackDevice:device)!,
+          source==AfcIfSource.PlaybackLoopback,channel,
+          frame=>AcceptSamples(frame.Samples,frame.EndUtc,frame.Discontinuity,frame.FirstSampleIndex,frame.HardwareTimestamp),
+          ex=>Log.Warning(ex,"Timestamped IF capture ended"));
+      }
+      catch(Exception ex) { Log.Warning(ex,"Timestamped IF unavailable; using existing capture"); }
+      if(hardwareCapture==null)
+      {
+        if (source == AfcIfSource.PlaybackLoopback) loopback.Enabled = true;
+        else input.Enabled = true;
+      }
     }
 
     public void StartShared(IfAfService hub, double referenceHz,
@@ -250,6 +272,8 @@ namespace SkyRoof.AFC
     public void Stop()
     {
       DetachShared();
+      hardwareCapture?.Dispose();
+      hardwareCapture=null;
       input.Enabled = false;
       loopback.Enabled = false;
       lock (sync)

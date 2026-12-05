@@ -12,6 +12,22 @@ internal sealed class StationIfSamples
     private int used => ring.Used;
     private long generation, samples, consumed;
     private DateTime lastUtc,lastSourceUtc;
+    private long nextDeviceIndex=-1;
+
+    internal void Accept(AfcCapturedPcm frame)
+    {
+        lock(gate)
+        {
+            if(frame.Discontinuity||!AfcPcmRing.FramesContinuous(nextDeviceIndex,frame.FirstSampleIndex))
+                ResetLocked();
+            bool gap=false;
+            var utc=frame.HardwareTimestamp?frame.EndUtc:AfcPcmRing.NormalizePacketUtc(frame.EndUtc,lastUtc,lastSourceUtc,frame.Samples.Length,out gap);
+            if(gap)ResetLocked();
+            ring.Append(frame.Samples);samples+=frame.Samples.Length;
+            lastUtc=utc;lastSourceUtc=frame.EndUtc;
+            nextDeviceIndex=frame.FirstSampleIndex>=0?frame.FirstSampleIndex+frame.Samples.Length:-1;
+        }
+    }
     internal long Samples { get { lock (gate) return samples; } }
 
     internal void Accept(ReadOnlySpan<byte> bytes, WaveFormat format, int channel, DateTime utc)
@@ -57,6 +73,7 @@ internal sealed class StationIfSamples
         generation++;
         ring.Clear();
         consumed = samples;
+        nextDeviceIndex=-1;
         lastUtc = lastSourceUtc = default;
     }
 

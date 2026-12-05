@@ -81,7 +81,12 @@ public sealed partial class TrackingJobRunner
             var plannedSky = schedule?.Passes.FirstOrDefault(p => p.Id == scheduleStatus.ActivePassId)?.SkyPath;
             var result = await tracking.ApplyPredictionAsync(request, prediction, ct,
                 PointingAllowed, plannedSky);
-            _afc?.Readback(result);
+            if(_afc is { } afc && result.CatApplied && result.CatReadbackUtcMilliseconds>0)
+            {
+                var readEpoch=request.Clone();
+                readEpoch.UtcUnixMilliseconds=result.CatReadbackUtcMilliseconds;
+                afc.Readback(result,tracking.Calculate(readEpoch).RxHz);
+            }
             _status.Latest = result;
             _status.CompletedTicks++;
             _status.Error = result.RotatorError;

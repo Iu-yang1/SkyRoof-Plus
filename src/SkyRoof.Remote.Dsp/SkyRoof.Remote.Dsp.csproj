@@ -30,6 +30,7 @@
     <Compile Include="../../SkyRoof/CW/CwKeyingGate.cs" Link="Legacy/CW/CwKeyingGate.cs" />
     <Compile Include="../../SkyRoof/CW/CwLaneExtractor.cs" Link="Legacy/CW/CwLaneExtractor.cs" />
     <Compile Include="../../SkyRoof/CW/CwNarrowbandCarrierEvidence.cs" Link="Legacy/CW/CwNarrowbandCarrierEvidence.cs" />
+    <Compile Include="../../SkyRoof/AFC/AfcSignalProcessing.PhasePrimitives.cs" Link="Legacy/CW/AfcPhasePrimitives.cs" />
     <Compile Include="../../SkyRoof/CW/CwNewDecoder.cs" Link="Legacy/CW/CwNewDecoder.cs" />
     <Compile Include="../../SkyRoof/CW/CwPileupTrackManager.cs" Link="Legacy/CW/CwPileupTrackManager.cs" />
     <Compile Include="../../SkyRoof/CW/CwRealFft.cs" Link="Legacy/CW/CwRealFft.cs" />

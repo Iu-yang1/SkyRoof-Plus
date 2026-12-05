@@ -25,9 +25,17 @@ if(args.Length==3&&args[0]=="--ssb-stream")
     return;
 }
 
-if(args.Length==2&&args[0]=="--modes")
+if(args.Length==2&&args[0]=="--carrier-estimators")
 {
-    string modeReport=ModeMatrix.Run();
+    string estimatorReport=CarrierEstimatorTrial.Run();
+    Console.WriteLine(estimatorReport);
+    File.WriteAllText(args[1],estimatorReport);
+    return;
+}
+
+if(args.Length==2&&(args[0]=="--modes"||args[0]=="--reuse-modes"))
+{
+    string modeReport=ModeMatrix.Run(args[0]=="--reuse-modes");
     Console.WriteLine(modeReport);
     File.WriteAllText(args[1],modeReport);
     return;

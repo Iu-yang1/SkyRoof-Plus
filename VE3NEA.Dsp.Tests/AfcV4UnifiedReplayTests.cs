@@ -123,6 +123,37 @@ public sealed class AfcV4UnifiedReplayTests
         Assert.Throws<ArgumentOutOfRangeException>(()=>ring.Copy(0,1));
     }
 
+    [Fact]
+    public void HintTimelineUsesOnlySampleEpochOrEarlier()
+    {
+        var hints=new AfcTrackingHintTimeline();
+        hints.Record(new(Epoch.AddMilliseconds(200),-200,-300));
+        hints.Record(new(Epoch,100,0));
+        Assert.Equal(100d,hints.At(Epoch.AddMilliseconds(199)).PredictedIfHz);
+        Assert.Equal(-300d,hints.At(Epoch.AddMilliseconds(201)).ReceiverCoordinateHz);
+        Assert.True(double.IsNaN(hints.At(Epoch.AddMilliseconds(-1)).ReceiverCoordinateHz));
+        Assert.True(double.IsNaN(hints.At(Epoch.AddSeconds(2)).ReceiverCoordinateHz));
+        hints.Clear();
+        Assert.True(double.IsNaN(hints.At(Epoch).PredictedIfHz));
+    }
+
+    [Fact]
+    public void CoordinateRampDoesNotLookLikeCatStepAndFutureReadDoesNotRewriteHistory()
+    {
+        var hints=new AfcTrackingHintTimeline();
+        hints.Record(new(Epoch,100,0,50,53));
+        hints.Record(new(Epoch.AddMilliseconds(200),110.6,10,50,53));
+        Assert.Equal(5d,hints.At(Epoch.AddMilliseconds(100)).ReceiverCoordinateHz,8);
+        Assert.True(hints.TryTranslate(Epoch.AddMilliseconds(100),.10,1,
+            Epoch.AddMilliseconds(250),12.5,out var stable));
+        Assert.Equal(7.5,stable!.Value,8);
+        hints.Record(new(Epoch.AddMilliseconds(400),-180,-280,50,53));
+        Assert.True(hints.TryTranslate(Epoch.AddMilliseconds(300),.1,1,
+            Epoch.AddMilliseconds(450),-277.5,out var mixed));
+        Assert.Null(mixed);
+        Assert.Equal(15d,hints.At(Epoch.AddMilliseconds(300)).ReceiverCoordinateHz,8);
+    }
+
     [Theory]
     [InlineData(480,480,true)]
     [InlineData(480,960,false)]

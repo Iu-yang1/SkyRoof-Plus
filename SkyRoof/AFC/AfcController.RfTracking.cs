@@ -212,6 +212,29 @@ namespace SkyRoof.AFC
       }
     }
 
+    public AfcSoftwareIfTuning? SoftwareIfTuningAt(DateTime utc,double catHz,double modelRfHz,
+      double modelRateHzPerSecond,bool transmitting)
+    {
+      lock(sync)
+      {
+        if(transmitting||state.Control!=AfcControlMode.Auto||
+           state.State is not (AfcLockState.Locked or AfcLockState.Coasting)||
+           state.MappingSign is not (1 or -1)||!double.IsFinite(catHz)||!double.IsFinite(modelRfHz)||!double.IsFinite(modelRateHzPerSecond))
+          return null;
+        int sign=state.MappingSign;
+        double target=acceptedCorrection,rate=0;
+        if(state.Stage==AfcTrackingStage.FineTrack&&rfKalman.Estimate is { } last&&
+           utc>=last.Utc&&(utc-last.Utc).TotalSeconds<=.6&&
+           rfKalman.Predict(utc) is { } p&&Math.Sqrt(p.FrequencyVariance)<=5)
+        {
+          target=Math.Clamp(p.FrequencyHz,-rfMaxCorrection,rfMaxCorrection);
+          rate=p.RateHzPerSecond;
+        }
+        return new(utc,state.Mode,AfcSoftwareIfTuning.RemainingHz(sign,target,catHz,modelRfHz),
+          sign*(rate+modelRateHzPerSecond));
+      }
+    }
+
     public double ReceiverIfCoordinate(double actualCatRfHz,double modelRfHz,int nominalSign)
     {
       lock(sync)

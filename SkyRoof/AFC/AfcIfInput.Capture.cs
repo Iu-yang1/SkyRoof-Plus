@@ -13,10 +13,10 @@ namespace SkyRoof.AFC
       => AcceptSamples(e.Data.AsSpan(0,Math.Clamp(e.Count,0,e.Data.Length)),e.Utc);
 
     private void OnSharedFrame(RawIfPcmFrame frame)
-      => AcceptSamples(frame.Samples,frame.Utc,frame.Discontinuity,frame.FirstSampleIndex);
+      => AcceptSamples(frame.Samples,frame.Utc,frame.Discontinuity,frame.FirstSampleIndex,frame.HardwareTimestamp);
 
     private void AcceptSamples(ReadOnlySpan<float> samples,DateTime sourceUtc,
-      bool sourceDiscontinuity=false,long firstSampleIndex=-1)
+      bool sourceDiscontinuity=false,long firstSampleIndex=-1,bool hardwareTimestamp=false)
     {
       try
       {
@@ -29,14 +29,16 @@ namespace SkyRoof.AFC
         bool refPresent = false, preserveLegacy = false;
         double expected = 0, predictedIf = double.NaN, coordinate=double.NaN;
         AfcSignalProcessing analyzer;
+        AfcTrackingHintTimeline? sampledTimeline=null;
         lock (sync)
         {
           if (disposed) return;
           int accepted = samples.Length;
           bool sourceGap = sourceDiscontinuity ||
             !AfcPcmRing.FramesContinuous(sharedNextSample,firstSampleIndex);
-          packetUtc = NormalizePacketUtc(sourceUtc, sourceGap?default:lastUtc,
-            sourceGap?default:lastSourceUtc, accepted, out bool discontinuity);
+          bool discontinuity=false;
+          packetUtc=hardwareTimestamp?sourceUtc:NormalizePacketUtc(sourceUtc,sourceGap?default:lastUtc,
+            sourceGap?default:lastSourceUtc,accepted,out discontinuity);
           if (sourceGap || discontinuity)
           {
             generation++;
@@ -83,13 +85,17 @@ namespace SkyRoof.AFC
             preserveLegacy = legacyTone;
             expected = targetOffset;
             if (!preserveLegacy && trackingHintGeneration == generation)
-            { predictedIf = trackingHint; coordinate=receiverCoordinate; }
+            {
+              var hint=trackingHints.At(packetUtc);
+              predictedIf=hint.PredictedIfHz;coordinate=hint.ReceiverCoordinateHz;
+              sampledTimeline=trackingHints;
+            }
           }
           analyzer = processor;
         }
         if(displayPcm!=null) DispatchDisplay(displayPcm,packetUtc,gen);
         if(pcm!=null) DispatchMeasurement(pcm,packetUtc,new AnalysisRequest(analyzer,selected,gen,
-          expected,refPresent,preset,preserveLegacy,endSample,predictedIf,coordinate));
+          expected,refPresent,preset,preserveLegacy,endSample,predictedIf,coordinate,sampledTimeline));
       }
       catch (Exception ex)
       {
@@ -101,7 +107,7 @@ namespace SkyRoof.AFC
 
     private readonly record struct AnalysisRequest(AfcSignalProcessing Analyzer,AfcSignalMode Mode,
       long Generation,double ExpectedHz,bool Pilot,AfcAcquisitionPreset Preset,bool Legacy,
-      long EndSample,double PredictionHz,double ReceiverCoordinateHz);
+      long EndSample,double PredictionHz,double ReceiverCoordinateHz,AfcTrackingHintTimeline? TrackingTimeline);
 
     private void DispatchDisplay(float[] displayPcm,DateTime packetUtc,long gen)
     {
@@ -138,7 +144,7 @@ namespace SkyRoof.AFC
             double centerLagSeconds = data.Length / 48000.0 / 2.0;
             DateTime analysisUtc = packetUtc.AddSeconds(-centerLagSeconds);
             AfcObservation obs = request.Analyzer.Analyze(data, request.Mode, analysisUtc,
-              version, request.ExpectedHz, request.Pilot, request.Preset, request.Legacy, request.EndSample, request.PredictionHz,request.ReceiverCoordinateHz);
+              version, request.ExpectedHz, request.Pilot, request.Preset, request.Legacy, request.EndSample, request.PredictionHz,request.ReceiverCoordinateHz,request.TrackingTimeline);
             lock (sync)
             {
               if (disposed || version != generation) return;

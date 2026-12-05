@@ -59,10 +59,29 @@ namespace SkyRoof.AFC
       if (active && !CwEchoArmed && currentMode is AfcSignalMode.CW or AfcSignalMode.FM)
       {
         DateTime now = DateTime.UtcNow;
-        double cat=owner.GetAfcReadbackAt(now),model=owner.RadioLink.CorrectedDownlinkFrequency;
-        int sign=owner.AfcController.Snapshot.MappingSign;
-        input.SetTrackingHint(owner.AfcController.PredictIfAt(now,cat,model),
-          owner.AfcController.ReceiverIfCoordinate(cat,model,sign));
+        double cat=owner.GetAfcReadbackAt(now),model=owner.GetAfcModelRfAt(now);
+        int sign=watchdog.MappingSign;
+        if(sign==0)sign=ctx.Settings.Afc.RfIfSign is 1 or -1?ctx.Settings.Afc.RfIfSign:
+          AfcDirectionResolver.Resolve(0,owner.CurrentIfAfRadioMode);
+        if(owner.AfcCatTimeline.TryReadbackAt(now,out _,out DateTime readUtc))
+        {
+          double modelAtRead=owner.GetAfcModelRfAt(readUtc);
+          double coordinateRate=sign*owner.PredictedRxCatRateHzPerSecond;
+          double predictionRate=coordinateRate+sign*watchdog.ResidualRateHzPerSecond;
+          double predictedNow=owner.AfcController.PredictIfAt(now,cat,model);
+          double predictedAtRead=predictedNow-predictionRate*(now-readUtc).TotalSeconds;
+          input.SetTrackingHint(predictedAtRead,owner.AfcController.ReceiverIfCoordinate(cat,modelAtRead,sign),
+            readUtc,coordinateRate,predictionRate);
+        }
+      }
+      if(ctx.IfAf is { } hub)
+      {
+        DateTime epoch=DateTime.UtcNow;
+        var tuning=active&&input.UsesSharedIf&&ctx.Settings.Afc.SoftwareIfCorrectionEnabled&&!CwEchoArmed
+          ?owner.AfcController.SoftwareIfTuningAt(epoch,owner.GetAfcReadbackAt(epoch),
+             owner.GetAfcModelRfAt(epoch),owner.PredictedRxCatRateHzPerSecond,owner.IsAfcTransmitting)
+          :null;
+        hub.SetAfcSoftwareTuning(tuning);
       }
       if (active && watchdog.State != lastLoggedLockState)
       {

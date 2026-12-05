@@ -69,7 +69,7 @@ namespace SkyRoof.AFC
           if (d.Magnitude < 1e-14) continue;
           // Arithmetic mean of instantaneous angular velocity is equivalent
           // to the phase-slope estimate on unwrapped adjacent phase steps.
-          phase += Math.Atan2(d.Imaginary, d.Real);
+          phase += AfcDspPrimitives.PhaseIncrement(d);
           amp += bb[i].Magnitude * bb[i].Magnitude;
         }
         freq[k] = phase / Math.Max(1, hi - lo) * (sampleRate / 2.0) / (2 * Math.PI);

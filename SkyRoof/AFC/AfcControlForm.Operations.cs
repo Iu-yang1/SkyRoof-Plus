@@ -307,6 +307,7 @@ namespace SkyRoof.AFC
 
     private void Stop()
     {
+      ctx.IfAf?.SetAfcSoftwareTuning(null);
       CancelCwEcho();
       active = false;
       input.DisplayEnabled = false;

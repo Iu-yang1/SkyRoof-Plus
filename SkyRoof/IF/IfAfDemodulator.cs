@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using SkyRoof.AFC;
 
 namespace SkyRoof.IF
 {
@@ -17,6 +18,9 @@ namespace SkyRoof.IF
     private readonly Complex[] iqDelay = new Complex[SsbTaps];
     private readonly float[] rawDelay = new float[SsbTaps];
     private readonly double[][] realSsbWeights = new double[4][];
+    private readonly double[][] imagSsbWeights = new double[4][];
+    private readonly AfcComplexNco correctionNco=new(Rate);
+    private bool softwareCorrection;
     private readonly Complex[] sideband = new Complex[SsbTaps];
     private readonly double[] fmFilter = new double[FmTaps];
     private readonly float[] audioDelay = new float[AfTaps];
@@ -117,6 +121,14 @@ namespace SkyRoof.IF
             _ => -2 * sideband[k].Imaginary
           };
         realSsbWeights[phase] = weights;
+        var imaginary=new double[SsbTaps];
+        for(int k=0;k<SsbTaps;k++)
+          imaginary[k]=((phase-k)&3) switch
+          {
+            0=>2*sideband[k].Imaginary,1=>-2*sideband[k].Real,
+            2=>-2*sideband[k].Imaginary,_=>2*sideband[k].Real
+          };
+        imagSsbWeights[phase]=imaginary;
       }
       Array.Copy(Lowpass(FmTaps, fmIfCutoffHz), fmFilter, FmTaps);
       Array.Copy(Lowpass(AfTaps, fmAfCutoffHz), afFilter, AfTaps);
@@ -173,6 +185,22 @@ namespace SkyRoof.IF
     /// consistently with the receiver and stream configuration.</summary>
     public float Process(float sample) => ProcessCore(sample, out _);
 
+    // Analog-only receive correction; digital-wideband output is unchanged.
+    // Existing signed sideband filter is retained, so the NCO cannot recover
+    // energy already outside that filter or the physical radio passband.
+    public void SetSoftwareCorrection(bool enabled,double offsetHz=0,double rateHzPerSecond=0)
+    {
+      bool use=enabled && double.IsFinite(offsetHz) && double.IsFinite(rateHzPerSecond) &&
+        mode is not (IfAfMode.UsbDigital or IfAfMode.LsbDigital);
+      if(!use)
+      {
+        if(softwareCorrection)correctionNco.Reset();
+        softwareCorrection=false;return;
+      }
+      softwareCorrection=true;
+      correctionNco.SetFrequency(offsetHz,rateHzPerSecond);
+    }
+
     // The clean AF tap precedes all voice-only processing and host leveling.
     private float ProcessCore(float sample, out float cleanAf)
     {
@@ -197,6 +225,18 @@ namespace SkyRoof.IF
           if (--idx < 0) idx = SsbTaps - 1;
         }
         value = sum;
+        if(softwareCorrection)
+        {
+          double im=0;
+          double[] imaginary=imagSsbWeights[phaseNow];
+          idx=write;
+          for(int k=0;k<SsbTaps;k++)
+          {
+            im+=imaginary[k]*rawDelay[idx];
+            if(--idx<0)idx=SsbTaps-1;
+          }
+          value=(new Complex(sum,im)*correctionNco.Next()).Real;
+        }
         if (mode is IfAfMode.CwUsb or IfAfMode.CwLsb)
           value = cwAudio.Process(value);
         cleanValue = value;
@@ -219,6 +259,7 @@ namespace SkyRoof.IF
           filtered += fmFilter[k] * iqDelay[idx];
           if (--idx < 0) idx = SsbTaps - 1;
         }
+        if(softwareCorrection)filtered*=correctionNco.Next();
         double raw = 0;
         double power = filtered.Real * filtered.Real +
           filtered.Imaginary * filtered.Imaginary;
@@ -226,7 +267,7 @@ namespace SkyRoof.IF
         if (haveFm && power > 1e-10 && lastFm.Magnitude * lastFm.Magnitude > 1e-10)
         {
           Complex delta = filtered * Complex.Conjugate(lastFm);
-          raw = Math.Atan2(delta.Imaginary, delta.Real) *
+          raw = AfcDspPrimitives.PhaseIncrement(delta) *
             Rate / (2 * Math.PI * fmDeviation);
         }
         haveFm = power > 1e-10;
@@ -286,6 +327,8 @@ namespace SkyRoof.IF
       fmDc = 0;
       lastFmPower = 0;
       haveFm = false;
+      correctionNco.Reset();
+      softwareCorrection=false;
       voice.Reset();
       cwAudio.Reset();
       SamplesProcessed = NonFiniteSamples = 0;

@@ -550,6 +550,8 @@ message AfcSessionStatus {
   double residual_rate_hz_per_second = 14;
   optional double receiver_if_coordinate_hz = 15;
   int64 receiver_if_coordinate_utc_ms = 16;
+  double receiver_if_coordinate_rate_hz_per_second = 17;
+  double predicted_if_rate_hz_per_second = 18;
 }
 
 service StationAfcCapture {

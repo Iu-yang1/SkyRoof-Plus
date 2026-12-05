@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Serilog;
 using VE3NEA;
 using SkyRoof;
+using SkyRoof.AFC;
 
 namespace SkyRoof.IF
 {
@@ -31,6 +32,10 @@ namespace SkyRoof.IF
   public sealed partial class IfAfService : IDisposable
   {
     private InputSoundcard<float>? capture;
+    private AfcHardwareIfCapture? hardwareCapture;
+    private readonly AfcSoftwareIfTimeline softwareTuning=new();
+    internal void SetAfcSoftwareTuning(AfcSoftwareIfTuning? tuning)
+    { if(tuning is { } value)softwareTuning.Record(value);else softwareTuning.Clear(); }
     private OutputSoundcard<float> vac = new(samplingRate: 48000,
       latencyMilliseconds: 40, padSilenceOnUnderrun: true);
     private string? resolvedRenderId;
@@ -79,7 +84,7 @@ namespace SkyRoof.IF
         ? Interlocked.Read(ref lastUtcTicks) > 0 &&
           DateTime.UtcNow.Ticks - Interlocked.Read(ref lastUtcTicks) <
             TimeSpan.FromSeconds(2).Ticks
-        : capture?.IsRunning == true) &&
+        : (capture?.IsRunning == true || hardwareCapture?.IsRunning == true)) &&
       vac.IsRunning && worker?.IsCompleted == false;
     public string? InputDeviceId => settings?.InputDeviceId;
     public string? VacRenderDeviceId => resolvedRenderId;
@@ -248,9 +253,19 @@ namespace SkyRoof.IF
           networkFlushTask = Task.Run(() => FlushNetworkIfAsync(source.Token));
         if (capture != null)
         {
-          capture.Enabled = true;
-          if (!capture.IsRunning)
-            throw new InvalidOperationException("USB IF capture unavailable.");
+          int channel=config.CaptureChannel==AudioChannelChoice.Mix?-1:config.CaptureChannel==AudioChannelChoice.Right?1:0;
+          try
+          {
+            hardwareCapture=AfcHardwareIfCapture.TryStart(config.InputDeviceId!,false,channel,
+              frame=>PublishUsbFrame(frame.Samples,frame.EndUtc,frame.Discontinuity,frame.FirstSampleIndex,frame.HardwareTimestamp),
+              ex=>Log.Warning(ex,"Timestamped shared IF capture ended"));
+          }
+          catch(Exception ex) { Log.Warning(ex,"Timestamped shared IF unavailable; using existing capture"); }
+          if(hardwareCapture==null)
+          {
+            capture.Enabled=true;
+            if(!capture.IsRunning)throw new InvalidOperationException("USB IF capture unavailable.");
+          }
         }
         detail = config.InputSource == IfAfInputSource.AuthenticatedLanIf
           ? "Awaiting authenticated Icom Direct LAN/WLAN IF audio; " +
@@ -269,19 +284,23 @@ namespace SkyRoof.IF
 
     private void CaptureSamples(object? sender, DataEventArgs<float> e)
     {
-      if (disposed || e.Count <= 0) return;
-      var target = queue;
-      if (target == null) return;
-      int count = Math.Min(e.Count, e.Data.Length);
-      var data = new float[count];
-      Array.Copy(e.Data, data, count);
-      long startIndex = Interlocked.Add(ref inputSamples, count) - count;
-      try { RawIfFrameAvailable?.Invoke(new RawIfPcmFrame(data, e.Utc, startIndex, false)); }
-      catch (Exception ex) { Log.Warning(ex, "IF continuity-aware consumer failed"); }
-      try { RawIfAvailable?.Invoke(this, e); }
-      catch (Exception ex) { Log.Warning(ex, "IF shared consumer failed"); }
-      Interlocked.Exchange(ref lastUtcTicks, e.Utc.Ticks);
-      if (!target.Writer.TryWrite(new Frame(data, e.Utc, generation, startIndex)))
+      if(disposed||e.Count<=0)return;
+      PublishUsbFrame(e.Data.AsSpan(0,Math.Min(e.Count,e.Data.Length)).ToArray(),e.Utc,false,-1,false);
+    }
+
+    private void PublishUsbFrame(float[] data,DateTime utc,bool discontinuity,long deviceIndex,bool hardwareTimestamp)
+    {
+      var target=queue;
+      if(disposed||target==null)return;
+      long index=Interlocked.Add(ref inputSamples,data.Length)-data.Length;
+      long startIndex=deviceIndex>=0?deviceIndex:index;
+      var e=new DataEventArgs<float>{Data=data,Count=data.Length,Utc=utc};
+      try { RawIfFrameAvailable?.Invoke(new RawIfPcmFrame(data,utc,startIndex,discontinuity,hardwareTimestamp)); }
+      catch(Exception ex) { Log.Warning(ex,"IF continuity-aware consumer failed"); }
+      try { RawIfAvailable?.Invoke(this,e); }
+      catch(Exception ex) { Log.Warning(ex,"IF shared consumer failed"); }
+      Interlocked.Exchange(ref lastUtcTicks,utc.Ticks);
+      if(!target.Writer.TryWrite(new Frame(data,utc,generation,startIndex,discontinuity)))
       {
         Interlocked.Increment(ref dropped);
         // Do not hide a fatal decoder exception behind later queue drops.
@@ -348,6 +367,19 @@ namespace SkyRoof.IF
           try
           {
             int count = frame.Data.Length;
+            var afcMode=mode switch
+            {
+              IfAfMode.CwUsb or IfAfMode.CwLsb=>AfcSignalMode.CW,
+              IfAfMode.Fm=>AfcSignalMode.FM,
+              IfAfMode.Usb or IfAfMode.Lsb=>AfcSignalMode.SSB,
+              _=>AfcSignalMode.FT4
+            };
+            // Use the sample epoch at the beginning of the block, not
+            // the processing time. Raw IF subscribers remain unmodified.
+            DateTime sampleStart=frame.Utc.AddSeconds(-count/48000.0);
+            var tuning=softwareTuning.At(sampleStart,afcMode);
+            dsp.SetSoftwareCorrection(tuning.HasValue,tuning?.At(sampleStart)??0,
+                tuning?.RateHzPerSecond??0);
             if (cleanAf != null)
             {
               dsp.Process(frame.Data, af.AsSpan(0, count), cleanAf.AsSpan(0, count));
@@ -415,6 +447,9 @@ namespace SkyRoof.IF
       cancel?.Cancel();
       cancel = null;
       networkFlushTask = null;
+      softwareTuning.Clear();
+      hardwareCapture?.Dispose();
+      hardwareCapture=null;
       if (capture != null)
       {
         capture.SamplesAvailable -= CaptureSamples;

@@ -17,6 +17,7 @@ namespace SkyRoof.AFC
     private readonly int sampleRate;
     private readonly double ifReferenceHz;
     private readonly bool ssbVoicedFallback, ssbModuloConsensus,ssbMatchedHarmonics;
+    private readonly bool cwEnvelopeAssociation,fmMultiscale;
     private double[]? lastSsbSpectrum;
     private long lastSsbGeneration = -1;
     private long carrierGeneration = -1;
@@ -26,7 +27,7 @@ namespace SkyRoof.AFC
     private bool fmCandidateAcquired;
     public int SampleRate => sampleRate;
 
-    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false, bool ssbModuloConsensus = false, bool ssbMatchedHarmonics = false)
+    public AfcSignalProcessing(int sampleRate = 48000, double ifReferenceHz = 12000, bool ssbVoicedFallback = false, bool ssbModuloConsensus = false, bool ssbMatchedHarmonics = false,bool cwEnvelopeAssociation=false,bool fmMultiscale=false)
     {
       if (sampleRate < 32000 || sampleRate > 192000 ||
           !double.IsFinite(ifReferenceHz) || ifReferenceHz <= 0 ||
@@ -37,6 +38,8 @@ namespace SkyRoof.AFC
       this.ssbVoicedFallback = ssbVoicedFallback || ssbModuloConsensus;
       this.ssbModuloConsensus = ssbModuloConsensus;
       this.ssbMatchedHarmonics=ssbMatchedHarmonics;
+      this.cwEnvelopeAssociation=cwEnvelopeAssociation;
+      this.fmMultiscale=fmMultiscale;
       taps = LowPass(81, 8800, sampleRate);
       streamingDdc = new AfcStreamingDdc(taps, sampleRate, ifReferenceHz);
     }
@@ -63,7 +66,8 @@ namespace SkyRoof.AFC
     public AfcObservation Analyze(ReadOnlySpan<float> pcm, AfcSignalMode mode,
       DateTime utc, long generation, double expectedOffsetHz = double.NaN,
       bool ssbPilot = false,
-      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced, bool legacyTone = false, long? endSample = null, double predictedIfHz = double.NaN, double receiverCoordinateHz = double.NaN)
+      AfcAcquisitionPreset acquisitionPreset = AfcAcquisitionPreset.Balanced, bool legacyTone = false, long? endSample = null, double predictedIfHz = double.NaN, double receiverCoordinateHz = double.NaN,
+      AfcTrackingHintTimeline? trackingTimeline=null)
     {
       // FT4 is a multi-signal decoder mode, not a shared RX CAT reference.
       if(mode==AfcSignalMode.FT4)
@@ -74,7 +78,7 @@ namespace SkyRoof.AFC
       // Only the newest mode-specific window contributes to this estimate.
       int trim = Math.Max(0, pcm.Length - profile.WindowSamples);
       pcm = pcm.Slice(trim);
-      if (!legacyTone && mode == AfcSignalMode.CW && acquisitionPreset == AfcAcquisitionPreset.Adaptive)
+      if (!legacyTone)
         utc = utc.AddSeconds(trim / (2.0 * sampleRate));
       bool adaptiveCw = !legacyTone && mode == AfcSignalMode.CW &&
         acquisitionPreset == AfcAcquisitionPreset.Adaptive;
@@ -107,7 +111,7 @@ namespace SkyRoof.AFC
           EstimateSelectedFm(bb, utc, generation, double.IsFinite(predictedIfHz) ? predictedIfHz : expectedOffsetHz),
         AfcSignalMode.FM => EstimateFm(bb, utc, generation, acquisitionPreset),
         AfcSignalMode.CW when !legacyTone && acquisitionPreset == AfcAcquisitionPreset.Adaptive =>
-          EstimateAdaptiveCw(bb, utc, generation, search, double.IsFinite(predictedIfHz),receiverCoordinateHz),
+          EstimateAdaptiveCw(bb, utc, generation, search, double.IsFinite(predictedIfHz),receiverCoordinateHz,trackingTimeline),
         AfcSignalMode.CW => EstimateTone(bb, mode, utc, generation,
           search, acquisitionPreset),
         AfcSignalMode.SSB when ssbPilot =>

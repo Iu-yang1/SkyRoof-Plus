@@ -2,7 +2,8 @@ using System.Diagnostics;
 using SkyRoof.AFC;
 
 internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
-    double? ReacquireMs,bool WrongLock,int Writes,double SumSquared,int ErrorCount,double ProcessingMs,double AllLockedSquared,int AllLockedCount)
+    double? ReacquireMs,bool WrongLock,int Writes,double SumSquared,int ErrorCount,double ProcessingMs,double AllLockedSquared,int AllLockedCount,
+    double HardwareSquared,double CombinedSquared,int ReplayWindows,int SoftwareWindows)
 {
     private const int Rate=48000, Block=2400;
     private static readonly DateTime Epoch=new(2026,12,4,0,0,0,DateTimeKind.Utc);
@@ -15,6 +16,7 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
         var dsp=new AfcSignalProcessing();
         var controller=new AfcController();
         var timeline=new AfcCatTimeline();
+        var hints=new AfcTrackingHintTimeline();
         controller.Configure(AfcSignalMode.CW,AfcControlMode.Auto);
         controller.CenterOn(0);
         const double nominal=145900000;
@@ -26,6 +28,8 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
         bool wrong=false;
         double squared=0,cpu=0,allLockedSquared=0;
         int allLockedCount=0;
+        double hardwareSquared=0,combinedSquared=0;
+        int replayWindows=0,softwareWindows=0;
         int errors=0,writes=0;
         int delay=(int)Math.Ceiling(latency/50.0);
         int blocks=cn0.HasValue?100:40;
@@ -36,6 +40,17 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
             while(commands.Count>0&&commands.Peek().Block<=b)actual=commands.Dequeue().Target;
             DateTime start=Epoch.AddMilliseconds(b*50);
             timeline.RecordReadback((long)actual,start);
+            hints.Record(new(start,controller.PredictIfAt(start,actual,nominal),sign*(nominal-actual)));
+            // Evaluate the software branch before observing this block:
+            // no use of the current block or future CAT readback.
+            var tuning=controller.SoftwareIfTuningAt(start,actual,nominal,0,false);
+            if(cn0.HasValue&&b>=2)
+            {
+                double raw=sign*(truth-(actual-nominal));
+                double remaining=tuning?.At(start.AddMilliseconds(25))??0;
+                hardwareSquared+=raw*raw;combinedSquared+=(raw-remaining)*(raw-remaining);
+                replayWindows++;if(tuning.HasValue)softwareWindows++;
+            }
             for(int j=0;j<Block;j++)
             {
                 int i=b*Block+j;
@@ -52,7 +67,7 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
             long stamp=Stopwatch.GetTimestamp();
             var obs=dsp.Analyze(pcm.AsSpan(end-count,count),AfcSignalMode.CW,
                 endUtc.AddSeconds(-count/(2.0*Rate)),1,0,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
-                endSample:end,predictedIfHz:hint,receiverCoordinateHz:sign*(nominal-actual));
+                endSample:end,predictedIfHz:hint,receiverCoordinateHz:sign*(nominal-actual),trackingTimeline:hints);
             cpu+=Stopwatch.GetElapsedTime(stamp).TotalMilliseconds;
             bool aligned=timeline.TryWindowReadback(obs.SampleUtc,obs.WindowSeconds,out long rf,out double uncertainty);
             double measured=rf-nominal+sign*obs.IfOffsetHz;
@@ -83,7 +98,8 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
                 commands.Enqueue((b+1+delay,target));
             }
         }
-        return new(first,locked,applied,reacquired,wrong,writes,squared,errors,cpu,allLockedSquared,allLockedCount);
+        return new(first,locked,applied,reacquired,wrong,writes,squared,errors,cpu,allLockedSquared,allLockedCount,
+            hardwareSquared,combinedSquared,replayWindows,softwareWindows);
     }
 
     internal static object Summarize(int cn0,int wpm,int latency,CwTrial[] group)
@@ -103,6 +119,10 @@ internal sealed record CwTrial(double? FirstMs,double? LockMs,double? AppliedMs,
             WrongLockTrials=group.Count(x=>x.WrongLock),CatWrites=group.Sum(x=>x.Writes),
             RmseHz=n>0?Math.Sqrt(group.Sum(x=>x.SumSquared)/n):(double?)null,
             AllLockedRmseHz=group.Sum(x=>x.AllLockedCount)>0?Math.Sqrt(group.Sum(x=>x.AllLockedSquared)/group.Sum(x=>x.AllLockedCount)):(double?)null,
-            DspProcessingMs=group.Sum(x=>x.ProcessingMs) };
+            DspProcessingMs=group.Sum(x=>x.ProcessingMs),
+            SoftwareReplayWindows=group.Sum(x=>x.ReplayWindows),
+            SoftwareActiveWindows=group.Sum(x=>x.SoftwareWindows),
+            HardwareOnlyRmseHz=group.Sum(x=>x.ReplayWindows)>0?Math.Sqrt(group.Sum(x=>x.HardwareSquared)/group.Sum(x=>x.ReplayWindows)):(double?)null,
+            HardwareAndNcoRmseHz=group.Sum(x=>x.ReplayWindows)>0?Math.Sqrt(group.Sum(x=>x.CombinedSquared)/group.Sum(x=>x.ReplayWindows)):(double?)null };
     }
 }

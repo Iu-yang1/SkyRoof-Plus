@@ -57,8 +57,13 @@ namespace SkyRoof.AFC
     /// </summary>
     public bool TryReadbackAt(DateTime sampleUtc, out long catHz,
       double maximumAgeSeconds = 1.2)
+      => TryReadbackAt(sampleUtc,out catHz,out _,maximumAgeSeconds);
+
+    public bool TryReadbackAt(DateTime sampleUtc,out long catHz,out DateTime readUtc,
+      double maximumAgeSeconds=1.2)
     {
       catHz = 0;
+      readUtc=default;
       if (sampleUtc.Kind != DateTimeKind.Utc) return false;
       lock (sync)
       {
@@ -75,6 +80,7 @@ namespace SkyRoof.AFC
           catHz = 0;
           return false;
         }
+        readUtc=newest;
         return true;
       }
     }

@@ -88,6 +88,11 @@ namespace SkyRoof
     [DefaultValue(false)]
     public bool SsbRelativeEnabled { get; set; }
 
+    [DisplayName("模拟 IF→AF 软件 AFC 内环")]
+    [Description("选中模拟信号时补偿尚未由实际 CAT 读回完成的残差，仅作用于同源 IF→AF 音频，数字宽带输出不变。初次使用建议验证音频和 CAT 时间轴。")]
+    [DefaultValue(false)]
+    public bool SoftwareIfCorrectionEnabled { get; set; }
+
     [DisplayName("SSB 导频参考可用")]
     [Description("仅当所选 IF 中存在稳定可识别的 CW/导频时才启用。普通抑制载波 SSB 语音无法提供唯一的绝对 AFC 参考。")]
     [DefaultValue(false)]

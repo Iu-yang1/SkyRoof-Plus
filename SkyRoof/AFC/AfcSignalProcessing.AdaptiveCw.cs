@@ -11,9 +11,25 @@ namespace SkyRoof.AFC
     private readonly AfcToneTrackBank toneTracks = new();
 
     private AfcObservation EstimateAdaptiveCw(Complex[] bb, DateTime utc,
-      long generation, double expectedHz, bool hasRfPrediction,double receiverCoordinateHz)
+      long generation, double expectedHz, bool hasRfPrediction,double receiverCoordinateHz,
+      AfcTrackingHintTimeline? trackingTimeline)
     {
       double rate = sampleRate / 2.0;
+      DateTime endUtc=utc.AddSeconds(bb.Length/(2*rate));
+      double SearchAt(DateTime center)
+      {
+        var h=trackingTimeline?.At(center);
+        return h.HasValue&&double.IsFinite(h.Value.PredictedIfHz)?h.Value.PredictedIfHz:expectedHz;
+      }
+      double? AtEnd(AfcObservation o)
+      {
+        if(trackingTimeline!=null&&trackingTimeline.TryTranslate(o.SampleUtc,o.WindowSeconds,o.SigmaHz,
+          endUtc,receiverCoordinateHz,out double? shift))
+          return shift.HasValue?o.IfOffsetHz+shift.Value:null;
+        return o.IfOffsetHz;
+      }
+      bool Same(AfcObservation a,AfcObservation b,double tolerance)
+        => AtEnd(a) is double x&&AtEnd(b) is double y&&Math.Abs(x-y)<=tolerance;
       DateTime recentCenter = utc.AddSeconds(Math.Max(0, bb.Length - 1024) / (2 * rate));
       AfcObservation best = new(AfcSignalMode.CW, recentCenter, generation, 0, 9999, 0, false);
       // 43/85/171/341/683 ms at the nominal 24 kHz complex sample rate.
@@ -22,15 +38,14 @@ namespace SkyRoof.AFC
       {
         var center = utc.AddSeconds((bb.Length - count) / (2 * rate));
         if (center <= lastAdaptiveCwUtc) continue;
-        var candidate = EstimateCwCandidate(bb, count, center, generation, expectedHz,
+        var candidate = EstimateCwCandidate(bb, count, center, generation, SearchAt(center),
           hasRfPrediction ? toneTracks.SearchHalfWidth(utc.AddSeconds(bb.Length/(2*rate))) : 55);
-        if (!candidate.HasAbsoluteReference) continue;
+        if (!candidate.HasAbsoluteReference || !AtEnd(candidate).HasValue) continue;
         if (!best.HasAbsoluteReference ||
-            (Math.Abs(best.IfOffsetHz - candidate.IfOffsetHz) <= Math.Max(8, 3 * best.SigmaHz) &&
+            (Same(best,candidate,Math.Max(8,3*best.SigmaHz)) &&
             candidate.SigmaHz < best.SigmaHz && candidate.Confidence >= best.Confidence - .12))
           best = candidate;
       }
-      DateTime endUtc = utc.AddSeconds(bb.Length / (2 * rate));
       // A phase-continuous keyed carrier can gain coherent energy over a
       // longer aperture. Only run this acquisition fallback when no short
       // window qualified; phase-discontinuous keying retains the noncoherent path.
@@ -39,22 +54,33 @@ namespace SkyRoof.AFC
       {
         DateTime center=utc.AddSeconds((bb.Length-longCount)/(2*rate));
         if(center>lastAdaptiveCwUtc)
-          best=EstimateCwCandidate(bb,longCount,center,generation,expectedHz,
+          best=EstimateCwCandidate(bb,longCount,center,generation,SearchAt(center),
             hasRfPrediction?toneTracks.SearchHalfWidth(endUtc):55);
       }
+      if(best.HasAbsoluteReference&&!AtEnd(best).HasValue)best=best with { HasAbsoluteReference=false };
       if (!best.HasAbsoluteReference && bb.Length>=8192)
         best=EstimateKeyedCw(bb,utc,generation,expectedHz,hasRfPrediction?toneTracks.SearchHalfWidth(endUtc):55);
+      if(best.HasAbsoluteReference&&!AtEnd(best).HasValue)best=best with { HasAbsoluteReference=false };
       var candidates = DetectToneTracks(bb, utc, generation, expectedHz);
       if (best.HasAbsoluteReference)
       {
-        candidates.RemoveAll(x => Math.Abs(x.IfOffsetHz-best.IfOffsetHz)<Math.Max(6,3*best.SigmaHz));
+        candidates.RemoveAll(x => Same(x,best,Math.Max(6,3*best.SigmaHz)));
         candidates.Insert(0,best);
       }
-      var associated = toneTracks.Update(endUtc, expectedHz, hasRfPrediction, candidates,receiverCoordinateHz);
+      if(cwEnvelopeAssociation)
+      {
+        for(int i=0;i<candidates.Count;i++)
+        {
+          var candidate=candidates[i];
+          if(candidate.HasAbsoluteReference)
+            candidates[i]=candidate with { Envelope=AfcCwEnvelope.Measure(bb,rate,endUtc,candidate.IfOffsetHz) };
+        }
+      }
+      var associated = toneTracks.Update(endUtc, expectedHz, hasRfPrediction, candidates,receiverCoordinateHz,trackingTimeline);
       // Wide FFT candidates maintain track identity, but only a local
       // qualified CW measurement may drive the RF control estimator.
       if (associated is { } selected && best.HasAbsoluteReference &&
-          Math.Abs(selected.IfOffsetHz-best.IfOffsetHz)<=Math.Max(4,2*best.SigmaHz) &&
+          Same(selected,best,Math.Max(4,2*best.SigmaHz)) &&
           best.SampleUtc > lastAdaptiveCwUtc)
       {
         lastAdaptiveCwUtc = best.SampleUtc;
