@@ -369,90 +369,30 @@ namespace SkyRoof.CW
       ThrowIfDisposed();
       CwMessageTiming.ValidateText(text);
 
-      await operationLock.WaitAsync(
-        cancellationToken);
+      await operationLock.WaitAsync(cancellationToken);
 
       ICwKeyerSession? session = null;
 
       try
       {
-        CwTransmitInterlockSnapshot armSnapshot;
+        CwTransmitInterlockSnapshot sendSnapshot=PrepareSendSnapshot();
+        transmitInterlock.SetTxWritesFrozen(true);
 
-        lock (this)
-        {
-          if (activeSession != null)
-            throw new InvalidOperationException(
-              "A CW message is already active.");
+        session=await sessionFactory.ConnectAsync(settings.CwKeyerPort,cancellationToken);
 
-          // A fresh explicit Send must not require a separate Arm phase.
-          // In particular a prior STOP or settings restart must not
-          // permanently disable subsequent manually requested keying.
-          if (!armed || !armedInterlock.HasValue)
-          {
-            armedInterlock = transmitInterlock.CaptureForArm();
-            armed = true;
-          }
-
-          armSnapshot = armedInterlock.Value;
-        }
-
-        CwTransmitInterlockSnapshot sendSnapshot =
-          transmitInterlock.PrepareForSend(
-            armSnapshot);
-
-        transmitInterlock.SetTxWritesFrozen(
-          true);
-
-        session =
-          await sessionFactory.ConnectAsync(
-            settings.CwKeyerPort,
-            cancellationToken);
-
-        CwKeyerStatus status =
-          await session.GetStatusAsync(
-            cancellationToken);
+        CwKeyerStatus status=await session.GetStatusAsync(cancellationToken);
 
         EnsureReady(status);
-        transmitInterlock.ValidateHardware(
-          sendSnapshot,
-          status);
+        transmitInterlock.ValidateHardware(sendSnapshot,status);
 
-        // Satellite sends use SkyCAT's SENDHZ command so the actual TX VFO is
-        // re-read and compared inside the same serial/lease critical section
-        // immediately before Command 17. Terrestrial operation preserves the
-        // legacy SEND command.
-        if (expectedTxHz is long calibrationHz)
-        {
-          if (status.ActualTxFrequencyHz is not long actualHz ||
-              Math.Abs(actualHz - calibrationHz) > 100)
-            throw new InvalidOperationException("CW calibration TX frequency does not match the active uplink.");
-          // The read-back RF must be exactly the RF used for this burst.
-          // SENDHZ compares it again inside the hardware transaction.
-          await session.SendGuardedAsync(actualHz, 0, text, cancellationToken);
-        }
-        else if (sendSnapshot.RequiresHardwareFrequencyGuard)
-        {
-          await session.SendGuardedAsync(
-            sendSnapshot.ExpectedCatTxHz,
-            sendSnapshot.FrequencyToleranceHz,
-            text,
-            cancellationToken);
-        }
-        else
-        {
-          await session.SendAsync(
-            text,
-            cancellationToken);
-        }
+        await SendKeyerMessageAsync(session,status,sendSnapshot,text,expectedTxHz,cancellationToken);
 
         TimeSpan watchdog = calibrationId.HasValue ? CalibrationLimit :
           CwMessageTiming.ComputeWatchdog(text, status.KeySpeedRaw);
 
-        DateTime due =
-          DateTime.UtcNow + watchdog;
+        DateTime due=DateTime.UtcNow+watchdog;
 
-        CancellationTokenSource watchdogCts =
-          new();
+        CancellationTokenSource watchdogCts=new();
 
         lock (this)
         {
@@ -477,10 +417,7 @@ namespace SkyRoof.CW
           ? RunCalibrationRepeatAsync(repeatId, status, due, watchdogCts.Token)
           : RunWatchdogAsync(watchdog, watchdogCts.Token);
 
-        interlockMonitorTask =
-          RunInterlockMonitorAsync(
-            sendSnapshot,
-            watchdogCts.Token);
+        interlockMonitorTask=RunInterlockMonitorAsync(sendSnapshot,watchdogCts.Token);
 
         OnStateChanged();
       }
@@ -490,8 +427,7 @@ namespace SkyRoof.CW
           await session.DisposeAsync();
 
         if (activeSession == null)
-          transmitInterlock.SetTxWritesFrozen(
-            false);
+          transmitInterlock.SetTxWritesFrozen(false);
 
         SetError(ex);
         throw;
@@ -500,6 +436,64 @@ namespace SkyRoof.CW
       {
         operationLock.Release();
       }
+    }
+
+    private CwTransmitInterlockSnapshot PrepareSendSnapshot()
+    {
+      CwTransmitInterlockSnapshot armSnapshot;
+
+      lock (this)
+      {
+        if (activeSession != null)
+          throw new InvalidOperationException(
+            "A CW message is already active.");
+
+        // A fresh explicit Send must not require a separate Arm phase.
+        // In particular a prior STOP or settings restart must not
+        // permanently disable subsequent manually requested keying.
+        if (!armed || !armedInterlock.HasValue)
+        {
+          armedInterlock = transmitInterlock.CaptureForArm();
+          armed = true;
+        }
+
+        armSnapshot = armedInterlock.Value;
+      }
+
+      return transmitInterlock.PrepareForSend(armSnapshot);
+    }
+
+    private static async Task SendKeyerMessageAsync(ICwKeyerSession session,CwKeyerStatus status,
+      CwTransmitInterlockSnapshot sendSnapshot,string text,long? expectedTxHz,CancellationToken cancellationToken)
+    {
+      // Satellite sends use SkyCAT's SENDHZ command so the actual TX VFO is
+      // re-read and compared inside the same serial/lease critical section
+      // immediately before Command 17. Terrestrial operation preserves the
+      // legacy SEND command.
+      if (expectedTxHz is long calibrationHz)
+      {
+        if (status.ActualTxFrequencyHz is not long actualHz ||
+            Math.Abs(actualHz - calibrationHz) > 100)
+          throw new InvalidOperationException("CW calibration TX frequency does not match the active uplink.");
+        // The read-back RF must be exactly the RF used for this burst.
+        // SENDHZ compares it again inside the hardware transaction.
+        await session.SendGuardedAsync(actualHz, 0, text, cancellationToken);
+      }
+      else if (sendSnapshot.RequiresHardwareFrequencyGuard)
+      {
+        await session.SendGuardedAsync(
+          sendSnapshot.ExpectedCatTxHz,
+          sendSnapshot.FrequencyToleranceHz,
+          text,
+          cancellationToken);
+      }
+      else
+      {
+        await session.SendAsync(
+          text,
+          cancellationToken);
+      }
+
     }
 
     public async Task StopAsync(
