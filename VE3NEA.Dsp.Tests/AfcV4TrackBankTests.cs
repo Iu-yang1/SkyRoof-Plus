@@ -90,4 +90,17 @@ public sealed class AfcV4TrackBankTests
         Assert.NotNull(bank.Update(T.AddMilliseconds(1000),-500,true,new[]{fresh},-600));
         Assert.Equal(id,bank.SelectedId);
     }
+
+    [Fact]
+    public void WideTrackWithoutLocalEvidenceCannotChooseTarget()
+    {
+        var bank=new AfcToneTrackBank();
+        var first=bank.Update(T,100,false,new[]{Obs(T,112)},0,double.NaN);
+        Assert.Null(first);
+        Assert.Null(bank.SelectedId);
+        Assert.Equal(1,bank.Count);
+        var next=T.AddMilliseconds(100);
+        Assert.NotNull(bank.Update(next,100,false,new[]{Obs(next,112)},0,112));
+        Assert.NotNull(bank.SelectedId);
+    }
 }

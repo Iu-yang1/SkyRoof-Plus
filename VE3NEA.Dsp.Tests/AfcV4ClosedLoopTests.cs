@@ -113,4 +113,23 @@ public sealed class AfcV4ClosedLoopTests
         Assert.Equal(before,c.GetRxCorrectionAt(Epoch.AddSeconds(2.7),.25,false));
         Assert.Equal(before,c.Snapshot.CorrectionHz);
     }
+
+    [Fact]
+    public void DelayedFt4MeasurementDoesNotReplaceFutureCommandWithOldEpoch()
+    {
+        var c=new AfcController();
+        c.Configure(AfcSignalMode.FT4,AfcControlMode.Auto);
+        c.CenterOn(0);
+        var ctx=new AfcObservationContext(145000000,1,1000,20,1,false,
+            UseRfResidual:true,ModelRfHz:145000000);
+        for(int i=0;i<12;i++)
+            c.Observe(new(AfcSignalMode.FT4,Epoch.AddMilliseconds(i*200),1,10+4*i,1,.99,true,
+                WindowSeconds:.19,TargetTrackId:1),ctx);
+        double before=c.GetRxCorrectionAt(Epoch.AddSeconds(2.5),.25,false);
+        // New evidence is valid but older than the epoch of the previous
+        // predictive command. It must be compared at the command epoch.
+        c.Observe(new(AfcSignalMode.FT4,Epoch.AddSeconds(2.4),1,58,1,.99,true,
+            WindowSeconds:.19,TargetTrackId:1,WindowEndUtc:Epoch.AddSeconds(2.6)),ctx);
+        Assert.InRange(c.GetRxCorrection(false),before-2,before+2);
+    }
 }

@@ -50,7 +50,8 @@ namespace SkyRoof.AFC
         candidates.RemoveAll(x => Math.Abs(x.IfOffsetHz-best.IfOffsetHz)<Math.Max(6,3*best.SigmaHz));
         candidates.Insert(0,best);
       }
-      var associated = toneTracks.Update(endUtc, expectedHz, hasRfPrediction, candidates,receiverCoordinateHz);
+      var associated = toneTracks.Update(endUtc, expectedHz, hasRfPrediction, candidates,receiverCoordinateHz,
+        best.HasAbsoluteReference?best.IfOffsetHz:double.NaN);
       // Wide FFT candidates maintain track identity, but only a local
       // qualified CW measurement may drive the RF control estimator.
       if (associated is { } selected && best.HasAbsoluteReference &&

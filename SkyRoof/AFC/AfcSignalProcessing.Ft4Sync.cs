@@ -100,6 +100,7 @@ namespace SkyRoof.AFC
       DateTime endUtc=invalid.WindowEndUtc;
       if(best.Ambiguous) return invalid with { Ambiguous=true };
       double hz=window.SelectedHz+RefineFt4Group(window.Data,window.Rate,window.Symbol,best);
+      if(!VerifyFt4LaneEvidence(window,best,hz-window.SelectedHz))return invalid with { Ambiguous=true };
       DateTime found=window.StartUtc.AddSeconds(best.Start/window.Rate);
       DateTime epoch=found.AddSeconds(2*symbolSeconds);
       double support=4*symbolSeconds+256/(sampleRate/2.0)+80.0/sampleRate;

@@ -44,7 +44,7 @@ internal static class ModeMatrix
             Definitions="FM SNR in 6 kHz, FT4 SNR in 2.5 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, FT4 5 Hz, CW 10 Hz. Correct lock and applied time conditional on success. WrongLock is any locked command outside tolerance; RMSE includes all locked commands. FT4 uses Gaussian-shaped protocol-like simulated symbols, not native messages or CRC. Applied metrics use actual CAT readback over every evaluated window, including acquisition, hold and loss; locked window duty is reported separately. NoAfc metrics are the unchanged nominal tune counterfactual. FmOffsetStress uses independent reporting with initial residual uniformly +/-500Hz, original Groups unchanged. Diagnostic traces retain observations and command transitions for selected deterministic FT4 trials. StableCatObservations additionally excludes CW/FT4 observations above the existing CAT uncertainty gate (FM has no such gate); this is not a controller acceptance count. ArrivalRmseHz and WrongArrivalWrites evaluate newly requested Locked-state commands at scheduled application epoch, separately from original now-epoch WrongLock and actual CAT RMSE.",
             Groups=groups,FmOffsetStress=fmStress,Ft4DiagnosticTraces=TraceFt4(),
             Ft4TimingLatencyStress=Ft4TimingLatencyStress(),AbsentTarget=AbsentTargetStress(),
-            Ft4KnownAxis=Ft4KnownAxisStress()
+            Ft4KnownAxis=Ft4KnownAxisStress(),Ft4AbsentTraces=TraceAbsentFt4()
         },new JsonSerializerOptions{WriteIndented=true});
     }
 
@@ -88,6 +88,20 @@ internal static class ModeMatrix
         foreach(int interference in new[]{-100,6})
             groups.Add(Evaluate(new("FT4",strength,0,interference,drift,250,KnownSpectrumAxis:true)));
         return groups.ToArray();
+    }
+
+    private static object[] TraceAbsentFt4()
+    {
+        var output=new List<object>();
+        foreach(bool known in new[]{false,true})
+        for(int seed=20261204;seed<20261216;seed++)
+        {
+            var scenario=new Case("FT4",0,0,6,0,250,TargetPresent:false,KnownSpectrumAxis:known);
+            var trace=new List<object>();
+            var result=RunTrial(scenario,seed,trace);
+            output.Add(new { Scenario=scenario,Seed=seed,Result=result,Trace=trace });
+        }
+        return output.ToArray();
     }
 
     private static object Evaluate(Case c)

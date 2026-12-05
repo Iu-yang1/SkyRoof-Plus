@@ -13,6 +13,7 @@ namespace SkyRoof.AFC
     private DateTime rfFirstUtc;
     private double rfMaxCorrection;
     private double rfDeadband;
+    private DateTime rfCommandEpochUtc;
 
     private void ResetRfTracking()
     {
@@ -24,6 +25,7 @@ namespace SkyRoof.AFC
       rfEvidence = 0;
       rfFirstUtc = default;
       rfMaxCorrection = rfDeadband = 0;
+      rfCommandEpochUtc=default;
       state = state with { Stage = AfcTrackingStage.Acquire,
         ResidualRateHzPerSecond = 0, ResidualSigmaHz = double.NaN };
     }
@@ -81,12 +83,13 @@ namespace SkyRoof.AFC
         rfHits = 0;
         rfEvidence = 0;
         rfFirstUtc = default;
+        rfCommandEpochUtc=default;
       }
       if (recovering || waitForManualSign || obs.SampleUtc < recoveryUntilUtc) return;
       rfSign = sign;
       if(obs.TargetTrackId>0 && rfTrackId>0 && obs.TargetTrackId!=rfTrackId)
       {
-        rfKalman.Reset();rfHits=0;rfEvidence=0;rfFirstUtc=default;
+        rfKalman.Reset();rfHits=0;rfEvidence=0;rfFirstUtc=default;rfCommandEpochUtc=default;
       }
       if(obs.TargetTrackId>0) rfTrackId=obs.TargetTrackId;
       double z = AfcResidualKalman.ResidualHz(context.CatReadbackHz,
@@ -106,6 +109,7 @@ namespace SkyRoof.AFC
         rfEvidence = 0;
         rfFirstUtc = default;
         previous = null;
+        rfCommandEpochUtc=default;
       }
       double fraction = previous is { } prior
         ? Math.Clamp((obs.SampleUtc-prior.Utc).TotalSeconds /
@@ -133,18 +137,36 @@ namespace SkyRoof.AFC
       double error = sign * (estimate.FrequencyHz - (context.CatReadbackHz-context.ModelRfHz));
       if (coarse && state.Control == AfcControlMode.Auto)
       {
-        double target = Math.Clamp(estimate.FrequencyHz,-context.MaxCorrectionHz,context.MaxCorrectionHz);
-        double deadband = obs.Mode == AfcSignalMode.FM ? context.FmDeadbandHz : context.ToneDeadbandHz;
-        // Absolute residual target, not accumulated IF error; repeated old
-        // CAT readbacks cannot compound the same correction.
-        if (Math.Abs(target-acceptedCorrection) >= deadband)
-          acceptedCorrection = target;
+        UpdateMeasuredRfCommand(obs,context,estimate);
       }
       state = state with { State = coarse ? AfcLockState.Locked : AfcLockState.Acquiring,
         Stage = stage, MappingSign = sign, ObservedIfOffsetHz = obs.IfOffsetHz,
         ErrorHz = error, CorrectionHz = acceptedCorrection, Confidence = obs.Confidence,
         LastObservationUtc = obs.SampleUtc, ResidualRateHzPerSecond = estimate.RateHzPerSecond,
         ResidualSigmaHz = uncertainty, Detail = stage.ToString() };
+    }
+
+    private void UpdateMeasuredRfCommand(AfcObservation obs,AfcObservationContext context,AfcResidualEstimate estimate)
+    {
+      double target=estimate.FrequencyHz;
+      DateTime epoch=estimate.Utc;
+      // A delayed FT4 aperture may precede the epoch of an already emitted
+      // predictive command. Compare the posterior at that same epoch,
+      // instead of replacing a future command with a historical residual.
+      if(obs.Mode==AfcSignalMode.FT4&&rfCommandEpochUtc>epoch)
+      {
+        if(rfKalman.Predict(rfCommandEpochUtc) is not { } predicted||
+            Math.Sqrt(predicted.FrequencyVariance)>10)return;
+        target=predicted.FrequencyHz;
+        epoch=rfCommandEpochUtc;
+      }
+      target=Math.Clamp(target,-context.MaxCorrectionHz,context.MaxCorrectionHz);
+      double deadband=obs.Mode==AfcSignalMode.FM?context.FmDeadbandHz:context.ToneDeadbandHz;
+      if(Math.Abs(target-acceptedCorrection)>=deadband)
+      {
+        acceptedCorrection=target;
+        rfCommandEpochUtc=epoch;
+      }
     }
 
     private void ObserveRfSpeech(AfcObservation obs,AfcObservationContext context)
@@ -191,6 +213,7 @@ namespace SkyRoof.AFC
         if(Math.Abs(target-acceptedCorrection)>=Math.Max(1,rfDeadband))
         {
           acceptedCorrection=target;
+          rfCommandEpochUtc=p.Utc;
           state=state with { CorrectionHz=acceptedCorrection };
         }
         return acceptedCorrection;
