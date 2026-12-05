@@ -66,4 +66,28 @@ public sealed class AfcV4TrackBankTests
         Assert.Equal(id,bank.SelectedId);
         Assert.True(bank.Count>=2);
     }
+
+    [Fact]
+    public void OlderStableApertureIsTranslatedButNotReturnedInNewIfCoordinate()
+    {
+        var bank=new AfcToneTrackBank();
+        for(int i=0;i<8;i++)
+        {
+            var utc=T.AddMilliseconds(i*100);
+            Assert.NotNull(bank.Update(utc,100,true,new[]{Obs(utc,100)},0));
+        }
+        var id=bank.SelectedId;
+        var older=Obs(T.AddMilliseconds(550),100) with { WindowSeconds=.06 };
+        var result=bank.Update(T.AddMilliseconds(800),-200,true,new[]{older},-300);
+        Assert.NotNull(result);
+        Assert.Equal(100d,result!.Value.IfOffsetHz);
+        Assert.Equal(older.SampleUtc,result.Value.SampleUtc);
+        Assert.Equal(id,bank.SelectedId);
+        var mixed=Obs(T.AddMilliseconds(850),-350) with { WindowSeconds=.16 };
+        Assert.Null(bank.Update(T.AddMilliseconds(900),-500,true,new[]{mixed},-600));
+        Assert.Equal(id,bank.SelectedId);
+        var fresh=Obs(T.AddMilliseconds(1000),-500) with { WindowSeconds=.06 };
+        Assert.NotNull(bank.Update(T.AddMilliseconds(1000),-500,true,new[]{fresh},-600));
+        Assert.Equal(id,bank.SelectedId);
+    }
 }
