@@ -18,41 +18,16 @@ namespace SkyRoof.AFC
       var left=new double[sideBins+1]; var right=new double[sideBins+1];
       int c=(int)Math.Round(center/bin);
       for(int i=0;i<=sideBins;i++){left[i]=Power(spectrum,c-i);right[i]=Power(spectrum,c+i);}
-      double floor=EstimateFmExpansionNoise(spectrum,bin,center,limit);
-      int coreBins=(int)(2500/bin);
-      double core=Math.Max(1e-18,Math.Min(left.Take(coreBins).Sum(),right.Take(coreBins).Sum())-coreBins*floor);
+      double core=Math.Max(1e-18,Math.Min(left.Take((int)(2500/bin)).Sum(),right.Take((int)(2500/bin)).Sum()));
       double result=3000;
       for(int edge=3000;edge+500<=limit;edge+=500)
       {
         int lo=(int)(edge/bin),hi=Math.Min(sideBins+1,(int)((edge+500)/bin));
         double a=left.Skip(lo).Take(hi-lo).Sum(),b=right.Skip(lo).Take(hi-lo).Sum();
-        int count=hi-lo;
-        // Background noise is bilateral too. Require significant excess
-        // energy, not merely raw power on both sides. Hann bins are
-        // correlated, so use a conservative two-bin variance factor.
-        double excess=Math.Min(a,b)-count*floor;
-        if(excess<Math.Max(core*.015,3*floor*Math.Sqrt(2*count)))break;
+        if(Math.Min(a,b)<core*.015)break;
         result=edge+500;
       }
       return result;
-    }
-
-    private static double EstimateFmExpansionNoise(Complex[] spectrum,double bin,double center,double limit)
-    {
-      var all=new System.Collections.Generic.List<double>();
-      var reference=new System.Collections.Generic.List<double>();
-      for(int k=-(int)(8000/bin);k<=(int)(8000/bin);k++)
-      {
-        double p=Power(spectrum,k);
-        all.Add(p);
-        if(Math.Abs(k*bin-center)>limit+400)reference.Add(p);
-      }
-      // Prefer reference bins beyond the widest candidate lane. If the
-      // IF passband has insufficient outside bins, use a robust lower
-      // quartile; exponential noise has Q25 = -ln(.75) times its mean.
-      if(reference.Count>=32)return Math.Max(1e-18,Median(reference.ToArray())/Math.Log(2));
-      all.Sort();
-      return Math.Max(1e-18,all[all.Count/4]/-Math.Log(.75));
     }
 
     private AfcObservation EstimateSelectedFm(Complex[] bb, DateTime utc,
