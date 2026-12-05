@@ -163,6 +163,31 @@ public sealed class AfcV4Ft4SyncTests
         return pcm;
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void NewSlotDoesNotInheritPreviousPayloadClockConfirmation(int axis)
+    {
+        var dsp=new AfcSignalProcessing();
+        var utc=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc).AddSeconds(.175);
+        var a=dsp.Analyze(CostasPcm(new[]{0,1,3,2},axis,120),AfcSignalMode.FT4,
+            utc,1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,receiverCoordinateHz:0);
+        Assert.True(a.HasAbsoluteReference);
+        var confirmed=dsp.Analyze(CostasPcm(new[]{1,0,2,3},axis,120),AfcSignalMode.FT4,
+            utc.AddSeconds(1.584),1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
+            predictedIfHz:120,receiverCoordinateHz:0);
+        Assert.True(confirmed.HasAbsoluteReference);
+        var firstNew=dsp.Analyze(CostasPcm(new[]{0,1,3,2},axis,120),AfcSignalMode.FT4,
+            utc.AddSeconds(7.5),1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
+            predictedIfHz:120,receiverCoordinateHz:0);
+        Assert.True(firstNew.HasAbsoluteReference);
+        var pcm=PayloadPcm(axis,true);
+        var center=firstNew.Ft4FrameUtc.AddSeconds(10*.048+pcm.Length/96000.0);
+        var payload=dsp.Analyze(pcm,AfcSignalMode.FT4,center,1,120,
+            acquisitionPreset:AfcAcquisitionPreset.Adaptive,predictedIfHz:120,receiverCoordinateHz:0);
+        Assert.False(payload.HasAbsoluteReference);
+    }
+
     private static float[] CostasPcm(int[] tones,int axis,double hz)
     {
         var pcm=new float[16800];
