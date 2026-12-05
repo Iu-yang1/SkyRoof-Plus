@@ -15,7 +15,7 @@ namespace SkyRoof.AFC
   public sealed partial class AfcSignalProcessing
   {
     private readonly double[] taps;
-    private readonly AfcStreamingDdc streamingDdc;
+    private readonly AfcStreamingDdc streamingDdc,burstDdc;
     private readonly int sampleRate;
     private readonly double ifReferenceHz;
     private readonly bool ssbVoicedFallback, ssbModuloConsensus,ssbMatchedHarmonics;
@@ -44,6 +44,7 @@ namespace SkyRoof.AFC
       fmMultiscale=experiments.FmMultiscale;
       taps = LowPass(81, 8800, sampleRate);
       streamingDdc = new AfcStreamingDdc(taps, sampleRate, ifReferenceHz);
+      burstDdc=new AfcStreamingDdc(taps,sampleRate,ifReferenceHz);
     }
 
     private static double[] LowPass(int count, double cutoffHz, double rate)
@@ -74,6 +75,12 @@ namespace SkyRoof.AFC
       // FT4 is a multi-signal decoder mode, not a shared RX CAT reference.
       if(mode==AfcSignalMode.FT4)
         return new(mode,utc,generation,0,double.PositiveInfinity,0,false);
+      if(acquisitionPreset==AfcAcquisitionPreset.Burst)
+      {
+        if(!legacyTone)return AnalyzeBurst(pcm,new(mode,utc,generation,expectedOffsetHz,ssbPilot,
+          endSample,predictedIfHz,receiverCoordinateHz,trackingTimeline));
+        acquisitionPreset=AfcAcquisitionPreset.Adaptive;
+      }
       var profile = AfcTrackingProfile.For(mode, ssbPilot, acquisitionPreset, legacyTone);
       if (pcm.Length < profile.MinimumSamples)
         return new(mode, utc, generation, 0, double.PositiveInfinity, 0, false);

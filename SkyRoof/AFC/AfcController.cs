@@ -245,6 +245,11 @@ namespace SkyRoof.AFC
         // Divergence is recoverable. Never latch Fault while leaving an
         // old nonzero AFC correction attached to the Doppler model.
         if (obs.Mode==AfcSignalMode.FT4 || !BeginObservation(obs)) return;
+        if(obs.BurstKind!=AfcBurstKind.None)
+        {
+          if(context.UseRfResidual)ObserveBurst(obs,context);
+          return;
+        }
         if (context.UseRfResidual) { ObserveRf(obs, context); return; }
         double deltaTime = state.LastObservationUtc == default ? 1 :
           Math.Clamp((obs.SampleUtc - state.LastObservationUtc).TotalSeconds, 0.01, 5);

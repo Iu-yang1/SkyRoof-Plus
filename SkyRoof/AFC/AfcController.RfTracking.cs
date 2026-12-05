@@ -18,6 +18,7 @@ namespace SkyRoof.AFC
     {
       rfKalman.Reset();
       ResetSsbRelative();
+      ResetBurst();
       rfActive = false;
       rfSign = rfHits = 0;
       rfTrackId=0;
@@ -217,10 +218,14 @@ namespace SkyRoof.AFC
     {
       lock(sync)
       {
-        if(transmitting||state.Control!=AfcControlMode.Auto||
-           state.State is not (AfcLockState.Locked or AfcLockState.Coasting)||
-           state.MappingSign is not (1 or -1)||!double.IsFinite(catHz)||!double.IsFinite(modelRfHz)||!double.IsFinite(modelRateHzPerSecond))
+        if(transmitting||state.Control!=AfcControlMode.Auto||!double.IsFinite(catHz)||
+           !double.IsFinite(modelRfHz)||!double.IsFinite(modelRateHzPerSecond)||waitForManualSign)
           return null;
+        if(state.State is not (AfcLockState.Locked or AfcLockState.Hold or AfcLockState.Lost)&&
+           (rfHits<2||state.Stage==AfcTrackingStage.Acquire)&&ssbHits<2&&TryBurstTuning(utc,catHz,modelRfHz,modelRateHzPerSecond) is { } early)
+          return early;
+        if(state.State is not (AfcLockState.Locked or AfcLockState.Coasting)||
+           state.MappingSign is not (1 or -1))return null;
         int sign=state.MappingSign;
         double target=acceptedCorrection,rate=0;
         if(state.Stage==AfcTrackingStage.FineTrack&&rfKalman.Estimate is { } last&&

@@ -25,6 +25,22 @@ if(args.Length==3&&args[0]=="--ssb-stream")
     return;
 }
 
+if(args.Length==4&&args[0]=="--burst")
+{
+    string burstReport=BurstTrial.Run(args[1],int.Parse(args[2]));
+    Console.WriteLine(burstReport);
+    File.WriteAllText(args[3],burstReport);
+    return;
+}
+
+if(args.Length==3&&args[0]=="--burst-speech")
+{
+    string burstSpeechReport=BurstTrial.RunSpeech(args[1]);
+    Console.WriteLine(burstSpeechReport);
+    File.WriteAllText(args[2],burstSpeechReport);
+    return;
+}
+
 if(args.Length==2&&args[0]=="--carrier-estimators")
 {
     string estimatorReport=CarrierEstimatorTrial.Run();

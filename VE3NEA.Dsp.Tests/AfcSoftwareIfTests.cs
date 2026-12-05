@@ -34,6 +34,26 @@ public sealed class AfcSoftwareIfTests
     [Theory]
     [InlineData(IfAfMode.Usb,1)]
     [InlineData(IfAfMode.Lsb,-1)]
+    public void PrefilterNcoRestoresToneOutsideUncorrectedSoftwarePassband(IfAfMode mode,int sign)
+    {
+        var analog=new IfAfDemodulator(mode);
+        var reference=new IfAfDemodulator(mode);
+        analog.SetSoftwareCorrection(true,sign*1000);
+        Complex corrected=Complex.Zero,uncorrected=Complex.Zero;
+        for(int i=0;i<24000;i++)
+        {
+            float x=(float)(.3*Math.Cos(Math.Tau*(12000+sign*3900)*i/48000));
+            double y=analog.Process(x),z=reference.Process(x);
+            if(i<12000)continue;
+            corrected+=y*Complex.FromPolarCoordinates(1,-Math.Tau*2900*i/48000);
+            uncorrected+=z*Complex.FromPolarCoordinates(1,-Math.Tau*3900*i/48000);
+        }
+        Assert.True(corrected.Magnitude>10*uncorrected.Magnitude);
+    }
+
+    [Theory]
+    [InlineData(IfAfMode.Usb,1)]
+    [InlineData(IfAfMode.Lsb,-1)]
     public void AnalogSoftwareCorrectionMovesToneAndDigitalOutputBypassesIt(IfAfMode mode,int sign)
     {
         const int rate=48000;

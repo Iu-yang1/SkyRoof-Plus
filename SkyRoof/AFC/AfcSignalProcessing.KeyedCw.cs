@@ -9,9 +9,9 @@ namespace SkyRoof.AFC
     // Noncoherent integration of independent short spectra. A keyed burst
     // does not need a phase-continuous carrier throughout the long window.
     private AfcObservation EstimateKeyedCw(Complex[] bb,DateTime utc,long generation,
-      double expectedHz,double halfWidth)
+      double expectedHz,double halfWidth,int count=2048)
     {
-      const int count=2048,nfft=8192;
+      int nfft=count*4;
       int segments=Math.Min(18,bb.Length/count);
       double rate=sampleRate/2.0,bin=rate/nfft;
       var invalid=new AfcObservation(AfcSignalMode.CW,utc,generation,0,9999,0,false);

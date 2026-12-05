@@ -84,8 +84,11 @@ internal sealed class StationAfcSession
         bool attributed = timeline.TryAttributedReadbackAt(utc, AfcCatWriteSource.Afc, out _);
         int nominal = rxMode.Length == 0 ? 0 : rxMode.StartsWith("LSB", StringComparison.OrdinalIgnoreCase) ? -1 : 1;
         var observation = AfcMeasurementCodec.Decode(mode,measurement);
+        if(observation.BurstKind!=AfcBurstKind.None&&observation.WindowEndUtc!=default&&
+           now-observation.WindowEndUtc>TimeSpan.FromMilliseconds(250))return;
         if (probe is { Verified: false } calibration)
         {
+            if(observation.BurstKind!=AfcBurstKind.None)return;
             bool verified = calibration.Observe(observation, aligned && duplex && !ptt);
             if (!verified) return;
             controller.OnUserTune();

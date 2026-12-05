@@ -10,6 +10,7 @@ namespace SkyRoof.AFC
   // FT4 retains its legacy enum value only to reject old RX AFC requests
   // explicitly; no production estimator or servo supports this mode.
   public enum AfcSignalMode { FM, CW, SSB, FT4 }
+  public enum AfcBurstKind { None, NoSignal, Presence, AbsoluteCandidate, StatisticalCandidate, RelativeCandidate }
   public enum AfcTrackingStage { Acquire, CoarseLock, FineTrack, Coast, Reacquire }
   public enum AfcControlMode { Off, Assist, Auto }
   public enum AfcLockState { Off, Acquiring, Locked, Coasting, Hold, Lost, Fault }
@@ -28,7 +29,7 @@ namespace SkyRoof.AFC
     double SpectrumStepHz = 12000.0 / 511, double WindowSeconds = 0, DateTime WindowEndUtc = default,
     bool HasRelativeReference = false, double StatisticalOffsetHz = double.NaN,
     double StatisticalSigmaHz = double.NaN, DateTime RelativeReferenceUtc = default,
-    long TargetTrackId = 0, AfcCwEnvelope? Envelope = null);
+    long TargetTrackId = 0, AfcCwEnvelope? Envelope = null, AfcBurstKind BurstKind = AfcBurstKind.None);
 
   /// <summary>
   /// Immutable time-aligned CAT/control context for one AFC observation.

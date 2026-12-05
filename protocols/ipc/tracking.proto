@@ -522,6 +522,7 @@ message AfcMeasurement {
   int64 ft4_frame_utc_ms = 14 [deprecated = true];
   int32 ft4_axis = 15 [deprecated = true];
   int64 target_track_id = 16;
+  int32 burst_kind = 17;
 }
 message AfcTargetChange {
   int64 generation = 1;

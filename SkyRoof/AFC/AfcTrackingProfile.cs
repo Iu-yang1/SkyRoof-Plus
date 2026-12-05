@@ -12,7 +12,8 @@ namespace SkyRoof.AFC
     Adaptive,
     Fast,
     Balanced,
-    Sensitive
+    Sensitive,
+    Burst
   }
 
   public readonly record struct AfcTrackingProfile(
@@ -24,6 +25,13 @@ namespace SkyRoof.AFC
     {
       if (mode == AfcSignalMode.FT4)
         throw new ArgumentOutOfRangeException(nameof(mode), "FT4 has no RX AFC tracking profile.");
+
+      if(preset==AfcAcquisitionPreset.Burst)
+      {
+        if(legacyTone)return For(mode,ssbPilot,AfcAcquisitionPreset.Adaptive,true);
+        var steady=For(mode,ssbPilot,AfcAcquisitionPreset.Adaptive);
+        return steady with { MinimumSamples=2200,CadenceMilliseconds=mode==AfcSignalMode.CW||ssbPilot?25:50 };
+      }
 
       // Suppressed-carrier speech has no unique absolute frequency reference.
       if (mode == AfcSignalMode.SSB && !ssbPilot)

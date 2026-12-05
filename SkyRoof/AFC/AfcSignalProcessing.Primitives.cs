@@ -29,7 +29,7 @@ namespace SkyRoof.AFC
   }
 
   public readonly record struct AfcSoftwareIfTuning(DateTime Utc,AfcSignalMode Mode,
-    double OffsetHz,double RateHzPerSecond)
+    double OffsetHz,double RateHzPerSecond,DateTime ValidUntilUtc=default)
   {
     public double At(DateTime utc)=>OffsetHz+RateHzPerSecond*(utc-Utc).TotalSeconds;
     public static double RemainingHz(int sign,double correctionHz,double actualCatHz,double modelRfHz)
@@ -60,7 +60,8 @@ namespace SkyRoof.AFC
         {
           var t=entries[i];
           if(t.Utc>utc)continue;
-          return t.Mode==mode&&(utc-t.Utc).TotalSeconds<=1.2?t:null;
+          return t.Mode==mode&&(utc-t.Utc).TotalSeconds<=1.2&&
+            (t.ValidUntilUtc==default||utc<t.ValidUntilUtc)?t:null;
         }
       return null;
     }

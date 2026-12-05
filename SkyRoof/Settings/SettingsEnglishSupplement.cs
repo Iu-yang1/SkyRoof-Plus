@@ -30,7 +30,7 @@ namespace SkyRoof
       ["AfcSettings.SoftwareIfCorrectionEnabled"] = "Correct the remaining analog frequency error before AF output, using actual CAT readback. Applies only to the shared IF path; digital wideband output is unchanged.",
       ["AfcSettings.InputDeviceId"] = "Windows recording device carrying real 12-kHz IF from the radio. Select IF, not demodulated AF.",
       ["AfcSettings.CaptureChannel"] = "Select the physical channel carrying the radio's 12-kHz USB IF. Mixing inverted stereo channels can cancel the signal.",
-      ["AfcSettings.AcquisitionPreset"] = "Adaptive starts a short spectral window after about 250 ms and refines using overlapping multi-resolution FFTs. Fast minimizes delay; Balanced prioritizes stability; Sensitive increases integration for weak signals.",
+      ["AfcSettings.AcquisitionPreset"] = "Burst prioritizes short transmissions and separates provisional software correction from confirmed CAT lock. Adaptive uses overlapping multi-resolution FFTs. Fast minimizes delay; Balanced prioritizes stability; Sensitive increases integration for weak signals.",
       ["AfcSettings.Control"] = "Off disables AFC; Assist monitors without CAT frequency changes; Auto adjusts receive frequency after verification.",
       ["AfcSettings.InputSource"] = "Select direct Windows IF capture or the remote playback-loopback endpoint carrying real 12-kHz IF.",
       ["AfcSettings.LoopbackDeviceId"] = "Choose the remote playback/render endpoint containing real 12-kHz IF, not ordinary demodulated AF.",

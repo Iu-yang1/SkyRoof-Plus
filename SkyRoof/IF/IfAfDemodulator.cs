@@ -18,7 +18,6 @@ namespace SkyRoof.IF
     private readonly Complex[] iqDelay = new Complex[SsbTaps];
     private readonly float[] rawDelay = new float[SsbTaps];
     private readonly double[][] realSsbWeights = new double[4][];
-    private readonly double[][] imagSsbWeights = new double[4][];
     private readonly AfcComplexNco correctionNco=new(Rate);
     private bool softwareCorrection;
     private readonly Complex[] sideband = new Complex[SsbTaps];
@@ -121,14 +120,6 @@ namespace SkyRoof.IF
             _ => -2 * sideband[k].Imaginary
           };
         realSsbWeights[phase] = weights;
-        var imaginary=new double[SsbTaps];
-        for(int k=0;k<SsbTaps;k++)
-          imaginary[k]=((phase-k)&3) switch
-          {
-            0=>2*sideband[k].Imaginary,1=>-2*sideband[k].Real,
-            2=>-2*sideband[k].Imaginary,_=>2*sideband[k].Real
-          };
-        imagSsbWeights[phase]=imaginary;
       }
       Array.Copy(Lowpass(FmTaps, fmIfCutoffHz), fmFilter, FmTaps);
       Array.Copy(Lowpass(AfTaps, fmAfCutoffHz), afFilter, AfTaps);
@@ -186,8 +177,8 @@ namespace SkyRoof.IF
     public float Process(float sample) => ProcessCore(sample, out _);
 
     // Analog-only receive correction; digital-wideband output is unchanged.
-    // Existing signed sideband filter is retained, so the NCO cannot recover
-    // energy already outside that filter or the physical radio passband.
+    // Shift before the signed software channel filter; the physical
+    // radio passband remains the irrecoverable upstream limit.
     public void SetSoftwareCorrection(bool enabled,double offsetHz=0,double rateHzPerSecond=0)
     {
       bool use=enabled && double.IsFinite(offsetHz) && double.IsFinite(rateHzPerSecond) &&
@@ -213,6 +204,12 @@ namespace SkyRoof.IF
       // accumulation error and preserves exact phase across block boundaries.
       int phaseNow = phaseIndex++ & 3;
       rawDelay[write] = sample;
+      Complex mixed=phaseNow switch
+      {
+        0=>new(2*sample,0),1=>new(0,-2*sample),
+        2=>new(-2*sample,0),_=>new(0,2*sample)
+      };
+      iqDelay[write]=softwareCorrection?mixed*correctionNco.Next():mixed;
       double value, cleanValue;
       if (mode != IfAfMode.Fm)
       {
@@ -222,7 +219,7 @@ namespace SkyRoof.IF
       }
       else
       {
-        value=ProcessFm(sample,phaseNow,out double raw);
+        value=ProcessFm(out double raw);
         cleanValue = value;
         value = voice.Process(value, mode, lastFmPower, raw);
       }
@@ -234,42 +231,21 @@ namespace SkyRoof.IF
 
     private double ProcessSideband(int phaseNow)
     {
-      double sum = 0;
-      double[] weights = realSsbWeights[phaseNow];
-      int idx = write;
-      for (int k = 0; k < SsbTaps; k++)
+      double value=0;
+      int idx=write;
+      double[] weights=realSsbWeights[phaseNow];
+      for(int k=0;k<SsbTaps;k++)
       {
-        sum += weights[k] * rawDelay[idx];
-        if (--idx < 0) idx = SsbTaps - 1;
-      }
-      double value = sum;
-      if(softwareCorrection)
-      {
-        double im=0;
-        double[] imaginary=imagSsbWeights[phaseNow];
-        idx=write;
-        for(int k=0;k<SsbTaps;k++)
-        {
-          im+=imaginary[k]*rawDelay[idx];
-          if(--idx<0)idx=SsbTaps-1;
-        }
-        value=(new Complex(sum,im)*correctionNco.Next()).Real;
+        value+=softwareCorrection?(sideband[k]*iqDelay[idx]).Real:weights[k]*rawDelay[idx];
+        if(--idx<0)idx=SsbTaps-1;
       }
       if (mode is IfAfMode.CwUsb or IfAfMode.CwLsb)
         value = cwAudio.Process(value);
       return value;
     }
 
-    private double ProcessFm(float sample,int phaseNow,out double raw)
+    private double ProcessFm(out double raw)
     {
-      Complex mixed = phaseNow switch
-      {
-        0 => new Complex(2 * sample, 0),
-        1 => new Complex(0, -2 * sample),
-        2 => new Complex(-2 * sample, 0),
-        _ => new Complex(0, 2 * sample)
-      };
-      iqDelay[write] = mixed;
       Complex filtered = Complex.Zero;
       int idx = write;
       for (int k = 0; k < FmTaps; k++)
@@ -277,7 +253,6 @@ namespace SkyRoof.IF
         filtered += fmFilter[k] * iqDelay[idx];
         if (--idx < 0) idx = SsbTaps - 1;
       }
-      if(softwareCorrection)filtered*=correctionNco.Next();
       raw = 0;
       double power = filtered.Real * filtered.Real +
         filtered.Imaginary * filtered.Imaginary;

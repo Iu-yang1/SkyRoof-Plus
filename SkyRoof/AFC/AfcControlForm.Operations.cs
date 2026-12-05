@@ -187,6 +187,8 @@ namespace SkyRoof.AFC
               observation.Mode != currentMode ||
               observation.Generation != input.Generation) return;
           if (ObserveCwEcho(observation)) return;
+          if(observation.BurstKind!=AfcBurstKind.None&&observation.WindowEndUtc!=default&&
+             DateTime.UtcNow-observation.WindowEndUtc>TimeSpan.FromMilliseconds(250))return;
           var cfg = ctx.Settings.Afc;
           double readback = owner.GetAfcWindowReadback(observation, out double catUncertainty);
           // Resolve the nominal IC-9700 12-kHz IF axis from the current
@@ -232,7 +234,7 @@ namespace SkyRoof.AFC
             lastLoggedAfcUtc = observation.SampleUtc;
           }
           spectrum.SetMeasurement(
-            observation.HasAbsoluteReference && observation.Confidence > 0
+            (observation.HasAbsoluteReference || observation.BurstKind==AfcBurstKind.AbsoluteCandidate) && observation.Confidence > 0
               ? observation.IfOffsetHz : null,
             AfcSpectrumReference.DisplayMarker(cfg, currentMode));
           owner.ApplyAfcRxCorrection();

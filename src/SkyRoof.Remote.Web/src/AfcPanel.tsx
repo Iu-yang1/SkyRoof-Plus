@@ -54,7 +54,7 @@ export function AfcPanel() {
     <label>MODE <select value={mode} onChange={e => setMode(e.target.value)}><option>FM</option><option>CW</option><option>SSB</option></select></label>
     <label>CONTROL <select value={control} onChange={e => setControl(e.target.value)}><option>Assist</option><option>Auto</option></select></label>
     <label>POLARITY <select value={sign} onChange={e => setSign(Number(e.target.value))}><option value={0}>Auto</option><option value={1}>+</option><option value={-1}>−</option></select></label>
-    <label>ACQUISITION <select value={preset} onChange={e => setPreset(e.target.value)}>{['Adaptive','Fast','Balanced','Sensitive'].map(p => <option key={p}>{p}</option>)}</select></label>
+    <label>ACQUISITION <select value={preset} onChange={e => setPreset(e.target.value)}>{['Burst','Adaptive','Fast','Balanced','Sensitive'].map(p => <option key={p}>{p}</option>)}</select></label>
     <label>TARGET Hz <input type="number" min="-6000" max="6000" value={Number.isFinite(target) ? target : ''} onChange={e => setTarget(e.target.valueAsNumber)} /></label>
     <label><input type="checkbox" checked={centerEnabled} onChange={e => setCenterEnabled(e.target.checked)} /> Explicit center</label>
     <label>CENTER Hz <input type="number" min="-6000" max="6000" disabled={!centerEnabled} value={Number.isFinite(center) ? center : ''} onChange={e => setCenter(e.target.valueAsNumber)} /></label>
