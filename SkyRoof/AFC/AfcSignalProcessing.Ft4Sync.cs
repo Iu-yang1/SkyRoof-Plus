@@ -17,7 +17,8 @@ namespace SkyRoof.AFC
     private double ft4LastReceiverCoordinate=double.NaN;
     private int ft4LastGroup = -1, ft4TrackedAxis;
     private long ft4TrackId;
-    private bool ft4AxisConfirmed;
+    private bool ft4AxisConfirmed,ft4Provisional;
+    private double ft4LastRank;
 
     private AfcObservation EstimateFt4Sync(Complex[] bb, DateTime utc,
       long generation, double selectedHz,bool hasPrediction,double receiverCoordinateHz=double.NaN)
@@ -46,6 +47,7 @@ namespace SkyRoof.AFC
       if(lastFt4SyncUtc==default || (endUtc-lastFt4SyncUtc).TotalSeconds>20)
       {
         ft4AxisConfirmed=false;
+        ft4Provisional=false;
         ft4LastReceiverCoordinate=double.NaN;
       }
       var match = FindFt4Group(data,energy,startUtc,narrowRate,symbol);
@@ -57,6 +59,11 @@ namespace SkyRoof.AFC
       DateTime epoch=found.AddSeconds(2*symbolSeconds);
       DateTime frameUtc=found.AddSeconds(-(.048+33*best.Group*symbolSeconds));
       bool sameFrame=lastFt4SyncUtc!=default && Math.Abs((frameUtc-ft4FrameUtc).TotalSeconds)<.12;
+      bool revisit=IsFt4ProvisionalRevisit(found,endUtc);
+      // Overlapping PCM may finish the first aperture after an earlier,
+      // partial match. A superior replacement must restart RF evidence,
+      // not count as an independent group or corroborate its own axis.
+      if(revisit&&best.Rank<1.20*ft4LastRank)return invalid;
       double elapsed=(found-lastFt4SyncUtc).TotalSeconds;
       double translated=ft4LastHz;
       if(double.IsFinite(receiverCoordinateHz)&&double.IsFinite(ft4LastReceiverCoordinate))
@@ -65,8 +72,8 @@ namespace SkyRoof.AFC
         Math.Abs(hz-translated)<=Math.Max(8,20*elapsed) + 3;
       // Only independent observations can confirm an axis; the RF predictor
       // was built from earlier groups and cannot corroborate itself.
-      bool corroborated=sameFrame&&best.Group>ft4LastGroup&&frequencyConsistent&&ft4TrackedAxis==best.Axis;
-      if(sameFrame&&!corroborated)
+      bool corroborated=!revisit&&sameFrame&&best.Group>ft4LastGroup&&frequencyConsistent&&ft4TrackedAxis==best.Axis;
+      if(sameFrame&&!corroborated&&!revisit)
         return invalid with { Ambiguous=true };
       double confidence=Math.Clamp(.45+.55*best.Strength,0,.99);
       // One high-quality group can seed the filter; weak groups need
@@ -76,11 +83,13 @@ namespace SkyRoof.AFC
       if(corroborated) confidence=Math.Max(confidence,.90);
       if(confidence>=.6)
       {
-        if(lastFt4SyncUtc==default || (found-lastFt4SyncUtc).TotalSeconds>20 ||
+        if(revisit || lastFt4SyncUtc==default || (found-lastFt4SyncUtc).TotalSeconds>20 ||
             (ft4TrackedAxis!=0 && ft4TrackedAxis!=best.Axis) ||
             ((found-lastFt4SyncUtc).TotalSeconds<5 && (!sameFrame||!frequencyConsistent)))
         { ft4TrackId++; ft4AxisConfirmed=false; lastFt4PayloadEndUtc=default; }
         if(corroborated) ft4AxisConfirmed=true;
+        ft4Provisional=!ft4AxisConfirmed&&!strong;
+        ft4LastRank=best.Rank;
         ft4TrackedAxis=best.Axis;
         lastFt4SyncUtc=found;
         ft4FrameUtc=frameUtc;
@@ -154,7 +163,9 @@ namespace SkyRoof.AFC
       for(int start=0;start+4*symbol<energy.Length;start+=stride)
       {
         DateTime groupUtc=startUtc.AddSeconds(start/rate);
-        if(lastFt4SyncUtc!=default&&groupUtc<=lastFt4SyncUtc.AddMilliseconds(100))continue;
+        DateTime windowEnd=startUtc.AddSeconds((energy.Length-1)/rate);
+        bool revisit=IsFt4ProvisionalRevisit(groupUtc,windowEnd);
+        if(lastFt4SyncUtc!=default&&groupUtc<=lastFt4SyncUtc.AddMilliseconds(100)&&!revisit)continue;
         double totalEnergy=energy[start+4*symbol]-energy[start];
         if(totalEnergy<=1e-15)continue;
         for(int g=0;g<4;g++)
@@ -162,12 +173,19 @@ namespace SkyRoof.AFC
           DateTime frame=groupUtc.AddSeconds(-(.048+33*g*symbolSeconds));
           double slotPhase=(frame.Ticks%75_000_000)/10_000_000.0;
           if(slotPhase>1.2&&slotPhase<6.3)continue;
-          if(!IsFt4GroupTimeCompatible(frame,g))continue;
+          if(!revisit&&!IsFt4GroupTimeCompatible(frame,g))continue;
           double dt=slotPhase>3.75?slotPhase-7.5:slotPhase;
           points.Add(new(start,g,totalEnergy,Math.Exp(-.5*Math.Pow((dt-.25)/.60,2))));
         }
       }
       return points;
+    }
+
+    private bool IsFt4ProvisionalRevisit(DateTime groupUtc,DateTime windowEnd)
+    {
+      return ft4Provisional&&!ft4AxisConfirmed&&lastFt4SyncUtc!=default&&
+        Math.Abs((groupUtc-lastFt4SyncUtc).TotalSeconds)<=.14&&
+        (windowEnd-lastFt4SyncUtc).TotalSeconds<=.50;
     }
 
     private bool IsFt4GroupTimeCompatible(DateTime frame,int group)
