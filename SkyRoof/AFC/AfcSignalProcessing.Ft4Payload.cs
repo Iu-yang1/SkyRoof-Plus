@@ -16,17 +16,16 @@ namespace SkyRoof.AFC
     // Non-data-aided frequency measurement, only inside a previously
     // corroborated frame. Unknown payload symbols cannot acquire an axis,
     // start a track, confirm a slot or replace the native CRC identity.
-    private AfcObservation EstimateFt4Payload(Complex[] data,DateTime startUtc,
-      double rate,int symbol,double selectedHz,double receiverCoordinateHz,AfcObservation invalid)
+    private AfcObservation EstimateFt4Payload(Ft4NarrowWindow window,AfcObservation invalid)
     {
       if(!ft4FrameConfirmed||!ft4AxisConfirmed||lastFt4SyncUtc==default||ft4TrackedAxis is not (1 or -1))
         return invalid;
       // Check the entire FIR support before consuming an independent
       // payload block. The controller checks CAT chronology again before
       // using the resulting physical IF observation.
-      double support=Ft4PayloadSymbols*.048+128/rate+256/(sampleRate/2.0)+80.0/sampleRate;
-      if(BuildFt4PayloadBlock(data,startUtc,rate,symbol) is not { } block||
-          !TryFt4ApertureCoordinate(block.Epoch,support,receiverCoordinateHz,out _))return invalid;
+      double support=Ft4PayloadSymbols*.048+128/window.Rate+256/(sampleRate/2.0)+80.0/sampleRate;
+      if(BuildFt4PayloadBlock(window.Data,window.StartUtc,window.Rate,window.Symbol) is not { } block||
+          !TryFt4ApertureCoordinate(block.Epoch,support,window.ReceiverCoordinateHz,out _))return invalid;
       var scores=new Ft4PayloadScore[2*Ft4PayloadSearchHz+1];
       int best=-1;
       for(int i=0;i<scores.Length;i++)
@@ -49,7 +48,7 @@ namespace SkyRoof.AFC
       lastFt4PayloadEndUtc=block.Epoch.AddSeconds(Ft4PayloadSymbols*.048/2);
       // Include both FIR supports in the CAT chronology uncertainty check.
       return new(AfcSignalMode.FT4,block.Epoch,invalid.Generation,
-        selectedHz+best-Ft4PayloadSearchHz+fraction,sigma,.84,true,
+        window.SelectedHz+best-Ft4PayloadSearchHz+fraction,sigma,.84,true,
         WindowSeconds:support,WindowEndUtc:invalid.WindowEndUtc,
         Ft4FrameUtc:ft4FrameUtc,Ft4Axis:ft4TrackedAxis,TargetTrackId:ft4TrackId);
     }

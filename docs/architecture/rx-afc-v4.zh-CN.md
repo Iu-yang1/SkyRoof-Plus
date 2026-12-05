@@ -238,3 +238,5 @@ FT4 3852 个 Locked 窗口中 2710 超 5Hz，不能以捕获覆盖率增加作�
 - 扩展生产矩阵：独立FT4时偏−1/+0.1/+1s、0/1000ms CAT、−10/+10dB及20Hz/s强邻道压力，另独立CW/FM/FT4纯噪声与邻道-only各12种子；无目标时所有锁定和CAT写入单列，不以碰巧靠近名义频率为正确。保留原Groups和容差。新矩阵并非所有连续参数的完整笛卡尔积；真实台站IF仍需实录输入。
 - 最新组合性能以完整CI输出为准；不得用测试成功运行替代指标达标。未验证的实验性SSB实现不启用，未达标不合并、不发布。
 
+
+- 187f6f01 的 aislop 最终返回两项未基线化诊断（EstimateFt4Payload 7参数、EstimateFt4Sync 90行）。集中批次之后追加纯职责拆分：Ft4NarrowWindow、FindFt4Acquisition、ApplyFt4Group，不改频偏计算或门限；最终组合HEAD重新执行完整CI，不关闭门禁。

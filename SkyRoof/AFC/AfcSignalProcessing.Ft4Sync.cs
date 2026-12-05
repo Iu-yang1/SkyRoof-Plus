@@ -52,7 +52,18 @@ namespace SkyRoof.AFC
         ft4Provisional=false;
         ft4LastReceiverCoordinate=double.NaN;
       }
-      var match = FindFt4Group(data,energy,startUtc,narrowRate,symbol);
+      var window=new Ft4NarrowWindow(data,energy,startUtc,narrowRate,symbol,selectedHz,receiverCoordinateHz);
+      var (match,reseed)=FindFt4Acquisition(window,endUtc);
+      if(match is not { } best)return EstimateFt4Payload(window,invalid);
+      return ApplyFt4Group(window,best,reseed,invalid);
+    }
+
+    private readonly record struct Ft4NarrowWindow(Complex[] Data,double[] Energy,DateTime StartUtc,
+      double Rate,int Symbol,double SelectedHz,double ReceiverCoordinateHz);
+
+    private (Ft4Match? Match,bool Reseed) FindFt4Acquisition(Ft4NarrowWindow window,DateTime endUtc)
+    {
+      var match = FindFt4Group(window.Data,window.Energy,window.StartUtc,window.Rate,window.Symbol);
       bool reseed=false;
       // A weak provisional timing hypothesis must not imprison the
       // selected signal for a whole slot. Search a later independent
@@ -60,18 +71,23 @@ namespace SkyRoof.AFC
       if(match==null&&ft4Provisional&&!ft4FrameConfirmed&&lastFt4SyncUtc!=default&&
           (endUtc-lastFt4SyncUtc).TotalSeconds is >=1.5 and <=5.1)
       {
-        var alternative=FindFt4Group(data,energy,startUtc,narrowRate,symbol,true);
+        var alternative=FindFt4Group(window.Data,window.Energy,window.StartUtc,window.Rate,window.Symbol,true);
         if(alternative is { Ambiguous:false } a&&a.Rank>=.8*ft4LastRank)
         {match=a;reseed=true;}
       }
-      if (match is not { } best)
-        return EstimateFt4Payload(data,startUtc,narrowRate,symbol,selectedHz,receiverCoordinateHz,invalid);
+      return (match,reseed);
+    }
+
+    private AfcObservation ApplyFt4Group(Ft4NarrowWindow window,Ft4Match best,bool reseed,AfcObservation invalid)
+    {
+      const double symbolSeconds=.048;
+      DateTime endUtc=invalid.WindowEndUtc;
       if(best.Ambiguous) return invalid with { Ambiguous=true };
-      double hz=selectedHz+RefineFt4Group(data,narrowRate,symbol,best);
-      DateTime found=startUtc.AddSeconds(best.Start/narrowRate);
+      double hz=window.SelectedHz+RefineFt4Group(window.Data,window.Rate,window.Symbol,best);
+      DateTime found=window.StartUtc.AddSeconds(best.Start/window.Rate);
       DateTime epoch=found.AddSeconds(2*symbolSeconds);
-      double support=4*symbolSeconds+(filter.Length-1)/rate+80.0/sampleRate;
-      if(!TryFt4ApertureCoordinate(epoch,support,receiverCoordinateHz,out double apertureCoordinate))
+      double support=4*symbolSeconds+256/(sampleRate/2.0)+80.0/sampleRate;
+      if(!TryFt4ApertureCoordinate(epoch,support,window.ReceiverCoordinateHz,out double apertureCoordinate))
         return invalid;
       DateTime frameUtc=found.AddSeconds(-(.048+33*best.Group*symbolSeconds));
       bool sameFrame=lastFt4SyncUtc!=default && Math.Abs((frameUtc-ft4FrameUtc).TotalSeconds)<.12;
@@ -117,7 +133,7 @@ namespace SkyRoof.AFC
         ft4LastReceiverCoordinate=apertureCoordinate;
         ft4LastGroup=best.Group;
       }
-      return new(AfcSignalMode.FT4,epoch,generation,hz,Math.Max(1.5,8*(1-best.Strength)),
+      return new(AfcSignalMode.FT4,epoch,invalid.Generation,hz,Math.Max(1.5,8*(1-best.Strength)),
         confidence,confidence>=.6,WindowSeconds:support,WindowEndUtc:endUtc,
         Ft4FrameUtc:ft4FrameUtc,Ft4Axis:best.Axis,TargetTrackId:ft4TrackId);
     }
