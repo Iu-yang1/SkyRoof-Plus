@@ -50,7 +50,6 @@ namespace SkyRoof.AFC
         candidates.RemoveAll(x => Math.Abs(x.IfOffsetHz-best.IfOffsetHz)<Math.Max(6,3*best.SigmaHz));
         candidates.Insert(0,best);
       }
-      long? priorTrack=toneTracks.SelectedId;
       var associated = toneTracks.Update(endUtc, expectedHz, hasRfPrediction, candidates,receiverCoordinateHz);
       // Wide FFT candidates maintain track identity, but only a local
       // qualified CW measurement may drive the RF control estimator.
@@ -60,27 +59,6 @@ namespace SkyRoof.AFC
       {
         lastAdaptiveCwUtc = best.SampleUtc;
         return best with { SigmaHz=Math.Max(best.SigmaHz,selected.SigmaHz), WindowEndUtc = endUtc, TargetTrackId=toneTracks.SelectedId ?? 0 };
-      }
-      // A stronger neighbour can win the wide local peak search even after
-      // GNN identified the established target. Refit that associated peak
-      // on its original aperture rather than accepting the neighbour or
-      // substituting a raw track forecast for a real measurement.
-      if (priorTrack.HasValue && priorTrack==toneTracks.SelectedId && associated is { } tracked &&
-          tracked.SampleUtc>lastAdaptiveCwUtc)
-      {
-        int count=(int)Math.Round(tracked.WindowSeconds*rate);
-        if ((count==2048||count==4096)&&count<=bb.Length)
-        {
-          var refined=EstimateCwCandidate(bb,count,tracked.SampleUtc,generation,
-            tracked.IfOffsetHz,2*rate/count);
-          if(refined.HasAbsoluteReference &&
-             Math.Abs(refined.IfOffsetHz-tracked.IfOffsetHz)<=Math.Max(4,2*tracked.SigmaHz))
-          {
-            lastAdaptiveCwUtc=refined.SampleUtc;
-            return refined with { SigmaHz=Math.Max(refined.SigmaHz,tracked.SigmaHz),
-              WindowEndUtc=endUtc,TargetTrackId=priorTrack.Value };
-          }
-        }
       }
       return new(AfcSignalMode.CW, recentCenter, generation, 0, 9999, 0, false,
         Ambiguous: toneTracks.SelectedAmbiguous, WindowEndUtc: endUtc);

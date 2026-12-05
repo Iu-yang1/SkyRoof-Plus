@@ -42,6 +42,43 @@ public sealed class AfcV4ClosedLoopTests
         Assert.Equal(AfcTrackingStage.CoarseLock,controller.Snapshot.Stage);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void WeakFmRfEvidenceSurvivesAlignedCatStepsButNotUnalignedSamples(int sign)
+    {
+        var c=new AfcController();
+        c.Configure(AfcSignalMode.FM,AfcControlMode.Auto);
+        c.CenterOn(0);
+        const double nominal=145000000;
+        void Observe(int ms,double cat,bool aligned=true,bool transmitting=false,double uncertainty=0)
+        {
+            c.Observe(new(AfcSignalMode.FM,Epoch.AddMilliseconds(ms),1,
+                sign*(400-cat),12,.4,true,WindowSeconds:.1),
+                new AfcObservationContext(nominal+cat,sign,2000,20,1,transmitting,
+                    CatReadbackIsTimeAligned:aligned,UseRfResidual:true,ModelRfHz:nominal,
+                    CatUncertaintyHz:uncertainty));
+        }
+        Observe(0,0);
+        Observe(100,150);
+        Observe(200,300,false);
+        Observe(300,300);
+        Observe(400,350);
+        Assert.Equal(0d,c.GetRxCorrection(false));
+        Observe(500,350,true,true);
+        Observe(600,300);
+        Observe(700,350);
+        Assert.Equal(0d,c.GetRxCorrection(false));
+        Observe(800,350,true,false,100);
+        Observe(900,0);
+        Observe(1000,150);
+        Observe(1100,300);
+        Observe(1200,350);
+        Observe(1300,350);
+        Assert.InRange(c.GetRxCorrection(false),399,401);
+        Assert.Equal(AfcLockState.Locked,c.Snapshot.State);
+    }
+
     [Fact]
     public void PendingCatStepRaisesMeasurementUncertainty()
     {

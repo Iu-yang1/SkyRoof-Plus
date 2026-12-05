@@ -13,6 +13,7 @@ namespace SkyRoof.AFC
     private DateTime previousUtc;
     private double previousHz;
     private int count;
+    private int coordinateSign;
 
     public int Consecutive => count;
 
@@ -21,11 +22,13 @@ namespace SkyRoof.AFC
       previousUtc = default;
       previousHz = 0;
       count = 0;
+      coordinateSign = 0;
     }
 
-    public bool Observe(AfcObservation observation, bool enabled = true)
+    public bool Observe(AfcObservation observation, bool enabled = true,
+      double coordinateOffsetHz = 0, int mappingSign = 0)
     {
-      if (!enabled || observation.Mode != AfcSignalMode.FM ||
+      if (!enabled || !double.IsFinite(coordinateOffsetHz) || observation.Mode != AfcSignalMode.FM ||
           !observation.HasAbsoluteReference || observation.Ambiguous ||
           !double.IsFinite(observation.IfOffsetHz) ||
           !double.IsFinite(observation.Confidence) ||
@@ -47,10 +50,15 @@ namespace SkyRoof.AFC
         return false;
       }
 
+      // The raw IF still supplies the passband check above. Only the
+      // comparison between epochs uses the common, CAT-corrected coordinate.
+      double measuredHz = observation.IfOffsetHz + coordinateOffsetHz;
+      if (coordinateSign != mappingSign) Reset();
+      coordinateSign = mappingSign;
       if (previousUtc == default)
       {
         previousUtc = observation.SampleUtc;
-        previousHz = observation.IfOffsetHz;
+        previousHz = measuredHz;
         count = 1;
         return false;
       }
@@ -58,18 +66,18 @@ namespace SkyRoof.AFC
       double dt = (observation.SampleUtc - previousUtc).TotalSeconds;
       if (dt < .08)
         return false; // repeated/overlapped callback with no new time evidence
-      double delta = Math.Abs(observation.IfOffsetHz - previousHz);
+      double delta = Math.Abs(measuredHz - previousHz);
       double tolerance = Math.Max(55, 2.5 * observation.SigmaHz);
       if (dt > .7 || delta > tolerance)
       {
         // A new carrier or a long silent gap must reacquire independently.
         previousUtc = observation.SampleUtc;
-        previousHz = observation.IfOffsetHz;
+        previousHz = measuredHz;
         count = 1;
         return false;
       }
       previousUtc = observation.SampleUtc;
-      previousHz = observation.IfOffsetHz;
+      previousHz = measuredHz;
       count = Math.Min(4, count + 1);
       return count >= 3;
     }

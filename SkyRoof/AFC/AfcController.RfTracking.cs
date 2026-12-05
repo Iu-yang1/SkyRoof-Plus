@@ -37,14 +37,23 @@ namespace SkyRoof.AFC
       rfDeadband = obs.Mode == AfcSignalMode.FM ? context.FmDeadbandHz : context.ToneDeadbandHz;
       if (obs.Mode == AfcSignalMode.SSB && !obs.HasAbsoluteReference)
       { ObserveRfSpeech(obs,context); return; }
-      bool weakFm = weakFmGate.Observe(obs);
+      int sign = context.ConfiguredSign is 1 or -1 ? context.ConfiguredSign :
+        inferredSign is 1 or -1 ? inferredSign : context.NominalSign;
+      bool aligned = !context.Transmitting && !context.CalibrationInProgress &&
+        context.CatReadbackIsTimeAligned && double.IsFinite(context.CatReadbackHz) &&
+        double.IsFinite(context.ModelRfHz) && context.ModelRfHz > 0;
+      // Weak FM corroboration must compare the same RF residual even after
+      // a CAT step. Unaligned or transmitting samples cannot establish it.
+      bool weakFm = weakFmGate.Observe(obs with {
+        SigmaHz = Math.Sqrt(obs.SigmaHz*obs.SigmaHz+
+          context.CatUncertaintyHz*context.CatUncertaintyHz) },
+        aligned && (sign is 1 or -1),
+        sign*(context.CatReadbackHz-context.ModelRfHz),sign);
       bool valid = obs.HasAbsoluteReference && !obs.Ambiguous &&
         (obs.Confidence >= .6 || weakFm) && double.IsFinite(obs.IfOffsetHz) &&
         double.IsFinite(obs.SigmaHz) && obs.SigmaHz >= 0 &&
         obs.SigmaHz <= (obs.Mode == AfcSignalMode.FM ? 150 : 20);
-      if (!valid || context.Transmitting || context.CalibrationInProgress ||
-          !context.CatReadbackIsTimeAligned || !double.IsFinite(context.CatReadbackHz) ||
-          !double.IsFinite(context.ModelRfHz) || context.ModelRfHz <= 0)
+      if (!valid || !aligned)
       {
         TickRf(obs.SampleUtc, context.Transmitting, true);
         // Explicit identity ambiguity is not an ordinary key-up gap. Keep
@@ -64,7 +73,7 @@ namespace SkyRoof.AFC
         return;
       }
       UpdatePolarityEvidence(obs, context.ConfiguredSign, true, context.CatReadbackHz);
-      int sign = context.ConfiguredSign is 1 or -1 ? context.ConfiguredSign :
+      sign = context.ConfiguredSign is 1 or -1 ? context.ConfiguredSign :
         inferredSign is 1 or -1 ? inferredSign : context.NominalSign;
       if (sign is not (1 or -1)) return;
 
