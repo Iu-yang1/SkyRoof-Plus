@@ -72,7 +72,7 @@ namespace SkyRoof.AFC
         if(first<firstPayload)continue;
         DateTime begin=ft4FrameUtc.AddSeconds(first*.048);
         if(begin<lastFt4SyncUtc.AddSeconds(.192-.008)||
-            begin<lastFt4PayloadEndUtc.AddMilliseconds(-1))continue;
+            (lastFt4PayloadEndUtc!=default && (begin-lastFt4PayloadEndUtc).TotalMilliseconds < -1))continue;
         int index=(int)Math.Round((begin-laneStart).TotalSeconds*rate);
         int count=Ft4PayloadSymbols*symbol;
         if(index<0||index+count>lane.Length)continue;
