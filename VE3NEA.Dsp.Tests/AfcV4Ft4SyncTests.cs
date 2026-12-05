@@ -188,6 +188,30 @@ public sealed class AfcV4Ft4SyncTests
         Assert.False(payload.HasAbsoluteReference);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void CatTransitionDoesNotCorroborateMixedCostasAperture(int axis)
+    {
+        var dsp=new AfcSignalProcessing();
+        var utc=new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc).AddSeconds(.175);
+        var first=dsp.Analyze(CostasPcm(new[]{0,1,3,2},axis,120),AfcSignalMode.FT4,
+            utc,1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,receiverCoordinateHz:0);
+        Assert.True(first.HasAbsoluteReference);
+        dsp.Analyze(new float[16800],AfcSignalMode.FT4,utc.AddSeconds(1.384),1,120,
+            acquisitionPreset:AfcAcquisitionPreset.Adaptive,receiverCoordinateHz:0);
+        var mixed=dsp.Analyze(CostasPcm(new[]{1,0,2,3},axis,40),AfcSignalMode.FT4,
+            utc.AddSeconds(1.584),1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
+            predictedIfHz:40,receiverCoordinateHz:-80);
+        Assert.False(mixed.HasAbsoluteReference);
+        var third=dsp.Analyze(CostasPcm(new[]{2,3,1,0},axis,40),AfcSignalMode.FT4,
+            utc.AddSeconds(3.168),1,120,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
+            predictedIfHz:40,receiverCoordinateHz:-80);
+        Assert.True(third.HasAbsoluteReference);
+        Assert.Equal(first.TargetTrackId,third.TargetTrackId);
+        Assert.InRange(third.IfOffsetHz,35,45);
+    }
+
     private static float[] CostasPcm(int[] tones,int axis,double hz)
     {
         var pcm=new float[16800];
