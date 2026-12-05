@@ -67,6 +67,26 @@ public sealed class AfcV4TrackBankTests
         Assert.True(bank.Count>=2);
     }
 
+    [Theory]
+    [InlineData(-300)]
+    [InlineData(300)]
+    public void InitialSelectionUsesCurrentReceiverCoordinateForOlderStableApertures(int stepHz)
+    {
+        var bank=new AfcToneTrackBank();
+        for(int i=0;i<3;i++)
+            Assert.Null(bank.Update(T.AddMilliseconds(i*100),100,true,Array.Empty<AfcObservation>(),0));
+        double hint=100+stepHz;
+        var sample=T.AddMilliseconds(100);
+        var target=Obs(sample,100) with { WindowSeconds=.06 };
+        var rival=Obs(sample,hint,.99) with { WindowSeconds=.06 };
+        var result=bank.Update(T.AddMilliseconds(400),hint,true,new[]{rival,target},stepHz);
+        Assert.NotNull(result);
+        Assert.Equal(target.IfOffsetHz,result!.Value.IfOffsetHz);
+        Assert.Equal(sample,result.Value.SampleUtc);
+        Assert.NotNull(bank.SelectedId);
+        Assert.False(bank.SelectedAmbiguous);
+    }
+
     [Fact]
     public void OlderStableApertureIsTranslatedButNotReturnedInNewIfCoordinate()
     {

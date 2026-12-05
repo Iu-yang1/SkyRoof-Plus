@@ -65,7 +65,7 @@ namespace SkyRoof.AFC
       int[] assignment=Assign(costs);
       var consumed=new bool[m];
       var crossing=FindUnresolvedCrossing(utc,candidates,assignment);
-      var matches=new Dictionary<long,AfcObservation>();
+      var matches=new Dictionary<long,(AfcObservation Observation,double CurrentIfHz)>();
       for(int i=0;i<n;i++)
       {
         int j=assignment[i];
@@ -81,7 +81,8 @@ namespace SkyRoof.AFC
         var candidate=candidates[j];
         double sigma=Math.Max(1,candidate.SigmaHz)/Math.Sqrt(Math.Max(.05,probability));
         if(tracks[i].Filter.Update(utc,candidate.IfOffsetHz+aligned[j].Translation,sigma,.5,25,ObservationLag(utc,candidate)))
-          matches[tracks[i].Id]=candidate with { SigmaHz=sigma };
+          matches[tracks[i].Id]=(candidate with { SigmaHz=sigma },
+            candidate.IfOffsetHz+aligned[j].Translation);
       }
       for(int j=0;j<m&&tracks.Count<16;j++)
       {
@@ -89,18 +90,23 @@ namespace SkyRoof.AFC
         var track=new Track(++nextId);
         if(!track.Filter.Update(utc,candidates[j].IfOffsetHz+aligned[j].Translation,Math.Max(1,candidates[j].SigmaHz),
             measurementLagSeconds:ObservationLag(utc,candidates[j]))) continue;
-        tracks.Add(track);matches[track.Id]=candidates[j];
+        tracks.Add(track);
+        matches[track.Id]=(candidates[j],candidates[j].IfOffsetHz+aligned[j].Translation);
       }
       if(!selectedId.HasValue)
       {
-        var near=tracks.Where(t=>matches.TryGetValue(t.Id,out var v)&&Math.Abs(v.IfOffsetHz-hint)<=55)
-          .OrderBy(t=>Math.Abs(matches[t.Id].IfOffsetHz-hint)).ToArray();
+        // The acquisition hint is in the current receiver coordinate. Keep
+        // the original observation for RF epoch conversion, but compare its
+        // translated IF to the hint when choosing the initial track.
+        var near=tracks.Where(t=>matches.TryGetValue(t.Id,out var v)&&Math.Abs(v.CurrentIfHz-hint)<=55)
+          .OrderBy(t=>Math.Abs(matches[t.Id].CurrentIfHz-hint)).ToArray();
         if(near.Length>0 && (near.Length==1 ||
-            Math.Abs(matches[near[1].Id].IfOffsetHz-hint)-Math.Abs(matches[near[0].Id].IfOffsetHz-hint)>8))
+            Math.Abs(matches[near[1].Id].CurrentIfHz-hint)-Math.Abs(matches[near[0].Id].CurrentIfHz-hint)>8))
           selectedId=near[0].Id;
         else if(near.Length>1)SelectedAmbiguous=true;
       }
-      if(selectedId is not long id || !matches.TryGetValue(id,out var selected))return null;
+      if(selectedId is not long id || !matches.TryGetValue(id,out var match))return null;
+      var selected=match.Observation;
       // An unresolved crossing has no unique frequency identity. Keep
       // both tracks alive, but don't feed their blended carrier to CAT.
       var own=tracks.First(t=>t.Id==id).Filter.Predict(utc);
