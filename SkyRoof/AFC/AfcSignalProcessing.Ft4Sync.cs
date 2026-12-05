@@ -31,6 +31,7 @@ namespace SkyRoof.AFC
       DateTime endUtc = utc.AddSeconds(bb.Length/(2*rate));
       var invalid = new AfcObservation(AfcSignalMode.FT4,utc,generation,0,9999,0,false,
         WindowEndUtc:endUtc);
+      RecordFt4ReceiverCoordinate(endUtc,receiverCoordinateHz);
       if (bb.Length < 4*symbolSeconds*rate+257) return invalid;
 
       // Narrow DDC, decimate only valid FIR outputs; no AF Hilbert ambiguity.
@@ -53,11 +54,14 @@ namespace SkyRoof.AFC
       }
       var match = FindFt4Group(data,energy,startUtc,narrowRate,symbol);
       if (match is not { } best)
-        return EstimateFt4Payload(data,startUtc,narrowRate,symbol,selectedHz,invalid);
+        return EstimateFt4Payload(data,startUtc,narrowRate,symbol,selectedHz,receiverCoordinateHz,invalid);
       if(best.Ambiguous) return invalid with { Ambiguous=true };
       double hz=selectedHz+RefineFt4Group(data,narrowRate,symbol,best);
       DateTime found=startUtc.AddSeconds(best.Start/narrowRate);
       DateTime epoch=found.AddSeconds(2*symbolSeconds);
+      double support=4*symbolSeconds+(filter.Length-1)/rate+80.0/sampleRate;
+      if(!TryFt4ApertureCoordinate(epoch,support,receiverCoordinateHz,out double apertureCoordinate))
+        return invalid;
       DateTime frameUtc=found.AddSeconds(-(.048+33*best.Group*symbolSeconds));
       bool sameFrame=lastFt4SyncUtc!=default && Math.Abs((frameUtc-ft4FrameUtc).TotalSeconds)<.12;
       bool revisit=IsFt4ProvisionalRevisit(found,endUtc);
@@ -67,8 +71,8 @@ namespace SkyRoof.AFC
       if(revisit&&best.Rank<1.20*ft4LastRank)return invalid;
       double elapsed=(found-lastFt4SyncUtc).TotalSeconds;
       double translated=ft4LastHz;
-      if(double.IsFinite(receiverCoordinateHz)&&double.IsFinite(ft4LastReceiverCoordinate))
-        translated+=receiverCoordinateHz-ft4LastReceiverCoordinate;
+      if(double.IsFinite(apertureCoordinate)&&double.IsFinite(ft4LastReceiverCoordinate))
+        translated+=apertureCoordinate-ft4LastReceiverCoordinate;
       bool frequencyConsistent=lastFt4SyncUtc!=default && elapsed>0 &&
         Math.Abs(hz-translated)<=Math.Max(8,20*elapsed) + 3;
       // Only independent observations can confirm an axis; the RF predictor
@@ -99,11 +103,11 @@ namespace SkyRoof.AFC
         ft4FrameUtc=corroborated&&!revisit
           ?ft4FrameUtc.AddTicks((frameUtc-ft4FrameUtc).Ticks/4):frameUtc;
         ft4LastHz=hz;
-        ft4LastReceiverCoordinate=receiverCoordinateHz;
+        ft4LastReceiverCoordinate=apertureCoordinate;
         ft4LastGroup=best.Group;
       }
       return new(AfcSignalMode.FT4,epoch,generation,hz,Math.Max(1.5,8*(1-best.Strength)),
-        confidence,confidence>=.6,WindowSeconds:4*symbolSeconds,WindowEndUtc:endUtc,
+        confidence,confidence>=.6,WindowSeconds:support,WindowEndUtc:endUtc,
         Ft4FrameUtc:ft4FrameUtc,Ft4Axis:best.Axis,TargetTrackId:ft4TrackId);
     }
 
