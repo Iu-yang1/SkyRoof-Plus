@@ -30,8 +30,8 @@ namespace SkyRoof.AFC
       {
         var a=ft4ReceiverHistory[i-1];var b=ft4ReceiverHistory[i];
         if((b.Utc-a.Utc).TotalSeconds>.25)continue;
-        if(b.Utc<=epoch)coordinate=b.Hz;
-        else if(a.Utc<=epoch)coordinate=a.Hz;
+        if(a.Utc<=epoch&&epoch<b.Utc)coordinate=a.Hz;
+        else if(epoch==b.Utc)coordinate=b.Hz;
         if(a.Utc<end&&b.Utc>start&&Math.Abs(a.Hz-b.Hz)>8)return false;
       }
       return true;
