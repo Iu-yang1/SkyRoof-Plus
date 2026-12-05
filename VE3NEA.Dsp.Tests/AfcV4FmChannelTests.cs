@@ -37,4 +37,25 @@ public sealed class AfcV4FmChannelTests
             acquisitionPreset:AfcAcquisitionPreset.Adaptive);
         Assert.False(obs.HasAbsoluteReference);
     }
+
+    [Theory]
+    [InlineData(-420)]
+    [InlineData(420)]
+    public void SelectedFmCanMeasureLargeInitialResidualWithoutRetuningNeighbor(int residual)
+    {
+        const double center=-1800;
+        var pcm=new float[36000];
+        for(int i=0;i<pcm.Length;i++)
+        {
+            double t=i/48000.0;
+            double a=2*Math.PI*(12000+center+residual)*t+1.3*Math.Sin(2*Math.PI*300*t);
+            double b=2*Math.PI*(12000+3000)*t+1.1*Math.Sin(2*Math.PI*440*t);
+            pcm[i]=(float)(.25*Math.Cos(a)+.4*Math.Cos(b));
+        }
+        var obs=new AfcSignalProcessing().Analyze(pcm,AfcSignalMode.FM,
+            new DateTime(2026,12,5,0,0,0,DateTimeKind.Utc),1,center,
+            acquisitionPreset:AfcAcquisitionPreset.Adaptive);
+        Assert.True(obs.HasAbsoluteReference);
+        Assert.InRange(obs.IfOffsetHz,center+residual-100,center+residual+100);
+    }
 }

@@ -31,7 +31,7 @@ internal static class SsbStreamTrial
             {
                 var scenario=new Scenario(snr,drift,axis,latency);
                 // Common random numbers permit a paired algorithm comparison.
-                foreach(string variant in new[]{"Classical","Voiced","Modulo","Matched"})
+                foreach(string variant in new[]{"Classical","Voiced","Modulo","Matched","MatchedDense"})
                     cases.Add(new(clip,scenario,variant,Replay(iq,scenario,variant,clip.Speaker)));
             }
         }
@@ -40,7 +40,7 @@ internal static class SsbStreamTrial
         return JsonSerializer.Serialize(new
         {
             Corpus="Held-out LibriSpeech continuous speech, simulated SSB IF; not over-the-air recording",
-            Definition="Operator starts at correct tune; frequency error evaluated at actual CAT readback, not command. 10 Hz tolerance. Phase-continuous residual drift and CAT steps; 1 s mute from 1.5 to 2.5 s. NoAfc is fixed initial tuning.",
+            Definition="Operator starts at correct tune; frequency error evaluated at actual CAT readback, not command. 10 Hz tolerance. Phase-continuous residual drift and CAT steps; 1 s mute from 1.5 to 2.5 s. NoAfc is fixed initial tuning. MatchedDense uses 125 ms analysis cadence, compared to 250 ms for the other variants; compare rates and each variant's own no-AFC baseline, not raw window counts.",
             Speakers=clips.Select(x=>x.Speaker).Distinct().Count(),Clips=clips.Length,Trials=cases.Count,Groups=groups,
             Deployment="Offline evaluation; no new SSB estimator enabled"
         },new JsonSerializerOptions{WriteIndented=true});
@@ -57,7 +57,7 @@ internal static class SsbStreamTrial
 
     private static Result Replay(float[] iq,Scenario scenario,string variant,int seed)
     {
-        var dsp=new AfcSignalProcessing(ssbVoicedFallback:variant=="Voiced",ssbModuloConsensus:variant=="Modulo",ssbMatchedHarmonics:variant=="Matched");
+        var dsp=new AfcSignalProcessing(ssbVoicedFallback:variant=="Voiced",ssbModuloConsensus:variant=="Modulo",ssbMatchedHarmonics:variant is "Matched" or "MatchedDense");
         var controller=new AfcController();
         controller.Configure(AfcSignalMode.SSB,AfcControlMode.Auto);
         controller.LockHere();
@@ -67,19 +67,21 @@ internal static class SsbStreamTrial
         var pcm=new float[iq.Length/2];
         double actual=0,requested=0,squared=0,baseline=0;
         int windows=0,qualified=0,correct=0,locked=0,within=0,noAfcWithin=0,writes=0,gapWrites=0;
-        int delay=(int)Math.Ceiling(scenario.Latency/250.0);
-        for(int b=0;b<pcm.Length/Block;b++)
+        int block=variant=="MatchedDense"?Block/2:Block;
+        double cadence=1000.0*block/Rate;
+        int delay=(int)Math.Ceiling(scenario.Latency/cadence);
+        for(int b=0;b<pcm.Length/block;b++)
         {
             while(commands.Count>0&&commands.Peek().Due<=b)actual=commands.Dequeue().Hz;
-            DateTime start=Epoch.AddMilliseconds(b*250),end=start.AddMilliseconds(250);
+            DateTime start=Epoch.AddMilliseconds(b*cadence),end=start.AddMilliseconds(cadence);
             timeline.RecordReadback((long)(Nominal+actual),start);
-            for(int j=0;j<Block;j++)
-                pcm[b*Block+j]=source.Next(b*Block+j,actual);
-            int count=Math.Min((b+1)*Block,Window);
+            for(int j=0;j<block;j++)
+                pcm[b*block+j]=source.Next(b*block+j,actual);
+            int count=Math.Min((b+1)*block,Window);
             if(count<Window)continue;
-            var obs=dsp.Analyze(pcm.AsSpan((b+1)*Block-count,count),AfcSignalMode.SSB,
+            var obs=dsp.Analyze(pcm.AsSpan((b+1)*block-count,count),AfcSignalMode.SSB,
                 end.AddSeconds(-count/(2.0*Rate)),1,acquisitionPreset:AfcAcquisitionPreset.Adaptive,
-                endSample:(b+1)*Block,receiverCoordinateHz:-scenario.Axis*actual);
+                endSample:(b+1)*block,receiverCoordinateHz:-scenario.Axis*actual);
             bool aligned=timeline.TryWindowReadback(obs.SampleUtc,obs.WindowSeconds,out long cat,out double uncertainty);
             if(aligned&&obs.HasRelativeReference&&!obs.Ambiguous&&obs.Confidence>=.6&&obs.RelativeReferenceUtc!=default&&
                 timeline.TryReadbackAt(obs.RelativeReferenceUtc,out long previous))
@@ -100,7 +102,7 @@ internal static class SsbStreamTrial
             double target=Math.Round(controller.GetRxCorrectionAt(end,timeline.EstimatedLatencySeconds,false));
             if(target==requested)continue;
             requested=target;writes++;
-            if(b*0.25>=2&&b*0.25<2.5)gapWrites++;
+            if((start-Epoch).TotalSeconds>=2&&(start-Epoch).TotalSeconds<2.5)gapWrites++;
             timeline.RecordRequest((long)(Nominal+target),end,AfcCatWriteSource.Afc);
             commands.Enqueue((b+1+delay,target));
         }

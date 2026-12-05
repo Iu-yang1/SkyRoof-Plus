@@ -47,7 +47,13 @@ namespace SkyRoof.AFC
       // Conservative gamma-tail concentration bound for summed independent
       // exponential noise; search-volume penalty for multiple bins.
       double t=Math.Log(Math.Max(2,combined.Length)*10000.0);
-      if(sum<segments+Math.Sqrt(2*segments*t)+t)return invalid;
+      int integrated=segments;
+      if(sum<segments+Math.Sqrt(2*segments*t)+t)
+      {
+        var sparse=SelectSparseCwPeak(all,combined.Length);
+        if(sparse is not { } fit)return invalid;
+        combined=fit.Values;peak=fit.Peak;integrated=fit.Count;sum=combined[peak];
+      }
       if(all.Count(v=>v[peak]>=4)<2)return invalid;
       for(int k=1;k<combined.Length-1;k++)
         if(Math.Abs(k-peak)>8&&combined[k]>=.7*sum&&combined[k]>=combined[k-1]&&combined[k]>=combined[k+1])
@@ -58,7 +64,8 @@ namespace SkyRoof.AFC
       double hz=(lo+peak-1+fraction)*bin;
       if(Math.Abs(hz-expectedHz)>halfWidth)return invalid;
       double weighted=0,weight=0;
-      for(int i=0;i<segments;i++)
+      var active=Enumerable.Range(0,segments).OrderByDescending(i=>all[i][peak]).Take(integrated);
+      foreach(int i in active)
       {
         double w=Math.Max(0,all[i][peak]-1);
         weighted+=w*(i+.5);weight+=w;
@@ -67,7 +74,36 @@ namespace SkyRoof.AFC
       DateTime epoch=utc.AddSeconds((centerIndex-bb.Length/2.0)/rate);
       double support=2*Math.Max(bb.Length-centerIndex,centerIndex-(bb.Length-segments*count))/rate;
       return new(AfcSignalMode.CW,epoch,generation,hz,
-        Math.Max(3,rate/count/Math.Sqrt(sum/segments)),.78,true,WindowSeconds:support);
+        Math.Max(3,rate/count/Math.Sqrt(sum/integrated)),.78,true,WindowSeconds:support);
+    }
+
+    private readonly record struct SparseCwPeak(double[] Values,int Peak,int Count);
+
+    // Optional sparse keyed-energy fallback, only after the original
+    // all-block statistic fails. Penalize the adaptive subset search by
+    // its bin, subset-count and integration-length multiplicity.
+    // Gamma bound assumes exponential noise with estimated scale, so the
+    // empirical noise-only and closed-loop tests remain necessary.
+    private static SparseCwPeak? SelectSparseCwPeak(double[][] all,int bins)
+    {
+      SparseCwPeak? result=null;
+      double best=1;
+      foreach(int m in new[]{2,4,8})
+      {
+        if(m>=all.Length)continue;
+        double logCombinations=0;
+        for(int i=0;i<m;i++)logCombinations+=Math.Log((all.Length-i)/(double)(i+1));
+        double t=Math.Log(Math.Max(2,bins)*30000.0)+logCombinations;
+        double threshold=m+Math.Sqrt(2*m*t)+t;
+        var values=new double[bins];
+        for(int k=0;k<bins;k++)
+          values[k]=all.Select(v=>v[k]).OrderByDescending(v=>v).Take(m).Sum();
+        int peak=1;
+        for(int k=2;k<bins-1;k++)if(values[k]>values[peak])peak=k;
+        double ratio=values[peak]/threshold;
+        if(ratio>best){best=ratio;result=new(values,peak,m);}
+      }
+      return result;
     }
   }
 }

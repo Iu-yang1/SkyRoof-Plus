@@ -50,7 +50,11 @@ namespace SkyRoof.AFC
         candidates.RemoveAll(x => Math.Abs(x.IfOffsetHz-best.IfOffsetHz)<Math.Max(6,3*best.SigmaHz));
         candidates.Insert(0,best);
       }
+      bool hadSelected=toneTracks.SelectedId.HasValue;
       var associated = toneTracks.Update(endUtc, expectedHz, hasRfPrediction, candidates,receiverCoordinateHz);
+      if(hadSelected&&associated is { } associatedTrack&&
+          (!best.HasAbsoluteReference||Math.Abs(associatedTrack.IfOffsetHz-best.IfOffsetHz)>Math.Max(4,2*best.SigmaHz)))
+        best=RefineAssociatedCw(bb,utc,generation,associatedTrack);
       // Wide FFT candidates maintain track identity, but only a local
       // qualified CW measurement may drive the RF control estimator.
       if (associated is { } selected && best.HasAbsoluteReference &&
@@ -62,6 +66,18 @@ namespace SkyRoof.AFC
       }
       return new(AfcSignalMode.CW, recentCenter, generation, 0, 9999, 0, false,
         Ambiguous: toneTracks.SelectedAmbiguous, WindowEndUtc: endUtc);
+    }
+
+    // The strongest local peak need not be the track chosen by GNN.
+    // Refit the associated wide candidate with the unchanged local detector;
+    // wide FFT evidence by itself still cannot authorize the CAT loop.
+    private AfcObservation RefineAssociatedCw(Complex[] bb,DateTime utc,long generation,AfcObservation associated)
+    {
+      int count=bb.Length>=4096?4096:2048;
+      double rate=sampleRate/2.0;
+      if(bb.Length<count||associated.SampleUtc<=lastAdaptiveCwUtc)return associated with { HasAbsoluteReference=false };
+      DateTime epoch=utc.AddSeconds((bb.Length-count)/(2*rate));
+      return EstimateCwCandidate(bb,count,epoch,generation,associated.IfOffsetHz,Math.Max(8,rate/count*2));
     }
 
     private List<AfcObservation> DetectToneTracks(Complex[] bb, DateTime utc,

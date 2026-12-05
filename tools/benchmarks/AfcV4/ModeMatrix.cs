@@ -7,7 +7,7 @@ internal static class ModeMatrix
     private const int Rate=48000;
     private static readonly DateTime Epoch=new(2026,12,4,0,0,0,DateTimeKind.Utc);
     private const int Trials=12;
-    private sealed record Case(string Mode,int Strength,int Deviation,int InterferenceDb,int Drift,int CatLatencyMs,bool CleanLeadIn=false,int InitialOffsetSpanHz=60);
+    private sealed record Case(string Mode,int Strength,int Deviation,int InterferenceDb,int Drift,int CatLatencyMs,bool CleanLeadIn=false,int InitialOffsetSpanHz=60,double FrameStartSeconds=.5,bool TargetPresent=true);
     private sealed record Result(double? FirstMs,double? LockMs,double? AppliedMs,double? ReacquiredMs,
         bool WrongLock,int Writes,double SumSquared,int ErrorCount,double DspMs,int Measurements,
         int WrongLockedWindows,int AppliedWithinToleranceWindows,int AppliedErrorWindows,double AppliedSquaredError,
@@ -42,8 +42,40 @@ internal static class ModeMatrix
         {
             Seed=20261204,TrialsPerGroup=Trials,
             Definitions="FM SNR in 6 kHz, FT4 SNR in 2.5 kHz, CW C/N0 dB-Hz. FM truth tolerance 100 Hz, FT4 5 Hz, CW 10 Hz. Correct lock and applied time conditional on success. WrongLock is any locked command outside tolerance; RMSE includes all locked commands. FT4 uses Gaussian-shaped protocol-like simulated symbols, not native messages or CRC. Applied metrics use actual CAT readback over every evaluated window, including acquisition, hold and loss; locked window duty is reported separately. NoAfc metrics are the unchanged nominal tune counterfactual. FmOffsetStress uses independent reporting with initial residual uniformly +/-500Hz, original Groups unchanged. Diagnostic traces retain observations and command transitions for selected deterministic FT4 trials. StableCatObservations additionally excludes CW/FT4 observations above the existing CAT uncertainty gate (FM has no such gate); this is not a controller acceptance count. ArrivalRmseHz and WrongArrivalWrites evaluate newly requested Locked-state commands at scheduled application epoch, separately from original now-epoch WrongLock and actual CAT RMSE.",
-            Groups=groups,FmOffsetStress=fmStress,Ft4DiagnosticTraces=TraceFt4()
+            Groups=groups,FmOffsetStress=fmStress,Ft4DiagnosticTraces=TraceFt4(),
+            Ft4TimingLatencyStress=Ft4TimingLatencyStress(),AbsentTarget=AbsentTargetStress()
         },new JsonSerializerOptions{WriteIndented=true});
+    }
+
+    // Separate one-factor stress suites; original matrix, seeds and
+    // historical metrics are unchanged. Absent target means any lock
+    // or AFC write is reported, even if accidentally near the nominal IF.
+    private static object[] Ft4TimingLatencyStress()
+    {
+        var groups=new List<object>();
+        foreach(int snr in new[]{-10,10})
+        foreach(int delay in new[]{0,1000})
+        foreach(double start in new[]{-1.0,.1,1.0})
+            groups.Add(Evaluate(new("FT4",snr,0,6,20,delay,FrameStartSeconds:start)));
+        return groups.ToArray();
+    }
+
+    private static object[] AbsentTargetStress()
+    {
+        var scenarios=new[]{new Case("CW",30,100,-100,0,250,TargetPresent:false),
+            new Case("CW",30,100,10,0,250,TargetPresent:false),
+            new Case("FM",15,2500,-100,0,250,TargetPresent:false),
+            new Case("FM",15,2500,10,0,250,TargetPresent:false),
+            new Case("FT4",0,0,-100,0,250,TargetPresent:false),
+            new Case("FT4",0,0,6,0,250,TargetPresent:false)};
+        return scenarios.Select(c=>
+        {
+            var rows=Enumerable.Range(0,Trials).Select(i=>RunTrial(c,20261204+i)).ToArray();
+            return (object)new { Scenario=c,Trials=rows.Length,
+                FalseLockTrials=rows.Count(x=>x.ErrorCount>0),
+                FalseLockedWindows=rows.Sum(x=>x.ErrorCount),FalseCatWrites=rows.Sum(x=>x.Writes),
+                Measurements=rows.Sum(x=>x.Measurements) };
+        }).ToArray();
     }
 
     private static object Evaluate(Case c)
@@ -225,7 +257,7 @@ internal static class ModeMatrix
             }
             else if(config.Mode=="FT4")
             {
-                double symbol=(t-.5)/.048;
+                double symbol=(t-config.FrameStartSeconds)/.048;
                 on=symbol>=0&&symbol<tones.Length;
                 f+=sign*SmoothTone(symbol)/.048;
                 other=center+120+sign*(-cat)+sign*SmoothTone(symbol+1)/.048;
@@ -240,7 +272,7 @@ internal static class ModeMatrix
             phase+=2*Math.PI*(12000+f)/Rate;
             otherPhase+=2*Math.PI*(12000+other)/Rate;
             double interferer=config.CleanLeadIn&&t<.8?0:neighbor;
-            return (float)(Gaussian(rng)+(on?amplitude*Math.Cos(phase):0)+interferer*Math.Cos(otherPhase));
+            return (float)(Gaussian(rng)+(on&&config.TargetPresent?amplitude*Math.Cos(phase):0)+interferer*Math.Cos(otherPhase));
         }
 
         private double SmoothTone(double symbol)

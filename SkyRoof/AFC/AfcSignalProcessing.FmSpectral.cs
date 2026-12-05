@@ -41,6 +41,20 @@ namespace SkyRoof.AFC
         }
         consistent=ConsistentFmFits(estimates,2);
       }
+      // Preserve the established +/-250 Hz path; only on its failure
+      // search a wider residual interval using the same two independent
+      // Welch averages. This extends acquisition, not the allowed error.
+      if(consistent.Length==0&&spectra.Count==4)
+      {
+        estimates.Clear();
+        for(int i=0;i<4;i+=2)
+        {
+          var a=spectra[i];var b=spectra[i+1];
+          var fit=FitFmSymmetry(k=>(Power(a,k)+Power(b,k))*.5,bin,center,bandwidth,.839173495,750);
+          if(fit is { } value)estimates.Add(value);
+        }
+        consistent=ConsistentFmFits(estimates,2);
+      }
       if(consistent.Length==0)return null;
       double average=consistent.Average(x=>x.Offset);
       double scatter=Math.Sqrt(consistent.Average(x=>Math.Pow(x.Offset-average,2)));
@@ -60,11 +74,11 @@ namespace SkyRoof.AFC
         ?consistent:Array.Empty<FmSymmetry>();
     }
 
-    private static FmSymmetry? FitFmSymmetry(Func<int,double> power,double bin,double center,double bandwidth,double medianToMeanRatio)
+    private static FmSymmetry? FitFmSymmetry(Func<int,double> power,double bin,double center,double bandwidth,double medianToMeanRatio,int searchHz=250)
     {
       int middle=(int)Math.Round(center/bin);
       int radius=(int)Math.Floor(Math.Min(bandwidth-350,6500)/bin);
-      int search=(int)Math.Round(250/bin);
+      int search=(int)Math.Round(searchHz/bin);
       if(radius<2*search)return null;
       var reference=new List<double>();
       int limit=(int)(8000/bin);
@@ -81,7 +95,7 @@ namespace SkyRoof.AFC
       // Noise-only spectra have no significant excess integrated energy.
       if(excess<8*floor*Math.Sqrt(2*radius+1))return null;
       double centroid=moment/excess;
-      if(Math.Abs(centroid)>300)return null;
+      if(Math.Abs(centroid)>searchHz+50)return null;
       double best=0;
       int peak=0;
       var scores=new double[2*search+1];
