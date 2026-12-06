@@ -12,6 +12,24 @@ type CwState = { enabled?: boolean; mode?: string; state: string; sourceEpoch?: 
   sessionId?: string; tracks?: Track[]; transcripts?: Transcript[]; inferenceBusy?: boolean;
   completedInferenceWindows?: number; skippedInferenceWindows?: number; lastError?: string };
 
+function trackIdentity(s:CwState,track:Track) {
+  return (s.sessionId??s.sourceEpoch??0)+':'+(track.associationHintId?'H'+track.associationHintId:'T'+track.id);
+}
+async function awaitFreshTrack(selected:string,delay:number,earliest:number,signal:AbortSignal) {
+  const until=performance.now()+Math.max(3000,delay+2000);
+  while(performance.now()<until) {
+    signal.throwIfAborted();
+    const response=await fetch('/api/v1/dsp/cw',{credentials:'include',cache:'no-store',signal});
+    if(!response.ok)throw new Error('CW result HTTP '+response.status);
+    const latest=await response.json() as CwState;
+    const track=latest.tracks?.find(t=>trackIdentity(latest,t)===selected);
+    const epoch=Date.parse(track?.lastSeenUtc??'')-delay;
+    if(track?.active&&track.confirmed&&!track.ambiguous&&epoch>=earliest)return {track,epoch};
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw new Error('No fresh CW sample for selected lane.');
+}
+
 export function CwReceivePanel({ available }: { available: boolean }) {
   const [state, setState] = useState<CwState>({ state: 'disabled' });
   const [mode, setMode] = useState('DeepCW');
@@ -29,7 +47,6 @@ export function CwReceivePanel({ available }: { available: boolean }) {
   useEffect(() => { if (!available) tuneRequest.current?.abort(); }, [available]);
   const previous = useRef(new Map<string, string>());
   const qso = useCwQso();
-  const trackIdentity = (s: CwState, track: Track) => (s.sessionId ?? s.sourceEpoch ?? 0) + ':' + (track.associationHintId ? 'H' + track.associationHintId : 'T' + track.id);
   const identity = (track: Track) => trackIdentity(state, track);
   const transcript = (track: Track) => state.transcripts?.find(t => track.associationHintId ?
     t.associationHintId === track.associationHintId : !t.associationHintId && t.trackId === track.id);
@@ -92,22 +109,7 @@ export function CwReceivePanel({ available }: { available: boolean }) {
       const job = await hub.invoke<Job>('GetTrackingJob');
       const before = await hub.invoke<DeviceReadback>('GetCatReadback');
       if (before.ActualPtt || before.ActiveTransactionId) throw new Error('Wait for RX.');
-      let observed: Track | undefined;
-      let rfUtc = 0;
-      const until = performance.now() + Math.max(3000, delay+2000);
-      while (performance.now() < until) {
-        check();
-        const r = await fetch('/api/v1/dsp/cw', {credentials:'include', cache:'no-store', signal:controller.signal});
-        if (!r.ok) throw new Error('CW result HTTP '+r.status);
-        const latest = await r.json() as CwState;
-        const current = latest.tracks?.find(t=>trackIdentity(latest,t)===selected);
-        if (current?.active && current.confirmed && !current.ambiguous && current.lastSeenUtc) {
-          const epoch = Date.parse(current.lastSeenUtc)-delay;
-          if(epoch>=before.RxReadbackUtcMilliseconds) { observed=current;rfUtc=epoch;break; }
-        }
-        await new Promise(resolve=>setTimeout(resolve,100));
-      }
-      if (!observed) throw new Error('No fresh CW sample for selected lane.');
+      const {track:observed,epoch:rfUtc}=await awaitFreshTrack(selected,delay,before.RxReadbackUtcMilliseconds,controller.signal);
       const after = await hub.invoke<DeviceReadback>('GetCatReadback');
       check();
       const rf = cwSampleRf(observed.frequencyHz, pitch, side, rfUtc, before, after);

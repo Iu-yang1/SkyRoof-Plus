@@ -107,8 +107,6 @@ namespace SkyRoof.CW
       ? mode switch {3=>normalSide,7=>-normalSide,_=>0}:0;
   }
 
-  // RF center is recorded from the applied mixer, not from the UI target.
-  // A sample outside the retained block intervals has no coordinate.
   internal sealed class CwRfTimeline
   {
     private readonly object gate=new();

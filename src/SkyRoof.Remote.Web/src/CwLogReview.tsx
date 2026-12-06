@@ -13,7 +13,7 @@ export function CwLogReview({ draft, available, onChange, onClose, onSaved }: Pr
   const [feedback,setFeedback]=useState(draft.saved?'QSO saved to Station · '+draft.id:
     draft.attempt?'Previous save unconfirmed. Retry the same QSO.':'Not logged. Verify the radio context for this QSO.');
   const {fields,attempt,saved}=draft;
-  function edit(name:keyof CwReviewDraft, value:string) { onChange({...draft,[name]:value}); }
+  function edit(name:'utc'|'band'|'satellite'|'txMHz'|'rxMHz'|'myGrid', value:string) { onChange({...draft,[name]:value}); }
   function editField(name:keyof typeof fields,value:string) { onChange({...draft,fields:{...fields,[name]:value}}); }
   async function save(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
