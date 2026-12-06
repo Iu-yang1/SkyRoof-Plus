@@ -20,6 +20,9 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     private string _rasterKey = "";
     private readonly string _observationSession = Guid.NewGuid().ToString("N");
     private long _samplesReceived;
+    private long _observedIndex = -1;
+    private int _observedShift;
+    private object? _observedCoordinate;
     private DateTime _sampleEndUtc;
     private readonly SstvRxAudioBuffer _recording = new();
     private readonly Dictionary<int, long> _lastPreview = new();
@@ -139,11 +142,19 @@ internal sealed class TelemetrySstvAssembler : IDisposable
 
     private object? FrequencyObservation()
     {
-        if (_sampleEndUtc == default || _raster.LatestFrequencyObservation is not { } observation) return null;
+        if (_sampleEndUtc == default || _raster.LatestFrequencyObservation is not { } observation)
+        {
+            _observedIndex = -1;
+            _observedCoordinate = null;
+            return null;
+        }
         long age = _samplesReceived - observation.SampleIndex;
         if (age is < 0 or > 240000) return null;
+        if (_observedIndex == observation.SampleIndex && _observedShift == _config.SstvAfShiftHz) return _observedCoordinate;
         var utc = _sampleEndUtc.AddSeconds(-age / 48000.0);
-        return new { session = _observationSession, sampleIndex = observation.SampleIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        _observedIndex = observation.SampleIndex;
+        _observedShift = _config.SstvAfShiftHz;
+        return _observedCoordinate = new { session = _observationSession, sampleIndex = observation.SampleIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
             sampleUtcMs = new DateTimeOffset(utc).ToUnixTimeMilliseconds(),
             rawOffsetHz = observation.ShiftedOffsetHz - _config.SstvAfShiftHz };
     }
