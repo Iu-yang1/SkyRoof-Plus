@@ -23,3 +23,22 @@ test('ESM preparation is pure; review is not a transmit command', () => {
   assert.equal(workflow.nextCwStep('Confirm'), 'Review');
   assert.throws(() => workflow.prepareCwStep('Review', fields));
 });
+
+const metadata = { id:'0123456789abcdef0123456789abcdef', utc:'2026-12-06T04:00:00',
+  band:'2m', satellite:'RS-44', txMHz:'145.96', rxMHz:'435.66', myGrid:'ol79wq' };
+test('CW log review produces existing Station save DTO with normalized ADIF reports', () => {
+  const result = workflow.buildCwLogRecord(fields, metadata);
+  assert.deepEqual(result, { id:metadata.id, utcMilliseconds:String(Date.parse(metadata.utc+'Z')),
+    call:'K1ABC', stationCall:'BG5JSU', mode:'CW', band:'2m', sent:'599', received:'579',
+    satellite:'RS-44', propagation:'SAT', myGrid:'OL79WQ', txHz:'145960000', rxHz:'435660000' });
+  assert.deepEqual(workflow.buildCwLogRecord(fields, metadata), result);
+  assert.deepEqual(workflow.buildCwLogRecord(fields, {...metadata, utc:'2026-12-06T04:00'}), result);
+  const terrestrial = workflow.buildCwLogRecord({...fields, received:''}, {...metadata, satellite:'', txMHz:'', rxMHz:''});
+  assert.equal(terrestrial.propagation, ''); assert.equal(terrestrial.received, ''); assert.equal(terrestrial.txHz, '0');
+});
+test('CW review rejects invalid identity, RST, UTC, band and RF before save', () => {
+  for (const invalid of [{band:''},{utc:'2026-02-30T00:00:00'},{txMHz:'-1'},{rxMHz:'Infinity'},{id:'invalid'}])
+    assert.throws(() => workflow.buildCwLogRecord(fields, {...metadata,...invalid}));
+  assert.throws(() => workflow.buildCwLogRecord({...fields, call:''}, metadata));
+  assert.throws(() => workflow.buildCwLogRecord({...fields, received:'699'}, metadata));
+});

@@ -9,3 +9,14 @@ P0 Desktop 呼号/RST/变量宏；P1 显式辅助ESM、活动时间线、现有Q
 Web：Digital 面板中统一 CW QSO 上下文、选台/已确认呼号、显式Prepare/Send、宏模板、2×4宏键、WPM编辑与回读、STOP请求与回读确认、活动时间线；Web已存在的HTTP发射为长请求，取消请求只是STOP意图，需新鲜IDLE/TX=0读回确认。当前不虚构服务端CW日志写入或AF/RF映射接口，Web只提供待复核草稿，未写日志。Desktop日志复核保存首次键控接受时的卫星/波段/UTC，而不是用后来切换的卫星覆盖；Tune RX检查观测前的模型锚点并只进行RIT请求。原生SDR调谐仍需实机证明。
 
 验收增补：原生 CW pitch 双向频差、同坐标历史锚点变化、NaN、陈旧观测的纯逻辑回归；Web实际 Node 测试与 Desktop模板向量一致，检查展开长度及显式ESM。已查明StationDeviceService.SendCw正常返回watchdog-elapsed，interrupted不得推进建议步骤；正常返回只代表键控生命周期结果而非逐字符RF确认。Web速度读回保留请求期间的新编辑。未修改任何后端发射接口与租约。
+
+
+## 第二轮：Web CW 日志闭环
+
+- 复用现有 `POST /api/v1/station/logbook/save`，沿用 Operator/Administrator 授权和 Station SQLite；不增加数据库或写入接口。
+- Log… 创建独立复核快照，保留呼号、报告和首次收到 watchdog-elapsed 的发送请求 UTC（不是射频完成时间）；没有发送记录时采用打开复核的 UTC，可编辑。切换 RX 或 New QSO 不修改已打开的复核草稿。
+- 卫星、发射波段、网格需复核；USE CURRENT CAT 仅填写当前读回频率，不能假设是历史发送频率。卫星名非空时写 PROP_MODE=SAT，RST 5NN 归一化 599。空频率沿用 Station 的 0 未指定约定。
+- 首次保存后固定 ID 和内容，响应不明时重试同一请求；服务器回传相同 ID 才提示已保存。关闭未确认草稿明确提示可能已经保存。成功后 New QSO 才开启下一条记录。页面卸载后的草稿持久化尚未实现。
+- ESM 与首次发送时间绑定通联身份修订号，避免旧请求在呼号改回原值后推进新上下文；记录取消或失败结果。仍以现有 watchdog-elapsed 为远端结果，不声称 RF 确认。
+- 新增纯逻辑 DTO、RST、UTC（包括浏览器省略 :00）、异常输入测试。需执行 Web 构建、aislop、浏览器及 Station 端到端回归；未进行硬件测试。
+- 外部 AF、CW-R、Web Tune RX 与软件 AFC 样本坐标仍未闭环，不从实数音频频率猜测 RF 符号，也不新建 CAT 写入路径。

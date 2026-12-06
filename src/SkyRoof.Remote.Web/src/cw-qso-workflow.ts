@@ -30,3 +30,30 @@ export function prepareCwStep(step: CwStep, fields: CwFields) {
 export const nextCwStep = (step: CwStep): CwStep => step === 'Call' ? 'Report' :
   step === 'Report' ? 'Confirm' : step === 'Confirm' ? 'Review' : step;
 
+
+export type CwLogMetadata = {
+  id: string; utc: string; band: string; satellite: string;
+  txMHz: string; rxMHz: string; myGrid: string;
+};
+
+export function buildCwLogRecord(fields: CwFields, metadata: CwLogMetadata) {
+  const call = fields.call.trim().toUpperCase(), stationCall = fields.myCall.trim().toUpperCase();
+  const sent = fields.sent.trim().toUpperCase(), received = fields.received.trim().toUpperCase();
+  const band = metadata.band.trim().toLowerCase(), satellite = metadata.satellite.trim().toUpperCase();
+  const utcText = metadata.utc.length === 16 ? metadata.utc + ':00' : metadata.utc;
+  const utc = Date.parse(utcText + 'Z');
+  if (!validCall(call) || !validCall(stationCall)) throw new Error('Enter both valid callsigns.');
+  if ((sent && !validRst(sent)) || (received && !validRst(received))) throw new Error('Check RST (599 or 5NN); unknown reports may be blank.');
+  if (!/^[0-9a-f]{32}$/.test(metadata.id) || !Number.isFinite(utc) || utc <= 0 ||
+      !band || new Date(utc).toISOString().slice(0,19) !== utcText)
+    throw new Error('Confirm UTC (including seconds), band and QSO identity.');
+  function hz(mhz: string) {
+    const value = Math.round(Number(mhz) * 1e6);
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error('Invalid RF frequency.');
+    return String(value);
+  }
+  return { id: metadata.id, utcMilliseconds: String(utc), call, stationCall, mode: 'CW', band,
+    sent: sent.replaceAll('N', '9'), received: received.replaceAll('N', '9'),
+    satellite, propagation: satellite ? 'SAT' : '', myGrid: metadata.myGrid.trim().toUpperCase(),
+    txHz: hz(metadata.txMHz), rxHz: hz(metadata.rxMHz) };
+}

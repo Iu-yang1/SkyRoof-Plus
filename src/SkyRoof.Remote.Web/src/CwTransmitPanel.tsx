@@ -15,7 +15,7 @@ export function CwTransmitPanel({ available }: { available: boolean }) {
   const current = useRef<AbortController | null>(null);
   const qso = useCwQso();
   const latestQso = useRef(qso); latestQso.current = qso;
-  const prepared = useRef<{ text: string; step: CwStep; fields: string; generation: number } | null>(null);
+  const prepared = useRef<{ text: string; step: CwStep; fields: string; generation: number; identityRevision: number } | null>(null);
   const [dirtySpeed, setDirtySpeed] = useState(false);
   const speedEditVersion = useRef(0);
   const speedDirty = useRef(false);
@@ -53,6 +53,8 @@ export function CwTransmitPanel({ available }: { available: boolean }) {
     const text = value.trim().toUpperCase();
     try { validateCwText(text); } catch(e) { setFeedback(String(e)); return; }
     const intent = prepared.current;
+    const started = new Date().toISOString();
+    const sentContext = { call: qso.fields.call, generation: qso.generation, identityRevision: qso.identityRevision };
     qso.add('TX request', text);
     const controller = new AbortController();
     current.current = controller;
@@ -67,13 +69,17 @@ export function CwTransmitPanel({ available }: { available: boolean }) {
       setFeedback('CW · ' + result.state);
       latestQso.current.add('TX result', result.state + ' · ' + text);
       const now = latestQso.current;
+      if (result.state === 'watchdog-elapsed' && sentContext.call &&
+          sentContext.call === now.fields.call && sentContext.generation === now.generation && sentContext.identityRevision === now.identityRevision)
+        now.noteAcceptedTx(started);
       if (intent && prepared.current === intent && intent.text === text && intent.step === now.step &&
-          intent.generation === now.generation && intent.fields === JSON.stringify(now.fields) &&
+          intent.generation === now.generation && intent.identityRevision === now.identityRevision && intent.fields === JSON.stringify(now.fields) &&
           result.state === 'watchdog-elapsed') {
         now.setStep(nextCwStep(intent.step)); prepared.current = null;
       }
     } catch (e) {
       setFeedback(controller.signal.aborted ? 'STOP REQUESTED · CHECK RX' : String(e));
+      latestQso.current.add('TX result', controller.signal.aborted ? 'Cancelled locally; verify RX' : String(e));
     } finally { current.current = null; setSending(false); }
   }
 
@@ -88,7 +94,7 @@ export function CwTransmitPanel({ available }: { available: boolean }) {
   function prepare() {
     try {
       const text = prepareCwStep(qso.step, qso.fields);
-      prepared.current = { text, step: qso.step, fields: JSON.stringify(qso.fields), generation: qso.generation };
+      prepared.current = { text, step: qso.step, fields: JSON.stringify(qso.fields), generation: qso.generation, identityRevision: qso.identityRevision };
       setMessage(text);
     } catch (e) { setFeedback(String(e)); }
   }

@@ -10,6 +10,8 @@ type Workspace = {
   step: CwStep; setStep: (value: CwStep) => void; reset: () => void;
   events: Event[]; add: (kind: string, text: string) => void;
   generation: number;
+  identityRevision: number;
+  firstTxUtc: string | null; noteAcceptedTx: (utc: string) => void;
 };
 const Context = createContext<Workspace | null>(null);
 const empty = (myCall = ''): CwFields => ({ call: '', myCall, sent: '599', received: '' });
@@ -18,9 +20,19 @@ export function CwQsoProvider({ children }: { children: ReactNode }) {
   const [step, setStep] = useState<CwStep>('Call');
   const [events, setEvents] = useState<Event[]>([]);
   const [generation, setGeneration] = useState(0);
-  const value: Workspace = { fields, step, setStep, events, generation,
-    setField: (name, text) => setFields(old => ({ ...old, [name]: text.toUpperCase() })),
-    reset: () => { setFields(old => empty(old.myCall)); setStep('Call'); setGeneration(g => g + 1); },
+  const [identityRevision, setIdentityRevision] = useState(0);
+  const [firstTx, setFirstTx] = useState<{ call: string; generation: number; utc: string } | null>(null);
+  const firstTxUtc = firstTx?.call === fields.call && firstTx.generation === generation ? firstTx.utc : null;
+  const value: Workspace = { fields, step, setStep, events, generation, firstTxUtc, identityRevision,
+    noteAcceptedTx: utc => setFirstTx(old => old?.call === fields.call && old.generation === generation ? old : { call: fields.call, generation, utc }),
+    setField: (name, text) => {
+      const value = text.toUpperCase();
+      if ((name === 'call' || name === 'myCall') && value !== fields[name]) {
+        setFirstTx(null); setIdentityRevision(r => r + 1);
+      }
+      setFields(old => ({ ...old, [name]: value }));
+    },
+    reset: () => { setFields(old => empty(old.myCall)); setStep('Call'); setFirstTx(null); setIdentityRevision(r => r + 1); setGeneration(g => g + 1); },
     add: (kind, text) => setEvents(old => [...old.slice(-199),
       { id: (old.at(-1)?.id ?? 0) + 1, utc: new Date().toISOString(), kind, text }])
   };

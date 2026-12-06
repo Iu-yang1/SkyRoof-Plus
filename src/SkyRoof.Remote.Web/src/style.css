@@ -78,3 +78,5 @@ button:hover{background:#42617c}
 .cw-stop{background:#923c3c!important;color:white!important}.cw-activity{max-height:220px;overflow:auto;overflow-wrap:anywhere}
 
 .cw-workbench{overflow-x:auto}.cw-qso-fields,.cw-qso-columns{min-width:560px}.cw-qso-columns pre{margin:6px 0}
+
+.cw-log-review{padding:8px;border:1px solid #425565;border-radius:4px}.cw-log-review fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;border:0;padding:6px 0;min-width:0}.cw-log-review label{display:grid;gap:3px;min-width:0}.cw-log-review input{width:100%;min-width:0;box-sizing:border-box}
