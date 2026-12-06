@@ -20,23 +20,7 @@ public sealed partial class TrackingJobRunner
             {
                 DownlinkLowHz = config.DownlinkHz, UplinkLowHz = config.UplinkHz
             };
-            if (input.HasCwSampleRfHz || input.HasCwSampleUtcMilliseconds || input.ExpectedCwLink is not null)
-            {
-                long age = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-input.CwSampleUtcMilliseconds;
-                if (!input.HasCwSampleRfHz || !input.HasCwSampleUtcMilliseconds ||
-                    input.ExpectedCwLink is null || !link.Equals(input.ExpectedCwLink) ||
-                    age is <0 or >15000 || !double.IsFinite(input.CwSampleRfHz) || input.CwSampleRfHz<=0 ||
-                    input.HasRitHz || input.HasXitHz || input.HasTransponderOffsetHz ||
-                    input.HasDownlinkManualHz || input.HasUplinkManualHz || input.HasDownlinkBaseOffsetHz ||
-                    input.HasUplinkBaseOffsetHz || input.HasEchoCalibrationHz || input.HasCalibrationKey || input.HasTxAfcEnabled)
-                    throw new RpcException(new Status(StatusCode.FailedPrecondition, "CW sample expired or radio link changed; select a fresh observation."));
-                var atSample=config.Clone();
-                atSample.UtcUnixMilliseconds=input.CwSampleUtcMilliseconds;
-                long nominal=tracking.Calculate(atSample).RxHz;
-                if(nominal<=0)
-                    throw new RpcException(new Status(StatusCode.FailedPrecondition,"No downlink model at CW sample epoch."));
-                link.RitHz+=input.CwSampleRfHz-nominal;
-            }
+            ApplySampleRit(input, config, link);
             if (input.HasCalibrationKey && input.CalibrationKey != link.CalibrationKey)
             {
                 link.CalibrationKey = input.CalibrationKey;
@@ -57,6 +41,33 @@ public sealed partial class TrackingJobRunner
         }
         finally { _gate.Release(); }
     }
+
+    private void ApplySampleRit(TrackingJobTune input, TrackingRequest config, RadioLinkProfile link)
+    {
+        bool cw = input.HasCwSampleRfHz || input.HasCwSampleUtcMilliseconds || input.ExpectedCwLink is not null;
+        bool rx = input.HasRxSampleRfHz || input.HasRxSampleUtcMilliseconds || input.ExpectedRxLink is not null;
+        if (!cw && !rx) return;
+        bool complete = cw ? input.HasCwSampleRfHz && input.HasCwSampleUtcMilliseconds :
+            input.HasRxSampleRfHz && input.HasRxSampleUtcMilliseconds;
+        var expected = cw ? input.ExpectedCwLink : input.ExpectedRxLink;
+        long utc = cw ? input.CwSampleUtcMilliseconds : input.RxSampleUtcMilliseconds;
+        double rf = cw ? input.CwSampleRfHz : input.RxSampleRfHz;
+        long age = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - utc;
+        if (cw && rx || !complete || expected is null || !link.Equals(expected) ||
+            age is < 0 or > 15000 || !double.IsFinite(rf) || rf <= 0 || HasManualPatch(input))
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "RX sample expired or radio link changed; select a fresh observation."));
+        var atSample = config.Clone();
+        atSample.UtcUnixMilliseconds = utc;
+        long nominal = tracking.Calculate(atSample).RxHz;
+        if (nominal <= 0)
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "No downlink model at RX sample epoch."));
+        link.RitHz += rf - nominal;
+    }
+
+    private static bool HasManualPatch(TrackingJobTune input) =>
+        input.HasRitHz || input.HasXitHz || input.HasTransponderOffsetHz ||
+        input.HasDownlinkManualHz || input.HasUplinkManualHz || input.HasDownlinkBaseOffsetHz ||
+        input.HasUplinkBaseOffsetHz || input.HasEchoCalibrationHz || input.HasCalibrationKey || input.HasTxAfcEnabled;
 
     private static void ApplyOffsets(RadioLinkProfile link, TrackingJobTune input)
     {

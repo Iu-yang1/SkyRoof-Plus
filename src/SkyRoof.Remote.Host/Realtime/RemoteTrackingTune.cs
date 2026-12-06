@@ -18,6 +18,9 @@ public sealed record RemoteTrackingTune
     public double? CwSampleRfHz { get; init; }
     public long? CwSampleUtcMilliseconds { get; init; }
     public RemoteRadioLink? ExpectedCwLink { get; init; }
+    public double? RxSampleRfHz { get; init; }
+    public long? RxSampleUtcMilliseconds { get; init; }
+    public RemoteRadioLink? ExpectedRxLink { get; init; }
 
     internal TrackingJobTune ToIpc()
     {
@@ -35,6 +38,9 @@ public sealed record RemoteTrackingTune
         if (CwSampleRfHz is double cwRf) input.CwSampleRfHz = cwRf;
         if (CwSampleUtcMilliseconds is long cwUtc) input.CwSampleUtcMilliseconds = cwUtc;
         if (ExpectedCwLink is { } expected) input.ExpectedCwLink = expected.ToIpc();
+        if (RxSampleRfHz is double rf) input.RxSampleRfHz = rf;
+        if (RxSampleUtcMilliseconds is long utc) input.RxSampleUtcMilliseconds = utc;
+        if (ExpectedRxLink is { } rxLink) input.ExpectedRxLink = rxLink.ToIpc();
         return input;
     }
 }
