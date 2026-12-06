@@ -1501,11 +1501,6 @@ namespace SkyRoof
           MessageBoxButtons.OK, MessageBoxIcon.Information);
         return;
       }
-      if (mode.Native != null)
-      {
-        SetRxStatus("Sstv.StatusSkySignalsMode", mode.Name);
-        return;
-      }
       receiveSession.ManualStart(mode);
       SetRxStatus("Sstv.StatusManualMode", mode.Name);
     }

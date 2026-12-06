@@ -1,0 +1,74 @@
+using System;
+using VE3NEA.SkySSTV;
+
+namespace SkyRoof.SSTV;
+
+internal readonly record struct SstvRasterTiming(double LineMs, int Lines, double SyncAtMs, double SyncMs, double SyncHz)
+{
+    public static SstvRasterTiming For(SstvTxModeProfile mode)
+    {
+        if (mode.Native is { } native)
+        {
+            var spec = SstvModes.Get(native);
+            return new(spec.LinePeriodMs, spec.LineCount, 0, spec.SyncMs, 1200);
+        }
+        if (mode.Rgb is { } rgb)
+            return new(rgb.LineMs, rgb.Height, rgb.Layout == SstvRgbTxLayout.Scottie ? 2 * rgb.ScanMs + 3 : 0,
+                rgb.SyncMs, 1200);
+        var extra = mode.Extra ?? throw new ArgumentException("Missing raster mode.");
+        return new(extra.LineMs, extra.LineCount, 0, extra.SyncMs, extra.Narrow ? 1900 : 1200);
+    }
+}
+
+internal sealed class SstvManualSyncAcquisition(SstvRasterTiming timing)
+{
+    private readonly SstvAfToneDiscriminator discriminator = new();
+    private readonly double[] average = new double[24];
+    private int averageIndex, averageCount;
+    private double averageSum;
+    private long position, runStart = -1, previousPulse = -1;
+    private int runLength;
+    private double runSum;
+    public long? Push(ReadOnlySpan<float> af)
+    {
+        foreach (float sample in af)
+        {
+            double tone = discriminator.Process(sample);
+            averageSum += tone - average[averageIndex];
+            average[averageIndex] = tone;
+            if (++averageIndex == average.Length) averageIndex = 0;
+            averageCount = Math.Min(averageCount + 1, average.Length);
+            double hz = averageSum / averageCount;
+            long now = position++;
+            if (Math.Abs(hz - timing.SyncHz) <= 80)
+            {
+                if (runLength == 0) { runStart = now; runSum = 0; }
+                runLength++;
+                runSum += hz;
+                continue;
+            }
+            long? anchor = FinishPulse();
+            if (anchor.HasValue)
+            {
+                return anchor;
+            }
+        }
+        return null;
+    }
+
+    private long? FinishPulse()
+    {
+        int length = runLength;
+        runLength = 0;
+        if (length < timing.SyncMs * 48 * .45 || length > timing.SyncMs * 48 * 1.7 ||
+            Math.Abs(runSum / Math.Max(1, length) - timing.SyncHz) > 60)
+            return null;
+        long start = (long)Math.Round(runStart + (length - timing.SyncMs * 48) / 2 - 31);
+        long prior = previousPulse;
+        previousPulse = start;
+        double period = timing.LineMs * 48;
+        if (prior < 0 || Math.Abs(start - prior - period) > Math.Max(192, period * .008))
+            return null;
+        return Math.Max(0, start - (long)Math.Round(timing.SyncAtMs * 48));
+    }
+}

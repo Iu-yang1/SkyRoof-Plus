@@ -26,6 +26,11 @@ namespace SkyRoof.SSTV
     private int lineIndex;
     private double offsetHz;
     private int pendingRasterSamples;
+    private SstvTxModeProfile? armedMode;
+    private SstvManualSyncAcquisition? manualSync;
+    private long manualStartSample;
+    private SstvNativeRasterRenderer nativeRenderer = new();
+    private SstvRasterTiming activeTiming;
     private bool autoFrequencyCorrection = true;
     public bool AutoFrequencyCorrection
     {
@@ -51,7 +56,19 @@ namespace SkyRoof.SSTV
 
     public event Action<Bitmap, string, bool, double>? ImageReady;
     public bool IsDecoding => profile != null;
-    public string CurrentMode => profile?.Name ?? "";
+    public string CurrentMode => profile?.Name ?? armedMode?.Name ?? "";
+    public bool IsWaitingForSync => armedMode != null;
+
+    public void ArmMode(SstvTxModeProfile mode)
+    {
+      ArgumentNullException.ThrowIfNull(mode);
+      Reset();
+      var timing = SstvRasterTiming.For(mode);
+      if (timing.SyncMs <= 0) { ForceMode(mode); return; }
+      armedMode = mode;
+      manualSync = new SstvManualSyncAcquisition(timing);
+      manualStartSample = streamSamples;
+    }
     public double CorrectionHz => -offsetHz;
 
     /// <summary>
@@ -62,12 +79,10 @@ namespace SkyRoof.SSTV
     public void ForceMode(SstvTxModeProfile mode)
     {
       ArgumentNullException.ThrowIfNull(mode);
-      if (mode.Native != null)
-        throw new NotSupportedException(
-          "Robot/PD is decoded by the native SkySignals stream.");
       Reset();
       demod = new SstvAfToneDiscriminator();
       profile = mode;
+      activeTiming = SstvRasterTiming.For(mode);
       picture = new Bitmap(mode.Width, mode.Height);
       offsetHz = 0;
     }
@@ -89,15 +104,25 @@ namespace SkyRoof.SSTV
         if (available < RingLength) available++;
       }
       streamSamples += af.Length;
+      if (armedMode is { } selected && manualSync is { } acquisition)
+      {
+        long? anchor = acquisition.Push(af);
+        if (anchor.HasValue)
+        {
+          long absolute = manualStartSample + anchor.Value;
+          int begin = (int)Math.Clamp(absolute - (streamSamples - available), 0, available);
+          float[] saved = Snapshot();
+          ForceMode(selected);
+          ConsumeRaster(saved.AsSpan(begin));
+        }
+        return;
+      }
       if (streamSamples < 48000 ||
           streamSamples - lastDetectionSamples < 24000)
         return;
       lastDetectionSamples = streamSamples;
 
-      var snapshot = new float[available];
-      int from = (write - available + RingLength) % RingLength;
-      for (int i = 0; i < available; i++)
-        snapshot[i] = ring[(from + i) % RingLength];
+      var snapshot = Snapshot();
       SstvVisModeIdentity? found = SstvVisModeIdentifier.DetectAudio(snapshot);
       if (!found.HasValue) return;
       if (found.Value.Profile.Native != null)
@@ -111,6 +136,7 @@ namespace SkyRoof.SSTV
       demod = new SstvAfToneDiscriminator();
       identity = found.Value;
       profile = identity.Profile;
+      activeTiming = SstvRasterTiming.For(profile);
       picture = new Bitmap(profile.Width, profile.Height);
       lineIndex = lineFill = 0;
       offsetHz = AutoFrequencyCorrection ? identity.FrequencyOffsetHz : 0;
@@ -124,6 +150,15 @@ namespace SkyRoof.SSTV
         ConsumeRaster(snapshot.AsSpan(start));
     }
 
+    private float[] Snapshot()
+    {
+      var snapshot = new float[available];
+      int from = (write - available + RingLength) % RingLength;
+      for (int i = 0; i < available; i++)
+        snapshot[i] = ring[(from + i) % RingLength];
+      return snapshot;
+    }
+
     private void ConsumeRaster(ReadOnlySpan<float> af)
     {
       int skip = Math.Min(pendingRasterSamples, af.Length);
@@ -133,7 +168,7 @@ namespace SkyRoof.SSTV
 
     private int NextLineSamples()
     {
-      double ms = profile!.Rgb?.LineMs ?? profile.Extra!.LineMs;
+      double ms = activeTiming.LineMs;
       return checked((int)(Math.Round((lineIndex + 1) * ms * 48) -
                            Math.Round(lineIndex * ms * 48)));
     }
@@ -155,12 +190,13 @@ namespace SkyRoof.SSTV
         if (lineFill < expected) continue;
 
         UpdateLineSyncOffset(lineFrequencies, expected);
-        SstvOfflineRasterDecoder.RenderLine(
-          picture!, profile, lineIndex, lineFrequencies.AsSpan(0, expected).ToArray());
+        float[] line = lineFrequencies.AsSpan(0, expected).ToArray();
+        if (profile.Native != null) nativeRenderer.Render(picture!, profile, lineIndex, line);
+        else SstvOfflineRasterDecoder.RenderLine(picture!, profile, lineIndex, line);
 
         lineIndex++;
         lineFill = 0;
-        int total = profile.Rgb?.Height ?? profile.Extra!.LineCount;
+        int total = activeTiming.Lines;
         bool done = lineIndex >= total;
         if (done || lineIndex % 12 == 0)
         {
@@ -176,22 +212,7 @@ namespace SkyRoof.SSTV
     private void UpdateLineSyncOffset(float[] frequencies, int samples)
     {
       if (profile == null || !AutoFrequencyCorrection) return;
-      double syncHz = 1200, syncAtMs = 0, syncMs = 0;
-      if (profile.Rgb is { } rgb)
-      {
-        syncMs = rgb.SyncMs;
-        if (rgb.Layout == SstvRgbTxLayout.Scottie)
-        {
-          syncAtMs = 2 * rgb.ScanMs + 3;
-          syncMs = 9;
-        }
-      }
-      else if (profile.Extra is { } extra)
-      {
-        if (extra.Layout == SstvExtraLayout.Avt) return;
-        syncMs = extra.SyncMs;
-        if (extra.Narrow) syncHz = 1900;
-      }
+      double syncHz = activeTiming.SyncHz, syncAtMs = activeTiming.SyncAtMs, syncMs = activeTiming.SyncMs;
       if (syncMs < 4) return;
       int first = Math.Clamp((int)((syncAtMs + 1.4) * 48), 0, samples);
       int last = Math.Clamp((int)((syncAtMs + syncMs - 1.0) * 48), first, samples);
@@ -215,6 +236,9 @@ namespace SkyRoof.SSTV
       picture?.Dispose();
       picture = null;
       profile = null;
+      armedMode = null;
+      manualSync = null;
+      nativeRenderer = new();
       lineFill = lineIndex = pendingRasterSamples = 0;
       offsetHz = 0;
       available = write = 0;

@@ -359,7 +359,7 @@ namespace SkyRoof.SSTV
           liveFsk.Process(af);
           SstvTxModeProfile? forced =
             Interlocked.Exchange(ref manuallyRequestedMode, null);
-          if (forced != null) raster.ForceMode(forced);
+          if (forced != null) raster.ArmMode(forced);
           int correction = automatic ? nativeCorrection : 0;
           raster.Process(af);
           Volatile.Write(ref autoVisCorrectionHz, automatic

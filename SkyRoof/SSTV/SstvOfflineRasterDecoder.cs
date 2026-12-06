@@ -308,7 +308,7 @@ namespace SkyRoof.SSTV
       }
     }
 
-    private static double[] Scan(float[] frequencies,
+    internal static double[] Scan(float[] frequencies,
       double atMs, double durationMs, int pixels, bool narrow = false)
     {
       double[] values = new double[pixels];
