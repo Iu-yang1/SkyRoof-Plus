@@ -373,7 +373,8 @@ namespace SkyRoof.SSTV
           int correction = automatic ? nativeCorrection : 0;
           raster.Process(af);
           observedSamples += af.Length;
-          UpdateFrequencyObservation(raster, block.EndUtc, observedSamples, observationSession, manualHz, version);
+          UpdateFrequencyObservation(raster, new(block.EndUtc, observedSamples, observationSession, manualHz, version,
+            intermediateIf ? ifModulation : null));
           Volatile.Write(ref autoVisCorrectionHz, automatic
             ? raster.IsDecoding ? (int)Math.Round(raster.CorrectionHz) : correction
             : 0);

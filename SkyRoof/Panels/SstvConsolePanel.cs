@@ -640,6 +640,8 @@ namespace SkyRoof
       }));
       actions.Controls.Add(Btn("Sstv.RxHistory", () => { ReloadHistory(); tabs.SelectedIndex = 2; }));
       actions.Controls.Add(Btn("Sstv.Sync", ShowSyncControls, 82));
+      actions.Controls.Add(ExchangeButton("RF / RIT", OpenSstvRfTune));
+      actions.AutoScroll = true;
       page.Controls.Add(rxPicture);
       page.Controls.Add(rxToneReference);
       page.Controls.Add(rxStatus);
