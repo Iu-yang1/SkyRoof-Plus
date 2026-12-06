@@ -8,8 +8,9 @@ namespace SkyRoof.RemoteDesktop;
 
 // The Station owns the sealed waveform and its PTT transaction. The desktop
 // never opens a CAT or audio output device in this mode.
-internal sealed partial class RemoteSstvTransmitSession(IStationClient client) : ISstvTransmitSession
+internal sealed partial class RemoteSstvTransmitSession(IStationClient transport) : ISstvTransmitSession
 {
+    private readonly IStationClient client = transport;
     private CancellationTokenSource? stop;
     public bool RequiresPttVerification { get; private set; }
     public bool IsSending => stop is not null;

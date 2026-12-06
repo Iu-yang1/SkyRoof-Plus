@@ -27,6 +27,8 @@ namespace SkyRoof.SSTV
     private static readonly string[] Styles =
       { "经典呼号", "QSL 卡片", "卫星横幅", "纯图片" };
     private const int MaxTemplates = 100;
+    // 100 templates, each with up to 1 MiB of PNG data, encoded as base64.
+    private const int MaxLibraryBytes = 144 * 1024 * 1024;
 
     public static string DefaultPath(string folder) =>
       Path.Combine(folder, "SstvImages", "templates.json");
@@ -35,7 +37,7 @@ namespace SkyRoof.SSTV
     {
       if (!File.Exists(path)) return Array.Empty<SstvUserTemplate>();
       var data = new FileInfo(path);
-      if (data.Length > 2 * 1024 * 1024)
+      if (data.Length > MaxLibraryBytes)
         throw new InvalidDataException("SSTV template library is too large");
       try
       {
