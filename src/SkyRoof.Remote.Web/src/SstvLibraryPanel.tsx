@@ -61,7 +61,7 @@ export function SstvLibraryPanel({ image, template, onPicture, onTemplate }: Pro
     }}>SAVE PICTURE</button>
     <button type="button" disabled={busy || !name.trim()} onClick={() => void change(() =>
       saveSstvLibrary({ kind: 'template', name: name.trim(), template }))}>SAVE TEMPLATE</button>
-    <label>Library entry<select value={selection} onChange={event => setSelection(event.target.value)}>
+    <label>Library entry<select aria-label="Local library entry" value={selection} onChange={event => setSelection(event.target.value)}>
       <option value="">Select…</option>
       {entries.map(entry => <option key={entry.id} value={entry.id}>{entry.kind}: {entry.name}</option>)}
     </select></label>

@@ -26,7 +26,7 @@ public sealed partial class StationDeviceService
             // The dedicated worker invokes the existing CAT transaction at the same
             // absolute deadline; PTT confirmation and PCM deadline remain mandatory.
             keyedNs = await Task.Factory.StartNew(() => KeyOnDedicatedWorker(tx, target, keyed, playbackLifetime.Token),
-                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
             long first = await playback;
             await StationMonotonicClock.WaitUntilAsync(StationMonotonicClock.Now + Tail.Ticks * 100, ct);
             await ReleaseTimedTxAsync(tx.Command);
@@ -49,7 +49,7 @@ public sealed partial class StationDeviceService
         }
     }
 
-    private long KeyOnDedicatedWorker(PreparedTimedTx tx, long target, ManualResetEventSlim keyed, CancellationToken ct)
+    private async Task<long> KeyOnDedicatedWorker(PreparedTimedTx tx, long target, ManualResetEventSlim keyed, CancellationToken ct)
     {
         if (OperatingSystem.IsWindows()) Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
         long keyTarget = target - KeyLead.Ticks * 100;
@@ -57,7 +57,7 @@ public sealed partial class StationDeviceService
         long keyWake = StationMonotonicClock.Now;
         try
         {
-            KeyTimedTxAsync(tx, target, ct).GetAwaiter().GetResult();
+            await KeyTimedTxAsync(tx, target, ct).ConfigureAwait(false);
             long confirmed = StationMonotonicClock.Now;
             keyed.Set(); // Release PCM worker here, not on a later pool continuation.
             return confirmed;

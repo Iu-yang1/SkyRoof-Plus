@@ -57,7 +57,7 @@ export function StationSstvLibraryPanel({ image, template, name, onPicture, onTe
     <button type="button" disabled={!name.trim() || !image} onClick={() => void run(() => save(image))}>SAVE STATION PICTURE</button>
     <button type="button" disabled={!name.trim() || !template.modeName} onClick={() => void run(() => save(null, template))}>SAVE STATION TEMPLATE</button>
     <button type="button" disabled={!name.trim() || !template.modeName || !image} onClick={() => void run(() => save(image, template))}>SAVE STATION DRAFT</button>
-    <label>Station library entry<select value={selection} onChange={event => setSelection(event.target.value)}>
+    <label>Station library entry<select aria-label="Station library entry" value={selection} onChange={event => setSelection(event.target.value)}>
       <option value="">Select…</option>
       {entries.map(entry => <option key={entry.id} value={entry.id}>{entry.name}{entry.hasPicture ? ' · picture' : ''}{entry.hasTemplate ? ' · template' : ''}</option>)}
     </select></label>

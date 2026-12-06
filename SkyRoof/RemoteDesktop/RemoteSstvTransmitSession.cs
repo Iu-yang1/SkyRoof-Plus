@@ -8,7 +8,7 @@ namespace SkyRoof.RemoteDesktop;
 
 // The Station owns the sealed waveform and its PTT transaction. The desktop
 // never opens a CAT or audio output device in this mode.
-internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTransmitSession
+internal sealed partial class RemoteSstvTransmitSession(IStationClient client) : ISstvTransmitSession
 {
     private CancellationTokenSource? stop;
     public bool RequiresPttVerification { get; private set; }
@@ -67,31 +67,6 @@ internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTr
             throw;
         }
         finally { stop = null; }
-    }
-
-    private async Task<TimedTxReceipt> AwaitProgressAsync(Task<TimedTxReceipt> sending, string jobId,
-        SstvTransmitSession.RasterProgress? raster, Action<string>? status, CancellationToken token)
-    {
-        while (!sending.IsCompleted)
-        {
-            if (await Task.WhenAny(sending, Task.Delay(500, token)) == sending) break;
-            if (token.IsCancellationRequested) break;
-            try
-            {
-                var progress = await client.ReadTimedTxProgressAsync(jobId, token);
-                if (progress.State == "preparing") { status?.Invoke("Station preparing sealed waveform"); continue; }
-                double seconds = progress.ProcessedSourceSamples / 48000.0;
-                string label = progress.PlaybackBackend == "station-wasapi" ? "rendered AF" : "submitted LAN AF";
-                string detail = $"Station {progress.State} · {seconds:F1}/{progress.SourceSamples / 48000.0:F1}s {label}";
-                status?.Invoke(raster is { } scan
-                    ? $"{detail} · {SstvRasterTiming.RenderedRows(scan.Mode, seconds, scan.Options)}/{scan.Mode.Height} rows"
-                    : detail);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
-            catch (Grpc.Core.RpcException)
-            { /* Progress is optional; the original TX RPC remains authoritative. */ }
-        }
-        return await sending;
     }
 
     internal static EncodedWaveform ReadWaveform(string path, CancellationToken token)

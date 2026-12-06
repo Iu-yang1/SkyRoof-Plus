@@ -294,8 +294,10 @@ namespace VE3NEA.Dsp.Tests
 
         try
         {
-          release.Wait(
-            TimeSpan.FromSeconds(8));
+          // The fake must remain busy for the entire assertion interval,
+          // even when the CI runner delays scheduling. Production timing is unchanged.
+          if (!release.Wait(TimeSpan.FromSeconds(30)))
+            throw new TimeoutException("Test did not release its inference session.");
           return new(
             Array.Empty<DeepCwLaneResult>(),
             Array.Empty<CwTranscriptSnapshot>());
