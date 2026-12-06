@@ -40,6 +40,41 @@ public sealed class CwQsoWorkflowTests
         Assert.False(CwTuneGeometry.TryDelta(af,now.AddSeconds(2),anchor,145900000d,out _));
     }
 
+    [Theory]
+    [InlineData(3,1,1)]
+    [InlineData(7,1,-1)]
+    [InlineData(3,-1,-1)]
+    [InlineData(7,-1,1)]
+    [InlineData(1,1,0)]
+    public void CwModeUsesConfiguredNormalSide(byte mode,int normal,int sign)
+    {
+        Assert.Equal(sign,CwTuneGeometry.CwSide(mode,normal));
+    }
+
+    [Theory]
+    [InlineData(750,600,1,80,230)]
+    [InlineData(750,600,-1,80,-70)]
+    [InlineData(600,600,1,80,80)]
+    public void CwTuneTransfersAfcResidualExactlyOnce(double af,double pitch,int sign,double residual,double expected)
+    {
+        Assert.True(CwTuneGeometry.TryRfDelta(af,pitch,sign,145900000+residual,145900000,out double delta));
+        Assert.Equal(expected,delta);
+        Assert.False(CwTuneGeometry.TryRfDelta(af,pitch,0,145900000,145900000,out _));
+    }
+
+    [Fact]
+    public void MixerCoordinatesUseSampleIntervalsNotLatestDelivery()
+    {
+        DateTime end=DateTime.UtcNow;
+        var timeline=new CwRfTimeline();
+        timeline.Record(end.AddMilliseconds(-100),end,145900000,145900010);
+        Assert.True(timeline.TryGet(end.AddMilliseconds(-50),out double rf));
+        Assert.Equal(145900005,rf,3);
+        Assert.False(timeline.TryGet(end.AddMilliseconds(1),out _));
+        timeline.Record(end,end,double.NaN,double.NaN);
+        Assert.False(timeline.TryGet(end,out _));
+    }
+
     [Fact]
     public void TimelineOnlyAppendsNewCommittedCharacters()
     {

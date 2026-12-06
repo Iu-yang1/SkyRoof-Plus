@@ -18,6 +18,8 @@ namespace SkyRoof
     private string? preparedText;
     private CwQsoFields preparedFields;
     private CwQsoStep preparedStep;
+    private long qsoIdentityRevision;
+    private readonly Queue<IcomScopeHardwareFilter> cwFilters=new();
 
     private CwQsoFields ReadQsoFields()=>new(QsoCallBox.Text.Trim(),ctx.Settings.User.Call??"",
       SentRstBox.Text.Trim(),ReceivedRstBox.Text.Trim());
@@ -39,7 +41,7 @@ namespace SkyRoof
       AddQsoAction(strip,4,PrepareQsoBtn,PrepareQso);
       AddQsoAction(strip,5,ReviewQsoBtn,ReviewQso);
       AddQsoAction(strip,6,NewQsoBtn,NewQso);
-      QsoCallBox.TextChanged+=(_,_)=>{qsoRadio=null;preparedText=null;};
+      QsoCallBox.TextChanged+=(_,_)=>{qsoRadio=null;preparedText=null;qsoIdentityRevision++;};
       RefreshQsoLabels();
       return strip;
     }
@@ -110,7 +112,7 @@ namespace SkyRoof
     }
 
     private readonly record struct QsoRadioContext(DateTime Utc,string Band,string Satellite);
-    private readonly record struct QsoIntent(CwQsoFields Fields,CwQsoStep? Step,QsoRadioContext Radio);
+    private readonly record struct QsoIntent(CwQsoFields Fields,CwQsoStep? Step,QsoRadioContext Radio,long Revision);
     private QsoRadioContext CaptureQsoRadio()
     {
       var owner=ctx.FrequencyControl;
@@ -122,13 +124,13 @@ namespace SkyRoof
     {
       var fields=ReadQsoFields();
       CwQsoStep? step=text==preparedText&&fields==preparedFields&&CurrentQsoStep==preparedStep?preparedStep:null;
-      return new(fields,step,CaptureQsoRadio());
+      return new(fields,step,CaptureQsoRadio(),qsoIdentityRevision);
     }
 
     private void RecordAcceptedQsoSend(QsoIntent intent,string text)
     {
       activity.Add(DateTime.UtcNow,"TX accepted",text);
-      if(ReadQsoFields()!=intent.Fields)return;
+      if(ReadQsoFields()!=intent.Fields||intent.Revision!=qsoIdentityRevision)return;
       if(CwQsoFields.ValidCall(intent.Fields.Call))qsoRadio??=intent.Radio;
       if(intent.Step is CwQsoStep step&&CurrentQsoStep==step&&preparedText==text)
       {
@@ -139,6 +141,7 @@ namespace SkyRoof
 
     private void NewQso()
     {
+      qsoIdentityRevision++;
       QsoCallBox.Clear();ReceivedRstBox.Clear();SentRstBox.Text="599";
       QsoStepBox.SelectedItem=CwQsoStep.Call;
       preparedText=null;qsoRadio=null;
@@ -181,6 +184,7 @@ namespace SkyRoof
       {
         previousTuneAnchor=tuneAnchor=default;
         tuneGeneration=generation;
+        cwFilters.Clear();
       }
       tuneSelection=chosen;
       UpdateTuneAnchor(chosen);
@@ -192,13 +196,14 @@ namespace SkyRoof
 
     private void UpdateTuneAnchor(CwConsoleSlotDisplay? chosen)
     {
-      if(ctx.Settings.CwConsole.AudioSource!=CwReceiveAudioSource.SDR||
-         ctx.Slicer?.Enabled!=true||ctx.Slicer.CurrentMode!=Slicer.Mode.CW)
-      {
-        previousTuneAnchor=tuneAnchor=default;
-        return;
-      }
       DateTime now=DateTime.UtcNow;
+      if(ctx.Settings.CwConsole.AudioSource!=CwReceiveAudioSource.SDR&&
+         ctx.CatControl.Rx?.RequestCwReceiveFilter() is { } filter&&
+         (cwFilters.Count==0||cwFilters.Last().CapturedUtc!=filter.CapturedUtc))
+      {
+        cwFilters.Enqueue(filter);
+        while(cwFilters.Count>16)cwFilters.Dequeue();
+      }
       if(chosen is {Slot.Track:CwSignalTrack observed}&&previousTuneAnchor.Utc<=observed.LastSeenUtc)
         tuneAnchor=previousTuneAnchor;
       previousTuneAnchor=(now,ctx.FrequencyControl.GetAfcModelRfAt(now));
@@ -211,7 +216,17 @@ namespace SkyRoof
          !track.Active||!track.Confirmed||track.Ambiguous||
          (DateTime.UtcNow-track.LastSeenUtc).TotalSeconds is <0 or >1)
       {composerFeedback="Select a fresh confirmed CW carrier.";RefreshTransmitUi();return;}
-      bool ok=ctx.FrequencyControl.TryTuneCwSdr(track.FrequencyHz,track.LastSeenUtc,tuneAnchor,out string detail);
+      string detail;
+      bool ok;
+      if(ctx.Settings.CwConsole.AudioSource==CwReceiveAudioSource.SDR)
+        ok=ctx.FrequencyControl.TryTuneCwSdr(track.FrequencyHz,track.LastSeenUtc,tuneAnchor,out detail);
+      else
+      {
+        double delay=ctx.Settings.CwConsole.ExternalAfDelayMs;
+        var filter=double.IsFinite(delay)&&delay is >=0 and <=10000
+          ?cwFilters.LastOrDefault(f=>f.CapturedUtc<=track.LastSeenUtc.AddMilliseconds(-delay)):null;
+        ok=ctx.FrequencyControl.TryTuneCwExternal(track.FrequencyHz,track.LastSeenUtc,tuneAnchor,filter,out detail);
+      }
       composerFeedback=detail;
       if(ok)
       {

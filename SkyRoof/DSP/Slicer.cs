@@ -34,6 +34,7 @@ namespace SkyRoof
     private DataEventArgsPool<Complex32> ComplexArgsPool = new();
     private double RationalResamplerInputRate;
     private double offset;
+    internal readonly CW.CwRfTimeline CwRfCoordinates=new();
     public Mode CurrentMode, NewMode;
    
 
@@ -70,7 +71,7 @@ namespace SkyRoof
     /// Set the downlink-correction frequency offset and, optionally, the doppler rate to ramp at
     /// until the next call. <paramref name="rateHzPerSec"/> = 0 applies a single clean step.
     /// </summary>
-    public void SetOffset(double offset, double rateHzPerSec = 0)
+    public void SetOffset(double offset, double rateHzPerSec = 0, double rfCenterHz=double.NaN)
     {
       if (!Enabled) return;
       this.offset = offset;
@@ -78,7 +79,7 @@ namespace SkyRoof
       double offsetHz = offset;
       if (CurrentMode != Mode.CW) offsetHz += ModeOffsets[(int)CurrentMode];
 
-      FirstMixer.SetTarget(offsetHz, rateHzPerSec);
+      FirstMixer.SetTarget(offsetHz, rateHzPerSec, rfCenterHz);
     }
 
     private void SetMode(Mode mode)
@@ -196,8 +197,9 @@ namespace SkyRoof
       InputBuffer.Count = args.Count;
 
       // mix down to baseband, ramping the frequency continuously for smooth doppler correction
+      (double FirstRf,double LastRf) coordinate;
       fixed (Complex32* pData = InputBuffer.Data)
-        FirstMixer.MixDown(pData, InputBuffer.Count);
+        coordinate=FirstMixer.MixDown(pData, InputBuffer.Count);
 
       // downsample 
       if (msresamp2 == null)
@@ -263,6 +265,9 @@ namespace SkyRoof
       }
 
       // return audio data
+      if(CurrentMode==Mode.CW)
+        CwRfCoordinates.Record(args.Utc.AddSeconds(-args.Count/InputRate),args.Utc,coordinate.FirstRf,coordinate.LastRf);
+      else CwRfCoordinates.Record(args.Utc,args.Utc,double.NaN,double.NaN);
       AudioDataAvailable?.Invoke(this, audioArgs);
 
       ComplexArgsPool.Return(iqArgs);

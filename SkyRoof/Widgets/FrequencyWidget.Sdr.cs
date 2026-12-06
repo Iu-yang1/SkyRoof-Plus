@@ -54,7 +54,7 @@ namespace SkyRoof
         {
           // terrestrial has no doppler ramp; otherwise extrapolate at the last estimated rate
           double rate = AfcSlicerRate();
-          ctx.Slicer.SetOffset(targetFrequency - ctx.Sdr.Frequency, rate);
+          ctx.Slicer.SetOffset(targetFrequency - ctx.Sdr.Frequency, rate, ctx.Sdr.Frequency);
         }
     }
 
@@ -149,7 +149,7 @@ namespace SkyRoof
         {
           // terrestrial has no doppler ramp; otherwise extrapolate at the last estimated rate
           double rate = AfcSlicerRate();
-          ctx.Slicer.SetOffset(ifFrequency - ctx.Sdr.Frequency, rate);
+          ctx.Slicer.SetOffset(ifFrequency - ctx.Sdr.Frequency, rate, ctx.Sdr.Frequency+band.LoOffset);
         }
     }
 

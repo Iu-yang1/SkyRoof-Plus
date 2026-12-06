@@ -93,6 +93,55 @@ namespace SkyRoof.CW
       delta=af-600;
       return true;
     }
+
+    // Convert a signed beat observation into a correction relative to the
+    // model at the same epoch. This transfers the existing AFC residual into
+    // RIT exactly once; the new manual reference replaces the old servo.
+    internal static bool TryRfDelta(double af,double pitch,int side,double receiverRf,double modelRf,out double delta)
+    {
+      delta=0;
+      if(!double.IsFinite(af)||af<=0||!double.IsFinite(pitch)||pitch<=0||side is not (1 or -1)||
+         !double.IsFinite(receiverRf)||receiverRf<=0||!double.IsFinite(modelRf)||modelRf<=0)return false;
+      delta=receiverRf-modelRf+side*(af-pitch);
+      return double.IsFinite(delta);
+    }
+
+    internal static int CwSide(byte mode,int normalSide)=>normalSide is 1 or -1
+      ? mode switch {3=>normalSide,7=>-normalSide,_=>0}:0;
+  }
+
+  // RF center is recorded from the applied mixer, not from the UI target.
+  // A sample outside the retained block intervals has no coordinate.
+  internal sealed class CwRfTimeline
+  {
+    private readonly object gate=new();
+    private readonly Queue<(DateTime Start,DateTime End,double First,double Last)> blocks=new();
+    private DateTime lastEnd;
+    internal void Record(DateTime start,DateTime end,double first,double last)
+    {
+      lock(gate)
+      {
+        if(!double.IsFinite(first)||!double.IsFinite(last)||start>=end)
+        {blocks.Clear();lastEnd=default;return;}
+        if(end<lastEnd)blocks.Clear();
+        lastEnd=end;
+        blocks.Enqueue((start,end,first,last));
+        while(blocks.Count>1024||end-blocks.Peek().End>TimeSpan.FromSeconds(12))blocks.Dequeue();
+      }
+    }
+    internal bool TryGet(DateTime sample,out double rf)
+    {
+      lock(gate)
+      {
+        foreach(var block in blocks.Reverse())
+          if(sample>=block.Start&&sample<=block.End)
+          {
+            rf=block.First+(block.Last-block.First)*(sample-block.Start).TotalSeconds/(block.End-block.Start).TotalSeconds;
+            return true;
+          }
+      }
+      rf=double.NaN;return false;
+    }
   }
 
   internal readonly record struct CwActivity(DateTime Utc,string Kind,string Text);

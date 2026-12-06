@@ -14,6 +14,12 @@ namespace SkyRoof
       Interlocked.Exchange(ref filterRequestedTicks,DateTime.UtcNow.Ticks);
       return Volatile.Read(ref filterSurvey)?.Latest;
     }
+    internal IcomScopeHardwareFilter? RequestCwReceiveFilter()
+    {
+      string model=RadioCapabilities?.model??"";
+      if(model=="IC-705-wireless")model="IC-705";
+      return IcomRadioProfiles.TryGetByModel(model,out var profile)&&profile!=null?RequestIcomFilter(profile):null;
+    }
     internal void RefreshHardwareFilter() => Volatile.Read(ref filterSurvey)?.RequestRefresh();
     private void TryReadIcomFilter(bool urgent)
     {

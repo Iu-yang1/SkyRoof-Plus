@@ -21,9 +21,9 @@ namespace SkyRoof
     private NativeLiquidDsp.nco_crcf* Nco;
 
     private readonly object Lock = new();
-    private double PendingOffsetHz, PendingRateHz;
+    private double PendingOffsetHz, PendingRateHz, PendingRfCenterHz=double.NaN;
     private bool Pending;
-    private double RampOffsetHz, RampRateHz; // worker-thread ramp state
+    private double RampOffsetHz, RampRateHz, RampRfCenterHz=double.NaN; // worker-thread ramp state
     private long SamplesSinceSnap;
 
     public RampedMixer(double inputRate)
@@ -36,12 +36,13 @@ namespace SkyRoof
     /// Set the target frequency (Hz) and the rate (Hz/s) to ramp at until the next call.
     /// <paramref name="rateHzPerSec"/> = 0 applies a single clean step.
     /// </summary>
-    public void SetTarget(double offsetHz, double rateHzPerSec)
+    public void SetTarget(double offsetHz, double rateHzPerSec, double rfCenterHz=double.NaN)
     {
       lock (Lock)
       {
         PendingOffsetHz = offsetHz;
         PendingRateHz = rateHzPerSec;
+        PendingRfCenterHz = rfCenterHz;
         Pending = true;
       }
     }
@@ -49,7 +50,7 @@ namespace SkyRoof
     // mix a block down to baseband in place, sweeping the frequency in fine sub-blocks for
     // continuous correction. phase stays continuous across chunks because nco_crcf_set_frequency
     // leaves the accumulated phase untouched.
-    public void MixDown(Complex32* data, int count)
+    public (double FirstRf,double LastRf) MixDown(Complex32* data, int count)
     {
       // adopt a pending target: snap the mixer and restart the ramp from this block
       lock (Lock)
@@ -57,20 +58,25 @@ namespace SkyRoof
         {
           RampOffsetHz = PendingOffsetHz;
           RampRateHz = PendingRateHz;
+          RampRfCenterHz = PendingRfCenterHz;
           SamplesSinceSnap = 0;
           Pending = false;
         }
 
+      double first=RampRfCenterHz+DopplerRamp.FrequencyHz(SamplesSinceSnap/InputRate,RampOffsetHz,RampRateHz,MAX_RAMP_SEC);
+      double last=first;
       int chunk = DopplerRamp.ChunkSize(InputRate);
       for (int i = 0; i < count; i += chunk)
       {
         int n = Math.Min(chunk, count - i);
         float w = (float)DopplerRamp.FrequencyRadPerSample(
           SamplesSinceSnap, RampOffsetHz, RampRateHz, InputRate, MAX_RAMP_SEC);
+        last=RampRfCenterHz+w*InputRate/Math.Tau;
         NativeLiquidDsp.nco_crcf_set_frequency(Nco, w);
         NativeLiquidDsp.nco_crcf_mix_block_down(Nco, data + i, data + i, (uint)n);
         SamplesSinceSnap += n;
       }
+      return (first,last);
     }
 
     public void Dispose()

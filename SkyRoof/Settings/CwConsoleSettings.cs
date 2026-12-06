@@ -39,6 +39,16 @@ namespace SkyRoof
     [TypeConverter(typeof(OutputSoundcardNameConverter))]
     public string? RsBa1LoopbackDeviceId { get; set; }
 
+    [DisplayName("External CW normal side")]
+    [Description("Actual radio CW Normal Side: +1 USB, -1 LSB, 0 unknown. CW-R reverses this sign. Confirm the radio menu before AF tuning.")]
+    [DefaultValue(0)]
+    public int ExternalCwNormalSide { get; set; }
+
+    [DisplayName("External AF delay (ms)")]
+    [Description("Measured delay from radio AF to the CW PCM timestamp, including RS-BA1 buffering. -1 means not measured.")]
+    [DefaultValue(-1)]
+    public double ExternalAfDelayMs { get; set; } = -1;
+
     [DisplayName("Spectrum Cleanup")]
     [Description(
       "Display only. Bypass shows raw PCM. HamNoise Classic/V2 denoise only the CW Skimmer-style spectrum/waterfall copy; detector, tracker, DeepCW and transcript decoding always use untouched raw PCM.")]
