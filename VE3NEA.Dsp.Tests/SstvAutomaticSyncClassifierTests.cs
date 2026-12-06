@@ -24,6 +24,53 @@ public sealed class SstvAutomaticSyncClassifierTests
         Assert.Null(classifier.Observe(new(2000, length)));
     }
 
+    // Independent headerless FM test vector: protocol intervals, not the SkyRoof encoder.
+    [Theory]
+    [InlineData("MP73-N", 570, 9)]
+    [InlineData("MP110-N", 858, 9)]
+    [InlineData("MP140-N", 1090, 9)]
+    [InlineData("MC110-N", 437.5, 8)]
+    [InlineData("MC140-N", 548.5, 8)]
+    [InlineData("MC180-N", 704.5, 8)]
+    public void NarrowModesAcquireWithoutVis(string name, double periodMs, int syncMs)
+    {
+        var classifier = new SstvAutomaticSyncClassifier();
+        int period = (int)Math.Round(periodMs * 48);
+        int sync = syncMs * 48;
+        int leading = 4800;
+        var pcm = new float[leading + 5 * period];
+        double phase = 0;
+        for (int i = leading; i < pcm.Length; i++)
+        {
+            int at = (i - leading) % period;
+            phase += 2 * Math.PI * (at < sync ? 1900 : 2044) / 48000;
+            pcm[i] = (float)(.7 * Math.Sin(phase));
+        }
+        SstvSyncModeMatch? result = null;
+        for (int i = 0; i < pcm.Length && result == null; i += 173)
+            result = classifier.Push(pcm.AsSpan(i, Math.Min(173, pcm.Length - i)), i);
+        Assert.True(result.HasValue, name);
+        Assert.Equal(name, result.GetValueOrDefault().Mode.Name);
+        Assert.InRange(result.GetValueOrDefault().StartSample, leading + 3 * period - 100,
+            leading + 3 * period + 100);
+    }
+
+    [Fact]
+    public void SilenceBetweenNarrowVideoTonesIsNotSync()
+    {
+        var classifier = new SstvAutomaticSyncClassifier();
+        const int period = 27360;
+        var pcm = new float[5 * period];
+        double phase = 0;
+        for (int i = 0; i < pcm.Length; i++)
+        {
+            phase += 2 * Math.PI * 2044 / 48000;
+            if (i % period >= 432) pcm[i] = (float)(.7 * Math.Sin(phase));
+        }
+        for (int i = 0; i < pcm.Length; i += 173)
+            Assert.Null(classifier.Push(pcm.AsSpan(i, Math.Min(173, pcm.Length - i)), i));
+    }
+
     [Fact]
     public void InvalidIntervalsNeverIdentifyAFrame()
     {

@@ -23,6 +23,7 @@ namespace SkyRoof.SSTV
     private double aI, aQ, bI, bQ, cI, cQ;
     private double lastI, lastQ;
     private int count;
+    public bool HasTone { get; private set; }
 
     public double Process(float sample)
     {
@@ -50,8 +51,10 @@ namespace SkyRoof.SSTV
       lastI = cI;
       lastQ = cQ;
       double hz = 1900 + phaseDelta * Fs / (2 * Math.PI);
-      return count > 128 && double.IsFinite(hz) && hz is >= 650 and <= 3000 ?
-        hz : 1900;
+      // The neutral frequency fallback is not a measured 1900-Hz carrier.
+      HasTone = count > 128 && double.IsFinite(hz) && hz is >= 650 and <= 3000 &&
+        cI * cI + cQ * cQ > 1e-8;
+      return HasTone ? hz : 1900;
     }
   }
 

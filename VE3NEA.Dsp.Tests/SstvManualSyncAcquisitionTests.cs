@@ -13,6 +13,8 @@ public sealed class SstvManualSyncAcquisitionTests
     [InlineData("PD120")]
     [InlineData("Martin 1")]
     [InlineData("Scottie 1")]
+    [InlineData("MP73-N")]
+    [InlineData("MC110-N")]
     public void ManualAcquisitionUsesTwoSyncPulsesWithoutVis(string name)
     {
         var profile = SstvTxModeProfile.All.FirstOrDefault(x => x.Name.Replace(" ", "") == name.Replace(" ", ""))

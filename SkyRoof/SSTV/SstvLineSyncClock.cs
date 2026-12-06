@@ -71,6 +71,7 @@ internal static class SstvLineSyncMeasurement
         if (to - from < 48) return null;
         double sum = 0;
         const int smoothing = 24;
+        double tolerance = timing.SyncHz == 1900 ? 70 : 115;
         int run = 0, bestLength = 0, bestEnd = 0;
         double runSum = 0, bestSum = 0;
         for (int i = from; i < to; i++)
@@ -79,7 +80,7 @@ internal static class SstvLineSyncMeasurement
             if (i >= from + smoothing) sum -= line[i - smoothing];
             if (i < from + smoothing - 1) continue;
             double hz = sum / smoothing;
-            if (Math.Abs(hz - timing.SyncHz) <= 115)
+            if (Math.Abs(hz - timing.SyncHz) <= tolerance)
             {
                 run++;
                 runSum += hz;
@@ -99,7 +100,7 @@ internal static class SstvLineSyncMeasurement
         if (run > bestLength) { bestLength = run; bestSum = runSum; bestEnd = to; }
         if (bestLength < .4 * syncLength || bestLength > 1.5 * syncLength) return null;
         double error = bestSum / bestLength - timing.SyncHz;
-        if (Math.Abs(error) > 100) return null;
+        if (Math.Abs(error) > Math.Min(100, tolerance)) return null;
         return new(bestEnd - end - 14, error);
     }
 }

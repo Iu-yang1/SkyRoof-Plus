@@ -38,13 +38,24 @@ internal sealed class SstvManualSyncAcquisition(SstvRasterTiming timing)
         foreach (float sample in af)
         {
             double tone = discriminator.Process(sample);
+            long now = position++;
+            if (!discriminator.HasTone)
+            {
+                if (averageCount != 0)
+                {
+                    Array.Clear(average);
+                    averageCount = averageIndex = 0;
+                    averageSum = 0;
+                }
+                if (FinishPulse() is { } match) return match;
+                continue;
+            }
             averageSum += tone - average[averageIndex];
             average[averageIndex] = tone;
             if (++averageIndex == average.Length) averageIndex = 0;
             averageCount = Math.Min(averageCount + 1, average.Length);
             double hz = averageSum / averageCount;
-            long now = position++;
-            if (Math.Abs(hz - timing.SyncHz) <= 80)
+            if (Math.Abs(hz - timing.SyncHz) <= (timing.SyncHz == 1900 ? 60 : 80))
             {
                 if (runLength == 0) { runStart = now; runSum = 0; }
                 runLength++;

@@ -247,8 +247,10 @@ namespace SkyRoof.SSTV
       {
         if (lineFrequencies.Length < expectedLineSamples)
           lineFrequencies = new float[expectedLineSamples];
-        lineFrequencies[lineFill++] =
-          (float)(demod.Process(af[i]) - offsetHz);
+        double tone = demod.Process(af[i]);
+        // A missing carrier must not be interpreted as a narrow-mode sync pulse.
+        lineFrequencies[lineFill++] = (float)(!demod.HasTone && activeTiming.SyncHz == 1900
+          ? 2172 : tone - offsetHz);
         if (lineFill == expectedLineSamples) CompleteLine();
       }
     }
@@ -262,6 +264,7 @@ namespace SkyRoof.SSTV
       missedSyncs = sync ? 0 : missedSyncs + 1;
       if (AutoStop && activeTiming.SyncMs > 0 && missedSyncs >= 12 && lineIndex >= 12)
       {
+        lastSyncClock = SyncClock;
         ReceiveStateChanged?.Invoke("sync-lost");
         Reset();
         return;
