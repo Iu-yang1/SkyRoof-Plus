@@ -8,6 +8,8 @@ namespace SkyRoof
   {
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
     {
+      ["External CW normal side"] = "外部 CW 常规边带方向",
+      ["External AF delay (ms)"] = "外部 AF 延迟 (ms)",
       ["SkyCAT CW Keyer Port"] = "SkyCAT CW 键控 TCP 端口",
       ["Position Jump Limit"] = "旋转器位置突变限值",
       ["Rotator Network Host"] = "旋转器网络主机地址",

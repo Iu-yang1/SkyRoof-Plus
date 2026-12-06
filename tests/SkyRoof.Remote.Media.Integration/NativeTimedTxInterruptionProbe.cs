@@ -7,6 +7,7 @@ internal static class NativeTimedTxInterruptionProbe
 {
     public static async Task RunAsync(StationDevice.StationDeviceClient cat, CancellationToken ct)
     {
+        await CancelBeforeKeyAsync(cat, ct);
         await CancelKeyedAsync(cat, ct);
         await ManualTakeoverAsync(cat, ct);
         Console.WriteLine("PASS: keyed timed TX cancellation releases RX; manual takeover survives old job cleanup.");
@@ -23,6 +24,29 @@ internal static class NativeTimedTxInterruptionProbe
             FrequencyHz = 435_550_000, Mode = "USB-D",
             Pcm16 = ByteString.CopyFrom(pcm), Sha256 = Convert.ToHexString(SHA256.HashData(pcm))
         };
+    }
+
+    private static async Task CancelBeforeKeyAsync(StationDevice.StationDeviceClient cat, CancellationToken ct)
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var request = Request();
+        var target = DateTime.UtcNow.AddSeconds(4);
+        request.TargetUtcNanoseconds = (target.Ticks - DateTime.UnixEpoch.Ticks) * 100;
+        using var call = cat.RunTimedTxAsync(request, deadline: target.AddSeconds(5), cancellationToken: cancel.Token);
+        await Task.Delay(500, ct);
+        cancel.Cancel();
+        try
+        {
+            await call.ResponseAsync;
+            throw new InvalidOperationException("Cancelled pre-key timed TX unexpectedly completed.");
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled) { }
+        var remaining = target.AddMilliseconds(200) - DateTime.UtcNow;
+        if (remaining > TimeSpan.Zero) await Task.Delay(remaining, ct);
+        var snapshot = await cat.ReadbackAsync(new(), cancellationToken: ct);
+        if (snapshot.ActualPtt || snapshot.ActiveTransactionId.Length != 0)
+            throw new InvalidDataException("Cancelled pre-key playback retained TX ownership.");
+        Console.WriteLine("PASS: pre-key cancellation does not start the prepared PCM worker.");
     }
 
     private static async Task CancelKeyedAsync(StationDevice.StationDeviceClient cat, CancellationToken ct)

@@ -22,7 +22,31 @@ internal static class RadioParameterTests
         Reject(() => fixedEdge.Encode("435000000 430000000"));
         Reject(() => gain.Encode("256"));
         Reject(() => IcomRadioParameter.Resolve("PTT", false, 0, 0));
-        Console.WriteLine("PASS: radio scope/gain typed parameter codec and validation.");
+        CheckCwPitch();
+        Console.WriteLine("PASS: radio scope/gain/CW pitch typed parameter codec and validation.");
+    }
+
+    private static void CheckCwPitch()
+    {
+        var pitch = IcomRadioParameter.Resolve("CW_PITCH", false, 0, 0);
+        Check(pitch.Query.SequenceEqual(new byte[] { 0x14, 0x09 }), "CW pitch CI-V selector");
+        Check(pitch.Decode([0, 0]) == "300", "CW pitch minimum");
+        Check(pitch.Decode([1, 0x28]) == "600", "CW pitch midpoint");
+        Check(pitch.Decode([2, 0x55]) == "900", "CW pitch maximum");
+        Check(pitch.ParseSkyCatReadback("FEFEE0A214090128FD") == "600", "CW pitch SkyCAT CI-V reply");
+        Reject(() => pitch.Encode("600"));
+        RejectData(() => pitch.Decode([2, 0x56]));
+        RejectData(() => pitch.Decode([1, 0xAA]));
+        RejectData(() => pitch.Decode([0]));
+        RejectData(() => pitch.ParseSkyCatReadback("FEFEE0A214080128FD"));
+        RejectData(() => pitch.ParseSkyCatReadback("RPRT -1"));
+    }
+
+    private static void RejectData(Action action)
+    {
+        try { action(); }
+        catch (Exception error) when (error is InvalidDataException or IOException) { return; }
+        throw new InvalidDataException("Invalid CW pitch readback accepted.");
     }
 
     private static void Check(bool value, string label)
