@@ -831,4 +831,8 @@ STOP cancels</value></data>
   <data name="Spectrum.DiagnosticsExpand" xml:space="preserve"><value>Show details</value></data>
   <data name="Spectrum.DiagnosticsCollapse" xml:space="preserve"><value>Hide details</value></data>
   <data name="Spectrum.DiagnosticsCopyAll" xml:space="preserve"><value>Copy full report</value></data>
+  <data name="Sstv.Sync" xml:space="preserve"><value>Sync / slant</value></data>
+  <data name="Sstv.AutoSlant" xml:space="preserve"><value>Auto slant (managed raster)</value></data>
+  <data name="Sstv.AutoResync" xml:space="preserve"><value>Auto resync (managed raster)</value></data>
+  <data name="Sstv.SyncWait" xml:space="preserve"><value>Awaiting measured line synchronization. Native automatic RX uses its existing decoder.</value></data>
 </root>

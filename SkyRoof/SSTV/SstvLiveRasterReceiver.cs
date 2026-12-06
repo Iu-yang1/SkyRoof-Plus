@@ -31,6 +31,13 @@ namespace SkyRoof.SSTV
     private long manualStartSample;
     private SstvNativeRasterRenderer nativeRenderer = new();
     private SstvRasterTiming activeTiming;
+    private SstvLineSyncClock? lineClock;
+    private int expectedLineSamples;
+    private long capturedLineSamples;
+    public double ManualClockPpm { get; set; }
+    public bool AutoSlant { get; set; }
+    public bool AutoResync { get; set; }
+    public SstvSyncClockSnapshot SyncClock => lineClock?.Snapshot ?? default;
     private bool autoFrequencyCorrection = true;
     public bool AutoFrequencyCorrection
     {
@@ -87,7 +94,7 @@ namespace SkyRoof.SSTV
       Reset();
       demod = new SstvAfToneDiscriminator();
       profile = mode;
-      activeTiming = SstvRasterTiming.For(mode);
+      ConfigureRasterTiming(mode);
       picture = new Bitmap(mode.Width, mode.Height);
       offsetHz = 0;
     }
@@ -141,7 +148,7 @@ namespace SkyRoof.SSTV
       demod = new SstvAfToneDiscriminator();
       identity = found.Value;
       profile = identity.Profile;
-      activeTiming = SstvRasterTiming.For(profile);
+      ConfigureRasterTiming(profile);
       picture = new Bitmap(profile.Width, profile.Height);
       lineIndex = lineFill = 0;
       offsetHz = AutoFrequencyCorrection ? identity.FrequencyOffsetHz : 0;
@@ -171,69 +178,82 @@ namespace SkyRoof.SSTV
       if (skip < af.Length) ProcessRaster(af[skip..]);
     }
 
-    private int NextLineSamples()
+    private void ConfigureRasterTiming(SstvTxModeProfile mode)
+    {
+      activeTiming = SstvRasterTiming.For(mode);
+      lineClock = new SstvLineSyncClock(activeTiming.LineMs * 48);
+      capturedLineSamples = 0;
+      expectedLineSamples = NextLineSamples();
+    }
+
+    private int NominalLineSamples()
     {
       double ms = activeTiming.LineMs;
       return checked((int)(Math.Round((lineIndex + 1) * ms * 48) -
                            Math.Round(lineIndex * ms * 48)));
     }
 
+    private int NextLineSamples()
+    {
+      var fit = SyncClock;
+      double ppm = AutoSlant && fit.Locked ? fit.ClockPpm : ManualClockPpm;
+      double scaledPeriod = activeTiming.LineMs * 48 * (1 + ppm / 1e6);
+      double length = Math.Round((lineIndex + 1) * scaledPeriod) -
+        Math.Round(lineIndex * scaledPeriod);
+      if (AutoResync && fit.Observations >= 2 && lineClock is { } clock)
+      {
+        double error = clock.Predict(lineIndex) - capturedLineSamples;
+        length += Math.Clamp(error, -144, 144);
+      }
+      return Math.Clamp((int)Math.Round(length), 2, Rate * 3);
+    }
+
     private void ProcessRaster(ReadOnlySpan<float> af)
     {
       for (int i = 0; i < af.Length && profile != null; i++)
       {
-        int expected = NextLineSamples();
-        if (expected <= 0 || expected > Rate * 3)
-        {
-          Reset();
-          return;
-        }
-        if (lineFrequencies.Length < expected)
-          lineFrequencies = new float[expected];
+        if (lineFrequencies.Length < expectedLineSamples)
+          lineFrequencies = new float[expectedLineSamples];
         lineFrequencies[lineFill++] =
           (float)(demod.Process(af[i]) - offsetHz);
-        if (lineFill < expected) continue;
-
-        UpdateLineSyncOffset(lineFrequencies, expected);
-        float[] line = lineFrequencies.AsSpan(0, expected).ToArray();
-        if (profile.Native != null) nativeRenderer.Render(picture!, profile, lineIndex, line);
-        else SstvOfflineRasterDecoder.RenderLine(picture!, profile, lineIndex, line);
-
-        lineIndex++;
-        lineFill = 0;
-        int total = activeTiming.Lines;
-        bool done = lineIndex >= total;
-        if (done || lineIndex % 12 == 0)
-        {
-          Bitmap frame = new Bitmap(picture!);
-          try { ImageReady?.Invoke(frame, profile.Name, done, -offsetHz); }
-          catch { frame.Dispose(); throw; }
-          if (ImageReady == null) frame.Dispose();
-        }
-        if (done) Reset();
+        if (lineFill == expectedLineSamples) CompleteLine();
       }
     }
 
-    private void UpdateLineSyncOffset(float[] frequencies, int samples)
+    private void CompleteLine()
     {
-      if (profile == null || !AutoFrequencyCorrection) return;
-      double syncHz = activeTiming.SyncHz, syncAtMs = activeTiming.SyncAtMs, syncMs = activeTiming.SyncMs;
-      if (syncMs < 4) return;
-      int first = Math.Clamp((int)((syncAtMs + 1.4) * 48), 0, samples);
-      int last = Math.Clamp((int)((syncAtMs + syncMs - 1.0) * 48), first, samples);
-      if (last - first < 90) return;
-      double sum = 0, squares = 0;
-      for (int i = first; i < last; i++)
+      var mode = profile ?? throw new InvalidOperationException("No active SSTV raster.");
+      var image = picture ?? throw new InvalidOperationException("Missing SSTV raster bitmap.");
+      float[] line = lineFrequencies.AsSpan(0, expectedLineSamples).ToArray();
+      ObserveSync(line);
+      int nominal = NominalLineSamples();
+      if (line.Length != nominal)
+        line = SstvOfflineRasterDecoder.ResampleFrequencyLine(line, nominal);
+      if (mode.Native != null) nativeRenderer.Render(image, mode, lineIndex, line);
+      else SstvOfflineRasterDecoder.RenderLine(image, mode, lineIndex, line);
+
+      capturedLineSamples += expectedLineSamples;
+      lineIndex++;
+      lineFill = 0;
+      bool done = lineIndex >= activeTiming.Lines;
+      if (done || lineIndex % 12 == 0)
       {
-        double v = frequencies[i];
-        sum += v;
-        squares += v * v;
+        Bitmap frame = new Bitmap(image);
+        try { ImageReady?.Invoke(frame, mode.Name, done, -offsetHz); }
+        catch { frame.Dispose(); throw; }
+        if (ImageReady == null) frame.Dispose();
       }
-      int count = last - first;
-      double mean = sum / count;
-      double sigma = Math.Sqrt(Math.Max(0, squares / count - mean * mean));
-      if (sigma < 50 && Math.Abs(mean - syncHz) < 95)
-        offsetHz = Math.Clamp(offsetHz + .22 * (mean - syncHz), -400, 400);
+      if (done) Reset();
+      else expectedLineSamples = NextLineSamples();
+    }
+
+    private void ObserveSync(float[] line)
+    {
+      var measurement = SstvLineSyncMeasurement.Measure(line, activeTiming);
+      if (measurement is not { } sync) return;
+      lineClock?.Observe(lineIndex, capturedLineSamples + sync.PhaseSamples);
+      if (AutoFrequencyCorrection)
+        offsetHz = Math.Clamp(offsetHz + .22 * sync.FrequencyErrorHz, -400, 400);
     }
 
     public void Reset()
@@ -244,6 +264,7 @@ namespace SkyRoof.SSTV
       armedMode = null;
       manualSync = null;
       nativeRenderer = new();
+      lineClock = null;
       lineFill = lineIndex = pendingRasterSamples = 0;
       offsetHz = 0;
       available = write = 0;

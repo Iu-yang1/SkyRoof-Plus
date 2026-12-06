@@ -45,6 +45,12 @@ namespace SkyRoof.SSTV
     private int dropped;
     private SstvTxModeProfile? manuallyRequestedMode;
     private int manualCorrectionHz;
+    private int sampleClockPpm;
+    private bool autoSlant, autoResync;
+    public int SampleClockPpm { get => Volatile.Read(ref sampleClockPpm); set => Volatile.Write(ref sampleClockPpm, Math.Clamp(value, -1000, 1000)); }
+    public bool AutoSlant { get => Volatile.Read(ref autoSlant); set => Volatile.Write(ref autoSlant, value); }
+    public bool AutoResync { get => Volatile.Read(ref autoResync); set => Volatile.Write(ref autoResync, value); }
+    public event Action<SstvSyncClockSnapshot>? SyncClockUpdated;
     public void ManualStart(SstvTxModeProfile mode)
     {
       ObjectDisposedException.ThrowIf(disposed, this);
@@ -305,7 +311,7 @@ namespace SkyRoof.SSTV
           // could not be recovered by manual tune for RGB modes.
           int manualHz = ManualCorrectionHz;
           bool automatic = AutoVisEnabled;
-          raster.AutoFrequencyCorrection = automatic;
+          ApplyRasterControls(raster, automatic);
           if (!automatic && previousAuto)
           {
             nativeCorrection = 0;
@@ -340,6 +346,7 @@ namespace SkyRoof.SSTV
           if (forced != null) raster.ArmMode(forced);
           int correction = automatic ? nativeCorrection : 0;
           raster.Process(af);
+          SyncClockUpdated?.Invoke(raster.SyncClock);
           Volatile.Write(ref autoVisCorrectionHz, automatic
             ? raster.IsDecoding ? (int)Math.Round(raster.CorrectionHz) : correction
             : 0);
@@ -362,6 +369,14 @@ namespace SkyRoof.SSTV
         decoder.ImageCompleted -= OnImage;
         decoder.Dispose();
       }
+    }
+
+    private void ApplyRasterControls(SstvLiveRasterReceiver raster, bool automatic)
+    {
+      raster.AutoFrequencyCorrection = automatic;
+      raster.ManualClockPpm = SampleClockPpm;
+      raster.AutoSlant = AutoSlant;
+      raster.AutoResync = AutoResync;
     }
 
     public void Dispose()

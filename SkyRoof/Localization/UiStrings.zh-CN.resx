@@ -831,4 +831,8 @@
   <data name="Spectrum.DiagnosticsExpand" xml:space="preserve"><value>展开详情</value></data>
   <data name="Spectrum.DiagnosticsCollapse" xml:space="preserve"><value>收起详情</value></data>
   <data name="Spectrum.DiagnosticsCopyAll" xml:space="preserve"><value>复制完整报告</value></data>
+  <data name="Sstv.Sync" xml:space="preserve"><value>同步 / 倾斜</value></data>
+  <data name="Sstv.AutoSlant" xml:space="preserve"><value>自动倾斜校正（托管解码）</value></data>
+  <data name="Sstv.AutoResync" xml:space="preserve"><value>自动重新同步（托管解码）</value></data>
+  <data name="Sstv.SyncWait" xml:space="preserve"><value>等待行同步测量；原生自动 RX 仍使用既有解码器。</value></data>
 </root>

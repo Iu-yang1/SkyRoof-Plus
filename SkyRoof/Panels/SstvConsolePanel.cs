@@ -431,6 +431,7 @@ namespace SkyRoof
       rxToneReference.TuneDeltaRequested += delta =>
         pitchCorrection.Value = Math.Clamp(pitchCorrection.Value + delta,
           pitchCorrection.Minimum, pitchCorrection.Maximum);
+      imageSlantCorrection.ValueChanged += (_, _) => receiveSession.SampleClockPpm = (int)imageSlantCorrection.Value;
       autoVisCorrection.CheckedChanged += (_, _) =>
         receiveSession.AutoVisEnabled = autoVisCorrection.Checked;
       receiveSession.ImageAvailable += OnAudioReceived;
@@ -628,6 +629,7 @@ namespace SkyRoof
         if (rxPicture.Image != null) Clipboard.SetImage(rxPicture.Image);
       }));
       actions.Controls.Add(Btn("Sstv.RxHistory", () => { ReloadHistory(); tabs.SelectedIndex = 2; }));
+      actions.Controls.Add(Btn("Sstv.Sync", ShowSyncControls, 82));
       page.Controls.Add(rxPicture);
       page.Controls.Add(rxToneReference);
       page.Controls.Add(rxStatus);
