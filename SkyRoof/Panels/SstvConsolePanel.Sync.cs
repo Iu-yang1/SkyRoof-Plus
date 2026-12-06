@@ -12,7 +12,7 @@ public sealed partial class SstvConsolePanel
         using var dialog = new Form
         {
             Text = UiLocalizationService.Get("Sstv.Sync"), StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(420, 215), FormBorderStyle = FormBorderStyle.FixedDialog,
+            ClientSize = new Size(450, 345), FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false, MinimizeBox = false
         };
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
@@ -21,6 +21,7 @@ public sealed partial class SstvConsolePanel
         var value = new NumericUpDown { Minimum = -1000, Maximum = 1000, Increment = 1, Width = 110, Value = imageSlantCorrection.Value };
         var status = new Label { AutoSize = true, MaximumSize = new Size(390, 0), Text = UiLocalizationService.Get("Sstv.SyncWait") };
         layout.Controls.AddRange([slant, resync, new Label { AutoSize = true, Text = UiLocalizationService.Get("Sstv.ImageSlant") + " (ppm)" }, value, status]);
+        AddBufferControls(layout, dialog, value);
         dialog.Controls.Add(layout);
         slant.CheckedChanged += (_, _) => receiveSession.AutoSlant = slant.Checked;
         resync.CheckedChanged += (_, _) => receiveSession.AutoResync = resync.Checked;

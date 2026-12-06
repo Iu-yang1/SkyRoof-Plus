@@ -45,6 +45,8 @@ namespace SkyRoof.SSTV
     private int dropped;
     private SstvTxModeProfile? manuallyRequestedMode;
     private int manualCorrectionHz;
+    private SstvRxAudioBuffer? rxAudio;
+    internal SstvRxCapture? CaptureRecentAudio() => Volatile.Read(ref rxAudio)?.Snapshot();
     private int sampleClockPpm;
     private bool autoSlant, autoResync;
     public int SampleClockPpm { get => Volatile.Read(ref sampleClockPpm); set => Volatile.Write(ref sampleClockPpm, Math.Clamp(value, -1000, 1000)); }
@@ -210,7 +212,14 @@ namespace SkyRoof.SSTV
     {
       SstvDecoder decoder = new();
       var ifDemod = new SstvIfAudioDemodulator(ifModulation);
+      var recording = new SstvRxAudioBuffer();
+      lock (gate)
+      {
+        if (version != epoch) return;
+        Volatile.Write(ref rxAudio, recording);
+      }
       using var raster = new SstvLiveRasterReceiver();
+      raster.FrameStarted += recording.Mark;
       raster.ImageReady += (bitmap, mode, final, offset) =>
       {
         if (Volatile.Read(ref epoch) == version && !disposed)
@@ -244,6 +253,7 @@ namespace SkyRoof.SSTV
       {
         if (Volatile.Read(ref epoch) != version) return;
         SstvModeSpec? native = SstvModes.FromVisByte(detected.VisByte);
+        if (native != null) MarkNativeHeader(recording, native, detected);
         if (native != null && AutoVisEnabled)
         {
           nativeCorrection = Math.Clamp((int)Math.Round(-detected.OffsetHz), -500, 500);
@@ -293,7 +303,8 @@ namespace SkyRoof.SSTV
             ifDemod.Reset();
             manualShifter.Reset();
             shifter.Reset();
-            raster.Reset();
+            raster.ResetStream();
+            recording.Reset();
             nativeSync.Reset();
             liveFsk.Reset();
             visDetector.Reset(version);
@@ -329,12 +340,7 @@ namespace SkyRoof.SSTV
             previousManual = manualHz;
           }
           previousAuto = automatic;
-          for (int i = 0; i < samples.Length; i++)
-          {
-            double audio = intermediateIf ? ifDemod.Process(samples[i]) : samples[i];
-            float clean = (float)Math.Clamp(double.IsFinite(audio) ? audio : 0, -1.0, 1.0);
-            af[i] = manualShifter.Process(clean, manualHz);
-          }
+          PrepareReceiveAudio(samples, af, intermediateIf ? ifDemod : null, recording, manualShifter, manualHz);
           spectrum.Push(af, SpectrumAvailable);
           // VIS offset is now estimated relative to the manually centered
           // AF. Do not include that manual correction again downstream.

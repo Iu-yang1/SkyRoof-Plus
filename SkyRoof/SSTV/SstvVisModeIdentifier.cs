@@ -22,8 +22,9 @@ namespace SkyRoof.SSTV
   {
     private const int SamplesPerFrame = 240; // 5 ms @48k
     private const int FrameMs = 5;
-    public static SstvVisModeIdentity? DetectWave(string wavePath)
+    public static SstvVisModeIdentity? DetectWave(string wavePath, int manualCorrectionHz = 0)
     {
+      if (manualCorrectionHz is < -500 or > 500) throw new ArgumentOutOfRangeException(nameof(manualCorrectionHz));
       using var wave = new WaveFileReader(wavePath);
       if (wave.WaveFormat.SampleRate != 48000 ||
           wave.WaveFormat.Channels != 1 ||
@@ -60,12 +61,19 @@ namespace SkyRoof.SSTV
           short sample = (short)(pcm[at] | pcm[at + 1] << 8);
           af[i] = sample / 32768f;
         }
+        if (manualCorrectionHz != 0)
+        {
+          var shifter = new SstvAfFrequencyShifter();
+          for (int i = 0; i < sampleCount; i++)
+            af[i] = shifter.Process(af[i], manualCorrectionHz);
+        }
         SstvVisModeIdentity? match = DetectAudio(af.AsSpan(0, sampleCount));
         if (match.HasValue)
           return match.Value with
           {
             LeadingAudio = TimeSpan.FromSeconds(
-              (double)begin / 48000) + match.Value.LeadingAudio
+              (double)begin / 48000) + TimeSpan.FromSeconds(Math.Max(0,
+                match.Value.LeadingAudio.TotalSeconds - (manualCorrectionHz != 0 ? 64.0 / 48000 : 0)))
           };
       }
       return null;

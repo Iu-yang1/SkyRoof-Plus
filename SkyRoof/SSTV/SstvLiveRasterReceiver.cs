@@ -19,6 +19,7 @@ namespace SkyRoof.SSTV
     private SstvAfToneDiscriminator demod = new();
     private int write, available, lineFill;
     private long streamSamples, lastDetectionSamples;
+    internal void ResetStream() { Reset(); streamSamples = lastDetectionSamples = 0; }
     private float[] lineFrequencies = Array.Empty<float>();
     private Bitmap? picture;
     private SstvTxModeProfile? profile;
@@ -67,6 +68,7 @@ namespace SkyRoof.SSTV
     private bool disposed;
 
     public event Action<Bitmap, string, bool, double>? ImageReady;
+    internal event Action<SstvRxFrameAnchor>? FrameStarted;
     public bool IsDecoding => profile != null;
     public string CurrentMode => profile?.Name ?? armedMode?.Name ?? "";
     public bool IsWaitingForSync => armedMode != null;
@@ -76,7 +78,12 @@ namespace SkyRoof.SSTV
       ArgumentNullException.ThrowIfNull(mode);
       Reset();
       var timing = SstvRasterTiming.For(mode);
-      if (timing.SyncMs <= 0) { ForceMode(mode); return; }
+      if (timing.SyncMs <= 0)
+      {
+        ForceMode(mode);
+        FrameStarted?.Invoke(new(Math.Max(0, streamSamples - 64), mode, false));
+        return;
+      }
       armedMode = mode;
       manualSync = new SstvManualSyncAcquisition(timing);
       manualStartSample = streamSamples;
@@ -125,6 +132,7 @@ namespace SkyRoof.SSTV
           int begin = (int)Math.Clamp(absolute - (streamSamples - available), 0, available);
           float[] saved = Snapshot();
           ForceMode(selected);
+          FrameStarted?.Invoke(new(Math.Max(0, absolute - 64), selected, false));
           ConsumeRaster(saved.AsSpan(begin));
         }
         return;
@@ -148,6 +156,8 @@ namespace SkyRoof.SSTV
       demod = new SstvAfToneDiscriminator();
       identity = found.Value;
       profile = identity.Profile;
+      long headerStart = streamSamples - available + (long)Math.Round(identity.LeadingAudio.TotalMilliseconds * 48);
+      FrameStarted?.Invoke(new(Math.Max(0, headerStart - 64 - 240), profile, true));
       ConfigureRasterTiming(profile);
       picture = new Bitmap(profile.Width, profile.Height);
       lineIndex = lineFill = 0;

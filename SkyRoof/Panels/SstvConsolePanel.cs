@@ -695,6 +695,7 @@ namespace SkyRoof
       actions.Controls.Add(txSendButton);
       actions.Controls.Add(txStopButton);
       actions.Controls.Add(Btn("Sstv.SaveWav", () => _ = ExportWaveAsync(), 82));
+      actions.Controls.Add(Btn("Sstv.TuneTx", () => _ = TuneTxAsync(), 90));
       left.Controls.Add(txPicture);
       left.Controls.Add(actions);
       main.Controls.Add(left, 0, 0);

@@ -835,4 +835,11 @@
   <data name="Sstv.AutoSlant" xml:space="preserve"><value>自动倾斜校正（托管解码）</value></data>
   <data name="Sstv.AutoResync" xml:space="preserve"><value>自动重新同步（托管解码）</value></data>
   <data name="Sstv.SyncWait" xml:space="preserve"><value>等待行同步测量；原生自动 RX 仍使用既有解码器。</value></data>
+  <data name="Sstv.SaveRxAudio" xml:space="preserve"><value>保存接收录音</value></data>
+  <data name="Sstv.RedrawRx" xml:space="preserve"><value>重绘缓存图像</value></data>
+  <data name="Sstv.PhaseMs" xml:space="preserve"><value>扫描相位 (ms)</value></data>
+  <data name="Sstv.BufferDone" xml:space="preserve"><value>缓存操作完成</value></data>
+  <data name="Sstv.BufferEmpty" xml:space="preserve"><value>尚无接收音频缓存。</value></data>
+  <data name="Sstv.TuneTx" xml:space="preserve"><value>调谐发射音</value></data>
+  <data name="Sstv.TuneSeconds" xml:space="preserve"><value>持续时间 (秒)</value></data>
 </root>

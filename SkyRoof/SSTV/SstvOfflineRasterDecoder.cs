@@ -62,11 +62,13 @@ namespace SkyRoof.SSTV
   /// assumes the selected mode and that the WAV starts at the VIS leader;
   /// live VIS acquisition and slant calibration remain separate tasks.
   /// </summary>
+  public readonly record struct SstvRasterReplayOptions(bool Headerless, double PhaseMs);
+
   public static class SstvOfflineRasterDecoder
   {
     public static Bitmap Decode(string wavPath, SstvTxModeProfile profile,
       TimeSpan leadingAudio = default, double pitchCorrectionHz = 0,
-      double sampleClockPpm = 0)
+      double sampleClockPpm = 0, SstvRasterReplayOptions options = default)
     {
       ArgumentNullException.ThrowIfNull(profile);
       using var wave = new WaveFileReader(wavPath);
@@ -75,27 +77,13 @@ namespace SkyRoof.SSTV
           wave.WaveFormat.BitsPerSample != 16)
         throw new InvalidDataException("接收录音必须为 48 kHz / 16-bit / 单声道 WAV。");
 
-      double header, lineMs;
-      int rowsPerScan = 1;
-      int lines;
-      if (profile.Rgb is { } rgb)
-      {
-        header = SstvTones.VisHeaderMs +
-          (rgb.Layout == SstvRgbTxLayout.Scottie ? 9 : 0);
-        lineMs = rgb.LineMs;
-        lines = rgb.Height;
-      }
-      else if (profile.Extra is { } extra)
-      {
-        header = extra.HeaderMs;
-        lineMs = extra.LineMs;
-        rowsPerScan = extra.RowsPerScan;
-        lines = extra.LineCount;
-      }
-      else
-        throw new NotSupportedException(
-          "Robot/PD live receiver is provided by SkySignals; select another manual decode mode.");
-
+      var timing = SstvRasterTiming.For(profile);
+      double header = profile.Native != null ? SstvTones.VisHeaderMs :
+        profile.Rgb is { } rgb ? SstvTones.VisHeaderMs + (rgb.Layout == SstvRgbTxLayout.Scottie ? 9 : 0) :
+        profile.Extra?.HeaderMs ?? throw new ArgumentException("Unknown SSTV raster.");
+      if (options.Headerless) header = 0;
+      double lineMs = timing.LineMs;
+      int lines = timing.Lines;
       if (leadingAudio < TimeSpan.Zero || leadingAudio.TotalSeconds > 120 ||
           !double.IsFinite(pitchCorrectionHz) || Math.Abs(pitchCorrectionHz) > 2000)
         throw new ArgumentOutOfRangeException(nameof(pitchCorrectionHz));
@@ -104,7 +92,9 @@ namespace SkyRoof.SSTV
         throw new ArgumentOutOfRangeException(nameof(sampleClockPpm),
           "SSTV sample-clock adjustment must be within ±1000 ppm.");
       double scale = 1 + sampleClockPpm / 1_000_000.0;
-      double leadingMs = leadingAudio.TotalMilliseconds;
+      if (!double.IsFinite(options.PhaseMs)) throw new ArgumentOutOfRangeException(nameof(options));
+      double leadingMs = leadingAudio.TotalMilliseconds + options.PhaseMs;
+      if (leadingMs + header * scale < 0) throw new ArgumentOutOfRangeException(nameof(options.PhaseMs));
       double expected = (leadingMs + (header + lines * lineMs) * scale) / 1000;
       if (wave.TotalTime.TotalSeconds + .02 < expected)
         throw new InvalidDataException(
@@ -120,6 +110,7 @@ namespace SkyRoof.SSTV
       }
       var demod = new SstvAfToneDiscriminator();
       var picture = new Bitmap(profile.Width, profile.Height);
+      var nativeRenderer = new SstvNativeRasterRenderer();
       try
       {
         long previous = (long)Math.Round((leadingMs + header * scale) * 48);
@@ -150,7 +141,8 @@ namespace SkyRoof.SSTV
               Math.Round(line * lineMs * 48));
             hz = ResampleFrequencyLine(hz, nominal);
           }
-          RenderLine(picture, profile, line, hz);
+          if (profile.Native != null) nativeRenderer.Render(picture, profile, line, hz);
+          else RenderLine(picture, profile, line, hz);
         }
         return picture;
       }

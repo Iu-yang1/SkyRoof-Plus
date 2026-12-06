@@ -835,4 +835,11 @@ STOP cancels</value></data>
   <data name="Sstv.AutoSlant" xml:space="preserve"><value>Auto slant (managed raster)</value></data>
   <data name="Sstv.AutoResync" xml:space="preserve"><value>Auto resync (managed raster)</value></data>
   <data name="Sstv.SyncWait" xml:space="preserve"><value>Awaiting measured line synchronization. Native automatic RX uses its existing decoder.</value></data>
+  <data name="Sstv.SaveRxAudio" xml:space="preserve"><value>Save received WAV</value></data>
+  <data name="Sstv.RedrawRx" xml:space="preserve"><value>Redraw buffered image</value></data>
+  <data name="Sstv.PhaseMs" xml:space="preserve"><value>Phase (ms)</value></data>
+  <data name="Sstv.BufferDone" xml:space="preserve"><value>Buffer operation completed</value></data>
+  <data name="Sstv.BufferEmpty" xml:space="preserve"><value>No buffered RX audio.</value></data>
+  <data name="Sstv.TuneTx" xml:space="preserve"><value>Tune tone</value></data>
+  <data name="Sstv.TuneSeconds" xml:space="preserve"><value>Duration (s)</value></data>
 </root>
