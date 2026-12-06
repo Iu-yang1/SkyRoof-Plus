@@ -9,6 +9,15 @@ internal readonly record struct SstvRasterTiming(double LineMs, int Lines, doubl
         mode.Rgb is { } rgb ? SstvTones.VisHeaderMs + (rgb.Layout == SstvRgbTxLayout.Scottie ? 9 : 0) :
         mode.Extra?.HeaderMs ?? throw new ArgumentException("Unknown SSTV raster.");
 
+    internal static int RenderedRows(SstvTxModeProfile mode, double renderedSeconds, SstvTxWaveOptions options)
+    {
+        var timing = For(mode);
+        double nominalMs = renderedSeconds * 1000 / options.ClockScale;
+        double rasterMs = Math.Max(0, nominalMs - HeaderMs(mode));
+        int scans = (int)Math.Clamp(Math.Floor(rasterMs / timing.LineMs + 1e-9), 0, timing.Lines);
+        return scans * mode.Height / timing.Lines;
+    }
+
     public static SstvRasterTiming For(SstvTxModeProfile mode)
     {
         if (mode.Native is { } native)

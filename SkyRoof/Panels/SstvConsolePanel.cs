@@ -1351,10 +1351,13 @@ namespace SkyRoof
           operation.Token);
         operation.Token.ThrowIfCancellationRequested();
         if (closed) return;
-        await transmitSession.SendWavAsync(
-          temporaryWave, output.Id, true,
-          message => { if (!closed) txStatus.Text = message; },
-          operation.Token);
+        void UpdateProgress(string message) { if (!closed) txStatus.Text = message; }
+        if (transmitSession is SstvTransmitSession local)
+          await local.SendWavAsync(temporaryWave, output.Id, true, spec, waveOptions,
+            UpdateProgress, operation.Token);
+        else
+          await transmitSession.SendWavAsync(temporaryWave, output.Id, true,
+            UpdateProgress, operation.Token);
       }
       catch (OperationCanceledException)
       {

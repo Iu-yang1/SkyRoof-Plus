@@ -118,9 +118,15 @@ namespace SkyRoof.SSTV
         cat.LastPttOnHardwareReadbackUtc, DateTime.UtcNow);
     }
 
-    public async Task SendWavAsync(
+    public Task SendWavAsync(
       string wavPath, string outputDeviceId, bool approved,
-      Action<string>? status = null, CancellationToken cancellationToken = default)
+      Action<string>? status = null, CancellationToken cancellationToken = default) =>
+      SendWavAsync(wavPath, outputDeviceId, approved, null, default, status, cancellationToken);
+
+    internal async Task SendWavAsync(
+      string wavPath, string outputDeviceId, bool approved,
+      SstvTxModeProfile? rasterMode, SstvTxWaveOptions waveOptions,
+      Action<string>? status, CancellationToken cancellationToken)
     {
       ObjectDisposedException.ThrowIf(disposed, this);
       if (!TryConfirmPreviousRelease())
@@ -213,7 +219,14 @@ namespace SkyRoof.SSTV
           if (!CheckLiveGuard(guard))
             throw new InvalidOperationException(
               "发射机 PTT 状态变化，已紧急停止发射。");
-          status?.Invoke($"SSTV AF {reader.CurrentTime.TotalSeconds:F1}/{reader.TotalTime.TotalSeconds:F1} s (buffered)");
+          // WASAPI reports bytes rendered in its output format, not source bytes
+          // read into its buffer. Do not label this as an RF readback.
+          double renderedSeconds = Math.Clamp((double)player.GetPosition() /
+            player.OutputWaveFormat.AverageBytesPerSecond, 0, reader.TotalTime.TotalSeconds);
+          string progress = $"SSTV AF {renderedSeconds:F1}/{reader.TotalTime.TotalSeconds:F1} s (rendered)";
+          if (rasterMode is not null)
+            progress += $" · {SstvRasterTiming.RenderedRows(rasterMode, renderedSeconds, waveOptions)}/{rasterMode.Height} rows";
+          status?.Invoke(progress);
           Task done = await Task.WhenAny(playbackCompleted.Task,
             Task.Delay(300, local.Token));
           if (done == playbackCompleted.Task)

@@ -22,9 +22,13 @@ public sealed partial class StationDeviceService
         try
         {
             await ready.Task.WaitAsync(ct);
-            await StationMonotonicClock.WaitUntilAsync(target - KeyLead.Ticks * 100, ct);
+            long keyTarget = target - KeyLead.Ticks * 100;
+            await StationMonotonicClock.WaitUntilAsync(keyTarget, ct);
+            long keyWake = StationMonotonicClock.Now;
             await KeyTimedTxAsync(tx, target, ct);
             keyedNs = StationMonotonicClock.Now;
+            logger.LogInformation("Timed TX {JobId} key wake late={WakeMs:F3}ms CAT/gate duration={CatMs:F3}ms confirmation lead={LeadMs:F3}ms",
+                tx.Job.Id, (keyWake - keyTarget) / 1e6, (keyedNs - keyWake) / 1e6, (target - keyedNs) / 1e6);
             keyed.Set();
             long first = await playback;
             await StationMonotonicClock.WaitUntilAsync(StationMonotonicClock.Now + Tail.Ticks * 100, ct);
@@ -50,7 +54,9 @@ public sealed partial class StationDeviceService
 
     private async Task KeyTimedTxAsync(PreparedTimedTx tx, long target, CancellationToken ct)
     {
+        long gateStart = StationMonotonicClock.Now;
         await _commands.WaitAsync(ct);
+        long gateAcquired = StationMonotonicClock.Now;
         try
         {
             await RecoverOrphanedPttAsync(ct);
@@ -58,7 +64,11 @@ public sealed partial class StationDeviceService
                 throw new IOException("Native TX session changed before timed keying.");
             if (StationMonotonicClock.Now > target)
                 throw new TimeoutException("Missed timed TX keying deadline.");
+            long begin = StationMonotonicClock.Now;
             var result = await BeginAsync(tx.Command, true, ct);
+            logger.LogInformation("Timed TX {JobId} key gate={GateMs:F3}ms recovery={RecoveryMs:F3}ms begin={BeginMs:F3}ms",
+                tx.Job.Id, (gateAcquired - gateStart) / 1e6, (begin - gateAcquired) / 1e6,
+                (StationMonotonicClock.Now - begin) / 1e6);
             if (result.Changed) ++_revision;
             if (_owner is not { } owner || owner.TransactionId != tx.Command.TransactionId || owner.SessionId != tx.Command.SessionId)
                 throw new InvalidOperationException("Digital TX busy or paused.");
