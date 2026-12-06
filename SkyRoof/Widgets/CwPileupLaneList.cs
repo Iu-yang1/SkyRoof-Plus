@@ -335,15 +335,14 @@ namespace SkyRoof
       string peak=slot.Present && track.Active
         ? $"peak {track.SnrDb:F0}dB"
         : "peak — (stale)";
-      string titleText = $"{Index + 1}  {CwConsolePresentation.LaneLabel(track)} " +
-        $"{track.FrequencyHz:F0} Hz · {peak} · {state}";
+      string titleText = $"{Index + 1}  {track.FrequencyHz:F0} Hz · {state} · {peak}";
       if (title.Text != titleText)
         title.Text = titleText;
       title.ForeColor = !slot.Present ? CwConsolePalette.SubtleText :
         track.Ambiguous ? CwConsolePalette.Warning : CwConsolePalette.Text;
       preview.ForeColor = title.ForeColor;
       tip.SetToolTip(title,
-        $"{title.Text} · drift {track.DriftHzPerSecond:+0.0;-0.0;0.0} Hz/s");
+        $"{title.Text} · {CwConsolePresentation.LaneLabel(track)} · drift {track.DriftHzPerSecond:+0.0;-0.0;0.0} Hz/s");
 
       string committed = transcript?.CommittedText ?? string.Empty;
       string provisional = transcript?.ProvisionalText ?? string.Empty;

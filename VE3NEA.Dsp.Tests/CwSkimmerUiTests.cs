@@ -9,16 +9,20 @@ namespace VE3NEA.Dsp.Tests
   public sealed class CwSkimmerUiTests
   {
     [Fact]
-    public void RootLayout_IsToolbarStatusSplitSelectedRxAndFixedTransmitBar()
+    public void RootLayout_IsToolbarStatusSplitAndFixedQsoDeck()
     {
       using TableLayoutPanel root =
         CwConsolePanel.CreateSkimmerRootLayout();
 
-      root.RowCount.Should().Be(5);
-      root.RowStyles.Count.Should().Be(5);
+      root.RowCount.Should().Be(4);
+      root.RowStyles.Count.Should().Be(4);
       root.RowStyles[2].SizeType.Should().Be(SizeType.Percent);
-      root.RowStyles[3].SizeType.Should().Be(SizeType.AutoSize);
-      root.RowStyles[4].SizeType.Should().Be(SizeType.AutoSize);
+      root.RowStyles[3].SizeType.Should().Be(SizeType.Absolute);
+      using var deck=CwConsolePanel.CreateQsoDeckLayout();
+      deck.ColumnCount.Should().Be(2);
+      using var macros=CwConsolePanel.CreateMacroGrid();
+      macros.ColumnCount.Should().Be(4);
+      macros.RowCount.Should().Be(2);
     }
 
     [Fact]
