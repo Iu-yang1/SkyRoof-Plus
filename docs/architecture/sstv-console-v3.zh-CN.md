@@ -111,3 +111,12 @@ RX 实时频谱及 AFC、信号强度与同步状态、暂停/停止、手动模
 - Desktop 与 Web 使用同一进度接口，按本次编码的模式、头部、扫描周期、每扫描行数及 TX ppm 映射扫描进度；外部 WAV 仅展示 AF 时间，不推测模式。进度查询失败不取消正常 TX。新增进度权限隔离、范围、结束生命周期以及 Web VIS/双行/ppm 边界测试。
 - 新增 43 模式直接频率扫描线 fixture，独立于 TX encoder 和 VIS encoder，检验颜色分量顺序、横向位置与行时序一致性。模式常量仍来自产品 catalogue，故不等于外部协议时序认证。新增 4 组含高斯噪声、慢衰落、频偏的纯音鉴频回归；未获得 C# CI 结果或真实录音的 PSNR/SSIM。
 - 剩余：完整 MMSSTV 图元、透明色键及图库引用编辑；真实 CAT/IF 样本历元对齐及 RIT 联动；外部编码器/真实空口 43 模式全图验证；最新 HEAD CI/aislop/Q65 实际验收。保持 Draft，不合并、不发布，不把尚未运行的测试标记通过。
+
+
+## P0–P2 收敛批次（9fe708d 后）
+
+- 基线 CI 为 16 成功、3 失败；集成包 C# 测试 2251/2252，唯一报告失败为 CW 慢推理积压测试。已将同步 CW inference 放入独立 LongRunning worker，测试替身 watchdog 延至 30s 而保留 8s 业务断言。Q65 保留原 deadline 和 PTT 事务，独立启动异步 key transaction，移除同步等待异步结果。修复 RemoteSstvTransmitSession 复杂度及浏览器图库选择器歧义；不修改 aislop 基线。
+- P0：新增公开 M2/S2 时序独立 PCM 四象限完整图像回归（±250 Hz，headerless，逐通道误差阈值 25）。参考 https://sstv.org.uk/docs/modes/detail/martin-m2/ 与 https://sstv.org.uk/docs/modes/detail/scottie-s2/ 。不使用产品 TX encoder 或时序表生成；原 43 模式行测试仍保留。尚未运行新测试，也未取得全部模式外部独立实录和 PSNR/SSIM。
+- P1：本地和 Station Desktop 的模板图元编辑、Web 图层编辑支持 rectangle/ellipse/line/image、几何位置、颜色、不透明度、stroke、色键 RGB 容差、排序删除、图片快照；使用 schema 1 可选 graphics 字段，兼容旧模板。每模板最多 16 图元、图层 PNG 最长边 320px、累计 1MiB，以控制旧图库交换和内存开销；本地库文件上限调整至能容纳原 100 模板数量限制。不是 MMSSTV 私有模板格式的二进制兼容实现。
+- P2：采样块 EndUtc 与 raster absolute sample index 绑定，接受行同步测量后形成原始 AF offset，冻结观测历元，不使用 UI 收到消息的时间。Station audio frame 新增 optional UTC 字段；旧客户端仍可接收。Station Desktop / Web 根据前后 CAT 读回、模式、事务 epoch、显式输入的 AF 延迟与卫星模型重放计算 RX 目标/RIT；通用 RX sample IPC 新字段不替换已有 CW 字段。Local Desktop 复用 CAT timeline、模型与已知 IF demodulation；普通 AF 需可信 mode 回读。FM 音调不等同 RF。保持默认仅 AF 修正，用户主动操作才调整 RIT。未通过真实 RF/IF 链路标定，delivery timestamp 不等同 ADC hardware timestamp。
+- 新增 C# 模板 roundtrip、透明色键及 CAT 几何测试和 Web 纯函数测试。全部新测试尚待本轮 CI。外部实录全模式验收、真实 CAT/IF 时间坐标及固定延迟标定、MMSSTV 私有格式完整兼容、实机 Q65 PTT deadline 仍是开放验收项。不得以代码完成代替验收。PR 保持 Draft，不合并、不发布。
