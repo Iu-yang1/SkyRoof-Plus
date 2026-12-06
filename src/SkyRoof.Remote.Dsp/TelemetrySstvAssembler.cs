@@ -18,6 +18,9 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     private TelemetryRxConfiguration _config;
     private readonly Action<object>? _status;
     private string _rasterKey = "";
+    private readonly string _observationSession = Guid.NewGuid().ToString("N");
+    private long _samplesReceived;
+    private DateTime _sampleEndUtc;
     private readonly SstvRxAudioBuffer _recording = new();
     private readonly Dictionary<int, long> _lastPreview = new();
 
@@ -113,8 +116,10 @@ internal sealed class TelemetrySstvAssembler : IDisposable
                 "sstv:" + image.ImageId, image.Final));
     }
 
-    internal void PushAudio(ReadOnlySpan<float> samples)
+    internal void PushAudio(ReadOnlySpan<float> samples, DateTime sampleEndUtc = default)
     {
+        _samplesReceived += samples.Length;
+        _sampleEndUtc = sampleEndUtc;
         _recording.Append(samples);
         float[] corrected = new float[samples.Length];
         int at = 0;
@@ -129,8 +134,19 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     {
         state = "sstv-spectrum", config = _config, levels,
         mode = _raster.CurrentMode, rows = _raster.ReceivedRows, afcHz = _raster.CorrectionHz,
-        sync = _raster.SyncClock
+        sync = _raster.SyncClock, observation = FrequencyObservation()
     });
+
+    private object? FrequencyObservation()
+    {
+        if (_sampleEndUtc == default || _raster.LatestFrequencyObservation is not { } observation) return null;
+        long age = _samplesReceived - observation.SampleIndex;
+        if (age is < 0 or > 240000) return null;
+        var utc = _sampleEndUtc.AddSeconds(-age / 48000.0);
+        return new { session = _observationSession, sampleIndex = observation.SampleIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            sampleUtcMs = new DateTimeOffset(utc).ToUnixTimeMilliseconds(),
+            rawOffsetHz = observation.ShiftedOffsetHz - _config.SstvAfShiftHz };
+    }
 
     internal void PushIq(ReadOnlySpan<Complex32> samples) => _decoder.Process(samples);
 

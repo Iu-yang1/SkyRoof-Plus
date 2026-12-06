@@ -4,6 +4,8 @@ using System.Linq;
 
 namespace SkyRoof.SSTV
 {
+  internal readonly record struct SstvFrequencyObservation(long SampleIndex, double ShiftedOffsetHz);
+
   /// <summary>
   /// Bounded-memory, live 48-kHz AF SSTV receive pipeline for the extended
   /// MMSSTV raster families. Retains eight seconds of pre-VIS audio so a
@@ -41,6 +43,9 @@ namespace SkyRoof.SSTV
     private SstvLineSyncClock? lineClock;
     private int expectedLineSamples;
     private long capturedLineSamples;
+    private long rasterFirstSample;
+    private bool changedDuringLine;
+    internal SstvFrequencyObservation? LatestFrequencyObservation { get; private set; }
     public double ManualClockPpm { get; set; }
     public bool AutoSlant { get; set; }
     public bool AutoResync { get; set; }
@@ -60,13 +65,15 @@ namespace SkyRoof.SSTV
       set
       {
         autoFrequencyCorrection = value;
-        if (!value) offsetHz = 0;
+        if (!value && offsetHz != 0) { offsetHz = 0; changedDuringLine = lineFill != 0; LatestFrequencyObservation = null; }
       }
     }
 
     public void ShiftReference(int deltaHz)
     {
       autoSync.Reset();
+      LatestFrequencyObservation = null;
+      changedDuringLine = lineFill != 0;
       if (IsDecoding && AutoFrequencyCorrection)
         offsetHz = Math.Clamp(offsetHz + deltaHz, -500, 500);
       else if (!IsDecoding)
@@ -120,6 +127,7 @@ namespace SkyRoof.SSTV
       videoDemod = activeRaster.FilterPreset == 0 ? null : new SstvAfToneDiscriminator(activeRaster);
       profile = mode;
       ReceivedRows = 0;
+      rasterFirstSample = streamSamples;
       ConfigureRasterTiming(mode);
       picture = new Bitmap(mode.Width, mode.Height);
       offsetHz = 0;
@@ -163,6 +171,7 @@ namespace SkyRoof.SSTV
       int begin = (int)Math.Clamp(absolute - (streamSamples - available), 0, available);
       float[] saved = Snapshot();
       ForceMode(selected);
+      rasterFirstSample = streamSamples - saved.Length + begin;
       FrameStarted?.Invoke(new(Math.Max(0, absolute - 64), selected, false));
       ReceiveStateChanged?.Invoke("sync-acquired");
       ConsumeRaster(saved.AsSpan(begin));
@@ -196,6 +205,7 @@ namespace SkyRoof.SSTV
       offsetHz = AutoFrequencyCorrection ? identity.FrequencyOffsetHz : 0;
       int start = checked((int)Math.Round(
         (identity.LeadingAudio.TotalMilliseconds + SstvRasterTiming.HeaderMs(identity.Profile)) * 48));
+      rasterFirstSample = streamSamples - snapshot.Length + start;
       pendingRasterSamples = Math.Max(0, start - snapshot.Length);
       ReceiveStateChanged?.Invoke("vis-acquired");
       if (start < snapshot.Length) ConsumeRaster(snapshot.AsSpan(start));
@@ -293,6 +303,7 @@ namespace SkyRoof.SSTV
       ReceivedRows = Math.Min(mode.Height, (int)Math.Round((double)lineIndex / activeTiming.Lines * mode.Height));
       SyncObserved?.Invoke(SyncClock);
       lineFill = 0;
+      changedDuringLine = false;
       bool done = lineIndex >= activeTiming.Lines;
       if (done || lineIndex % 12 == 0)
       {
@@ -310,6 +321,12 @@ namespace SkyRoof.SSTV
       var measurement = SstvLineSyncMeasurement.Measure(line, activeTiming);
       if (measurement is not { } sync) return false;
       bool accepted = lineClock?.Observe(lineIndex, capturedLineSamples + sync.PhaseSamples) == true;
+      if (accepted && !changedDuringLine && SyncClock.Observations >= 4)
+      {
+        double center = (activeTiming.SyncAtMs + activeTiming.SyncMs / 2) * 48 + sync.PhaseSamples;
+        long sample = rasterFirstSample + capturedLineSamples + (long)Math.Round(Math.Clamp(center, 0, line.Length - 1));
+        LatestFrequencyObservation = new(sample, offsetHz + sync.FrequencyErrorHz);
+      }
       if (AutoFrequencyCorrection)
         offsetHz = Math.Clamp(offsetHz + .22 * sync.FrequencyErrorHz, -400, 400);
       return accepted;
@@ -327,6 +344,8 @@ namespace SkyRoof.SSTV
       missedSyncs = 0;
       autoSync.Reset();
       lineFill = lineIndex = pendingRasterSamples = 0;
+      LatestFrequencyObservation = null;
+      changedDuringLine = false;
       offsetHz = 0;
       available = write = 0;
       lastDetectionSamples = streamSamples;

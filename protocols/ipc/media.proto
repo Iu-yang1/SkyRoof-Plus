@@ -71,6 +71,7 @@ message StationSignalFrame {
   bytes payload = 7;
   int64 lost_frames = 8;
   int32 channels = 9;
+  optional int64 sample_end_utc_milliseconds = 10; // Station-side AF delivery epoch, before calibrated hardware delay
 }
 
 service StationRecorder {

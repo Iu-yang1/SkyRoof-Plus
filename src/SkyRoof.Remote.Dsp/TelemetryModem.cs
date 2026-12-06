@@ -93,9 +93,9 @@ internal sealed class TelemetryModem : IDisposable
 
     internal void UpdateSstv(TelemetryRxConfiguration config) => _sstv?.ApplySettings(config);
 
-    public void Push(ReadOnlySpan<float> pcm)
+    public void Push(ReadOnlySpan<float> pcm, DateTime sampleEndUtc = default)
     {
-        _sstv?.PushAudio(pcm);
+        _sstv?.PushAudio(pcm, sampleEndUtc);
         if (_pipeline is null) return;
         Complex32[] iq = (_convert ?? throw new InvalidOperationException("PCM cannot feed complex IQ mode."))(pcm);
         _pipeline.Push(iq);
