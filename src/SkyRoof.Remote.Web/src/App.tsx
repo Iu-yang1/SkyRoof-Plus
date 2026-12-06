@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { DockviewReact, type DockviewApi, type DockviewReadyEvent } from 'dockview-react';
-import { connectControl, queryStation, signIn, DeviceHubContext, WorkspaceActiveContext, type StationInfo } from './host';
+import { connectControl, queryStation, signIn, DeviceHubContext, WorkspaceActiveContext, StationIdentityContext, type StationInfo } from './host';
 import { UiLanguagePicker } from './UiLanguagePicker';
 import { uiText, uiStatus, useUiLanguage } from './ui-language';
 import { type HubConnection } from '@microsoft/signalr';
@@ -189,7 +189,7 @@ export default function App() {
     <div className="workspace-slot" style={{ display: workspaces.active === 'local' ? 'flex' : 'none' }}>
       <DeviceHubContext.Provider value={hub}>
         <WorkspaceActiveContext.Provider value={localActive}>
-          <Workbench station="local" />
+          <StationIdentityContext.Provider value={station}><Workbench station="local" /></StationIdentityContext.Provider>
         </WorkspaceActiveContext.Provider>
       </DeviceHubContext.Provider>
     </div>

@@ -4,6 +4,7 @@ import { MessagePackHubProtocol } from '@microsoft/signalr-protocol-msgpack';
 
 export const DeviceHubContext = createContext<HubConnection | null>(null);
 export const WorkspaceActiveContext = createContext(true);
+export const StationIdentityContext = createContext<StationInfo | null>(null);
 
 export enum DeviceOperation {
   RxFrequency = 1,

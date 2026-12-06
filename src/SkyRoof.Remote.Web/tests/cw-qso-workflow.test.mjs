@@ -63,3 +63,11 @@ test('CW accepted TX snapshot uses hardware TX band and matching tracking readba
  assert.equal(workflow.cwRadioSnapshot('unused',receipt,{...job,Latest:{...job.Latest,UtcUnixMilliseconds:utc-4000}}).norad,undefined);
  assert.equal(workflow.cwRadioSnapshot('fallback',{},job).band,'');
 });
+
+test('review recovery retains exact pending record and is detached from new QSO generation',()=>{
+ const d=workflow.newCwReview(fields,7,null,metadata.id,'2026-12-06T04:00:00Z');
+ const attempt=workflow.buildCwLogRecord(fields,metadata);
+ const restored=workflow.restoreCwReview(JSON.stringify({...d,attempt}));
+ assert.deepEqual(restored.attempt,attempt);assert.equal(restored.generation,-1);
+ assert.equal(workflow.restoreCwReview('bad'),null);
+});

@@ -158,6 +158,9 @@ test('CW QSO review retries identical Station record and survives New QSO withou
   await fields.getByRole('button', { name:'NEW QSO', exact:true }).click();
   await expect(fields.getByLabel('CALL', { exact:true })).toHaveValue('');
   await expect(review.getByLabel('CALL', { exact:true })).toHaveValue('K1ABC');
+  await page.reload();
+  await expect(page.getByText('SignalR/MessagePack connected')).toBeVisible({ timeout:20000 });
+  await expect(review.getByLabel('CALL', {exact:true})).toHaveValue('K1ABC');
   await review.getByRole('button', { name:'RETRY SAME QSO', exact:true }).click();
   await expect(review.getByRole('status')).toContainText('QSO saved to Station');
   expect(attempts).toHaveLength(2);

@@ -25,3 +25,11 @@ Web：Digital 面板中统一 CW QSO 上下文、选台/已确认呼号、显式
 
 - Native SDR Tune RX 的模型锚点随 CW worker timeline generation 变化立即失效；点击时重新核对 worker 当前 generation，避免源切换后复用旧轨迹。
 - 浏览器 Playwright 增加独立日志复核、首次保存响应丢失、New QSO 不覆盖复核、原 ID/原内容重试、不调用 CW send 的交互回归。该浏览器用例模拟 HTTP 响应，不代替 Station 真正落库测试。
+
+## 第三轮：统一坐标、Web Tune RX 与日志恢复
+
+- Native SDR 记录实际混频器 RF 历史；外部 AF 使用 CW Pitch / CW-R、Normal Side、实测音频延迟以及历史 CAT 读回。调谐量为同历元信号 RF 与多普勒模型的差值，转入 RIT 后重置旧 RX AFC 残差。
+- Web Tune RX 使用 CAT 读回时间戳与 DSP 轨迹 UTC 对齐，卫星任务通过原有 TrackingJobTune 事务提交观测及预期 RadioLink；地面路径走原有 CAT 频控。新增字段向后兼容。硬件不支持 Pitch 读回时可手工确认 Pitch。Normal Side 和 AF 延迟须实际确认。
+- 键控成功回执携带服务端接受 UTC 及键控前实际 TX 频率（未读到时为 0），首次 QSO 事务保存快照。Web 自动从 TX Hz 推导波段；若同历元 tracking 快照匹配则保留 NORAD 和 RX 读回供复核，目录名称仍需确认 ADIF 名称。未获取的字段留空。
+- Web 独立日志复核草稿按台站/账号/浏览器标签页保存在 sessionStorage；保存前冻结 ID 和 payload，刷新后仍可重试，不自动发射或保存。窄面板切换单列布局。
+- 实机 AF 延迟、CW/CW-R、SDR 调谐中心及 Windows 实际布局尚待验证。此前集成包 Media 定时发射失败独立于 CW 日志；不放宽生产 PCM 截止时序。

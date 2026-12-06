@@ -1,13 +1,23 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { StationIdentityContext } from './host';
 import { CwQsoProvider, useCwQso, cwSteps, type CwStep } from './CwQsoContext';
 import { CwReceivePanel } from './CwReceivePanel';
 import { CwTransmitPanel } from './CwTransmitPanel';
 import { CwLogReview } from './CwLogReview';
-import type { CwFields } from './cw-qso-workflow';
+import { cwRecordId, newCwReview, restoreCwReview, type CwReviewDraft } from './cw-qso-workflow';
 
-function Workbench({ available }: { available: boolean }) {
+function Workbench({ available, storageKey }: { available: boolean; storageKey: string }) {
   const qso = useCwQso();
-  const [review, setReview] = useState<{ fields: CwFields; utc: string; generation: number } | null>(null);
+  const [review, setReview] = useState<CwReviewDraft|null>(() => {
+    try { return storageKey ? restoreCwReview(sessionStorage.getItem(storageKey)) : null; } catch { return null; }
+  });
+  const [storageError,setStorageError]=useState(false);
+  function updateReview(next:CwReviewDraft|null) {
+    setReview(next);
+    if (!storageKey) return;
+    try { if(next) sessionStorage.setItem(storageKey,JSON.stringify(next)); else sessionStorage.removeItem(storageKey); }
+    catch { setStorageError(true); }
+  }
   const [loggedGeneration, setLoggedGeneration] = useState<number | null>(null);
   return <section className="cw-workbench">
     <header>CW · QSO WORKSPACE</header>
@@ -18,12 +28,11 @@ function Workbench({ available }: { available: boolean }) {
       <label>RST RX<input value={qso.fields.received} maxLength={3} onChange={e => qso.setField('received', e.target.value)} /></label>
       <label>STEP<select value={qso.step} onChange={e => qso.setStep(e.target.value as CwStep)}>{cwSteps.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
       <button onClick={qso.reset}>NEW QSO</button>
-      <button disabled={Boolean(review) || loggedGeneration === qso.generation} onClick={() => setReview({
-        fields: {...qso.fields}, utc: qso.firstTxUtc ?? new Date().toISOString(), generation: qso.generation
-      })}>{loggedGeneration === qso.generation ? 'LOGGED' : 'LOG…'}</button>
+      <button disabled={Boolean(review) || loggedGeneration === qso.generation} onClick={() => updateReview(newCwReview(qso.fields,qso.generation,qso.firstTxRadio,cwRecordId(),new Date().toISOString()))}>{loggedGeneration === qso.generation ? 'LOGGED' : 'LOG…'}</button>
     </div>
-    {review && <CwLogReview fields={review.fields} utc={review.utc} available={available}
-      onClose={() => setReview(null)} onSaved={record => {
+    {storageError && <p role="status">Browser draft storage unavailable; keep this review open until saved.</p>}
+    {review && <CwLogReview draft={review} available={available} onChange={updateReview}
+      onClose={() => updateReview(null)} onSaved={record => {
         setLoggedGeneration(review.generation);
         qso.add('QSO saved', record.call + ' · ' + record.band + ' · ' + record.id);
       }} />}
@@ -37,5 +46,7 @@ function Workbench({ available }: { available: boolean }) {
   </section>;
 }
 export function CwWorkspace({ available }: { available: boolean }) {
-  return <CwQsoProvider><Workbench available={available} /></CwQsoProvider>;
+  const station=useContext(StationIdentityContext);
+  const key=station?.user?'skyroof.cw.review.v1:'+JSON.stringify([station.stationId??'default',station.user]):'';
+  return <CwQsoProvider key={key}><Workbench available={available} storageKey={key} /></CwQsoProvider>;
 }

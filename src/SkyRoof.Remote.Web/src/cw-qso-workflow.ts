@@ -93,3 +93,16 @@ export function cwRadioSnapshot(started: string, receipt: { acceptedUtcMilliseco
     rxMHz:matched && latest.ActualRxHz>0?String(latest.ActualRxHz/1e6):'', norad:matched?latest.NoradNumber:undefined };
 }
 export const cwRecordId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
+
+export type CwReviewDraft = { fields: CwFields; utc: string; generation: number; id: string; band: string; satellite: string; txMHz: string; rxMHz: string; myGrid: string; norad?: number; attempt: ReturnType<typeof buildCwLogRecord> | null; saved: boolean };
+export function newCwReview(fields:CwFields, generation:number, snapshot:CwRadioSnapshot|null, id:string, now:string):CwReviewDraft {
+  return { fields:{...fields}, generation, id, utc:snapshot?.utc ?? now, band:snapshot?.band ?? '', satellite:snapshot?.satellite ?? '',
+    txMHz:snapshot?.txMHz ?? '',rxMHz:snapshot?.rxMHz ?? '',myGrid:'',norad:snapshot?.norad,attempt:null,saved:false };
+}
+export function restoreCwReview(raw:string|null):CwReviewDraft|null {
+  if (!raw) return null;
+  try {
+    const d=JSON.parse(raw) as CwReviewDraft;
+    return d && /^[0-9a-f]{32}$/.test(d.id) && d.fields && typeof d.utc==='string' && (!d.attempt || d.attempt.id===d.id) ? {...d,generation:-1} : null;
+  } catch { return null; }
+}
