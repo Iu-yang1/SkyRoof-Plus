@@ -17,6 +17,10 @@ namespace SkyRoof.SSTV
     private const int RingLength = Rate * 8;
     private readonly float[] ring = new float[RingLength];
     private SstvAfToneDiscriminator demod = new();
+    private SstvAfToneDiscriminator? videoDemod;
+    private SstvRxRasterOptions activeRaster;
+    private float[] videoFrequencies = Array.Empty<float>();
+    public SstvRxRasterOptions RasterOptions { get; set; }
     private int write, available, lineFill;
     private long streamSamples, lastDetectionSamples;
     internal void ResetStream() { Reset(); streamSamples = lastDetectionSamples = 0; lastHeaderSample = -1000000; lastSyncClock = default; ReceivedRows = 0; }
@@ -111,6 +115,9 @@ namespace SkyRoof.SSTV
       ArgumentNullException.ThrowIfNull(mode);
       Reset();
       demod = new SstvAfToneDiscriminator();
+      activeRaster = RasterOptions;
+      activeRaster.Validate();
+      videoDemod = activeRaster.FilterPreset == 0 ? null : new SstvAfToneDiscriminator(activeRaster);
       profile = mode;
       ReceivedRows = 0;
       ConfigureRasterTiming(mode);
@@ -247,6 +254,11 @@ namespace SkyRoof.SSTV
       {
         if (lineFrequencies.Length < expectedLineSamples)
           lineFrequencies = new float[expectedLineSamples];
+        if (videoDemod != null)
+        {
+          if (videoFrequencies.Length < expectedLineSamples) videoFrequencies = new float[expectedLineSamples];
+          videoFrequencies[lineFill] = (float)(videoDemod.Process(af[i]) - offsetHz);
+        }
         double tone = demod.Process(af[i]);
         // A missing carrier must not be interpreted as a narrow-mode sync pulse.
         lineFrequencies[lineFill++] = (float)(!demod.HasTone && activeTiming.SyncHz == 1900
@@ -269,11 +281,12 @@ namespace SkyRoof.SSTV
         Reset();
         return;
       }
+      if (videoDemod != null) line = videoFrequencies.AsSpan(0, expectedLineSamples).ToArray();
       int nominal = NominalLineSamples();
       if (line.Length != nominal)
         line = SstvOfflineRasterDecoder.ResampleFrequencyLine(line, nominal);
-      if (mode.Native != null) nativeRenderer.Render(image, mode, lineIndex, line);
-      else SstvOfflineRasterDecoder.RenderLine(image, mode, lineIndex, line);
+      if (mode.Native != null) nativeRenderer.Render(image, mode, lineIndex, line, activeRaster);
+      else SstvOfflineRasterDecoder.RenderLine(image, mode, lineIndex, line, activeRaster);
 
       capturedLineSamples += expectedLineSamples;
       lineIndex++;

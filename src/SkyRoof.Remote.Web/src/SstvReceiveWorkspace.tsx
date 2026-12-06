@@ -81,6 +81,10 @@ export function SstvReceiveWorkspace({ available, onMode }: { available: boolean
         <option value="">Automatic</option>{modes.map(m => <option key={m.name}>{m.name}</option>)}</select></label>
       <label>AF shift Hz<input type="number" min={-500} max={500} value={config.sstvAfShiftHz ?? 0} onChange={e => setConfig(c => ({ ...c, sstvAfShiftHz: Number(e.target.value) }))} /></label>
       <label>RX clock ppm<input type="number" min={-1000} max={1000} value={config.sstvClockPpm ?? 0} onChange={e => setConfig(c => ({ ...c, sstvClockPpm: Number(e.target.value) }))} /></label>
+      <label>Video filter (next image)<select value={config.sstvFilterPreset ?? 0} onChange={e => setConfig(c => ({ ...c, sstvFilterPreset: Number(e.target.value) }))}>
+        <option value={0}>Standard</option><option value={1}>Fast video</option><option value={2}>Low-noise video</option></select></label>
+      <label>Black ΔHz<input type="number" min={-100} max={100} value={config.sstvBlackOffsetHz ?? 0} onChange={e => setConfig(c => ({ ...c, sstvBlackOffsetHz: Number(e.target.value) }))} /></label>
+      <label>White ΔHz<input type="number" min={-100} max={100} value={config.sstvWhiteOffsetHz ?? 0} onChange={e => setConfig(c => ({ ...c, sstvWhiteOffsetHz: Number(e.target.value) }))} /></label>
       {flags.map(([key, label]) => <label key={key}><input type="checkbox" checked={Boolean(config[key])}
         onChange={e => setConfig(c => ({ ...c, [key]: e.target.checked }))} />{label}</label>)}
       <button type="button" onClick={() => void apply(true)}>START / APPLY SSTV RX</button>

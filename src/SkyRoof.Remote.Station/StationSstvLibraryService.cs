@@ -16,7 +16,7 @@ internal sealed class StationSstvLibraryService : StationSstvLibrary.StationSstv
     {
         var trackingPath = Environment.GetEnvironmentVariable("SKYROOF_TRACKING_JOB_FILE");
         if (!string.IsNullOrWhiteSpace(trackingPath))
-            return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(trackingPath))!, "sstv-library");
+            return Path.GetFullPath(trackingPath) + ".sstv-library";
         string pipe = Environment.GetEnvironmentVariable("SKYROOF_STATION_PIPE") ?? "skyroof-station-core";
         string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(pipe)))[..16];
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

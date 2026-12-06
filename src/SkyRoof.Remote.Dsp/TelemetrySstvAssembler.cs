@@ -62,6 +62,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
         _raster.AutoStartBySync = _config.SstvAutoStartSync;
         _raster.AutoRestart = _config.SstvAutoRestart;
         _raster.AutoStop = _config.SstvAutoStop;
+        _raster.RasterOptions = new(_config.SstvFilterPreset, _config.SstvBlackOffsetHz, _config.SstvWhiteOffsetHz);
         if (!arm) return;
         if (_config.SstvManualMode.Length == 0) _raster.Reset();
         else

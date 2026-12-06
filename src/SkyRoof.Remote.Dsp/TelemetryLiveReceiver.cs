@@ -66,13 +66,15 @@ public sealed partial class TelemetryLiveReceiver : IAsyncDisposable
 
     private static void ValidateSstv(TelemetryRxConfiguration request)
     {
+        new SkyRoof.SSTV.SstvRxRasterOptions(request.SstvFilterPreset, request.SstvBlackOffsetHz, request.SstvWhiteOffsetHz).Validate();
         if (request.SstvAfShiftHz is < -500 or > 500 || request.SstvClockPpm is < -1000 or > 1000)
             throw new ArgumentException("SSTV AF/clock adjustment outside supported range.");
         if (request.SstvManualMode.Length > 0 && !SkyRoof.SSTV.SstvTxModeProfile.All.Any(m => m.Name == request.SstvManualMode))
             throw new ArgumentException("Unknown manual SSTV mode.");
         if (request.Input == "iq-cf32" && (request.SstvManagedNative || request.SstvManualMode.Length > 0 ||
             request.SstvAfShiftHz != 0 || request.SstvClockPpm != 0 || request.SstvAutoStartSync ||
-            request.SstvAutoSlant || request.SstvAutoResync || request.SstvAutoRestart || request.SstvAutoStop))
+            request.SstvAutoSlant || request.SstvAutoResync || request.SstvAutoRestart || request.SstvAutoStop ||
+            request.SstvFilterPreset != 0 || request.SstvBlackOffsetHz != 0 || request.SstvWhiteOffsetHz != 0))
             throw new ArgumentException("Managed SSTV controls require demodulated AF; raw IQ retains the native decoder.");
     }
 

@@ -48,6 +48,8 @@ namespace SkyRoof.SSTV
     private SstvRxAudioBuffer? rxAudio;
     internal SstvRxCapture? CaptureRecentAudio() => Volatile.Read(ref rxAudio)?.Snapshot();
     private int sampleClockPpm;
+    private SstvRxRasterOptions rasterOptions;
+    public SstvRxRasterOptions RasterOptions { get { lock (gate) return rasterOptions; } set { value.Validate(); lock (gate) rasterOptions = value; } }
     private bool autoSlant, autoResync, autoStartBySync, autoRestart, autoStop, managedNative;
     public bool AutoStartBySync { get => Volatile.Read(ref autoStartBySync); set => Volatile.Write(ref autoStartBySync, value); }
     public bool AutoRestart { get => Volatile.Read(ref autoRestart); set => Volatile.Write(ref autoRestart, value); }
@@ -393,6 +395,7 @@ namespace SkyRoof.SSTV
       raster.AutoRestart = AutoRestart;
       raster.AutoStop = AutoStop;
       raster.ManagedNative = ManagedNative;
+      raster.RasterOptions = RasterOptions;
     }
 
     public void Dispose()

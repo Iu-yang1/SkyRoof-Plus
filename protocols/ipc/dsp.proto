@@ -165,6 +165,9 @@ message TelemetryRxConfiguration {
   bool sstv_auto_stop = 37;
   bool sstv_managed_native = 38;
   bool sstv_save_audio = 39;
+  int32 sstv_filter_preset = 40;
+  int32 sstv_black_offset_hz = 41;
+  int32 sstv_white_offset_hz = 42;
 }
 
 message TelemetryIqBlock {

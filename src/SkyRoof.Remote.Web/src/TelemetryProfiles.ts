@@ -6,6 +6,7 @@ export type TelemetryConfig = {
   decodeMedia: boolean; decodeSstv: boolean; sstvOnly: boolean;
   sstvAfShiftHz?: number; sstvAfc?: boolean; sstvManualMode?: string; sstvClockPpm?: number;
   sstvAutoSlant?: boolean; sstvAutoResync?: boolean; sstvAutoStartSync?: boolean;
+  sstvFilterPreset?: number; sstvBlackOffsetHz?: number; sstvWhiteOffsetHz?: number;
   sstvAutoRestart?: boolean; sstvAutoStop?: boolean; sstvManagedNative?: boolean; sstvSaveAudio?: boolean;
   differentialMode: string; rsMode: string; scramblerMode: string; decoderProtocol: string;
 };

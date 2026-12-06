@@ -60,6 +60,7 @@ public sealed partial class SstvConsolePanel
     {
         var capture = GetRecentCapture();
         var manual = rxModeBox.SelectedItem as SstvTxModeProfile;
+        var raster = receiveSession.RasterOptions;
         string path = Path.Combine(Path.GetTempPath(), "SkyRoofSstvRx-" + Guid.NewGuid().ToString("N") + ".wav");
         try
         {
@@ -71,7 +72,7 @@ public sealed partial class SstvConsolePanel
                     ?? throw new InvalidOperationException(UiLocalizationService.Get("Sstv.SelectManualRxMode"));
                 double offset = automatic && identity.HasValue ? identity.Value.FrequencyOffsetHz - correction : -correction;
                 var image = SstvOfflineRasterDecoder.Decode(path, mode, identity?.LeadingAudio ?? default,
-                    offset, ppm, new SstvRasterReplayOptions(capture.Anchor?.HasVis == false, phaseMs));
+                    offset, ppm, new SstvRasterReplayOptions(capture.Anchor?.HasVis == false, phaseMs, Raster: raster));
                 return new RedrawnRaster(image, mode.Name);
             });
             if (!closed) ShowReceivedSstv(result.Image, result.Mode, true, null);
