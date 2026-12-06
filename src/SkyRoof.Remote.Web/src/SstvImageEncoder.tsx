@@ -7,7 +7,7 @@ const initialLayers = (): Caption[] => Array.from({ length: 8 }, (_, i) =>
   ({ text: '', x: 4, y: 4 + i * 11, size: 6, color: '#ffffff' }));
 
 export function SstvImageEncoder({ available, txBusy, onEncoded, receivedMode = '' }: {
-  available: boolean; txBusy: boolean; onEncoded: (file: File) => void; receivedMode?: string;
+  available: boolean; txBusy: boolean; onEncoded: (file: File, raster: { mode: SstvMode; clockPpm: number }) => void; receivedMode?: string;
 }) {
   const [modes, setModes] = useState<SstvMode[]>([]);
   const [modeName, setModeName] = useState('');
@@ -74,7 +74,7 @@ export function SstvImageEncoder({ available, txBusy, onEncoded, receivedMode = 
       });
       if (!response.ok) throw new Error(await response.text());
       const file = new File([await response.blob()], 'sstv-' + mode.name + '.wav', { type: 'audio/wav' });
-      setWavUrl(URL.createObjectURL(file)); onEncoded(file);
+      setWavUrl(URL.createObjectURL(file)); onEncoded(file, { mode, clockPpm });
       setStatus('WAV ready. Preview, download or explicitly transmit the selected WAV.');
     } catch (error) { setStatus(controller.signal.aborted ? 'Encoding cancelled' : String(error)); }
     finally { pending.current = null; setBusy(false); }

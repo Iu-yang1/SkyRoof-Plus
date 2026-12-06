@@ -1366,6 +1366,9 @@ namespace SkyRoof
         if (transmitSession is SstvTransmitSession local)
           await local.SendWavAsync(temporaryWave, output.Id, true, new SstvTransmitSession.RasterProgress(spec, waveOptions),
             UpdateProgress, operation.Token);
+        else if (transmitSession is RemoteSstvTransmitSession remote)
+          await remote.SendWavAsync(temporaryWave, output.Id, true, new SstvTransmitSession.RasterProgress(spec, waveOptions),
+            UpdateProgress, operation.Token);
         else
           await transmitSession.SendWavAsync(temporaryWave, output.Id, true,
             UpdateProgress, operation.Token);

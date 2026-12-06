@@ -13,7 +13,11 @@ public sealed partial class DspWaveformService
     {
         var result = new SstvModeList();
         result.Modes.AddRange(SstvTxModeProfile.All.Select(mode =>
-            new SstvModeInfo { Name = mode.Name, Width = mode.Width, Height = mode.Height }));
+        {
+            var timing = SstvRasterTiming.For(mode);
+            return new SstvModeInfo { Name = mode.Name, Width = mode.Width, Height = mode.Height,
+                HeaderMs = SstvRasterTiming.HeaderMs(mode), LineMs = timing.LineMs, Lines = timing.Lines };
+        }));
         return Task.FromResult(result);
     }
 

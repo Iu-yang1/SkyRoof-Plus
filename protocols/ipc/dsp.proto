@@ -23,6 +23,9 @@ message SstvModeInfo {
   string name = 1;
   int32 width = 2;
   int32 height = 3;
+  double header_ms = 4;
+  double line_ms = 5;
+  int32 lines = 6;
 }
 message SstvModeList { repeated SstvModeInfo modes = 1; }
 message SstvEncodeRequest {

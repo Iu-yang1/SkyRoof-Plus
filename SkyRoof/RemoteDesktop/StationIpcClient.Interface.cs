@@ -44,7 +44,8 @@ internal interface IStationClient : IDisposable
     Task<NativeDigitalRxConfiguration> ConfigureNativeDigitalAsync(NativeDigitalRxConfiguration request, CancellationToken token);
     Task<Q65EncodedWaveform> EncodeQ65Async(Q65EncodeRequest request, CancellationToken token);
     Task<TimedTxReceipt> TimedTxAsync(EncodedWaveform waveform, long hz, long target, CancellationToken token);
-    Task<TimedTxReceipt> PlayWaveformAsync(EncodedWaveform waveform, long hz, string mode, CancellationToken token);
+    Task<TimedTxReceipt> PlayWaveformAsync(EncodedWaveform waveform, long hz, string mode, CancellationToken token, string? jobId = null);
+    Task<TimedTxProgress> ReadTimedTxProgressAsync(string jobId, CancellationToken token);
     Task<OfflineAfDecodeResult> DecodeOfflineAfAsync(OfflineAfDecodeRequest request, CancellationToken token);
     Task<DeviceSnapshot> ManualPttAsync(DeviceOperation operation, string transaction, CancellationToken token, string audioSource = "");
     bool OwnsPtt(DeviceSnapshot snapshot, string transaction);

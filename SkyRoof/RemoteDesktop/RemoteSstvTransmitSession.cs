@@ -24,8 +24,12 @@ internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTr
         return radio;
     }
 
-    public async Task SendWavAsync(string wavPath, string outputDeviceId, bool approved,
-        Action<string>? status = null, CancellationToken cancellationToken = default)
+    public Task SendWavAsync(string wavPath, string outputDeviceId, bool approved,
+        Action<string>? status = null, CancellationToken cancellationToken = default) =>
+        SendWavAsync(wavPath, outputDeviceId, approved, null, status, cancellationToken);
+
+    internal async Task SendWavAsync(string wavPath, string outputDeviceId, bool approved,
+        SstvTransmitSession.RasterProgress? raster, Action<string>? status, CancellationToken cancellationToken)
     {
         if (IsSending) throw new InvalidOperationException("SSTV waveform already active.");
         using var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -39,7 +43,9 @@ internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTr
                 throw new InvalidOperationException(SstvTxPolicy.PttReleaseUnconfirmedMessage);
             status?.Invoke($"Station TX · {radio.TxFrequencyHz:N0} Hz · {radio.TxMode}");
             submitted = true;
-            var receipt = await client.PlayWaveformAsync(waveform, radio.TxFrequencyHz, radio.TxMode, source.Token);
+            string jobId = Guid.NewGuid().ToString("N");
+            var sending = client.PlayWaveformAsync(waveform, radio.TxFrequencyHz, radio.TxMode, source.Token, jobId);
+            var receipt = await AwaitProgressAsync(sending, jobId, raster, status, source.Token);
             if (receipt.State != "completed")
                 throw new IOException("Station waveform: " + receipt.State);
             status?.Invoke($"TX completed · {receipt.SourceSamples} samples");
@@ -60,6 +66,32 @@ internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTr
             throw;
         }
         finally { stop = null; }
+    }
+
+    private async Task<TimedTxReceipt> AwaitProgressAsync(Task<TimedTxReceipt> sending, string jobId,
+        SstvTransmitSession.RasterProgress? raster, Action<string>? status, CancellationToken token)
+    {
+        while (!sending.IsCompleted)
+        {
+            if (await Task.WhenAny(sending, Task.Delay(500, token)) == sending) break;
+            if (token.IsCancellationRequested) break;
+            try
+            {
+                var progress = await client.ReadTimedTxProgressAsync(jobId, token);
+                if (progress.State == "preparing") { status?.Invoke("Station preparing sealed waveform"); continue; }
+                double seconds = progress.ProcessedSourceSamples / 48000.0;
+                string label = progress.PlaybackBackend == "station-wasapi" ? "rendered AF" : "submitted LAN AF";
+                string detail = $"Station {progress.State} · {seconds:F1}/{progress.SourceSamples / 48000.0:F1}s {label}";
+                status?.Invoke(raster is { } scan
+                    ? $"{detail} · {SstvRasterTiming.RenderedRows(scan.Mode, seconds, scan.Options)}/{scan.Mode.Height} rows"
+                    : detail);
+            }
+            catch (Grpc.Core.RpcException error) when (error.StatusCode is Grpc.Core.StatusCode.NotFound or
+                Grpc.Core.StatusCode.Unimplemented or Grpc.Core.StatusCode.Unavailable or Grpc.Core.StatusCode.DeadlineExceeded
+                or Grpc.Core.StatusCode.Cancelled)
+            { /* Progress is optional; the original TX RPC remains authoritative. */ }
+        }
+        return await sending;
     }
 
     internal static EncodedWaveform ReadWaveform(string path, CancellationToken token)

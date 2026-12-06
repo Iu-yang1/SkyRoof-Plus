@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 
-export type SstvMode = { name: string; width: number; height: number };
+export type SstvMode = { name: string; width: number; height: number; headerMs?: number; lineMs?: number; lines?: number };
 export type Caption = { text: string; x: number; y: number; size: number; color: string; opacity?: number | null };
 
 export function SstvImageCanvas({ canvas, image, mode, layers, style, onReady, onError }: {

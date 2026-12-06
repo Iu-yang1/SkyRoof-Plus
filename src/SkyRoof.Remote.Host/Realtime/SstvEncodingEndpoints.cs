@@ -12,7 +12,7 @@ internal static class SstvEncodingEndpoints
         try
         {
             var list = await dsp.ListSstvModesAsync(context.RequestAborted);
-            return Results.Ok(list.Modes.Select(m => new { m.Name, m.Width, m.Height }));
+            return Results.Ok(list.Modes.Select(m => new { m.Name, m.Width, m.Height, m.HeaderMs, m.LineMs, m.Lines }));
         }
         catch (RpcException error) { return Results.Problem(title: error.Status.Detail, statusCode: 503); }
     }
