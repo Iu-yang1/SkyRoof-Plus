@@ -4,9 +4,11 @@ import { TelemetryMediaPanel, type TelemetryProduct } from './TelemetryMediaPane
 import type { SstvMode } from './SstvImageCanvas';
 import { SstvRxSpectrum } from './SstvRxSpectrum';
 import { SstvReplayPanel } from './SstvReplayPanel';
+import { SstvRfTunePanel } from './SstvRfTunePanel';
+import type { SstvObservation } from './sstvRfTune';
 
 type RxFrame = Partial<TelemetryProduct> & { state: string; config?: TelemetryConfig; mode?: string;
-  detail?: string; levels?: number[]; rows?: number; afcHz?: number; generation?: number;
+  detail?: string; levels?: number[]; rows?: number; afcHz?: number; generation?: number; observation?: SstvObservation | null;
   sync?: { observations: number; phaseSamples: number; clockPpm: number; rmsSamples: number; locked: boolean } };
 
 const initial: TelemetryConfig = { ...telemetryProfiles['AO-73'], noradId: 0, satellite: '', transmitter: 'SSTV',
@@ -90,6 +92,7 @@ export function SstvReceiveWorkspace({ available, onMode }: { available: boolean
       <button type="button" onClick={() => void apply(true)}>START / APPLY SSTV RX</button>
       <button type="button" disabled={!running?.sstvOnly} onClick={() => void apply(false)}>STOP SSTV RX</button>
     </fieldset>
+    <SstvRfTunePanel available={available && open && !!running?.sstvOnly} observation={spectrum?.observation} />
     <SstvRxSpectrum levels={spectrum?.levels ?? []} onShift={delta => setConfig(c => ({ ...c, sstvAfShiftHz: Math.max(-500, Math.min(500, (c.sstvAfShiftHz ?? 0) + delta)) }))} />
     <p role="status">{state?.detail ?? 'Waiting for SSTV'} · {spectrum?.mode || 'AUTO'} · {spectrum?.rows ?? 0} rows · AFC {spectrum?.afcHz?.toFixed(1) ?? '—'} Hz</p>
     {spectrum?.sync && <p>SYNC {spectrum.sync.observations} · {spectrum.sync.clockPpm.toFixed(1)} ppm · RMS {(spectrum.sync.rmsSamples / 48).toFixed(2)} ms</p>}
