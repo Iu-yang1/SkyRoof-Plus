@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 
-import { type CwFields, type CwStep } from './cw-qso-workflow';
+import { type CwFields, type CwStep, type CwRadioSnapshot } from './cw-qso-workflow';
 export { cwSteps, validCall, validateCwText, expandCwTemplate, prepareCwStep, nextCwStep } from './cw-qso-workflow';
 export type { CwFields, CwStep } from './cw-qso-workflow';
 
@@ -11,7 +11,7 @@ type Workspace = {
   events: Event[]; add: (kind: string, text: string) => void;
   generation: number;
   identityRevision: number;
-  firstTxUtc: string | null; noteAcceptedTx: (utc: string) => void;
+  firstTxUtc: string | null; firstTxRadio: CwRadioSnapshot | null; noteAcceptedTx: (radio: CwRadioSnapshot) => void;
 };
 const Context = createContext<Workspace | null>(null);
 const empty = (myCall = ''): CwFields => ({ call: '', myCall, sent: '599', received: '' });
@@ -21,10 +21,11 @@ export function CwQsoProvider({ children }: { children: ReactNode }) {
   const [events, setEvents] = useState<Event[]>([]);
   const [generation, setGeneration] = useState(0);
   const [identityRevision, setIdentityRevision] = useState(0);
-  const [firstTx, setFirstTx] = useState<{ call: string; generation: number; utc: string } | null>(null);
-  const firstTxUtc = firstTx?.call === fields.call && firstTx.generation === generation ? firstTx.utc : null;
-  const value: Workspace = { fields, step, setStep, events, generation, firstTxUtc, identityRevision,
-    noteAcceptedTx: utc => setFirstTx(old => old?.call === fields.call && old.generation === generation ? old : { call: fields.call, generation, utc }),
+  const [firstTx, setFirstTx] = useState<{ call: string; generation: number; radio: CwRadioSnapshot } | null>(null);
+  const firstTxRadio = firstTx?.call === fields.call && firstTx.generation === generation ? firstTx.radio : null;
+  const firstTxUtc=firstTxRadio?.utc??null;
+  const value: Workspace = { fields, step, setStep, events, generation, firstTxUtc, firstTxRadio, identityRevision,
+    noteAcceptedTx: radio => setFirstTx(old => old?.call === fields.call && old.generation === generation ? old : { call: fields.call, generation, radio }),
     setField: (name, text) => {
       const value = text.toUpperCase();
       if ((name === 'call' || name === 'myCall') && value !== fields[name]) {

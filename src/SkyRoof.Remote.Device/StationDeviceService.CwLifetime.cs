@@ -21,7 +21,8 @@ public sealed partial class StationDeviceService
                 string id = (keyer is NativeCwKeyer ? "native-cw:" : "cw:") + Guid.NewGuid().ToString("N");
                 if (keyer is NativeCwKeyer) journal.Save(id, sessionId);
                 await keyer.SendAsync(message, ct);
-                var active = new ActiveCw(keyer, sessionId, id, CwMessageTiming.ComputeWatchdog(message, status.KeySpeedRaw));
+                var active = new ActiveCw(keyer, sessionId, id, CwMessageTiming.ComputeWatchdog(message, status.KeySpeedRaw),
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), status.ActualTxFrequencyHz ?? 0);
                 _cwActive = active;
                 ++_epoch;
                 ++_revision;

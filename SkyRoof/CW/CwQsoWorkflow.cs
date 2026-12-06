@@ -94,9 +94,6 @@ namespace SkyRoof.CW
       return true;
     }
 
-    // Convert a signed beat observation into a correction relative to the
-    // model at the same epoch. This transfers the existing AFC residual into
-    // RIT exactly once; the new manual reference replaces the old servo.
     internal static bool TryRfDelta(double af,double pitch,int side,double receiverRf,double modelRf,out double delta)
     {
       delta=0;

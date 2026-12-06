@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { DeviceHubContext, DeviceOperation, type DeviceReadback } from './host';
-import { cwSampleRf } from './cw-qso-workflow';
+import { cwSampleRf, cwRecordId } from './cw-qso-workflow';
 import { useCwQso, validCall } from './CwQsoContext';
 import { CwHistoryPanel } from './CwHistoryPanel';
 
@@ -124,7 +124,7 @@ export function CwReceivePanel({ available }: { available: boolean }) {
         setTuneStatus('RX RIT requested · '+result.Phase+' · verify next AF observation');
       } else {
         const result = await hub.invoke<DeviceReadback>('ExecuteCatCommand', {
-          TransactionId:crypto.randomUUID(), Operation:DeviceOperation.RxFrequency, FrequencyHz:Math.round(rf)
+          TransactionId:cwRecordId(), Operation:DeviceOperation.RxFrequency, FrequencyHz:Math.round(rf)
         });
         setTuneStatus('RX readback '+result.RxFrequencyHz+' Hz · verify next AF observation');
       }
@@ -134,6 +134,7 @@ export function CwReceivePanel({ available }: { available: boolean }) {
   }
 
   async function configure(enabled: boolean) {
+    tuneRequest.current?.abort();
     setChanging(true);
     try {
       const response = await fetch('/api/v1/dsp/cw', { method: 'PUT', credentials: 'include',
@@ -174,6 +175,7 @@ export function CwReceivePanel({ available }: { available: boolean }) {
       <pre>{committed}<i>{detail?.provisionalText}</i></pre>
       <button disabled={!lane?.active || !lane.confirmed || !candidate} onClick={() => candidate && qso.setField('call', candidate)}>USE CALL {candidate ?? ''}</button>
       <button disabled={!available || !lane?.active || !lane.confirmed || lane.ambiguous || tuning} onClick={() => void tune()}>{tuning?'MEASURING RX…':'TUNE RX'}</button>
+      {tuning && <button onClick={()=>tuneRequest.current?.abort()}>CANCEL TUNE</button>}
       <details><summary>Tune settings</summary>
         <label>CW Normal Side<select value={normalSide} onChange={e=>setNormalSide(e.target.value)}><option value="">Confirm on radio</option><option value="1">USB</option><option value="-1">LSB</option></select></label>
         <label>Measured AF delay ms<input type="number" min="0" step="any" value={afDelay} onChange={e=>setAfDelay(e.target.value)} /></label>

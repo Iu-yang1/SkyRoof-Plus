@@ -53,3 +53,13 @@ test('CW RF observation uses real readback epoch and configured CW-R sign', () =
   assert.throws(()=>workflow.cwSampleRf(750,600,1,1100,before,{...after,RxFrequencyHz:145900200}));
   assert.throws(()=>workflow.cwSampleRf(750,600,1,1100,before,{...after,ActualPtt:true}));
 });
+
+test('CW accepted TX snapshot uses hardware TX band and matching tracking readback',()=>{
+ const utc=Date.parse('2026-12-06T04:00:00Z');
+ const receipt={acceptedUtcMilliseconds:utc,actualTxFrequencyHz:435650000};
+ const job={Running:true,Latest:{NoradNumber:12345,UtcUnixMilliseconds:utc,CatApplied:true,ActualRxHz:145900000,ActualTxHz:435650000}};
+ const snap=workflow.cwRadioSnapshot('unused',receipt,job);
+ assert.equal(snap.band,'70cm');assert.equal(snap.txMHz,'435.65');assert.equal(snap.rxMHz,'145.9');assert.equal(snap.norad,12345);
+ assert.equal(workflow.cwRadioSnapshot('unused',receipt,{...job,Latest:{...job.Latest,UtcUnixMilliseconds:utc-4000}}).norad,undefined);
+ assert.equal(workflow.cwRadioSnapshot('fallback',{},job).band,'');
+});

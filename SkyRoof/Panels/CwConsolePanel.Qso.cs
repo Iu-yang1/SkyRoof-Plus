@@ -213,7 +213,8 @@ namespace SkyRoof
     {
       if(ctx.CwReceiveWorker?.GetStatus().TimelineGeneration!=tuneGeneration||
          tuneSelection is not {Slot.Present:true,Slot.Track:CwSignalTrack track}||
-         !track.Active||!track.Confirmed||track.Ambiguous||
+         !track.Active||!track.Confirmed||track.Ambiguous||tuneAnchor.Utc==default||
+         (track.LastSeenUtc-tuneAnchor.Utc).TotalSeconds is <0 or >1||
          (DateTime.UtcNow-track.LastSeenUtc).TotalSeconds is <0 or >1)
       {composerFeedback="Select a fresh confirmed CW carrier.";RefreshTransmitUi();return;}
       string detail;

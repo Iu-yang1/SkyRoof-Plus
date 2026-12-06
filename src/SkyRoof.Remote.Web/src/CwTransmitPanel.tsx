@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { DeviceHubContext } from './host';
+import { cwRadioSnapshot, type CwTrackingSnapshot } from './cw-qso-workflow';
 import { useCwMacros } from './CwMacros';
 import { useCwQso, expandCwTemplate, prepareCwStep, validateCwText, nextCwStep, type CwStep } from './CwQsoContext';
 
@@ -14,6 +16,7 @@ export function CwTransmitPanel({ available }: { available: boolean }) {
   const { macros, edit } = useCwMacros();
   const current = useRef<AbortController | null>(null);
   const qso = useCwQso();
+  const hub = useContext(DeviceHubContext);
   const latestQso = useRef(qso); latestQso.current = qso;
   const prepared = useRef<{ text: string; step: CwStep; fields: string; generation: number; identityRevision: number } | null>(null);
   const [dirtySpeed, setDirtySpeed] = useState(false);
@@ -59,19 +62,21 @@ export function CwTransmitPanel({ available }: { available: boolean }) {
     const controller = new AbortController();
     current.current = controller;
     setSending(true); setFeedback('CW TX · ' + text);
+    let job: CwTrackingSnapshot | null = null;
+    if (hub && !qso.firstTxRadio) void hub.invoke<CwTrackingSnapshot>('GetTrackingJob').then(value => { job=value; }).catch(() => {});
     try {
       const response = await fetch('/api/v1/device/cw/send', {
         method: 'POST', credentials: 'include', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text })
       });
       if (!response.ok) throw new Error(await response.text());
-      const result = await response.json() as { state: string };
+      const result = await response.json() as { state: string; acceptedUtcMilliseconds?: number; actualTxFrequencyHz?: number };
       setFeedback('CW · ' + result.state);
       latestQso.current.add('TX result', result.state + ' · ' + text);
       const now = latestQso.current;
       if (result.state === 'watchdog-elapsed' && sentContext.call &&
           sentContext.call === now.fields.call && sentContext.generation === now.generation && sentContext.identityRevision === now.identityRevision)
-        now.noteAcceptedTx(started);
+        now.noteAcceptedTx(cwRadioSnapshot(started,result,job));
       if (intent && prepared.current === intent && intent.text === text && intent.step === now.step &&
           intent.generation === now.generation && intent.identityRevision === now.identityRevision && intent.fields === JSON.stringify(now.fields) &&
           result.state === 'watchdog-elapsed') {

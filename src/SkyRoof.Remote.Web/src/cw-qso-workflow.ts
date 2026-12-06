@@ -78,3 +78,18 @@ export function cwSampleRf(af:number,pitch:number,normalSide:number,sample:numbe
   if(!Number.isFinite(rf)||rf<=0)throw new Error('Invalid CW sample RF.');
   return rf;
 }
+
+export type CwRadioSnapshot = { utc: string; band: string; satellite: string; txMHz: string; rxMHz: string; norad?: number };
+const amateurBands: [number,number,string][] = [[1.8,2,'160m'],[3.5,4,'80m'],[5.06,5.45,'60m'],[7,7.3,'40m'],[10.1,10.15,'30m'],[14,14.35,'20m'],[18.068,18.168,'17m'],[21,21.45,'15m'],[24.89,24.99,'12m'],[28,29.7,'10m'],[50,54,'6m'],[70,71,'4m'],[144,148,'2m'],[222,225,'1.25m'],[420,450,'70cm'],[902,928,'33cm'],[1240,1300,'23cm'],[2300,2450,'13cm'],[3300,3500,'9cm'],[5650,5925,'6cm'],[10000,10500,'3cm']];
+export function cwTxBand(hz: number) { return amateurBands.find(([lo,hi]) => hz >= lo*1e6 && hz <= hi*1e6)?.[2] ?? ''; }
+export type CwTrackingSnapshot = { Running: boolean; Latest?: { NoradNumber: number; UtcUnixMilliseconds: number; CatApplied: boolean; ActualRxHz: number; ActualTxHz: number; CelestialTarget?: string } | null };
+export function cwRadioSnapshot(started: string, receipt: { acceptedUtcMilliseconds?: number; actualTxFrequencyHz?: number }, job: CwTrackingSnapshot | null): CwRadioSnapshot {
+  const accepted = Number(receipt.acceptedUtcMilliseconds), tx = Number(receipt.actualTxFrequencyHz);
+  const utc = Number.isFinite(accepted) && accepted > 0 ? new Date(accepted).toISOString() : started;
+  const latest = job?.Latest;
+  const matched = job?.Running && latest?.CatApplied && !latest.CelestialTarget && latest.NoradNumber > 0 &&
+    Math.abs(Date.parse(utc)-latest.UtcUnixMilliseconds) <= 3000 && tx > 0 && Math.abs(tx-latest.ActualTxHz) <= 1000;
+  return { utc, band:cwTxBand(tx), satellite:'', txMHz:tx>0?String(tx/1e6):'',
+    rxMHz:matched && latest.ActualRxHz>0?String(latest.ActualRxHz/1e6):'', norad:matched?latest.NoradNumber:undefined };
+}
+export const cwRecordId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
