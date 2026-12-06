@@ -30,14 +30,21 @@ function dataUrl(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
-export async function exportSstvExchange(name: string, picture: File | null, template: SstvTemplate) {
-  validateTemplate(template);
+export async function createSstvExchangeBlob(name: string, picture: File | null, template?: SstvTemplate) {
+  if (template) validateTemplate(template);
+  if (!name.trim() || (!template && !picture)) throw new Error('Name and SSTV content required.');
   const draft: Exchange = { schema: 1, name, template };
   if (picture) {
     if (picture.size > 16 * 1024 * 1024) throw new Error('Portable picture exceeds 16 MiB.');
     draft.picture = { name: picture.name, mime: picture.type || 'application/octet-stream', data: await dataUrl(picture) };
   }
-  const url = URL.createObjectURL(new Blob([JSON.stringify(draft)], { type: 'application/json' }));
+  const blob = new Blob([JSON.stringify(draft)], { type: 'application/json' });
+  if (blob.size > maxBytes) throw new Error('SSTV exchange exceeds 24 MiB.');
+  return blob;
+}
+
+export async function exportSstvExchange(name: string, picture: File | null, template: SstvTemplate) {
+  const url = URL.createObjectURL(await createSstvExchangeBlob(name, picture, template));
   const link = document.createElement('a');
   link.href = url; link.download = 'skyroof.sstv.json'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

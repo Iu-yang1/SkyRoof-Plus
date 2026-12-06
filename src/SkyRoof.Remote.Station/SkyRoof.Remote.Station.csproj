@@ -17,6 +17,7 @@
     <Compile Include="../../SkyRoof/AFC/AfcMeasurementCodec.cs;../../SkyRoof/AFC/AfcPcmRing.cs;../../SkyRoof/AFC/AfcHardwareIfCapture.cs" Link="Legacy/AFC/%(Filename)%(Extension)" />
     <None Include="../../Vendor/ft4_coder/LICENSE" Link="licenses/ft4_coder-LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Include="../../SkyRoof/Qso/AdifFile.cs" Link="Legacy/AdifFile.cs" />
+    <Compile Include="../../SkyRoof/SSTV/SstvExchange.cs" Link="Legacy/SSTV/SstvExchange.cs" />
     <Compile Include="../../SkyRoof/RemoteDesktop/RemoteRecordingWriter.cs" Link="Legacy/RemoteRecordingWriter.cs" />
     <Compile Include="../../SkyRoof/AFC/AfcIfDisplayAnalyzer.cs;../../SkyRoof/CW/CwRealFft.cs" Link="Legacy/AFC/%(Filename)%(Extension)" />
     <None Include="../../Vendor/VE3NEA.Dsp/libfftw3f-3.dll;../../Vendor/VE3NEA.Dsp/libgcc_s_sjlj-1.dll;../../Vendor/VE3NEA.Dsp/libquadmath-0.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

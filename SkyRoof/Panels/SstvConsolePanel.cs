@@ -774,6 +774,7 @@ namespace SkyRoof
       Buttons(Btn("Sstv.SaveTemplate", SaveUserTemplate, 88),
         Btn("Sstv.DeleteTemplate", DeleteUserTemplate, 88));
       Buttons(ExchangeButton("Import SSTV", ImportExchange), ExchangeButton("Export SSTV", ExportExchange));
+      if (station is not null) Buttons(ExchangeButton("Station SSTV library", OpenStationSstvLibrary));
 
       Heading("Sstv.HeadingStation");
       Field("Sstv.FieldMy", myCallInput);

@@ -1,0 +1,25 @@
+syntax = "proto3";
+package skyroof.remote.ipc.v1;
+option csharp_namespace = "SkyRoof.Remote.Ipc";
+
+service StationSstvLibrary {
+  rpc List (SstvLibraryQuery) returns (SstvLibraryList);
+  rpc Get (SstvLibraryKey) returns (SstvLibraryStored);
+  rpc Save (SstvLibraryUpload) returns (SstvLibraryEntry);
+  rpc Delete (SstvLibraryKey) returns (SstvLibraryEntry);
+}
+message SstvLibraryQuery {}
+message SstvLibraryKey { string id = 1; }
+message SstvLibraryUpload { bytes exchange_json = 1; }
+message SstvLibraryEntry {
+  string id = 1;
+  string name = 2;
+  bool has_template = 3;
+  bool has_picture = 4;
+  int64 created_utc_ms = 5;
+}
+message SstvLibraryList { repeated SstvLibraryEntry entries = 1; }
+message SstvLibraryStored {
+  SstvLibraryEntry entry = 1;
+  bytes exchange_json = 2;
+}

@@ -82,3 +82,8 @@ RX 实时频谱及 AFC、信号强度与同步状态、暂停/停止、手动模
 
 - Desktop WASAPI 使用设备实际渲染字节位置和输出格式计算时间，而不是 WAV reader 的预读位置。由发送时冻结的 mode 与 TX ppm 映射到已渲染扫描行，跳过 VIS/AVT 头，识别尾部不增加行数；Tune 仅显示实际 AF 时间。Station Desktop/Web 尚无等价的流式设备进度契约，仍以事务回执为准；声卡渲染不等同于 RF 测量。
 - Q65 定时发射补充独立 key wake、命令门等待、孤儿 PTT 恢复、BeginAsync、确认余量日志；不改 80 ms 截止时间及 PTT 仲裁。尚未定位 1008.835 ms 迟到的具体子阶段，不能宣称根因修复。
+
+## P2 补充：Station 共享库存
+
+- 使用既有 schema=1 的 SSTV 交换格式；Station Core 独占持久化所有权，单条记录以 GUID、原始交换字节和元数据目录原子提交。每次显式保存新增独立记录，加载不会触发 PTT；删除明确指定记录。Web HTTP 与 native gRPC 共享同一库存，远程访问限制为既有 Operator/Administrator 权限。本机离线库存不自动上传。
+- Station Desktop 增加共享草稿保存/读取/删除，Web 增加共享图片、模板和联合草稿保存。新增进程间 native/Web 互读写回归。当前图元仍为 schema=1 的文本层，不宣称完整 MMSSTV 复杂图元/透明色兼容；尚未执行编译和 CI。

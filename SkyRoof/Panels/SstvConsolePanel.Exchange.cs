@@ -40,6 +40,12 @@ public sealed partial class SstvConsolePanel
     {
         using var dialog = new SaveFileDialog { Filter = "SSTV exchange|*.sstv.json", FileName = "skyroof.sstv.json" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        CaptureExchangeDraft((templateBox.SelectedItem as SstvUserTemplate)?.Name ?? "SSTV").Write(dialog.FileName);
+        txStatus.Text = "SSTV exchange saved; no transmit requested.";
+    }
+
+    private SstvExchange CaptureExchangeDraft(string name)
+    {
         SstvExchangePicture? picture = null;
         if (txBase is not null)
         {
@@ -47,16 +53,18 @@ public sealed partial class SstvConsolePanel
             txBase.Save(stream, ImageFormat.Png);
             picture = new("picture.png", "image/png", stream.ToArray());
         }
-        new SstvExchange(1, (templateBox.SelectedItem as SstvUserTemplate)?.Name ?? "SSTV",
-            CaptureExchangeTemplate(), picture).Write(dialog.FileName);
-        txStatus.Text = "SSTV exchange saved; no transmit requested.";
+        return new SstvExchange(1, name, CaptureExchangeTemplate(), picture);
     }
 
     private void ImportExchange()
     {
         using var dialog = new OpenFileDialog { Filter = "SSTV exchange|*.json" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var draft = SstvExchange.Read(dialog.FileName);
+        ApplyExchangeDraft(SstvExchange.Read(dialog.FileName));
+    }
+
+    private void ApplyExchangeDraft(SstvExchange draft)
+    {
         if (draft.Template is { } template && !SstvTxModeProfile.All.Any(m => m.Name == template.ModeName))
             throw new InvalidDataException("Unsupported SSTV mode: " + template.ModeName);
         Bitmap? picture = null;

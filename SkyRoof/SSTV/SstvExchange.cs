@@ -11,7 +11,7 @@ internal sealed record SstvExchangeTemplate(string ModeName, SstvExchangeCaption
 internal sealed record SstvExchangePicture(string Name, string Mime, byte[] Data);
 internal sealed record SstvExchange(int Schema, string Name, SstvExchangeTemplate? Template, SstvExchangePicture? Picture)
 {
-    private const int MaxFile = 24 * 1024 * 1024;
+    internal const int MaxFile = 24 * 1024 * 1024;
     private const int MaxPicture = 16 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -25,13 +25,24 @@ internal sealed record SstvExchange(int Schema, string Name, SstvExchangeTemplat
         return value;
     }
 
-    internal void Write(string path)
+    internal static SstvExchange Parse(ReadOnlySpan<byte> data)
+    {
+        if (data.Length > MaxFile) throw new InvalidDataException("SSTV exchange exceeds 24 MiB.");
+        var value = JsonSerializer.Deserialize<SstvExchange>(data, Json)
+            ?? throw new InvalidDataException("Empty SSTV exchange.");
+        value.Validate();
+        return value;
+    }
+
+    internal byte[] Serialize()
     {
         Validate();
         byte[] data = JsonSerializer.SerializeToUtf8Bytes(this, Json);
         if (data.Length > MaxFile) throw new InvalidDataException("SSTV exchange exceeds 24 MiB.");
-        File.WriteAllBytes(path, data);
+        return data;
     }
+
+    internal void Write(string path) => File.WriteAllBytes(path, Serialize());
 
     private void Validate()
     {

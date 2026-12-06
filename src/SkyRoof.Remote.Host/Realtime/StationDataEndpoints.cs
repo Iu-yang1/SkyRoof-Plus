@@ -10,6 +10,7 @@ internal static partial class StationDataEndpoints
     {
         var group = app.MapGroup("/api/v1/station").RequireAuthorization();
         MapOperations(group);
+        MapSstvLibrary(group);
         group.MapGet("/diagnostics", (HttpContext context, StationDeviceBridge bridge) =>
             QueryAsync(context, async token => await new StationRuntime.StationRuntimeClient(bridge.NativeChannel)
                 .DiagnoseAsync(new(), deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: token)));

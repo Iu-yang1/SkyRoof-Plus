@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { exportSstvExchange, importSstvExchange } from './sstvExchange';
+import { StationSstvLibraryPanel } from './StationSstvLibraryPanel';
 import { deleteSstvLibrary, listSstvLibrary, saveSstvLibrary, type LibraryEntry, type SstvTemplate } from './sstvLibrary';
 
 type Props = {
@@ -72,5 +73,6 @@ export function SstvLibraryPanel({ image, template, onPicture, onTemplate }: Pro
     <label>Import SSTV exchange<input type="file" accept=".json,.sstv.json,application/json" disabled={busy}
       onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void transfer(file); }} /></label>
     <p role="status">{status}</p>
+    <StationSstvLibraryPanel image={image} template={template} name={name} onPicture={onPicture} onTemplate={onTemplate} />
   </details>;
 }
