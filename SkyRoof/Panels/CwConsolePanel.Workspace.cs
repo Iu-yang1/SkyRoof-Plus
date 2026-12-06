@@ -33,9 +33,15 @@ namespace SkyRoof
       var deck=CreateQsoDeckLayout();
       SelectedRxView.AutoSize=false;
       SelectedRxView.Margin=new Padding(0,2,3,0);
-      deck.Controls.Add(SelectedRxView,0,0);
+      deck.Controls.Add(BuildReceiveTabs(),0,0);
       deck.Controls.Add(BuildTransmitPanel(),1,0);
-      return deck;
+      var workspace=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=2,ColumnCount=1,Margin=new Padding(0)};
+      workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+      workspace.RowStyles.Add(new RowStyle(SizeType.Absolute,60));
+      workspace.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+      workspace.Controls.Add(BuildQsoStrip(),0,0);
+      workspace.Controls.Add(deck,0,1);
+      return workspace;
     }
 
     private Control BuildTransmitPanel()
@@ -202,6 +208,8 @@ namespace SkyRoof
       SyncSpeedEditor();
       RefreshComposerLabels(preview,state);
       RefreshTxStatus(tx,state);
+      RefreshQsoActions(busy);
+      RefreshActivity();
     }
 
     private void RefreshComposerLabels(CwComposerPreview preview,CwTransmitState state)

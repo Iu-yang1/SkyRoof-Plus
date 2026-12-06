@@ -118,6 +118,29 @@ namespace SkyRoof
       RadioLinkToUi();
     }
 
+    // The native Slicer CW path mixes signed complex RF to a positive
+    // 600 Hz pitch. Real external AF alone has no verified sign/pitch.
+    internal bool TryTuneCwSdr(double afHz,DateTime sampleUtc,
+      (DateTime Utc,double ModelRf) anchor,out string feedback)
+    {
+      feedback="CW Tune RX requires an active native SDR CW slicer.";
+      if(ctx.Settings.CwConsole.AudioSource!=CwReceiveAudioSource.SDR||
+         ctx.Slicer?.Enabled!=true||ctx.Slicer.CurrentMode!=Slicer.Mode.CW||
+         CurrentIfAfRadioMode!=Slicer.Mode.CW)return false;
+      if(IsAfcTransmitting||CwEchoMeasuring)
+      {feedback="RX tuning is unavailable during TX or echo measurement.";return false;}
+      if(afcCalibrationActive||Math.Abs(AfcRxOffset)>.5)
+      {feedback="The current AFC correction has no sample-aligned CW AF coordinate.";return false;}
+      if(anchor.Utc==default||!CW.CwTuneGeometry.TryDelta(afHz,sampleUtc,anchor,GetAfcModelRfAt(anchor.Utc),out double delta))
+      {feedback="CW AF/RF tuning reference changed or is not established; select a new observation.";return false;}
+      if(Math.Abs(delta)<.5){feedback="Already centered at 600 Hz.";return true;}
+      if(!TuneDownlinkToFrequency(RadioLink.CorrectedDownlinkFrequency+delta,true,false))
+      {feedback="The existing radio link did not accept this RIT target.";return false;}
+      AfcController.OnUserTune();
+      feedback=$"RX RIT requested: {delta:+0.0;-0.0;0.0} Hz; check the next AF observation.";
+      return true;
+    }
+
     internal bool TuneDownlinkToFrequency(
       double targetFrequency,
       bool useRit,

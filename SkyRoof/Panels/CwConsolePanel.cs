@@ -130,7 +130,7 @@ namespace SkyRoof
       Name = "CwConsolePanel";
       // Keep the Console usable as a compact floating tool window. The old
       // 1040x900 / 720x720 geometry was unnecessarily tall on 1080p displays.
-      ClientSize = new Size(1010, 640);
+      ClientSize = new Size(1080, 700);
       MinimumSize = new Size(720, 560);
       KeyPreview = true;
 
@@ -478,7 +478,7 @@ namespace SkyRoof
       root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
       root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
       root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-      root.RowStyles.Add(new RowStyle(SizeType.Absolute, 210));
+      root.RowStyles.Add(new RowStyle(SizeType.Absolute, 270));
       return root;
     }
 
@@ -737,6 +737,7 @@ namespace SkyRoof
       SendTxBtn.Text = UiLocalizationService.Get("Cw.Send");
       SetKeySpeedBtn.Text = UiLocalizationService.Get("Cw.SetWpm");
       RefreshWorkspaceLabels();
+      RefreshQsoLabels();
       SelectedRxView.RefreshFollowLabel();
       // Presentation refresh only: the decoder and CW TX state are preserved.
       RefreshSourceStatus();
@@ -960,6 +961,7 @@ namespace SkyRoof
         ? CwConfirmedCallsign.LastCandidate(slotTextMemory.ConfirmedText(current.Slot.Index))
         : null;
       SelectedRxView.SetConfirmedCallsign(callsign);
+      RefreshQsoReceive(chosen,generation);
     }
 
     private void PileupList_SlotSelected(int index)
@@ -983,17 +985,8 @@ namespace SkyRoof
 
     private void SelectedRxView_UseCallsignRequested(string callsign)
     {
-      // A user click changes only the composer; no CAT or keyer calls.
-      string insertion = callsign + " ";
-      if (TxTextBox.TextLength - TxTextBox.SelectionLength +
-          insertion.Length > TxTextBox.MaxLength)
-      {
-        composerFeedback=UiLocalizationService.Get("Cw.MessageFull");
-        RefreshTransmitUi();
-        return;
-      }
-      TxTextBox.SelectedText = insertion;
-      TxTextBox.Focus();
+      QsoCallBox.Text=callsign;
+      QsoCallBox.Focus();
     }
 
     private void PileupList_SlotHoldChanged(int index, bool hold)
@@ -1384,6 +1377,7 @@ namespace SkyRoof
         return;
       }
       composerFeedback=null;
+      var intent=CaptureQsoIntent(text);
 
       // WinForms may deliver repeated Shift+Fn key messages while the first
       // asynchronous preflight is still awaiting SkyCAT. Keep only one UI
@@ -1401,6 +1395,7 @@ namespace SkyRoof
           throw new InvalidOperationException(
             "A CW message is already in progress. Press STOP first.");
         await tx.SendAsync(text, requestStop.Token);
+        RecordAcceptedQsoSend(intent,text);
       }
       catch (OperationCanceledException) when (requestStop.IsCancellationRequested)
       {
@@ -1507,6 +1502,7 @@ namespace SkyRoof
         return;
 
       stopRequestInProgress=true;
+      activity.Add(DateTime.UtcNow,"TX","STOP requested");
       RefreshTransmitUi();
       // STOP is also actionable while an asynchronous preflight is waiting:
       // cancel the request before taking the keyer session lock.
@@ -1515,11 +1511,13 @@ namespace SkyRoof
       try
       {
         await tx.DisarmAsync();
+        activity.Add(DateTime.UtcNow,"TX","STOP/disarm returned");
         composerFeedback=null;
       }
       catch (Exception ex)
       {
         stopUnverified=true;
+        activity.Add(DateTime.UtcNow,"TX","STOP NOT VERIFIED");
         composerFeedback=ex.Message;
         Serilog.Log.Warning(ex,"CW STOP not verified; verify the radio is in RX");
       }
@@ -1597,7 +1595,7 @@ namespace SkyRoof
         Multiline = true,
         AcceptsReturn = true,
         ScrollBars = ScrollBars.Vertical,
-        MaxLength = CwMessageTiming.MaxCharacters,
+        MaxLength = CwMacroTemplate.MaxTemplateCharacters,
         Text = initial,
         Font = new Font(FontFamily.GenericMonospace, 10f)
       };
@@ -1626,7 +1624,7 @@ namespace SkyRoof
           string value = input.Text.Trim().ToUpperInvariant();
           // Validate before changing the persistent preset.
           if (value.Length > 0)
-            CwMessageTiming.ValidateText(value);
+            CwMacroTemplate.Validate(value);
           CwMacroBank.Set(ctx.Settings.CwConsole.Macros, index, value);
           ctx.Settings.SaveToFile();
           dialog.DialogResult = DialogResult.OK;
@@ -1643,6 +1641,8 @@ namespace SkyRoof
       dialog.CancelButton = cancel;
       dialog.Controls.Add(input);
       dialog.Controls.Add(footer);
+      dialog.Controls.Add(new Label{Dock=DockStyle.Top,Height=24,
+        Text="Variables: {CALL} {MYCALL} {RST} {RST_RCVD} · expanded ≤30 chars"});
       if (dialog.ShowDialog(this) == DialogResult.OK)
         RefreshMacroButtons();
     }
@@ -1655,7 +1655,7 @@ namespace SkyRoof
         string text =
           CwMacroBank.Prepare(
             ctx.Settings.CwConsole.Macros,
-            index);
+            index,ReadQsoFields());
 
         TxTextBox.Text = text;
         TxTextBox.SelectionStart =
@@ -1678,7 +1678,7 @@ namespace SkyRoof
         string text =
           CwMacroBank.Prepare(
             ctx.Settings.CwConsole.Macros,
-            index);
+            index,ReadQsoFields());
 
         TxTextBox.Text = text;
         await SendTextAsync(text);

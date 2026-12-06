@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useCwQso, validCall } from './CwQsoContext';
 import { CwHistoryPanel } from './CwHistoryPanel';
 
 type Track = { id: number; associationHintId: number; frequencyHz: number; snrDb: number; driftHzPerSecond: number;
@@ -14,6 +15,27 @@ export function CwReceivePanel({ available }: { available: boolean }) {
   const [mode, setMode] = useState('DeepCW');
   const [error, setError] = useState('');
   const [changing, setChanging] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const previous = useRef(new Map<string, string>());
+  const qso = useCwQso();
+  const identity = (track: Track) => (state.sourceEpoch ?? 0) + ':' + (track.associationHintId ? 'H' + track.associationHintId : 'T' + track.id);
+  const transcript = (track: Track) => state.transcripts?.find(t => track.associationHintId ?
+    t.associationHintId === track.associationHintId : !t.associationHintId && t.trackId === track.id);
+  const lane = available ? state.tracks?.find(t => identity(t) === selected) : undefined;
+  const detail = lane ? transcript(lane) : undefined;
+  const committed = detail?.committedText ?? '';
+  const candidate = committed.toUpperCase().match(/[A-Z0-9/]+/g)?.filter(validCall).at(-1);
+  useEffect(() => {
+    if (!available) { setSelected(null); previous.current.clear(); }
+  }, [available]);
+  useEffect(() => {
+    if (!selected || !lane || !committed) return;
+    const old = previous.current.get(selected) ?? '';
+    if (old === committed) return;
+    previous.current.set(selected, committed);
+    if (previous.current.size > 64) previous.current.delete(previous.current.keys().next().value!);
+    qso.add('RX', committed.startsWith(old) ? committed.slice(old.length) : committed);
+  }, [selected, committed, lane, qso]);
   useEffect(() => {
     if (!available) return;
     const abort = new AbortController();
@@ -61,14 +83,20 @@ export function CwReceivePanel({ available }: { available: boolean }) {
     {state.state === 'NotInstalled' && <small>DeepCW model is not installed on the DSP host. New CW works without a model.</small>}
     <div className="readout">Decoded windows {state.completedInferenceWindows ?? 0} · skipped {state.skippedInferenceWindows ?? 0}</div>
     <table><thead><tr><th>AF Hz</th><th>Peak dB</th><th>State</th><th>Transcript</th></tr></thead>
-      <tbody>{(state.tracks ?? []).map(track => {
-        const text = state.transcripts?.find(t => track.associationHintId ? t.associationHintId === track.associationHintId : t.trackId === track.id);
-        return <tr key={track.id}>
-          <td>{track.frequencyHz.toFixed(1)}</td><td>{track.snrDb.toFixed(1)}</td>
+      <tbody>{(available ? state.tracks ?? [] : []).map(track => {
+        const text = transcript(track);
+        const key = identity(track);
+        return <tr key={track.id} className={selected === key ? 'cw-lane-selected' : ''}>
+          <td><button aria-pressed={selected === key} onClick={() => setSelected(key)}>{track.frequencyHz.toFixed(1)}</button></td><td>{track.snrDb.toFixed(1)}</td>
           <td>{track.keying}{track.active ? ' · RX' : ''}</td>
           <td>{text?.committedText}<i>{text?.provisionalText}</i></td>
         </tr>;
       })}</tbody></table>
+    <div className="cw-selected-rx" aria-label="Selected CW transcript">
+      <strong>{lane ? lane.frequencyHz.toFixed(1) + ' Hz' : 'Select a lane'}</strong>
+      <pre>{committed}<i>{detail?.provisionalText}</i></pre>
+      <button disabled={!lane?.active || !lane.confirmed || !candidate} onClick={() => candidate && qso.setField('call', candidate)}>USE CALL {candidate ?? ''}</button>
+    </div>
     <CwHistoryPanel available={available} />
     <small>Original CW tracker · eight lanes · provisional text in italics.</small>
   </section>;

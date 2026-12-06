@@ -1,0 +1,123 @@
+using System.Text.RegularExpressions;
+
+namespace SkyRoof.CW
+{
+  public readonly record struct CwQsoFields(string Call,string MyCall,string Sent,string Received)
+  {
+    public static bool ValidCall(string value)
+      =>value.Length is >=3 and <=15&&value.All(c=>char.IsAsciiLetterOrDigit(c)||c=='/')&&
+        value.Any(char.IsAsciiDigit)&&value.Any(char.IsAsciiLetter)&&
+        value[0]!='/'&&value[^1]!='/'&&!value.Contains("//");
+
+    public static string NormalizeRst(string value)=>value.Trim().ToUpperInvariant().Replace('N','9');
+    public static bool ValidRst(string value)
+    {
+      string rst=NormalizeRst(value);
+      return rst.Length==3&&rst[0] is >= '1' and <= '5'&&
+        rst[1] is >= '1' and <= '9'&&rst[2] is >= '1' and <= '9';
+    }
+
+    internal string Resolve(string token)
+    {
+      string value=token switch
+      {
+        "CALL"=>Call,"MYCALL"=>MyCall,"RST"=>Sent,"RST_SENT"=>Sent,"RST_RCVD"=>Received,
+        _=>throw new ArgumentException("Unknown CW macro variable: "+token)
+      };
+      value=(value??"").Trim().ToUpperInvariant();
+      if(token is "CALL" or "MYCALL"? !ValidCall(value):!ValidRst(value))
+        throw new ArgumentException("Set a valid "+token+" before loading this macro.");
+      return value;
+    }
+  }
+
+  public static partial class CwMacroTemplate
+  {
+    public const int MaxTemplateCharacters=128;
+    [GeneratedRegex(@"\{([A-Z_]+)\}",RegexOptions.CultureInvariant)]
+    private static partial Regex Tokens();
+
+    public static void Validate(string template)
+    {
+      if(template.Length>MaxTemplateCharacters)throw new ArgumentException("CW macro template exceeds 128 characters.");
+      string sample=Tokens().Replace(template.ToUpperInvariant(),m=>m.Groups[1].Value switch
+      {
+        "CALL" or "MYCALL"=>"A",
+        "RST" or "RST_SENT" or "RST_RCVD"=>"599",
+        _=>throw new ArgumentException("Unknown CW macro variable: "+m.Value)
+      });
+      CwMessageTiming.ValidateText(sample);
+    }
+
+    public static string Expand(string template,CwQsoFields fields)
+    {
+      Validate(template);
+      string text=Tokens().Replace(template.Trim().ToUpperInvariant(),m=>fields.Resolve(m.Groups[1].Value));
+      CwMessageTiming.ValidateText(text);
+      return text;
+    }
+  }
+
+  internal enum CwQsoStep { Cq, Call, Report, Confirm, Review }
+  internal static class CwQsoWorkflow
+  {
+    internal static string Template(CwQsoStep step)=>step switch
+    {
+      CwQsoStep.Cq=>"CQ CQ DE {MYCALL} K",
+      CwQsoStep.Call=>"{CALL} DE {MYCALL} K",
+      CwQsoStep.Report=>"{CALL} {RST} {RST} K",
+      CwQsoStep.Confirm=>"{CALL} R TU 73",
+      _=>throw new InvalidOperationException("Review the QSO rather than sending a message.")
+    };
+
+    internal static CwQsoStep AfterAccepted(CwQsoStep step)=>step switch
+    {
+      CwQsoStep.Call=>CwQsoStep.Report,
+      CwQsoStep.Report=>CwQsoStep.Confirm,
+      CwQsoStep.Confirm=>CwQsoStep.Review,
+      _=>step
+    };
+  }
+
+  internal static class CwTuneGeometry
+  {
+    // Native SDR CW: complex signed baseband plus the Slicer's +600Hz
+    // mixer. Restrict to its configured 500Hz channel, not arbitrary AF.
+    internal static bool TryDelta(double af,DateTime sample,
+      (DateTime Utc,double ModelRf) anchor,double replayedModel,out double delta)
+    {
+      delta=0;
+      if(!double.IsFinite(af)||af is <350 or >850||anchor.Utc>sample||
+         (sample-anchor.Utc).TotalSeconds>1||!double.IsFinite(anchor.ModelRf)||
+         !double.IsFinite(replayedModel)||Math.Abs(replayedModel-anchor.ModelRf)>.5)return false;
+      delta=af-600;
+      return true;
+    }
+  }
+
+  internal readonly record struct CwActivity(DateTime Utc,string Kind,string Text);
+  internal sealed class CwActivityLog
+  {
+    private readonly Queue<CwActivity> entries=new();
+    private readonly Dictionary<string,string> lastRx=new();
+    internal int Version {get;private set;}
+    internal IReadOnlyList<CwActivity> Entries=>entries.ToArray();
+    internal void Add(DateTime utc,string kind,string text)
+    {
+      if(string.IsNullOrWhiteSpace(text))return;
+      entries.Enqueue(new(utc,kind,text));
+      if(entries.Count>200)entries.Dequeue();
+      Version++;
+    }
+
+    internal void ObserveRx(string key,string committed,DateTime utc)
+    {
+      string previous=lastRx.GetValueOrDefault(key,"");
+      if(committed==previous)return;
+      string delta=committed.StartsWith(previous,StringComparison.Ordinal)?committed[previous.Length..]:committed;
+      if(lastRx.Count>=64&&!lastRx.ContainsKey(key))lastRx.Remove(lastRx.Keys.First());
+      lastRx[key]=committed;
+      Add(utc,"RX",delta);
+    }
+  }
+}

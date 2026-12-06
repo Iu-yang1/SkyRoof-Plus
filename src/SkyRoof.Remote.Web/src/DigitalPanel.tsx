@@ -2,8 +2,7 @@ import { StationAutoJobsPanel } from './StationAutoJobsPanel';
 import { useContext, useEffect, useState } from 'react';
 import { NativeDigitalPanel } from './NativeDigitalPanel';
 import { Q65ReceivePanel } from './Q65ReceivePanel';
-import { CwTransmitPanel } from './CwTransmitPanel';
-import { CwReceivePanel } from './CwReceivePanel';
+import { CwWorkspace } from './CwWorkspace';
 import { Ft4TransmitPanel } from './Ft4TransmitPanel';
 import { DeviceHubContext, WorkspaceActiveContext } from './host';
 
@@ -47,8 +46,7 @@ export function DigitalPanel() {
     <Ft4TransmitPanel available={Boolean(hub && active)} />
     <Q65ReceivePanel available={Boolean(hub && active)} />
     <NativeDigitalPanel available={Boolean(hub && active)} />
-    <CwTransmitPanel available={Boolean(hub && active)} />
-    <CwReceivePanel available={Boolean(hub && active)} />
+    <CwWorkspace available={Boolean(hub && active)} />
     <small>FT4 RX · estimated UTC (RX delay {slots.at(-1)?.rxDelayMs ?? 0} ms).</small>
   </section>;
 }
