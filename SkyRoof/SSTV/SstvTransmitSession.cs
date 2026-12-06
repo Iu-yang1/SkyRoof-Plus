@@ -118,14 +118,16 @@ namespace SkyRoof.SSTV
         cat.LastPttOnHardwareReadbackUtc, DateTime.UtcNow);
     }
 
+    internal readonly record struct RasterProgress(SstvTxModeProfile Mode, SstvTxWaveOptions Options);
+
     public Task SendWavAsync(
       string wavPath, string outputDeviceId, bool approved,
       Action<string>? status = null, CancellationToken cancellationToken = default) =>
-      SendWavAsync(wavPath, outputDeviceId, approved, null, default, status, cancellationToken);
+      SendWavAsync(wavPath, outputDeviceId, approved, null, status, cancellationToken);
 
     internal async Task SendWavAsync(
       string wavPath, string outputDeviceId, bool approved,
-      SstvTxModeProfile? rasterMode, SstvTxWaveOptions waveOptions,
+      RasterProgress? raster,
       Action<string>? status, CancellationToken cancellationToken)
     {
       ObjectDisposedException.ThrowIf(disposed, this);
@@ -178,67 +180,10 @@ namespace SkyRoof.SSTV
         status?.Invoke("正在确认电台状态...");
         if (local.IsCancellationRequested) local.Token.ThrowIfCancellationRequested();
 
-        var cat = ctx.CatControl.Tx!;
-        DateTime requestedUtc = DateTime.UtcNow;
-        // Publish ownership intent before issuing the asynchronous CAT write
-        // so STOP can cancel a still-pending PTT-ON request.
-        Interlocked.Exchange(ref ownPttRequested, 1);
         pttRequested = true;
-        setPtt(true);
-        bool acknowledged = false;
-        for (int attempt = 0; attempt < 20; attempt++)
-        {
-          await Task.Delay(200, local.Token);
-          if (cat.Ptt &&
-              cat.LastPttOnHardwareReadbackUtc >= requestedUtc &&
-              CheckLiveGuard(guard))
-          {
-            acknowledged = true;
-            break;
-          }
-        }
-        if (!acknowledged)
-          throw new InvalidOperationException(
-            "CAT 未能确认 PTT 发射状态；发送已取消。");
+        await ConfirmKeyAsync(guard, local.Token);
 
-        // Allow the TX audio path and linear satellite relay to settle.
-        await Task.Delay(250, local.Token);
-        if (!CheckLiveGuard(guard))
-          throw new InvalidOperationException("上行电台状态发生变化，发送已取消。");
-
-        status?.Invoke("正在发送 SSTV 图片...");
-        player.Play();
-        DateTime deadline = DateTime.UtcNow.AddSeconds(
-          Math.Min(SstvTxPolicy.MaximumAudioDurationSeconds,
-            reader.TotalTime.TotalSeconds + 5));
-        while (true)
-        {
-          local.Token.ThrowIfCancellationRequested();
-          if (DateTime.UtcNow >= deadline)
-            throw new TimeoutException("SSTV 发射超时，已停止。");
-          if (!CheckLiveGuard(guard))
-            throw new InvalidOperationException(
-              "发射机 PTT 状态变化，已紧急停止发射。");
-          // WASAPI reports bytes rendered in its output format, not source bytes
-          // read into its buffer. Do not label this as an RF readback.
-          double renderedSeconds = Math.Clamp((double)player.GetPosition() /
-            player.OutputWaveFormat.AverageBytesPerSecond, 0, reader.TotalTime.TotalSeconds);
-          string progress = $"SSTV AF {renderedSeconds:F1}/{reader.TotalTime.TotalSeconds:F1} s (rendered)";
-          if (rasterMode is not null)
-            progress += $" · {SstvRasterTiming.RenderedRows(rasterMode, renderedSeconds, waveOptions)}/{rasterMode.Height} rows";
-          status?.Invoke(progress);
-          Task done = await Task.WhenAny(playbackCompleted.Task,
-            Task.Delay(300, local.Token));
-          if (done == playbackCompleted.Task)
-          {
-            Exception? failure = await playbackCompleted.Task;
-            if (failure != null) throw failure;
-            if (reader.Position < reader.Length - 2048)
-              throw new IOException("音频输出提前停止。");
-            break;
-          }
-        }
-        player.Stop();
+        await PlayAsync(new Playback(player, reader, playbackCompleted.Task), guard, raster, status, local.Token);
         audioFinished = true;
       }
       catch
@@ -257,24 +202,7 @@ namespace SkyRoof.SSTV
         {
           if (pttRequested)
           {
-            DateTime releaseRequestUtc = DateTime.UtcNow;
-            Interlocked.Exchange(ref latestPttReleaseRequestUtcTicks,
-              releaseRequestUtc.Ticks);
-            releasePtt();
-            var radio = ctx.CatControl.Tx;
-            for (int attempt = 0; attempt < 25; attempt++)
-            {
-              if (radio != null &&
-                  SstvTxPolicy.HasConfirmedPttOff(
-                    radio.Ptt, radio.PttMayBeOwnedByApplication,
-                    radio.LastPttOffHardwareReadbackUtc, releaseRequestUtc,
-                    DateTime.UtcNow))
-              {
-                confirmedOff = true;
-                break;
-              }
-              await Task.Delay(200); // reads cached CAT state; no extra network polling
-            }
+            confirmedOff = await ConfirmReleaseAsync();
           }
         }
         finally
@@ -298,6 +226,99 @@ namespace SkyRoof.SSTV
         else if (!unsuccessful && audioFinished)
           status?.Invoke("SSTV 发送完成，PTT 已确认解除");
       }
+    }
+
+    private async Task ConfirmKeyAsync(SstvTxGuard guard, CancellationToken token)
+    {
+        var cat = ctx.CatControl.Tx!;
+        DateTime requestedUtc = DateTime.UtcNow;
+        // Publish ownership intent before issuing the asynchronous CAT write
+        // so STOP can cancel a still-pending PTT-ON request.
+        Interlocked.Exchange(ref ownPttRequested, 1);
+        setPtt(true);
+        bool acknowledged = false;
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+          await Task.Delay(200, token);
+          if (cat.Ptt &&
+              cat.LastPttOnHardwareReadbackUtc >= requestedUtc &&
+              CheckLiveGuard(guard))
+          {
+            acknowledged = true;
+            break;
+          }
+        }
+        if (!acknowledged)
+          throw new InvalidOperationException(
+            "CAT 未能确认 PTT 发射状态；发送已取消。");
+
+        // Allow the TX audio path and linear satellite relay to settle.
+        await Task.Delay(250, token);
+        if (!CheckLiveGuard(guard))
+          throw new InvalidOperationException("上行电台状态发生变化，发送已取消。");
+    }
+
+    private sealed record Playback(WasapiOut Player, WaveFileReader Reader, Task<Exception?> Completed);
+
+    private async Task PlayAsync(Playback playback, SstvTxGuard guard, RasterProgress? raster,
+      Action<string>? status, CancellationToken token)
+    {
+        var (player, reader, playbackCompleted) = playback;
+        status?.Invoke("正在发送 SSTV 图片...");
+        player.Play();
+        DateTime deadline = DateTime.UtcNow.AddSeconds(
+          Math.Min(SstvTxPolicy.MaximumAudioDurationSeconds,
+            reader.TotalTime.TotalSeconds + 5));
+        while (true)
+        {
+          token.ThrowIfCancellationRequested();
+          if (DateTime.UtcNow >= deadline)
+            throw new TimeoutException("SSTV 发射超时，已停止。");
+          if (!CheckLiveGuard(guard))
+            throw new InvalidOperationException(
+              "发射机 PTT 状态变化，已紧急停止发射。");
+          // WASAPI reports bytes rendered in its output format, not source bytes
+          // read into its buffer. Do not label this as an RF readback.
+          double renderedSeconds = Math.Clamp((double)player.GetPosition() /
+            player.OutputWaveFormat.AverageBytesPerSecond, 0, reader.TotalTime.TotalSeconds);
+          string progress = $"SSTV AF {renderedSeconds:F1}/{reader.TotalTime.TotalSeconds:F1} s (rendered)";
+          status?.Invoke(raster is { } scan
+            ? $"{progress} · {SstvRasterTiming.RenderedRows(scan.Mode, renderedSeconds, scan.Options)}/{scan.Mode.Height} rows"
+            : progress);
+          Task done = await Task.WhenAny(playbackCompleted,
+            Task.Delay(300, token));
+          if (done == playbackCompleted)
+          {
+            Exception? failure = await playbackCompleted;
+            if (failure != null) throw failure;
+            if (reader.Position < reader.Length - 2048)
+              throw new IOException("音频输出提前停止。");
+            break;
+          }
+        }
+        player.Stop();
+    }
+
+    private async Task<bool> ConfirmReleaseAsync()
+    {
+            DateTime releaseRequestUtc = DateTime.UtcNow;
+            Interlocked.Exchange(ref latestPttReleaseRequestUtcTicks,
+              releaseRequestUtc.Ticks);
+            releasePtt();
+            var radio = ctx.CatControl.Tx;
+            for (int attempt = 0; attempt < 25; attempt++)
+            {
+              if (radio != null &&
+                  SstvTxPolicy.HasConfirmedPttOff(
+                    radio.Ptt, radio.PttMayBeOwnedByApplication,
+                    radio.LastPttOffHardwareReadbackUtc, releaseRequestUtc,
+                    DateTime.UtcNow))
+              {
+                return true;
+              }
+              await Task.Delay(200); // reads cached CAT state; no extra network polling
+            }
+      return false;
     }
 
     public void Dispose()

@@ -1364,7 +1364,7 @@ namespace SkyRoof
         if (closed) return;
         void UpdateProgress(string message) { if (!closed) txStatus.Text = message; }
         if (transmitSession is SstvTransmitSession local)
-          await local.SendWavAsync(temporaryWave, output.Id, true, spec, waveOptions,
+          await local.SendWavAsync(temporaryWave, output.Id, true, new SstvTransmitSession.RasterProgress(spec, waveOptions),
             UpdateProgress, operation.Token);
         else
           await transmitSession.SendWavAsync(temporaryWave, output.Id, true,

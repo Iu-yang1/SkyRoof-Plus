@@ -22,13 +22,11 @@ public sealed partial class StationDeviceService
         try
         {
             await ready.Task.WaitAsync(ct);
-            long keyTarget = target - KeyLead.Ticks * 100;
-            await StationMonotonicClock.WaitUntilAsync(keyTarget, ct);
-            long keyWake = StationMonotonicClock.Now;
-            await KeyTimedTxAsync(tx, target, ct);
-            keyedNs = StationMonotonicClock.Now;
-            logger.LogInformation("Timed TX {JobId} key wake late={WakeMs:F3}ms CAT/gate duration={CatMs:F3}ms confirmation lead={LeadMs:F3}ms",
-                tx.Job.Id, (keyWake - keyTarget) / 1e6, (keyedNs - keyWake) / 1e6, (target - keyedNs) / 1e6);
+            // Keying must not depend on a delayed ThreadPool timer continuation.
+            // The dedicated worker invokes the existing CAT transaction at the same
+            // absolute deadline; PTT confirmation and PCM deadline remain mandatory.
+            keyedNs = await Task.Factory.StartNew(() => KeyOnDedicatedWorker(tx, target, playbackLifetime.Token),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             keyed.Set();
             long first = await playback;
             await StationMonotonicClock.WaitUntilAsync(StationMonotonicClock.Now + Tail.Ticks * 100, ct);
@@ -49,6 +47,25 @@ public sealed partial class StationDeviceService
         finally
         {
             await ReleaseTimedTxAsync(tx.Command);
+        }
+    }
+
+    private long KeyOnDedicatedWorker(PreparedTimedTx tx, long target, CancellationToken ct)
+    {
+        if (OperatingSystem.IsWindows()) Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
+        long keyTarget = target - KeyLead.Ticks * 100;
+        StationMonotonicClock.WaitUntil(keyTarget, ct);
+        long keyWake = StationMonotonicClock.Now;
+        try
+        {
+            KeyTimedTxAsync(tx, target, ct).GetAwaiter().GetResult();
+            return StationMonotonicClock.Now;
+        }
+        finally
+        {
+            long ended = StationMonotonicClock.Now;
+            logger.LogInformation("Timed TX {JobId} key wake late={WakeMs:F3}ms CAT/gate duration={CatMs:F3}ms remaining={LeadMs:F3}ms",
+                tx.Job.Id, (keyWake - keyTarget) / 1e6, (ended - keyWake) / 1e6, (target - ended) / 1e6);
         }
     }
 

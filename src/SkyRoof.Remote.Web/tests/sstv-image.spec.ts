@@ -52,7 +52,7 @@ test('SSTV waits for the current picture and encodes without requesting TX', asy
   await page.getByText('SSTV PICTURES AND TEMPLATES', { exact: true }).click();
   await page.getByLabel('Library name').fill('Fixture picture');
   await page.getByRole('button', { name: 'SAVE PICTURE', exact: true }).click();
-  const library = page.getByLabel('Library entry');
+  const library = page.getByLabel('Library entry', { exact: true });
   await expect(library.locator('option').filter({ hasText: 'picture: Fixture picture' })).toHaveCount(1);
   await page.getByLabel('Caption', { exact: true }).fill('CQ SSTV');
   await page.getByLabel('Library name').fill('Fixture template');

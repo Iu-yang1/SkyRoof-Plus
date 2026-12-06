@@ -6,9 +6,20 @@ namespace SkyRoof.Remote.Host.Realtime;
 
 internal static class SstvReplayEndpoints
 {
-    internal static async Task<IResult> ReplayAsync(string? mode, int? afShiftHz, bool? autoAfc,
-        double? clockPpm, double? phaseMs, bool? headerless, int? filterPreset, int? blackOffsetHz,
-        int? whiteOffsetHz, DspWaveformBridge dsp, HttpContext context)
+    internal sealed class Query
+    {
+        public string? Mode { get; init; }
+        public int? AfShiftHz { get; init; }
+        public bool? AutoAfc { get; init; }
+        public double? ClockPpm { get; init; }
+        public double? PhaseMs { get; init; }
+        public bool? Headerless { get; init; }
+        public int? FilterPreset { get; init; }
+        public int? BlackOffsetHz { get; init; }
+        public int? WhiteOffsetHz { get; init; }
+    }
+
+    internal static async Task<IResult> ReplayAsync([Microsoft.AspNetCore.Http.AsParameters] Query query, DspWaveformBridge dsp, HttpContext context)
     {
         if (!await TimedFt4Endpoints.IsOperatorAsync(context)) return Results.Forbid();
         if (context.Request.ContentLength is not long length || length < 44 || length > 540 * 48000 * 2 + 65536 ||
@@ -20,9 +31,9 @@ internal static class SstvReplayEndpoints
             await context.Request.Body.ReadExactlyAsync(bytes.AsMemory(), context.RequestAborted);
             var result = await dsp.ReplaySstvAsync(new SstvReplayRequest
             {
-                Wav = ByteString.CopyFrom(bytes), Mode = mode ?? "", AfShiftHz = afShiftHz ?? 0,
-                AutoAfc = autoAfc ?? true, ClockPpm = clockPpm ?? 0, PhaseMs = phaseMs ?? 0, Headerless = headerless ?? false,
-                FilterPreset = filterPreset ?? 0, BlackOffsetHz = blackOffsetHz ?? 0, WhiteOffsetHz = whiteOffsetHz ?? 0
+                Wav = ByteString.CopyFrom(bytes), Mode = query.Mode ?? "", AfShiftHz = query.AfShiftHz ?? 0,
+                AutoAfc = query.AutoAfc ?? true, ClockPpm = query.ClockPpm ?? 0, PhaseMs = query.PhaseMs ?? 0, Headerless = query.Headerless ?? false,
+                FilterPreset = query.FilterPreset ?? 0, BlackOffsetHz = query.BlackOffsetHz ?? 0, WhiteOffsetHz = query.WhiteOffsetHz ?? 0
             }, context.RequestAborted);
             context.Response.Headers.CacheControl = "no-store";
             return Results.File(result.Png.ToByteArray(), "image/png");
