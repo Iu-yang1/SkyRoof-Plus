@@ -64,9 +64,11 @@ public sealed partial class SstvConsolePanel
                     while (await stream.ResponseStream.MoveNext(source.Token))
                     {
                         source.Token.ThrowIfCancellationRequested();
-                        var (reset, samples) = input.Decode(stream.ResponseStream.Current);
+                        var frame = stream.ResponseStream.Current;
+                        var (reset, samples) = input.Decode(frame);
                         if (reset) receiveSession.StartExternalAf();
-                        await receiveSession.FeedExternalAfAsync(samples, source.Token);
+                        await receiveSession.FeedExternalAfAsync(samples, source.Token, frame.HasSampleEndUtcMilliseconds ?
+                            DateTimeOffset.FromUnixTimeMilliseconds(frame.SampleEndUtcMilliseconds).UtcDateTime : default);
                     }
                 }
                 catch (RpcException error) when (error.StatusCode == StatusCode.Unavailable)

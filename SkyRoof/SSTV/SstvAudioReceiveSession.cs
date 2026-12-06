@@ -39,7 +39,10 @@ namespace SkyRoof.SSTV
     private IfAfService? sharedIf;
     private readonly object gate = new();
     private CancellationTokenSource? cancel;
-    private Channel<float[]>? channel;
+    private sealed record AudioBlock(float[] Samples, DateTime EndUtc);
+    private Channel<AudioBlock>? channel;
+    private SstvTimedFrequencyObservation? latestFrequencyObservation;
+    internal SstvTimedFrequencyObservation? FrequencyObservation => IsRunning ? Volatile.Read(ref latestFrequencyObservation) : null;
     private Task? worker;
     private int epoch;
     private int dropped;
@@ -83,6 +86,7 @@ namespace SkyRoof.SSTV
       {
         if (value is < -500 or > 500) throw new ArgumentOutOfRangeException(nameof(value));
         Volatile.Write(ref manualCorrectionHz, value);
+        Volatile.Write(ref latestFrequencyObservation, null);
       }
     }
     private bool disposed;
@@ -108,7 +112,7 @@ namespace SkyRoof.SSTV
         throw new ArgumentException("Choose a valid soundcard endpoint.", nameof(deviceId));
       Stop();
       Interlocked.Exchange(ref manuallyRequestedMode, null);
-      var queue = Channel.CreateBounded<float[]>(new BoundedChannelOptions(16)
+      var queue = Channel.CreateBounded<AudioBlock>(new BoundedChannelOptions(16)
       {
         SingleReader = true,
         SingleWriter = false,
@@ -154,7 +158,7 @@ namespace SkyRoof.SSTV
       if (!hub.IsRunning) throw new InvalidOperationException("Shared IF input stopped");
       Stop();
       Interlocked.Exchange(ref manuallyRequestedMode, null);
-      var next = Channel.CreateBounded<float[]>(new BoundedChannelOptions(16)
+      var next = Channel.CreateBounded<AudioBlock>(new BoundedChannelOptions(16)
       {
         SingleReader = true,
         SingleWriter = false,
@@ -187,6 +191,7 @@ namespace SkyRoof.SSTV
       lock (gate)
       {
         externalAf = false;
+        Volatile.Write(ref latestFrequencyObservation, null);
         epoch++;
         channel?.Writer.TryComplete();
         channel = null;
@@ -210,11 +215,11 @@ namespace SkyRoof.SSTV
       int count = Math.Min(args.Count, args.Data.Length);
       var copy = new float[count];
       Array.Copy(args.Data, copy, count);
-      if (!destination.Writer.TryWrite(copy))
+      if (!destination.Writer.TryWrite(new AudioBlock(copy, args.Utc)))
         Interlocked.Increment(ref dropped);
     }
 
-    private async Task RunAsync(ChannelReader<float[]> reader, CancellationToken token,
+    private async Task RunAsync(ChannelReader<AudioBlock> reader, CancellationToken token,
       SstvReceiveSource source, int version, SstvIfModulation ifModulation)
     {
       SstvDecoder decoder = new();
@@ -278,6 +283,8 @@ namespace SkyRoof.SSTV
       };
       double fmPhase = 0;
       long lastDropped = 0;
+      long observedSamples = 0;
+      var observationSession = Guid.NewGuid().ToString("N");
       var spectrum = new SstvReceiveSpectrum();
       void OnImage(SstvImageEvent evt)
       {
@@ -294,9 +301,10 @@ namespace SkyRoof.SSTV
       decoder.ImageCompleted += OnImage;
       try
       {
-        await foreach (float[] samples in reader.ReadAllAsync(token))
+        await foreach (AudioBlock block in reader.ReadAllAsync(token))
         {
           if (Volatile.Read(ref epoch) != version) return;
+          float[] samples = block.Samples;
           long droppedNow = DroppedBlocks;
           if (droppedNow != lastDropped)
           {
@@ -313,6 +321,9 @@ namespace SkyRoof.SSTV
             manualShifter.Reset();
             shifter.Reset();
             raster.ResetStream();
+            observedSamples = 0;
+            observationSession = Guid.NewGuid().ToString("N");
+            Volatile.Write(ref latestFrequencyObservation, null);
             recording.Reset();
             nativeSync.Reset();
             liveFsk.Reset();
@@ -361,6 +372,8 @@ namespace SkyRoof.SSTV
           if (forced != null) raster.ArmMode(forced);
           int correction = automatic ? nativeCorrection : 0;
           raster.Process(af);
+          observedSamples += af.Length;
+          UpdateFrequencyObservation(raster, block.EndUtc, observedSamples, observationSession, manualHz, version);
           Volatile.Write(ref autoVisCorrectionHz, automatic
             ? raster.IsDecoding ? (int)Math.Round(raster.CorrectionHz) : correction
             : 0);
