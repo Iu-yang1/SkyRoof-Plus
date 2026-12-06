@@ -11,10 +11,16 @@ namespace SkyRoof.SSTV
   /// </summary>
   public static class SstvToneSpectrum
   {
-    public const int MinHz = 900;
-    public const int MaxHz = 2400;
+    public const int MinHz = 600;
+    public const int MaxHz = 3000;
     public const int BinStepHz = 25;
     public const int BinCount = (MaxHz - MinHz) / BinStepHz + 1;
+    public static double FrequencyFraction(double frequencyHz) =>
+      (frequencyHz - MinHz) / (MaxHz - MinHz);
+
+    public static int DragCorrectionHz(int deltaPixels, int spectrumWidth) =>
+      spectrumWidth > 0 ? (int)Math.Round(deltaPixels * (MaxHz - MinHz) / (double)spectrumWidth) : 0;
+
     private const int SampleRate = 48000;
     private const int WindowSamples = 2048;
     private static readonly double[] Hann = CreateHann();
@@ -104,8 +110,7 @@ namespace SkyRoof.SSTV
       string[] names = { "SYNC", "BLACK", "VIS", "WHITE" };
       for (int i = 0; i < ticks.Length; i++)
       {
-        int x = left + (int)Math.Round((ticks[i] - SstvToneSpectrum.MinHz) *
-          w / (double)(SstvToneSpectrum.MaxHz - SstvToneSpectrum.MinHz));
+        int x = left + (int)Math.Round(SstvToneSpectrum.FrequencyFraction(ticks[i]) * w);
         using var marker = new Pen(i == 2 ?
           Color.FromArgb(100, 209, 163) : Color.FromArgb(84, 91, 105));
         g.DrawLine(marker, x, top, x, bottom);

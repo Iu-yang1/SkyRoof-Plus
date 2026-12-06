@@ -74,7 +74,7 @@ namespace SkyRoof
     };
     private readonly NumericUpDown pitchCorrection = new()
     {
-      Minimum = -500, Maximum = 500, Increment = 5,
+      Minimum = -500, Maximum = 500, Increment = 1,
       DecimalPlaces = 0, Width = 72, Height = 30
     };
     private readonly NumericUpDown imageSlantCorrection = new()
@@ -427,6 +427,10 @@ namespace SkyRoof
       rxToggleButton.Click += (_, _) => ToggleReceive();
       pitchCorrection.ValueChanged += (_, _) =>
         receiveSession.ManualCorrectionHz = (int)pitchCorrection.Value;
+      rxToneReference.EnableTuning(UiLocalizationService.Get("Sstv.TuningHint"));
+      rxToneReference.TuneDeltaRequested += delta =>
+        pitchCorrection.Value = Math.Clamp(pitchCorrection.Value + delta,
+          pitchCorrection.Minimum, pitchCorrection.Maximum);
       autoVisCorrection.CheckedChanged += (_, _) =>
         receiveSession.AutoVisEnabled = autoVisCorrection.Checked;
       receiveSession.ImageAvailable += OnAudioReceived;
@@ -557,6 +561,7 @@ namespace SkyRoof
       rxToggleButton.Text = UiLocalizationService.Get(receiveSession.IsRunning || stationRx is not null
         ? "Sstv.StopReceive" : "Sstv.StartReceive");
       autoVisCorrection.Text = UiLocalizationService.Get("Sstv.AutoVis");
+      rxToneReference.EnableTuning(UiLocalizationService.Get("Sstv.TuningHint"));
       textColorButton.Text = UiLocalizationService.Get("Sstv.TextColor");
       myCallInput.PlaceholderText = UiLocalizationService.Get("Sstv.MyCallPlaceholder");
       theirCallInput.PlaceholderText = UiLocalizationService.Get("Sstv.TheirCallPlaceholder");

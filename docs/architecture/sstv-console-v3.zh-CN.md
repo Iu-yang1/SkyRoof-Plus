@@ -1,0 +1,36 @@
+# SSTV Console V3 — 接收与发射工作台重构
+
+## 目标与现有证据
+
+基线：master 26abc50。以 MMSSTV 的 RX、Sync、History、TX、Template 工作流作为参照，但不移植未经许可的实现。
+
+- SstvToneSpectrum 的实际区间原为 900–2400 Hz，SstvTxToneReference 的标记按 1000–2500 Hz 绘制，造成 100 Hz 坐标差；原控件只读。此次修正共用频率坐标、扩展至 600–3000 Hz，并新增拖动/滚轮 AF 校频。保留 1 Hz 数字输入和 ±500 Hz 现有校频范围。
+- 1500 Hz 是常见宽带模式黑电平，1900 Hz 是视频中心，1200 Hz 是行同步，2300 Hz 是白电平。1750 Hz 可以是操作参考但不改变协议常量。窄带模式须使用自身定义。AF 校频、RF/CAT 调谐、时钟偏差须分离。
+- Native Robot/PD 经过 AF→合成 FM IQ→SkySignals；扩展模式经过 SstvLiveRasterReceiver，两条接收链独立管理 VIS、行同步和频偏。当前两级 shifter 会在 VIS 后改变 AF，扩展路径还自行估计 offset；必须用独立录音测试是否发生残余偏差/重复补偿。
+- ManualStartReceive 对 native 模式只显示状态并返回；不是手动解码。AutoVisEnabled 不等价于完全关闭扩展 raster 的内部频偏调整。原 slant 仅用于 WAV 回放，缺少在线时间基准估计与重绘。
+- Web SSTV 为发送工作台，接收在 TelemetrySstvAssembler，后者只走 SkySignals native 解码器。不能宣称所有客户端具备 43 种模式完整收发能力。
+
+## P0：接收正确性
+
+1. 统一 AF/RF 坐标、模式参考谱线与手动偏移；区分 USB/LSB 与 FM，FM RF 偏移不得等同 AF 音调偏移。实测输入音频、滤波器、时间戳。
+2. 建立唯一的接收频偏状态（manual、VIS initial、line-sync tracking）；控制自动锁定的生命周期、重捕获、关闭后真实手动接收；原始 PCM 留存，避免重复补偿与 VIS 头部分段失真。对 native 黑盒可比较替代实现，而非无证据删除。
+3. 模式定义统一含标准/扩展/窄带 VIS、行同步位置、颜色空间、时序。手动无 VIS 从同步脉冲捕获并锁定模式；丢行后重同步。扫描相位和采样钟 ppm 独立。
+4. 验收：独立编码器或真实录音、逐模式 golden images、±500 Hz 静态频偏、斜率和 AWGN/QSB、噪声/语音误触发、分块与掉包、半途接收。报告 VIS 命中率、误触发率、锁定时间、行对齐、PSNR/SSIM、色差；当前暂无独立实测结果。
+
+## P1：MMSSTV 风格接收/同步与发射
+
+RX 实时频谱及 AFC、信号强度与同步状态、暂停/停止、手动模式、重绘；Sync 页提供行同步图、phase、自动/精细 slant、手动 clock ppm、从 PCM 重解码；History 保存原始 PCM 与图像、模式、时间和校准参数。TX 图像画布、裁剪/缩放、文字层、模板、历史、模式跟随最近 RX、CW/FSK ID、发送音量和实际时间/进度、STOP；沿用既有 PTT 事务与租约。不因缺少实机测试而禁用已有功能。
+
+## P2：统一客户端及卫星增强
+
+本地 Desktop、Station Desktop、Web 使用同一接收契约、模式、DSP 状态与图像归档，Web 不另造浏览器解码器；新增浏览器 RX/Sync/History/Template 交互，支持波形、图像、日志与 ADIF 互通。复用卫星多普勒模型及真实 CAT/IF 坐标，区分解调残差与转发器基准偏差；可选择是否将已验证的频偏转为 RIT。默认仅修正 AF，不改 TX AFC。
+
+## 当前迭代范围
+
+仅提交第一阶段频谱几何、可交互 AF 调谐与单元/UI 测试。未实现上述完整 P0–P2，未修复 native 手动启动、在线 slant、AFC 双路径或 Web RX；后续通过分阶段独立测量确定算法改造。正式合并前须运行完整 CI 与 aislop，不修改基线；物理台站接收待测。
+
+## 参考
+
+- MMSSTV 原始英文手册：https://github.com/n5ac/mmsstv/blob/master/EMMSSTV.TXT
+- QSSTV RX：https://qsl.net/on4qz/qsstv/manual/_r_x_s_s_t_v.html
+- MMSSTV Sync/Slant：https://www.slowscantv.com/information/mmsstv/sync-slant.php

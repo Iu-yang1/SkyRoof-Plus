@@ -274,7 +274,8 @@
   <data name="Sstv.StopReceive" xml:space="preserve"><value>Stop RX</value></data>
   <data name="Sstv.AutoVis" xml:space="preserve"><value>Auto tuning</value></data>
   <data name="Sstv.TextColor" xml:space="preserve"><value>Text color</value></data>
-  <data name="Sstv.TuningHz" xml:space="preserve"><value>Tuning Hz</value></data>
+  <data name="Sstv.TuningHz" xml:space="preserve"><value>AF shift Hz</value></data>
+  <data name="Sstv.TuningHint" xml:space="preserve"><value>Drag a received tone to its reference line to shift AF. Wheel: 5 Hz; Shift+wheel: 1 Hz. AF shift does not retune CAT.</value></data>
   <data name="Sstv.ImageSlant" xml:space="preserve"><value>Image slant</value></data>
   <data name="Sstv.GalleryGroup" xml:space="preserve"><value>Gallery / recent images</value></data>
   <data name="Sstv.TxMode" xml:space="preserve"><value>TX mode</value></data>

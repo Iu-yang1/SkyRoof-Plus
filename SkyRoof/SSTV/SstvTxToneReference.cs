@@ -10,7 +10,7 @@ namespace SkyRoof.SSTV
   /// Both pages use the exact same painter and four numeric scale labels.
   /// The orange area is a reference scale; the black strip is unlabelled.
   /// </summary>
-  public sealed class SstvTxToneReference : Control
+  public sealed partial class SstvTxToneReference : Control
   {
     public static readonly int[] ReferenceFrequencies = { 1200, 1500, 1900, 2300 };
     private float[]? spectrumLevels;
@@ -69,7 +69,8 @@ namespace SkyRoof.SSTV
         var points = new PointF[bins.Length];
         for (int i = 0; i < bins.Length; i++)
         {
-          float x = black.Left + i * black.Width / (float)(bins.Length - 1);
+          float x = black.Left + (float)SstvToneSpectrum.FrequencyFraction(
+            SstvToneSpectrum.MinHz + i * SstvToneSpectrum.BinStepHz) * black.Width;
           float strength = MathF.Sqrt(Math.Clamp(bins[i], 0, 1));
           points[i] = new PointF(x, black.Bottom - 2 -
             strength * Math.Max(1, black.Height - 4));
@@ -79,7 +80,7 @@ namespace SkyRoof.SSTV
 
       foreach (int frequency in ReferenceFrequencies)
       {
-        float x = orange.Left + (frequency - 1000f) / 1500f * orange.Width;
+        float x = orange.Left + (float)SstvToneSpectrum.FrequencyFraction(frequency) * orange.Width;
         g.DrawLine(marker, x, orange.Top + 1, x, orange.Bottom - 1);
         string value = frequency.ToString();
         SizeF size = g.MeasureString(value, font);

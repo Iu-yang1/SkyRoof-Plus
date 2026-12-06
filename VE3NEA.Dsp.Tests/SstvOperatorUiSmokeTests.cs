@@ -45,6 +45,29 @@ namespace VE3NEA.Dsp.Tests
       }
     }
 
+    private static void VerifyRxTuning(SstvConsolePanel panel)
+    {
+      var view = Field<SstvTxToneReference>(panel, "rxToneReference");
+      var pitch = Field<NumericUpDown>(panel, "pitchCorrection");
+      var session = Field<SstvAudioReceiveSession>(panel, "receiveSession");
+      int width = view.ClientSize.Width - 10;
+      Assert.True(width > 0);
+      int from = 5 + (int)Math.Round(SstvToneSpectrum.FrequencyFraction(1750) * width);
+      int to = 5 + (int)Math.Round(SstvToneSpectrum.FrequencyFraction(1500) * width);
+      int correction = SstvToneSpectrum.DragCorrectionHz(to - from, width);
+      Invoke(view, "OnMouseDown", new MouseEventArgs(MouseButtons.Left, 1, from, 30, 0));
+      Invoke(view, "OnMouseUp", new MouseEventArgs(MouseButtons.Left, 1, to, 30, 0));
+      Assert.InRange(correction, -255, -245);
+      Assert.Equal((decimal)correction, pitch.Value);
+      Assert.Equal(correction, session.ManualCorrectionHz);
+      Invoke(view, "OnMouseWheel", new MouseEventArgs(MouseButtons.None, 0, to, 30, 120));
+      Assert.Equal(correction + 5, session.ManualCorrectionHz);
+      pitch.Value = 500;
+      Invoke(view, "OnMouseWheel", new MouseEventArgs(MouseButtons.None, 0, to, 30, 120));
+      Assert.Equal(500, session.ManualCorrectionHz);
+      pitch.Value = 0;
+    }
+
     [Fact]
     public void FourTabsAndImageEditorWorkWithoutAnyRadioOrPtt()
     {
@@ -86,6 +109,7 @@ namespace VE3NEA.Dsp.Tests
           Assert.True(Field<CheckBox>(panel, "autoVisCorrection").Checked);
           Assert.Equal(500m, Field<NumericUpDown>(panel, "pitchCorrection").Maximum);
           Assert.Equal(-500m, Field<NumericUpDown>(panel, "pitchCorrection").Minimum);
+          VerifyRxTuning(panel);
 
           using var image = new Bitmap(200, 120);
           using (var g = Graphics.FromImage(image)) g.Clear(Color.CornflowerBlue);

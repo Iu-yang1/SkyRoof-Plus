@@ -300,7 +300,7 @@ namespace SkyRoof.SSTV
             af[i] = manualShifter.Process(clean, manualHz);
           }
           // Show the operator the same AF that enters the VIS detector:
-          // live 900–2400 Hz tone power, without unverified dBm claims.
+          // live 600–3000 Hz tone power, without unverified dBm claims.
           for (int i = 0; i < af.Length; i++)
           {
             spectrumWindow[spectrumWrite] = af[i];
