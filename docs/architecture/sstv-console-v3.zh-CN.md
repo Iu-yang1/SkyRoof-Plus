@@ -34,3 +34,10 @@ RX 实时频谱及 AFC、信号强度与同步状态、暂停/停止、手动模
 - MMSSTV 原始英文手册：https://github.com/n5ac/mmsstv/blob/master/EMMSSTV.TXT
 - QSSTV RX：https://qsl.net/on4qz/qsstv/manual/_r_x_s_s_t_v.html
 - MMSSTV Sync/Slant：https://www.slowscantv.com/information/mmsstv/sync-slant.php
+
+## P0 第二轮：频偏所有权与头部时间轴
+
+- 扩展 Raster 直接消费手动校频后的 AF，由本身 VIS/行同步估计频偏；native Robot/PD 独占第二级 AF shifter。关闭 AFC 同时停止两条路径自动修正；新手动频移以相对坐标更新活跃估计。native 图像结束清除旧修正。
+- AVT 等长头部的 VIS 识别可能早于图像实际开始；保留待跳过样本数，不再将后续头部误当第一行。native VIS 不再强制禁止扩展识别 30 秒。
+- 频率鉴别有效范围扩至 650–3000 Hz，保留原像素频率定义。新测试包含 AVT 在线回归及 AFC 关闭状态。
+- MMSSTV 手册明确 1750 Hz 是中继 Tune TX 音；后续独立实现。上游 README 声明 LGPL，文件 ClockAdj.cpp 明确 LGPL-3.0-or-later，仓库标签 GPL-3.0；本轮为独立 C# 实现而非复制上游源码。待逐文件核实授权及第三方声明后再直接移植。

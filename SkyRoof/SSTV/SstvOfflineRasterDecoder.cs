@@ -50,7 +50,7 @@ namespace SkyRoof.SSTV
       lastI = cI;
       lastQ = cQ;
       double hz = 1900 + phaseDelta * Fs / (2 * Math.PI);
-      return count > 128 && double.IsFinite(hz) && hz is >= 950 and <= 2400 ?
+      return count > 128 && double.IsFinite(hz) && hz is >= 650 and <= 3000 ?
         hz : 1900;
     }
   }

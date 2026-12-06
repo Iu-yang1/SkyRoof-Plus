@@ -25,7 +25,28 @@ namespace SkyRoof.SSTV
     private SstvVisModeIdentity identity;
     private int lineIndex;
     private double offsetHz;
-    private long ignoreNativeUntil;
+    private int pendingRasterSamples;
+    private bool autoFrequencyCorrection = true;
+    public bool AutoFrequencyCorrection
+    {
+      get => autoFrequencyCorrection;
+      set
+      {
+        autoFrequencyCorrection = value;
+        if (!value) offsetHz = 0;
+      }
+    }
+
+    public void ShiftReference(int deltaHz)
+    {
+      if (IsDecoding && AutoFrequencyCorrection)
+        offsetHz = Math.Clamp(offsetHz + deltaHz, -500, 500);
+      else if (!IsDecoding)
+      {
+        available = write = 0;
+        lastDetectionSamples = streamSamples;
+      }
+    }
     private bool disposed;
 
     public event Action<Bitmap, string, bool, double>? ImageReady;
@@ -56,7 +77,7 @@ namespace SkyRoof.SSTV
       if (disposed) throw new ObjectDisposedException(nameof(SstvLiveRasterReceiver));
       if (profile != null)
       {
-        ProcessRaster(af);
+        ConsumeRaster(af);
         streamSamples += af.Length;
         return;
       }
@@ -69,8 +90,7 @@ namespace SkyRoof.SSTV
       }
       streamSamples += af.Length;
       if (streamSamples < 48000 ||
-          streamSamples - lastDetectionSamples < 24000 ||
-          streamSamples < ignoreNativeUntil)
+          streamSamples - lastDetectionSamples < 24000)
         return;
       lastDetectionSamples = streamSamples;
 
@@ -84,7 +104,7 @@ namespace SkyRoof.SSTV
       {
         // SkySignals already owns Robot/PD real-time decoding. Do not
         // emit a duplicate or try to apply RGB scan timing to its modes.
-        ignoreNativeUntil = streamSamples + 30L * Rate;
+        available = write = 0;
         return;
       }
 
@@ -93,14 +113,22 @@ namespace SkyRoof.SSTV
       profile = identity.Profile;
       picture = new Bitmap(profile.Width, profile.Height);
       lineIndex = lineFill = 0;
-      offsetHz = identity.FrequencyOffsetHz;
+      offsetHz = AutoFrequencyCorrection ? identity.FrequencyOffsetHz : 0;
       double headerMs = identity.Profile.Rgb is { } rgb
         ? 910 + (rgb.Layout == SstvRgbTxLayout.Scottie ? 9 : 0)
         : identity.Profile.Extra!.HeaderMs;
       int start = checked((int)Math.Round(
         (identity.LeadingAudio.TotalMilliseconds + headerMs) * 48));
+      pendingRasterSamples = Math.Max(0, start - snapshot.Length);
       if (start < snapshot.Length)
-        ProcessRaster(snapshot.AsSpan(start));
+        ConsumeRaster(snapshot.AsSpan(start));
+    }
+
+    private void ConsumeRaster(ReadOnlySpan<float> af)
+    {
+      int skip = Math.Min(pendingRasterSamples, af.Length);
+      pendingRasterSamples -= skip;
+      if (skip < af.Length) ProcessRaster(af[skip..]);
     }
 
     private int NextLineSamples()
@@ -147,7 +175,7 @@ namespace SkyRoof.SSTV
 
     private void UpdateLineSyncOffset(float[] frequencies, int samples)
     {
-      if (profile == null) return;
+      if (profile == null || !AutoFrequencyCorrection) return;
       double syncHz = 1200, syncAtMs = 0, syncMs = 0;
       if (profile.Rgb is { } rgb)
       {
@@ -187,7 +215,8 @@ namespace SkyRoof.SSTV
       picture?.Dispose();
       picture = null;
       profile = null;
-      lineFill = lineIndex = 0;
+      lineFill = lineIndex = pendingRasterSamples = 0;
+      offsetHz = 0;
       available = write = 0;
       lastDetectionSamples = streamSamples;
       // Detection ring is cleared at a session epoch boundary.

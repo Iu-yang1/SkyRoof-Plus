@@ -217,11 +217,13 @@ namespace SkyRoof.SSTV
       var manualShifter = new SstvAfFrequencyShifter();
       var shifter = new SstvAfFrequencyShifter();
       var nativeSync = new SstvNativeLineSyncAfc();
+      int nativeCorrection = 0;
+      int previousManual = ManualCorrectionHz;
+      bool previousAuto = AutoVisEnabled;
       nativeSync.OffsetUpdated += offset =>
       {
         if (Volatile.Read(ref epoch) == version && AutoVisEnabled)
-          Volatile.Write(ref autoVisCorrectionHz,
-            Math.Clamp((int)Math.Round(-offset), -500, 500));
+          nativeCorrection = Math.Clamp((int)Math.Round(-offset), -500, 500);
       };
       var liveFsk = new SstvLiveFskIdDetector();
       liveFsk.StationIdentified += call =>
@@ -234,12 +236,18 @@ namespace SkyRoof.SSTV
       visDetector.VisLocked += detected =>
       {
         if (Volatile.Read(ref epoch) != version) return;
-        if (AutoVisEnabled)
-          Volatile.Write(ref autoVisCorrectionHz,
-            Math.Clamp((int)Math.Round(-detected.OffsetHz), -500, 500));
         SstvModeSpec? native = SstvModes.FromVisByte(detected.VisByte);
-        if (native != null) nativeSync.Begin(detected, native);
-        else nativeSync.Disable();
+        if (native != null && AutoVisEnabled)
+        {
+          nativeCorrection = Math.Clamp((int)Math.Round(-detected.OffsetHz), -500, 500);
+          nativeSync.Begin(detected, native);
+          Volatile.Write(ref autoVisCorrectionHz, nativeCorrection);
+        }
+        else
+        {
+          nativeCorrection = 0;
+          nativeSync.Disable();
+        }
         VisSynchronized?.Invoke(detected);
       };
       double fmPhase = 0;
@@ -248,7 +256,12 @@ namespace SkyRoof.SSTV
       int spectrumWrite = 0, spectrumFilled = 0, spectrumInterval = 0;
       void OnImage(SstvImageEvent evt)
       {
-        if (!disposed && Volatile.Read(ref epoch) == version)
+        if (evt.Final)
+        {
+          nativeSync.Disable();
+          nativeCorrection = 0;
+        }
+        if (!disposed && Volatile.Read(ref epoch) == version && !raster.IsDecoding)
           ImageAvailable?.Invoke(evt);
       }
 
@@ -279,6 +292,7 @@ namespace SkyRoof.SSTV
             liveFsk.Reset();
             visDetector.Reset(version);
             Volatile.Write(ref autoVisCorrectionHz, 0);
+            nativeCorrection = 0;
             fmPhase = 0;
             spectrumWrite = spectrumFilled = spectrumInterval = 0;
             Array.Clear(spectrumWindow);
@@ -293,6 +307,25 @@ namespace SkyRoof.SSTV
           // the native Robot/PD branch, so ±300 Hz satellite tuning errors
           // could not be recovered by manual tune for RGB modes.
           int manualHz = ManualCorrectionHz;
+          bool automatic = AutoVisEnabled;
+          raster.AutoFrequencyCorrection = automatic;
+          if (!automatic && previousAuto)
+          {
+            nativeCorrection = 0;
+            nativeSync.Disable();
+          }
+          if (manualHz != previousManual)
+          {
+            int delta = manualHz - previousManual;
+            raster.ShiftReference(delta);
+            if (automatic && nativeSync.Active)
+            {
+              nativeSync.ShiftReference(delta);
+              nativeCorrection = Math.Clamp(nativeCorrection - delta, -500, 500);
+            }
+            previousManual = manualHz;
+          }
+          previousAuto = automatic;
           for (int i = 0; i < samples.Length; i++)
           {
             double audio = intermediateIf ? ifDemod.Process(samples[i]) : samples[i];
@@ -327,21 +360,19 @@ namespace SkyRoof.SSTV
           SstvTxModeProfile? forced =
             Interlocked.Exchange(ref manuallyRequestedMode, null);
           if (forced != null) raster.ForceMode(forced);
-          int correction = AutoVisEnabled ? AutoVisCorrectionHz : 0;
-          var correctedAf = new float[af.Length];
-          // VIS and line-sync estimators always inspect pre-AFC audio.
-          // Feed the SAME software-corrected AF to both extended raster
-          // (Scottie/Martin/SC2) and native Robot/PD decoder branches.
+          int correction = automatic ? nativeCorrection : 0;
+          raster.Process(af);
+          Volatile.Write(ref autoVisCorrectionHz, automatic
+            ? raster.IsDecoding ? (int)Math.Round(raster.CorrectionHz) : correction
+            : 0);
           for (int i = 0; i < af.Length; i++)
           {
             double audio = shifter.Process(af[i], correction);
-            correctedAf[i] = (float)audio;
             fmPhase += 2.0 * Math.PI * (FmDeviationHz / SampleRate) * audio;
             if (fmPhase > Math.PI) fmPhase -= 2 * Math.PI;
             if (fmPhase < -Math.PI) fmPhase += 2 * Math.PI;
             iq[i] = new Complex32((float)Math.Cos(fmPhase), (float)Math.Sin(fmPhase));
           }
-          raster.Process(correctedAf);
           decoder.Process(iq);
         }
       }
