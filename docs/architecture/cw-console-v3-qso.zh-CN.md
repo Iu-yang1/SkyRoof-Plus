@@ -20,3 +20,8 @@ Web：Digital 面板中统一 CW QSO 上下文、选台/已确认呼号、显式
 - ESM 与首次发送时间绑定通联身份修订号，避免旧请求在呼号改回原值后推进新上下文；记录取消或失败结果。仍以现有 watchdog-elapsed 为远端结果，不声称 RF 确认。
 - 新增纯逻辑 DTO、RST、UTC（包括浏览器省略 :00）、异常输入测试。需执行 Web 构建、aislop、浏览器及 Station 端到端回归；未进行硬件测试。
 - 外部 AF、CW-R、Web Tune RX 与软件 AFC 样本坐标仍未闭环，不从实数音频频率猜测 RF 符号，也不新建 CAT 写入路径。
+
+### 补充回归与原生 Tune RX 生命周期
+
+- Native SDR Tune RX 的模型锚点随 CW worker timeline generation 变化立即失效；点击时重新核对 worker 当前 generation，避免源切换后复用旧轨迹。
+- 浏览器 Playwright 增加独立日志复核、首次保存响应丢失、New QSO 不覆盖复核、原 ID/原内容重试、不调用 CW send 的交互回归。该浏览器用例模拟 HTTP 响应，不代替 Station 真正落库测试。

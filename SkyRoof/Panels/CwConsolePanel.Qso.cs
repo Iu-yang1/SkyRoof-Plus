@@ -174,8 +174,14 @@ namespace SkyRoof
     }
 
     private CwConsoleSlotDisplay? tuneSelection;
+    private long tuneGeneration=-1;
     private void RefreshQsoReceive(CwConsoleSlotDisplay? chosen,long generation)
     {
+      if(tuneGeneration!=generation)
+      {
+        previousTuneAnchor=tuneAnchor=default;
+        tuneGeneration=generation;
+      }
       tuneSelection=chosen;
       UpdateTuneAnchor(chosen);
       TuneRxBtn.Enabled=chosen is {Slot.Present:true,Slot.Track:not null};
@@ -200,7 +206,8 @@ namespace SkyRoof
 
     private void TuneSelectedRx()
     {
-      if(tuneSelection is not {Slot.Present:true,Slot.Track:CwSignalTrack track}||
+      if(ctx.CwReceiveWorker?.GetStatus().TimelineGeneration!=tuneGeneration||
+         tuneSelection is not {Slot.Present:true,Slot.Track:CwSignalTrack track}||
          !track.Active||!track.Confirmed||track.Ambiguous||
          (DateTime.UtcNow-track.LastSeenUtc).TotalSeconds is <0 or >1)
       {composerFeedback="Select a fresh confirmed CW carrier.";RefreshTransmitUi();return;}
