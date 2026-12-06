@@ -842,4 +842,11 @@
   <data name="Sstv.BufferEmpty" xml:space="preserve"><value>尚无接收音频缓存。</value></data>
   <data name="Sstv.TuneTx" xml:space="preserve"><value>调谐发射音</value></data>
   <data name="Sstv.TuneSeconds" xml:space="preserve"><value>持续时间 (秒)</value></data>
+  <data name="Sstv.TxFollowRx" xml:space="preserve"><value>跟随接收模式</value></data>
+  <data name="Sstv.TxClockPpm" xml:space="preserve"><value>发射时钟 ppm</value></data>
+  <data name="Sstv.TxLevel" xml:space="preserve"><value>发射音量 %</value></data>
+  <data name="Sstv.ManagedNative" xml:space="preserve"><value>托管 Robot/PD 接收</value></data>
+  <data name="Sstv.AutoSyncStart" xml:space="preserve"><value>行周期自动启动（唯一模式）</value></data>
+  <data name="Sstv.AutoRestart" xml:space="preserve"><value>新 VIS 自动重启</value></data>
+  <data name="Sstv.AutoStop" xml:space="preserve"><value>持续失锁自动停止</value></data>
 </root>

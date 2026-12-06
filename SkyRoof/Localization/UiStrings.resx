@@ -842,4 +842,11 @@ STOP cancels</value></data>
   <data name="Sstv.BufferEmpty" xml:space="preserve"><value>No buffered RX audio.</value></data>
   <data name="Sstv.TuneTx" xml:space="preserve"><value>Tune tone</value></data>
   <data name="Sstv.TuneSeconds" xml:space="preserve"><value>Duration (s)</value></data>
+  <data name="Sstv.TxFollowRx" xml:space="preserve"><value>Follow RX mode</value></data>
+  <data name="Sstv.TxClockPpm" xml:space="preserve"><value>TX clock ppm</value></data>
+  <data name="Sstv.TxLevel" xml:space="preserve"><value>TX level %</value></data>
+  <data name="Sstv.ManagedNative" xml:space="preserve"><value>Managed Robot/PD RX</value></data>
+  <data name="Sstv.AutoSyncStart" xml:space="preserve"><value>Start from sync pulses (unique mode)</value></data>
+  <data name="Sstv.AutoRestart" xml:space="preserve"><value>Restart on new VIS</value></data>
+  <data name="Sstv.AutoStop" xml:space="preserve"><value>Stop after sustained sync loss</value></data>
 </root>

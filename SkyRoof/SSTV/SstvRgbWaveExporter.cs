@@ -17,7 +17,7 @@ namespace SkyRoof.SSTV
   {
     public static void Export(Bitmap source, SstvRgbTxSpec spec, string outputPath,
       CancellationToken cancellationToken = default,
-      SstvIdOptions? stationId = null)
+      SstvIdOptions? stationId = null, SstvTxWaveOptions options = default)
     {
       ArgumentNullException.ThrowIfNull(source);
       ArgumentNullException.ThrowIfNull(spec);
@@ -38,7 +38,7 @@ namespace SkyRoof.SSTV
       using var stream = new FileStream(file, FileMode.Create, FileAccess.Write);
       using var writer = new WaveFileWriter(stream,
         new WaveFormat(SstvWaveExporter.SampleRate, 16, 1));
-      using var osc = new SstvWaveExporter.WaveOscillator(writer, cancellationToken);
+      using var osc = new SstvWaveExporter.WaveOscillator(writer, cancellationToken, options);
       SstvWaveExporter.EmitVis(osc, spec.VisCode7);
 
       // MMSSTV inserts this one-time Scottie 9-ms sync immediately after VIS.
@@ -101,14 +101,14 @@ namespace SkyRoof.SSTV
 
     public static void Export(Bitmap source, SstvTxModeProfile mode, string outputPath,
       CancellationToken cancellationToken = default,
-      SstvIdOptions? stationId = null)
+      SstvIdOptions? stationId = null, SstvTxWaveOptions options = default)
     {
       if (mode.Native is SstvMode standard)
-        SstvWaveExporter.Export(source, standard, outputPath, cancellationToken, stationId);
+        SstvWaveExporter.Export(source, standard, outputPath, cancellationToken, stationId, options);
       else if (mode.Rgb is { } rgb)
-        Export(source, rgb, outputPath, cancellationToken, stationId);
+        Export(source, rgb, outputPath, cancellationToken, stationId, options);
       else if (mode.Extra is { } extra)
-        SstvExtraWaveExporter.Export(source, extra, outputPath, cancellationToken, stationId);
+        SstvExtraWaveExporter.Export(source, extra, outputPath, cancellationToken, stationId, options);
       else
         throw new NotSupportedException("SSTV transmit mode not supported.");
     }

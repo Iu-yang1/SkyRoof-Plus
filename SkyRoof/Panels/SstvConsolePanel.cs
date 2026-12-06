@@ -242,6 +242,7 @@ namespace SkyRoof
       SetRxStatus("Sstv.StatusRxIdle");
       SetTxStatus("Sstv.StatusTxIdle");
       InitializeModeChoices();
+      InitializeAdvancedSstvControls();
       InitializeTextLayerControls();
       BindTextAndPictureEvents();
       InitializeReceiveControls();
@@ -766,6 +767,9 @@ namespace SkyRoof
 
       Heading("Sstv.HeadingMode");
       Field("Sstv.FieldMode", modeBox);
+      Buttons(txFollowRx);
+      Field("Sstv.TxClockPpm", txClockPpm);
+      Field("Sstv.TxLevel", txLevel);
       Field("Sstv.FieldTemplate", templateBox);
       Buttons(Btn("Sstv.SaveTemplate", SaveUserTemplate, 88),
         Btn("Sstv.DeleteTemplate", DeleteUserTemplate, 88));
@@ -1340,9 +1344,10 @@ namespace SkyRoof
           ? new SstvIdOptions(StationIdCallsign,
             txCwId.Checked, txFskId.Checked)
           : null;
+        var waveOptions = CurrentTxWaveOptions();
         await Task.Run(() =>
           SstvRgbWaveExporter.Export(snapshot, spec, temporaryWave,
-            operation.Token, stationId),
+            operation.Token, stationId, waveOptions),
           operation.Token);
         operation.Token.ThrowIfCancellationRequested();
         if (closed) return;
@@ -2276,8 +2281,9 @@ namespace SkyRoof
           ? new SstvIdOptions(StationIdCallsign,
             txCwId.Checked, txFskId.Checked)
           : null;
+        var waveOptions = CurrentTxWaveOptions();
         await Task.Run(() => SstvRgbWaveExporter.Export(
-          snapshot, spec, save.FileName, default, stationId));
+          snapshot, spec, save.FileName, default, stationId, waveOptions));
         if (!closed) SetTxStatus("Sstv.StatusAudioSaved");
       }
       catch (Exception ex)
@@ -2306,6 +2312,7 @@ namespace SkyRoof
       if (final)
       {
         lastReceivedMode = mode;
+        FollowReceivedSstvMode(mode);
         if (!string.IsNullOrWhiteSpace(savedFile))
           ReloadHistory();
       }

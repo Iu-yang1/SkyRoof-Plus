@@ -96,6 +96,7 @@ internal static class SstvLineSyncMeasurement
                 runSum = 0;
             }
         }
+        if (run > bestLength) { bestLength = run; bestSum = runSum; bestEnd = to; }
         if (bestLength < .4 * syncLength || bestLength > 1.5 * syncLength) return null;
         double error = bestSum / bestLength - timing.SyncHz;
         if (Math.Abs(error) > 100) return null;

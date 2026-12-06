@@ -21,7 +21,7 @@ namespace SkyRoof.SSTV
 
     public static void Export(Bitmap source, SstvExtraTxSpec mode, string destination,
       CancellationToken cancellationToken = default,
-      SstvIdOptions? stationId = null)
+      SstvIdOptions? stationId = null, SstvTxWaveOptions options = default)
     {
       ArgumentNullException.ThrowIfNull(source);
       ArgumentNullException.ThrowIfNull(mode);
@@ -42,7 +42,7 @@ namespace SkyRoof.SSTV
       using var stream = new FileStream(path, FileMode.Create, FileAccess.Write);
       using var wav = new WaveFileWriter(stream,
         new WaveFormat(SstvWaveExporter.SampleRate, 16, 1));
-      using var osc = new SstvWaveExporter.WaveOscillator(wav, cancellationToken);
+      using var osc = new SstvWaveExporter.WaveOscillator(wav, cancellationToken, options);
       EmitHeader(osc, mode);
 
       for (int scan = 0; scan < mode.LineCount; scan++)

@@ -16,6 +16,8 @@ test('SSTV waits for the current picture and encodes without requesting TX', asy
     expect(query.get('mode')).toBe('Robot 36');
     expect(query.get('callsign')).toBe('K1ABC');
     expect(query.get('cw')).toBe('true');
+    expect(query.get('clockPpm')).toBe('100');
+    expect(query.get('level')).toBe('0.75');
     const png = request.postDataBuffer();
     expect(png?.readUInt32BE(16)).toBe(320);
     expect(png?.readUInt32BE(20)).toBe(240);
@@ -87,6 +89,8 @@ test('SSTV waits for the current picture and encodes without requesting TX', asy
   await expect(encode).toBeEnabled();
   expect(encoded).toBe(false);
   expect(transmitted).toBe(false);
+  await page.getByLabel('TX clock ppm').fill('100');
+  await page.getByLabel('TX level %').fill('75');
   await encode.click();
   await expect(page.getByText('Selected TX waveform: sstv-Robot 36.wav')).toBeVisible();
   expect(encoded).toBe(true);

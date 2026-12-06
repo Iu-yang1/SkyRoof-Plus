@@ -42,7 +42,8 @@ public sealed partial class DspWaveformService
         try
         {
             var id = new SstvIdOptions(request.Callsign, request.IncludeCw, request.IncludeFsk);
-            SstvRgbWaveExporter.Export(bitmap, mode, path, token, id);
+            SstvRgbWaveExporter.Export(bitmap, mode, path, token, id,
+                new SstvTxWaveOptions(request.ClockPpm, request.HasLevel ? request.Level : null));
             token.ThrowIfCancellationRequested();
             return new SstvEncodedWav { Wav = ByteString.CopyFrom(File.ReadAllBytes(path)) };
         }

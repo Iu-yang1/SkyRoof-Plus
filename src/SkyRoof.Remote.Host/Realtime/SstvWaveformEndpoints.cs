@@ -17,6 +17,7 @@ internal static class SstvWaveformEndpoints
         group.MapPost("/transmit", TransmitAsync);
         group.MapGet("/modes", SstvEncodingEndpoints.ModesAsync);
         group.MapPost("/encode", SstvEncodingEndpoints.EncodeAsync);
+        group.MapPost("/replay", SstvReplayEndpoints.ReplayAsync);
     }
 
     private static async Task<IResult> TransmitAsync(HttpContext context, StationDeviceBridge station)

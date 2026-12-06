@@ -213,6 +213,7 @@ namespace SkyRoof.SSTV
           if (!CheckLiveGuard(guard))
             throw new InvalidOperationException(
               "发射机 PTT 状态变化，已紧急停止发射。");
+          status?.Invoke($"SSTV AF {reader.CurrentTime.TotalSeconds:F1}/{reader.TotalTime.TotalSeconds:F1} s (buffered)");
           Task done = await Task.WhenAny(playbackCompleted.Task,
             Task.Delay(300, local.Token));
           if (done == playbackCompleted.Task)

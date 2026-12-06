@@ -7,6 +7,18 @@ namespace SkyRoof.SSTV;
 internal readonly record struct SstvRxFrameAnchor(long StartSample, SstvTxModeProfile Mode, bool HasVis);
 internal sealed record SstvRxCapture(short[] Pcm, SstvRxFrameAnchor? Anchor, long FirstSample)
 {
+    public byte[] ToWav()
+    {
+        using var output = new System.IO.MemoryStream();
+        using (var wave = new WaveFileWriter(output, new WaveFormat(48000, 16, 1)))
+        {
+            byte[] bytes = new byte[Pcm.Length * 2];
+            Buffer.BlockCopy(Pcm, 0, bytes, 0, bytes.Length);
+            wave.Write(bytes, 0, bytes.Length);
+        }
+        return output.ToArray();
+    }
+
     public void SaveWav(string path)
     {
         using var wave = new WaveFileWriter(path, new WaveFormat(48000, 16, 1));
@@ -28,8 +40,9 @@ internal sealed class SstvRxAudioBuffer(int capacitySamples = 540 * 48000)
     {
         if (audio.Length == 0) return;
         short[] pcm = new short[audio.Length];
-        for (int i = 0; i < audio.Length; i++)
-            pcm[i] = (short)Math.Round(Math.Clamp(float.IsFinite(audio[i]) ? audio[i] : 0, -1, 1) * 32767);
+        int i = 0;
+        foreach (float sample in audio)
+            pcm[i++] = (short)Math.Round(Math.Clamp(float.IsFinite(sample) ? sample : 0, -1, 1) * 32767);
         lock (gate)
         {
             blocks.Enqueue(pcm);

@@ -10,11 +10,13 @@ public sealed partial class SstvAudioReceiveSession
         SstvAfFrequencyShifter shifter, int manualHz)
     {
         var raw = new float[samples.Length];
-        for (int i = 0; i < samples.Length; i++)
+        int i = 0;
+        foreach (float sample in samples)
         {
-            double audio = ifDemod != null ? ifDemod.Process(samples[i]) : samples[i];
+            double audio = ifDemod != null ? ifDemod.Process(sample) : sample;
             raw[i] = (float)Math.Clamp(double.IsFinite(audio) ? audio : 0, -1.0, 1.0);
             af[i] = shifter.Process(raw[i], manualHz);
+            i++;
         }
         recording.Append(raw);
     }

@@ -17,7 +17,7 @@ internal static class SstvEncodingEndpoints
         catch (RpcException error) { return Results.Problem(title: error.Status.Detail, statusCode: 503); }
     }
 
-    internal static async Task<IResult> EncodeAsync(string mode, string? callsign, bool? cw, bool? fsk,
+    internal static async Task<IResult> EncodeAsync(string mode, string? callsign, bool? cw, bool? fsk, double? clockPpm, double? level,
         DspWaveformBridge dsp, HttpContext context)
     {
         if (!await TimedFt4Endpoints.IsOperatorAsync(context)) return Results.Forbid();
@@ -29,7 +29,8 @@ internal static class SstvEncodingEndpoints
             var bytes = new byte[(int)length];
             await context.Request.Body.ReadExactlyAsync(bytes.AsMemory(), context.RequestAborted);
             var wav = await dsp.EncodeSstvAsync(new SstvEncodeRequest { Mode = mode, Png = ByteString.CopyFrom(bytes),
-                Callsign = callsign ?? "", IncludeCw = cw == true, IncludeFsk = fsk == true }, context.RequestAborted);
+                Callsign = callsign ?? "", IncludeCw = cw == true, IncludeFsk = fsk == true,
+                ClockPpm = clockPpm ?? 0, Level = level ?? 1 }, context.RequestAborted);
             context.Response.Headers.CacheControl = "no-store";
             return Results.File(wav.Wav.ToByteArray(), "audio/wav");
         }

@@ -62,7 +62,7 @@ namespace SkyRoof.SSTV
   /// assumes the selected mode and that the WAV starts at the VIS leader;
   /// live VIS acquisition and slant calibration remain separate tasks.
   /// </summary>
-  public readonly record struct SstvRasterReplayOptions(bool Headerless, double PhaseMs);
+  public readonly record struct SstvRasterReplayOptions(bool Headerless, double PhaseMs, System.Threading.CancellationToken CancellationToken = default);
 
   public static class SstvOfflineRasterDecoder
   {
@@ -78,9 +78,7 @@ namespace SkyRoof.SSTV
         throw new InvalidDataException("接收录音必须为 48 kHz / 16-bit / 单声道 WAV。");
 
       var timing = SstvRasterTiming.For(profile);
-      double header = profile.Native != null ? SstvTones.VisHeaderMs :
-        profile.Rgb is { } rgb ? SstvTones.VisHeaderMs + (rgb.Layout == SstvRgbTxLayout.Scottie ? 9 : 0) :
-        profile.Extra?.HeaderMs ?? throw new ArgumentException("Unknown SSTV raster.");
+      double header = SstvRasterTiming.HeaderMs(profile);
       if (options.Headerless) header = 0;
       double lineMs = timing.LineMs;
       int lines = timing.Lines;
@@ -116,6 +114,7 @@ namespace SkyRoof.SSTV
         long previous = (long)Math.Round((leadingMs + header * scale) * 48);
         for (int line = 0; line < lines; line++)
         {
+          options.CancellationToken.ThrowIfCancellationRequested();
           long next = (long)Math.Round(
             (leadingMs + (header + (line + 1) * lineMs) * scale) * 48);
           int samples = checked((int)(next - previous));

@@ -44,6 +44,13 @@ internal static class SstvEncodingProbe
                 throw new InvalidDataException("Remote SSTV output differs from desktop encoder.");
         }
         finally { if (File.Exists(expected)) File.Delete(expected); }
+        var replay = await dsp.ReplaySstvAsync(new SstvReplayRequest { Wav = reply.Wav, Mode = mode.Name,
+            AutoAfc = true }, deadline: DateTime.UtcNow.AddSeconds(60));
+        using (var decoded = Image.FromStream(new MemoryStream(replay.Png.ToByteArray())))
+        {
+            if (replay.Mode != mode.Name || decoded.Width != mode.Width || decoded.Height != mode.Height)
+                throw new InvalidDataException("Remote SSTV replay mode/dimensions differ.");
+        }
         request.Mode = "invalid";
         try { await dsp.EncodeSstvAsync(request); throw new InvalidOperationException("Invalid mode accepted."); }
         catch (RpcException error) when (error.StatusCode == StatusCode.InvalidArgument) { }

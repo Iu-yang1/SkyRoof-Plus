@@ -5,6 +5,10 @@ namespace SkyRoof.SSTV;
 
 internal readonly record struct SstvRasterTiming(double LineMs, int Lines, double SyncAtMs, double SyncMs, double SyncHz)
 {
+    public static double HeaderMs(SstvTxModeProfile mode) => mode.Native != null ? SstvTones.VisHeaderMs :
+        mode.Rgb is { } rgb ? SstvTones.VisHeaderMs + (rgb.Layout == SstvRgbTxLayout.Scottie ? 9 : 0) :
+        mode.Extra?.HeaderMs ?? throw new ArgumentException("Unknown SSTV raster.");
+
     public static SstvRasterTiming For(SstvTxModeProfile mode)
     {
         if (mode.Native is { } native)

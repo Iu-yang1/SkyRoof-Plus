@@ -48,7 +48,12 @@ namespace SkyRoof.SSTV
     private SstvRxAudioBuffer? rxAudio;
     internal SstvRxCapture? CaptureRecentAudio() => Volatile.Read(ref rxAudio)?.Snapshot();
     private int sampleClockPpm;
-    private bool autoSlant, autoResync;
+    private bool autoSlant, autoResync, autoStartBySync, autoRestart, autoStop, managedNative;
+    public bool AutoStartBySync { get => Volatile.Read(ref autoStartBySync); set => Volatile.Write(ref autoStartBySync, value); }
+    public bool AutoRestart { get => Volatile.Read(ref autoRestart); set => Volatile.Write(ref autoRestart, value); }
+    public bool AutoStop { get => Volatile.Read(ref autoStop); set => Volatile.Write(ref autoStop, value); }
+    public bool ManagedNative { get => Volatile.Read(ref managedNative); set => Volatile.Write(ref managedNative, value); }
+    public event Action<string>? ReceiveStateChanged;
     public int SampleClockPpm { get => Volatile.Read(ref sampleClockPpm); set => Volatile.Write(ref sampleClockPpm, Math.Clamp(value, -1000, 1000)); }
     public bool AutoSlant { get => Volatile.Read(ref autoSlant); set => Volatile.Write(ref autoSlant, value); }
     public bool AutoResync { get => Volatile.Read(ref autoResync); set => Volatile.Write(ref autoResync, value); }
@@ -220,6 +225,8 @@ namespace SkyRoof.SSTV
       }
       using var raster = new SstvLiveRasterReceiver();
       raster.FrameStarted += recording.Mark;
+      raster.ReceiveStateChanged += state => ReceiveStateChanged?.Invoke(state);
+      raster.SyncObserved += snapshot => SyncClockUpdated?.Invoke(snapshot);
       raster.ImageReady += (bitmap, mode, final, offset) =>
       {
         if (Volatile.Read(ref epoch) == version && !disposed)
@@ -277,7 +284,7 @@ namespace SkyRoof.SSTV
           nativeSync.Disable();
           nativeCorrection = 0;
         }
-        if (!disposed && Volatile.Read(ref epoch) == version && !raster.IsDecoding && !raster.IsWaitingForSync)
+        if (!disposed && Volatile.Read(ref epoch) == version && !raster.IsDecoding && !raster.IsWaitingForSync && !raster.ManagedNative)
           ImageAvailable?.Invoke(evt);
       }
 
@@ -352,7 +359,6 @@ namespace SkyRoof.SSTV
           if (forced != null) raster.ArmMode(forced);
           int correction = automatic ? nativeCorrection : 0;
           raster.Process(af);
-          SyncClockUpdated?.Invoke(raster.SyncClock);
           Volatile.Write(ref autoVisCorrectionHz, automatic
             ? raster.IsDecoding ? (int)Math.Round(raster.CorrectionHz) : correction
             : 0);
@@ -383,6 +389,10 @@ namespace SkyRoof.SSTV
       raster.ManualClockPpm = SampleClockPpm;
       raster.AutoSlant = AutoSlant;
       raster.AutoResync = AutoResync;
+      raster.AutoStartBySync = AutoStartBySync;
+      raster.AutoRestart = AutoRestart;
+      raster.AutoStop = AutoStop;
+      raster.ManagedNative = ManagedNative;
     }
 
     public void Dispose()

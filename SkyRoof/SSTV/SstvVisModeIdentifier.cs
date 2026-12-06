@@ -22,7 +22,7 @@ namespace SkyRoof.SSTV
   {
     private const int SamplesPerFrame = 240; // 5 ms @48k
     private const int FrameMs = 5;
-    public static SstvVisModeIdentity? DetectWave(string wavePath, int manualCorrectionHz = 0)
+    public static SstvVisModeIdentity? DetectWave(string wavePath, int manualCorrectionHz = 0, System.Threading.CancellationToken token = default)
     {
       if (manualCorrectionHz is < -500 or > 500) throw new ArgumentOutOfRangeException(nameof(manualCorrectionHz));
       using var wave = new WaveFileReader(wavePath);
@@ -42,6 +42,7 @@ namespace SkyRoof.SSTV
       long totalSamples = wave.Length / wave.WaveFormat.BlockAlign;
       for (long begin = 0; begin < totalSamples; begin += stepSamples)
       {
+        token.ThrowIfCancellationRequested();
         wave.Position = begin * wave.WaveFormat.BlockAlign;
         int wanted = checked((int)Math.Min(
           (long)windowSamples * wave.WaveFormat.BlockAlign,

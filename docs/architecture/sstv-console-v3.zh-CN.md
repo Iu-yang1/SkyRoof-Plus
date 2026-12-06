@@ -61,3 +61,13 @@ RX 实时频谱及 AFC、信号强度与同步状态、暂停/停止、手动模
 - 新增缓存起点、淘汰、断流重置测试。尚无历史录音长期持久化、自动高精度全图拟合后重绘或独立真实录音验证。
 
 - 独立 TX Tune 波形发生器，默认 1750 Hz，可调 300–3000 Hz 与持续时间；同一 Desktop/Station 发射事务、STOP/PTT 清理，不依赖图片、不改 SSTV 编码协议。新增 1500/1750/2300 Hz 波形测试。Web TX Tune 尚未接入。
+
+## 本轮集中开发：P0/P1/P2 联动
+
+- P0：增加基于 4 个周期一致同步脉冲的自动模式判别（仅宽带、模式唯一时触发）、新 VIS 重启、持续失锁停止；支持托管 Robot/PD 自动 RX 的显式选项。保留原生自动 RX 兼容路径。补充模式判别合成数据测试；相近行周期不强行猜测，窄带仍依赖 VIS 或手动选模。
+- P1：同步趋势图、手动/自动参数、接收模式跟随、TX 采样钟补偿和波形幅度设置。TX ppm 通过连续相位振荡器同时修正样本数和音调，默认 0 ppm、100% 原波形电平。Desktop TX 显示已提交给音频缓冲的时长，不声称为射频实际扫描进度。保留既有图文模板、图库和交换格式。
+- P2：Remote DSP 引用同一托管 Raster 源码，新增 AF 配置字段（原 IPC 编号保持），Web SSTV 工作台增加 RX/Sync/History、手动谱线拖动、模式与 AFC、时钟控制、TX Tune 及编码校准。使用现有 Station telemetry receiver，而非新增未仲裁的 RX 所有者；START/APPLY 可能替换遥测配置。原始 IQ 仍保留 native 解码。Web 端新增原始 AF 归档和上传 WAV 的离线重绘；射频坐标校准仍待完善。
+- 上一 HEAD 编译及测试通过；aislop 两处 index-loop 已改写；完整包 Q65 失败证据：worker lead 16998.590 ms，key confirmation lead -1008.835 ms，PCM first wake 1008.872 ms；该故障独立于 SSTV，未改变 80 ms 限制。本轮先集中构造变更，不单独 dispatch CI。
+- 剩余：独立实际空口波形的 43 模式协议/图像质量验收、窄带无 VIS 分类、严格时间对齐的 RF/RIT 联动、原始接收历史跨端存储及全套 MMSSTV 高级滤波/模板图元等，不能以已有代码覆盖代替功能验收。
+
+- 已接入同 AF 接收配置的在线更新（不重建 DSP），手动模式改变或切换 native/managed 时重新捕获。新增 ReplaySstv RPC、HTTP 及 Web 重绘操作，复用 Desktop 离线解码器，支持 phase/ppm/AFC/无 VIS。Station AF 可选择归档原始 WAV，地面 NORAD=0 的图像和录音同样可检索；新增 IPC replay 回归。尚未实施跨设备模板存储及真实 RF 时间坐标校准。此次提交使用 `[skip ci]`，按用户要求先集中开发，P0–P2 剩余项完成后才触发最终 CI。

@@ -26,7 +26,7 @@ public static class TelemetryProductStore
         if (!ValidFormat(record.Format) || record.Id == Guid.Empty || record.Bytes != bytes.Length)
             throw new InvalidDataException("Invalid media product.");
         AtomicWrite(ProductPath(root, record.Id, record.Format), bytes);
-        if (record.Norad <= 0) return;
+        if (record.Norad < 0) return;
         string day = record.Utc.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         string metadata = Path.Combine(CatalogPath(root, record.Norad, day), Cursor(record) + ".json");
         AtomicWrite(metadata, JsonSerializer.SerializeToUtf8Bytes(record, Json));

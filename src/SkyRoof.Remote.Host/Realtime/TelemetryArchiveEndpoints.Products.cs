@@ -11,7 +11,7 @@ internal static partial class TelemetryArchiveEndpoints
     private static async Task<IResult> ProductListAsync(int norad, string day, string? before, int? limit, HttpContext context)
     {
         if (!await LiveAudioWebSocket.StillAuthorizedAsync(context)) return Results.Forbid();
-        if (norad <= 0 || !ValidDay(day) || limit is < 1 or > 100 ||
+        if (norad < 0 || !ValidDay(day) || limit is < 1 or > 100 ||
             (before is not null && !ProductCursor().IsMatch(before)))
             return Results.BadRequest();
         try

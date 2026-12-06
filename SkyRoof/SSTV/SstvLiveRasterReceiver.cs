@@ -11,7 +11,7 @@ namespace SkyRoof.SSTV
   /// line as it arrives. Emits immutable bitmap copies every 12 lines.
   /// No radio CAT writes, no TX device access.
   /// </summary>
-  public sealed class SstvLiveRasterReceiver : IDisposable
+  public sealed partial class SstvLiveRasterReceiver : IDisposable
   {
     private const int Rate = 48000;
     private const int RingLength = Rate * 8;
@@ -19,14 +19,16 @@ namespace SkyRoof.SSTV
     private SstvAfToneDiscriminator demod = new();
     private int write, available, lineFill;
     private long streamSamples, lastDetectionSamples;
-    internal void ResetStream() { Reset(); streamSamples = lastDetectionSamples = 0; }
+    internal void ResetStream() { Reset(); streamSamples = lastDetectionSamples = 0; lastHeaderSample = -1000000; lastSyncClock = default; ReceivedRows = 0; }
     private float[] lineFrequencies = Array.Empty<float>();
     private Bitmap? picture;
     private SstvTxModeProfile? profile;
-    private SstvVisModeIdentity identity;
     private int lineIndex;
     private double offsetHz;
     private int pendingRasterSamples;
+    private long lastHeaderSample = -1000000;
+    private readonly SstvAutomaticSyncClassifier autoSync = new();
+    private int missedSyncs;
     private SstvTxModeProfile? armedMode;
     private SstvManualSyncAcquisition? manualSync;
     private long manualStartSample;
@@ -38,7 +40,15 @@ namespace SkyRoof.SSTV
     public double ManualClockPpm { get; set; }
     public bool AutoSlant { get; set; }
     public bool AutoResync { get; set; }
-    public SstvSyncClockSnapshot SyncClock => lineClock?.Snapshot ?? default;
+    public bool AutoStartBySync { get; set; }
+    public bool AutoRestart { get; set; }
+    public bool AutoStop { get; set; }
+    public bool ManagedNative { get; set; }
+    public int ReceivedRows { get; private set; }
+    public event Action<SstvSyncClockSnapshot>? SyncObserved;
+    public event Action<string>? ReceiveStateChanged;
+    private SstvSyncClockSnapshot lastSyncClock;
+    public SstvSyncClockSnapshot SyncClock => lineClock?.Snapshot ?? lastSyncClock;
     private bool autoFrequencyCorrection = true;
     public bool AutoFrequencyCorrection
     {
@@ -52,6 +62,7 @@ namespace SkyRoof.SSTV
 
     public void ShiftReference(int deltaHz)
     {
+      autoSync.Reset();
       if (IsDecoding && AutoFrequencyCorrection)
         offsetHz = Math.Clamp(offsetHz + deltaHz, -500, 500);
       else if (!IsDecoding)
@@ -101,6 +112,7 @@ namespace SkyRoof.SSTV
       Reset();
       demod = new SstvAfToneDiscriminator();
       profile = mode;
+      ReceivedRows = 0;
       ConfigureRasterTiming(mode);
       picture = new Bitmap(mode.Width, mode.Height);
       offsetHz = 0;
@@ -109,67 +121,77 @@ namespace SkyRoof.SSTV
     public void Process(ReadOnlySpan<float> af)
     {
       if (disposed) throw new ObjectDisposedException(nameof(SstvLiveRasterReceiver));
+      long blockStart = streamSamples;
+      streamSamples += af.Length;
+      AppendSearchAudio(af);
       if (profile != null)
       {
+        if (AutoRestart && TryStartVis(true)) return;
         ConsumeRaster(af);
-        streamSamples += af.Length;
         return;
       }
-
-      for (int i = 0; i < af.Length; i++)
-      {
-        ring[write++] = af[i];
-        if (write == RingLength) write = 0;
-        if (available < RingLength) available++;
-      }
-      streamSamples += af.Length;
       if (armedMode is { } selected && manualSync is { } acquisition)
       {
         long? anchor = acquisition.Push(af);
-        if (anchor.HasValue)
-        {
-          long absolute = manualStartSample + anchor.Value;
-          int begin = (int)Math.Clamp(absolute - (streamSamples - available), 0, available);
-          float[] saved = Snapshot();
-          ForceMode(selected);
-          FrameStarted?.Invoke(new(Math.Max(0, absolute - 64), selected, false));
-          ConsumeRaster(saved.AsSpan(begin));
-        }
+        if (anchor.HasValue) BeginAtSync(selected, manualStartSample + anchor.Value);
         return;
       }
-      if (streamSamples < 48000 ||
-          streamSamples - lastDetectionSamples < 24000)
-        return;
-      lastDetectionSamples = streamSamples;
+      if (TryStartVis(false)) return;
+      if (AutoStartBySync && autoSync.Push(af, blockStart) is { } match && (ManagedNative || match.Mode.Native == null))
+        BeginAtSync(match.Mode, match.StartSample);
+    }
 
-      var snapshot = Snapshot();
-      SstvVisModeIdentity? found = SstvVisModeIdentifier.DetectAudio(snapshot);
-      if (!found.HasValue) return;
-      if (found.Value.Profile.Native != null)
+    private void AppendSearchAudio(ReadOnlySpan<float> af)
+    {
+      foreach (float sample in af)
       {
-        // SkySignals already owns Robot/PD real-time decoding. Do not
-        // emit a duplicate or try to apply RGB scan timing to its modes.
-        available = write = 0;
-        return;
+        ring[write++] = sample;
+        if (write == RingLength) write = 0;
+        if (available < RingLength) available++;
       }
+    }
 
-      demod = new SstvAfToneDiscriminator();
-      identity = found.Value;
-      profile = identity.Profile;
+    private void BeginAtSync(SstvTxModeProfile selected, long absolute)
+    {
+      int begin = (int)Math.Clamp(absolute - (streamSamples - available), 0, available);
+      float[] saved = Snapshot();
+      ForceMode(selected);
+      FrameStarted?.Invoke(new(Math.Max(0, absolute - 64), selected, false));
+      ReceiveStateChanged?.Invoke("sync-acquired");
+      ConsumeRaster(saved.AsSpan(begin));
+    }
+
+    private bool TryStartVis(bool receiving)
+    {
+      if (streamSamples < 48000 || streamSamples - lastDetectionSamples < 24000) return false;
+      lastDetectionSamples = streamSamples;
+      var snapshot = Snapshot();
+      var found = SstvVisModeIdentifier.DetectAudio(snapshot);
+      if (found is not { } identity) return false;
       long headerStart = streamSamples - available + (long)Math.Round(identity.LeadingAudio.TotalMilliseconds * 48);
-      FrameStarted?.Invoke(new(Math.Max(0, headerStart - 64 - 240), profile, true));
-      ConfigureRasterTiming(profile);
-      picture = new Bitmap(profile.Width, profile.Height);
-      lineIndex = lineFill = 0;
+      if (headerStart <= lastHeaderSample + 480 || (receiving && pendingRasterSamples > 0)) return false;
+      lastHeaderSample = headerStart;
+      if (identity.Profile.Native != null && !ManagedNative)
+      {
+        if (receiving) Reset();
+        available = write = 0;
+        autoSync.Reset();
+        return false;
+      }
+      StartFromVis(identity, snapshot, headerStart);
+      return true;
+    }
+
+    private void StartFromVis(SstvVisModeIdentity identity, float[] snapshot, long headerStart)
+    {
+      ForceMode(identity.Profile);
+      FrameStarted?.Invoke(new(Math.Max(0, headerStart - 64 - 240), identity.Profile, true));
       offsetHz = AutoFrequencyCorrection ? identity.FrequencyOffsetHz : 0;
-      double headerMs = identity.Profile.Rgb is { } rgb
-        ? 910 + (rgb.Layout == SstvRgbTxLayout.Scottie ? 9 : 0)
-        : identity.Profile.Extra!.HeaderMs;
       int start = checked((int)Math.Round(
-        (identity.LeadingAudio.TotalMilliseconds + headerMs) * 48));
+        (identity.LeadingAudio.TotalMilliseconds + SstvRasterTiming.HeaderMs(identity.Profile)) * 48));
       pendingRasterSamples = Math.Max(0, start - snapshot.Length);
-      if (start < snapshot.Length)
-        ConsumeRaster(snapshot.AsSpan(start));
+      ReceiveStateChanged?.Invoke("vis-acquired");
+      if (start < snapshot.Length) ConsumeRaster(snapshot.AsSpan(start));
     }
 
     private float[] Snapshot()
@@ -191,6 +213,7 @@ namespace SkyRoof.SSTV
     private void ConfigureRasterTiming(SstvTxModeProfile mode)
     {
       activeTiming = SstvRasterTiming.For(mode);
+      lastSyncClock = default;
       lineClock = new SstvLineSyncClock(activeTiming.LineMs * 48);
       capturedLineSamples = 0;
       expectedLineSamples = NextLineSamples();
@@ -235,7 +258,14 @@ namespace SkyRoof.SSTV
       var mode = profile ?? throw new InvalidOperationException("No active SSTV raster.");
       var image = picture ?? throw new InvalidOperationException("Missing SSTV raster bitmap.");
       float[] line = lineFrequencies.AsSpan(0, expectedLineSamples).ToArray();
-      ObserveSync(line);
+      bool sync = ObserveSync(line);
+      missedSyncs = sync ? 0 : missedSyncs + 1;
+      if (AutoStop && activeTiming.SyncMs > 0 && missedSyncs >= 12 && lineIndex >= 12)
+      {
+        ReceiveStateChanged?.Invoke("sync-lost");
+        Reset();
+        return;
+      }
       int nominal = NominalLineSamples();
       if (line.Length != nominal)
         line = SstvOfflineRasterDecoder.ResampleFrequencyLine(line, nominal);
@@ -244,6 +274,8 @@ namespace SkyRoof.SSTV
 
       capturedLineSamples += expectedLineSamples;
       lineIndex++;
+      ReceivedRows = Math.Min(mode.Height, (int)Math.Round((double)lineIndex / activeTiming.Lines * mode.Height));
+      SyncObserved?.Invoke(SyncClock);
       lineFill = 0;
       bool done = lineIndex >= activeTiming.Lines;
       if (done || lineIndex % 12 == 0)
@@ -253,17 +285,18 @@ namespace SkyRoof.SSTV
         catch { frame.Dispose(); throw; }
         if (ImageReady == null) frame.Dispose();
       }
-      if (done) Reset();
+      if (done) { lastSyncClock = SyncClock; ReceiveStateChanged?.Invoke("completed"); Reset(); }
       else expectedLineSamples = NextLineSamples();
     }
 
-    private void ObserveSync(float[] line)
+    private bool ObserveSync(float[] line)
     {
       var measurement = SstvLineSyncMeasurement.Measure(line, activeTiming);
-      if (measurement is not { } sync) return;
-      lineClock?.Observe(lineIndex, capturedLineSamples + sync.PhaseSamples);
+      if (measurement is not { } sync) return false;
+      bool accepted = lineClock?.Observe(lineIndex, capturedLineSamples + sync.PhaseSamples) == true;
       if (AutoFrequencyCorrection)
         offsetHz = Math.Clamp(offsetHz + .22 * sync.FrequencyErrorHz, -400, 400);
+      return accepted;
     }
 
     public void Reset()
@@ -275,6 +308,8 @@ namespace SkyRoof.SSTV
       manualSync = null;
       nativeRenderer = new();
       lineClock = null;
+      missedSyncs = 0;
+      autoSync.Reset();
       lineFill = lineIndex = pendingRasterSamples = 0;
       offsetHz = 0;
       available = write = 0;
