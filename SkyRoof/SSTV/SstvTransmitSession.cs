@@ -193,6 +193,13 @@ namespace SkyRoof.SSTV
       }
       finally
       {
+        await FinishAsync(local, pttRequested, unsuccessful, audioFinished, status);
+      }
+    }
+
+    private async Task FinishAsync(CancellationTokenSource local, bool pttRequested, bool unsuccessful,
+      bool audioFinished, Action<string>? status)
+    {
         // A successful OFF command ACK is NOT independent PTT readback.
         // Do not report completion while the transceiver may still be
         // transmitting. Cancellation of the picture must not cancel this
@@ -225,7 +232,6 @@ namespace SkyRoof.SSTV
         }
         else if (!unsuccessful && audioFinished)
           status?.Invoke("SSTV 发送完成，PTT 已确认解除");
-      }
     }
 
     private async Task ConfirmKeyAsync(SstvTxGuard guard, CancellationToken token)

@@ -52,6 +52,7 @@ internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTr
         }
         catch
         {
+            source.Cancel();
             if (submitted)
             {
                 RequiresPttVerification = true;
@@ -86,9 +87,8 @@ internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTr
                     ? $"{detail} · {SstvRasterTiming.RenderedRows(scan.Mode, seconds, scan.Options)}/{scan.Mode.Height} rows"
                     : detail);
             }
-            catch (Grpc.Core.RpcException error) when (error.StatusCode is Grpc.Core.StatusCode.NotFound or
-                Grpc.Core.StatusCode.Unimplemented or Grpc.Core.StatusCode.Unavailable or Grpc.Core.StatusCode.DeadlineExceeded
-                or Grpc.Core.StatusCode.Cancelled)
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+            catch (Grpc.Core.RpcException)
             { /* Progress is optional; the original TX RPC remains authoritative. */ }
         }
         return await sending;

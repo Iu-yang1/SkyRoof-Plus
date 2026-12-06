@@ -94,12 +94,13 @@ public sealed partial class StationDeviceService
         {
             await Task.WhenAny(output.Completion, Task.Delay(300, ct));
             ct.ThrowIfCancellationRequested();
-            waveformProgress.Report(Guid.ParseExact(command.TransactionId, "N"), "station-wasapi", output.RenderedSourceSamples);
             if (StationMonotonicClock.Now > deadline) throw new TimeoutException("Station local waveform playback timed out.");
             await _commands.WaitAsync(ct);
             try
             {
                 RequireLocalWaveformOwner(command);
+                if (!output.Completion.IsCompleted)
+                    ReportLocalProgress(command, output);
                 if (!await cat.ReadPttAsync(ct)) throw new IOException("Station PTT changed during audio playback.");
             }
             finally { _commands.Release(); }
@@ -107,6 +108,12 @@ public sealed partial class StationDeviceService
         try { await output.Completion.WaitAsync(ct); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         { throw new InvalidOperationException("Station local waveform was stopped."); }
+    }
+
+    private void ReportLocalProgress(DeviceCommand command, ILocalWaveformPlayback output)
+    {
+        try { waveformProgress.Report(Guid.ParseExact(command.TransactionId, "N"), "station-wasapi", output.RenderedSourceSamples); }
+        catch (Exception error) { logger.LogDebug(error, "Local playback position unavailable."); }
     }
 
     private void RequireLocalWaveformOwner(DeviceCommand command)
