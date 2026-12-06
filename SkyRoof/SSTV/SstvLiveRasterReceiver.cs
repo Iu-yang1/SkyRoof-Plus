@@ -124,7 +124,7 @@ namespace SkyRoof.SSTV
       demod = new SstvAfToneDiscriminator();
       activeRaster = RasterOptions;
       activeRaster.Validate();
-      videoDemod = activeRaster.FilterPreset == 0 ? null : new SstvAfToneDiscriminator(activeRaster);
+      videoDemod = new SstvAfToneDiscriminator(activeRaster, video: true);
       profile = mode;
       ReceivedRows = 0;
       rasterFirstSample = streamSamples;

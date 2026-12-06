@@ -31,7 +31,7 @@ internal static class SstvGraphicRenderer
 
     private static void DrawImage(Graphics g, RectangleF area, SstvGraphicLayer layer)
     {
-        using var stream = new MemoryStream(layer.Png!);
+        using var stream = new MemoryStream(layer.Png ?? throw new InvalidDataException("SSTV image layer has no PNG data."));
         using var source = new Bitmap(stream);
         using var attributes = new ImageAttributes();
         if (layer.KeyColor is { } key)

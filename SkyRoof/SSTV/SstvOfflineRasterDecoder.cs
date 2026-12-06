@@ -24,7 +24,7 @@ namespace SkyRoof.SSTV
     internal double Alpha => FilterPreset switch { 1 => .18, 2 => .085, _ => .12 };
     internal int PhaseLag => FilterPreset == 2 ? 4 : 1;
     // Relative low-frequency group delay, preserving the original sampling phase at preset 0.
-    internal double PixelDelayMs => Math.Max(0, .4 + (3 * ((1 - Alpha) / Alpha - (1 - .12) / .12) + (PhaseLag - 1) / 2.0) / 48);
+    internal double PixelDelayMs => Math.Max(0, .4 + (3 * ((1 - Alpha) / Alpha - (1 - .12) / .12) + (PhaseLag - 1) / 2.0 + 3) / 48);
     internal double Level(double hz, bool narrow)
     {
       double black = (narrow ? 2044 : SstvTones.Black) + BlackOffsetHz;
@@ -39,13 +39,18 @@ namespace SkyRoof.SSTV
     private readonly double alpha;
     private readonly double[] historyI, historyQ;
     private int historyIndex;
+    // A six-sample delayed average has a null at the 4 kHz downmix image.
+    // Keep it out of the sync path; only video needs the extra 3-sample delay.
+    private readonly double[]? imageI, imageQ;
+    private int imageIndex;
 
-    public SstvAfToneDiscriminator(SstvRxRasterOptions options = default)
+    public SstvAfToneDiscriminator(SstvRxRasterOptions options = default, bool video = false)
     {
       options.Validate();
       alpha = options.Alpha;
       historyI = new double[options.PhaseLag];
       historyQ = new double[options.PhaseLag];
+      if (video) { imageI = new double[6]; imageQ = new double[6]; }
     }
     private const double Omega = 2 * Math.PI * 1900 / Fs;
     private static readonly double StepCos = Math.Cos(Omega);
@@ -76,11 +81,20 @@ namespace SkyRoof.SSTV
       cI += alpha * (bI - cI);
       cQ += alpha * (bQ - cQ);
 
+      double i = cI, q = cQ;
+      if (imageI is not null && imageQ is not null)
+      {
+        i = (cI + imageI[imageIndex]) * .5;
+        q = (cQ + imageQ[imageIndex]) * .5;
+        imageI[imageIndex] = cI;
+        imageQ[imageIndex] = cQ;
+        if (++imageIndex == imageI.Length) imageIndex = 0;
+      }
       double lastI = historyI[historyIndex], lastQ = historyQ[historyIndex];
-      double phaseDelta = Math.Atan2(cQ * lastI - cI * lastQ,
-        cI * lastI + cQ * lastQ);
-      historyI[historyIndex] = cI;
-      historyQ[historyIndex] = cQ;
+      double phaseDelta = Math.Atan2(q * lastI - i * lastQ,
+        i * lastI + q * lastQ);
+      historyI[historyIndex] = i;
+      historyQ[historyIndex] = q;
       if (++historyIndex == historyI.Length) historyIndex = 0;
       double hz = 1900 + phaseDelta * Fs / (2 * Math.PI * historyI.Length);
       // The neutral frequency fallback is not a measured 1900-Hz carrier.
@@ -141,7 +155,7 @@ namespace SkyRoof.SSTV
         if (read <= 0) throw new EndOfStreamException("SSTV header truncated.");
         discarded -= read;
       }
-      var demod = new SstvAfToneDiscriminator(options.Raster);
+      var demod = new SstvAfToneDiscriminator(options.Raster, video: true);
       var picture = new Bitmap(profile.Width, profile.Height);
       var nativeRenderer = new SstvNativeRasterRenderer();
       try
