@@ -25,6 +25,30 @@ public sealed class SstvRxRasterOptionsTests
     }
 
     [Theory]
+    [InlineData(1500, -250)]
+    [InlineData(1900, 250)]
+    [InlineData(2044, -100)]
+    [InlineData(2300, 100)]
+    public void NoiseAndSlowFadingPreserveMeanTone(int nominal, int offset)
+    {
+        var detector = new SstvAfToneDiscriminator(new(2));
+        var random = new Random(731);
+        double measured = 0;
+        int valid = 0;
+        double hz = nominal + offset;
+        for (int i = 0; i < 48000; i++)
+        {
+            double amplitude = .45 + .25 * Math.Cos(2 * Math.PI * i / 12000);
+            double gaussian = Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) *
+                Math.Cos(2 * Math.PI * random.NextDouble());
+            double tone = detector.Process((float)(amplitude * Math.Sin(2 * Math.PI * hz * i / 48000) + .04 * gaussian));
+            if (i >= 2400 && detector.HasTone) { measured += tone; valid++; }
+        }
+        Assert.True(valid > 44000);
+        Assert.InRange(measured / valid, hz - 8, hz + 8);
+    }
+
+    [Theory]
     [InlineData(false, 1500, 2300)]
     [InlineData(true, 2044, 2300)]
     public void TwoPointCalibrationPreservesEndpoints(bool narrow, int black, int white)

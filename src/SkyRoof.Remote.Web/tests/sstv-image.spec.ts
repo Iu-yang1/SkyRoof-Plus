@@ -6,7 +6,7 @@ test('SSTV waits for the current picture and encodes without requesting TX', asy
   await page.route('**/api/v1/dsp/sstv/modes', route => route.fulfill({
     json: [{ name: 'Robot 36', width: 320, height: 240 }]
   }));
-  await page.route('**/api/v1/dsp/sstv/transmit', route => {
+  await page.route(/\/api\/v1\/dsp\/sstv\/transmit(?:\?.*)?$/, route => {
     transmitted = true;
     return route.abort();
   });
