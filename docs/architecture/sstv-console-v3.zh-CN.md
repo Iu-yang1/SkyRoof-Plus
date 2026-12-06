@@ -129,3 +129,10 @@ RX 实时频谱及 AFC、信号强度与同步状态、暂停/停止、手动模
 - 接收会话拆分为 generation-owned ReceivePipeline 与事件路由，保持原有 PCM 断流重置、AF 频偏所有权及 native/managed 模式行为。同步/图像回调仅当前 generation 发布。透明图层 PNG 缺失改为显式数据异常，不修改 aislop 基线。
 - NativeRotatorWorkerTests 使用 xUnit DisableParallelization 独占集合，隔离 CPU-intensive DSP fixture；不延长启动/运动 deadline、不取消 STOP 与 waypoint 安全断言。尚不能确认旋转器生产故障是否存在，须以复验结果为依据。
 - 最新代码集中触发 CI，保留 Draft。真实全模式录音、完整 MMSSTV 私有格式兼容、物理台站 AF/IF 时延标定与 Q65 完整包仍未验收。
+
+
+## 06c3bc0 集成验收与合并准备
+
+- 20 项 PR workflow 中 19 项通过，Windows Compile Check、Integrated Multi-Process Package（含 desktop build、Q65 runtime、packaged E2E、integrated distribution）、Browser Smoke、独立 DSP、Recorded IQ/RF、真实 CAT 集成均成功。Scottie S2 独立 PCM 与旋转器实时回归未再报告失败。
+- 唯一失败为 aislop 对 ReceivePipeline.ProcessNative 的 csharp-index-loop 提示。将输入遍历改为 foreach 并用独立输出索引，保持样本顺序、相位累积和数组长度不变，无质量基线调整。本提交需最新 CI 复验。
+- 合并范围为当前已实现且经 CI 验证的 SSTV V3；不宣称全部 43 模式获得独立真实空口认证，不宣称 MMSSTV 私有模板二进制完全兼容；实机 CAT/IF 固定时延与 Q65 RF 验证仍属开放项目。不发布 Release。

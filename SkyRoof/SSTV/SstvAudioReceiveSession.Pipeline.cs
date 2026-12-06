@@ -156,13 +156,14 @@ public sealed partial class SstvAudioReceiveSession
         private void ProcessNative(float[] af, int correction)
         {
             var iq = new Complex32[af.Length];
-            for (int i = 0; i < af.Length; i++)
+            int i = 0;
+            foreach (float sample in af)
             {
-                double audio = shifter.Process(af[i], correction);
+                double audio = shifter.Process(sample, correction);
                 fmPhase += 2.0 * Math.PI * (FmDeviationHz / SampleRate) * audio;
                 if (fmPhase > Math.PI) fmPhase -= 2 * Math.PI;
                 if (fmPhase < -Math.PI) fmPhase += 2 * Math.PI;
-                iq[i] = new Complex32((float)Math.Cos(fmPhase), (float)Math.Sin(fmPhase));
+                iq[i++] = new Complex32((float)Math.Cos(fmPhase), (float)Math.Sin(fmPhase));
             }
             decoder.Process(iq);
         }
