@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { SstvImageCanvas, type SstvMode, type Caption } from './SstvImageCanvas';
 import { SstvLibraryPanel } from './SstvLibraryPanel';
+import { SstvGraphicsEditor } from './SstvGraphicsEditor';
+import type { Graphic } from './sstvGraphics';
 import type { SstvTemplate } from './sstvLibrary';
 
 const initialLayers = (): Caption[] => Array.from({ length: 8 }, (_, i) =>
@@ -13,6 +15,7 @@ export function SstvImageEncoder({ available, txBusy, onEncoded, receivedMode = 
   const [modeName, setModeName] = useState('');
   const [image, setImage] = useState<File | null>(null);
   const [layers, setLayers] = useState(initialLayers);
+  const [graphics,setGraphics] = useState<Graphic[]>([]);
   const [layer, setLayer] = useState(0);
   const [style, setStyle] = useState('经典呼号');
   const [call, setCall] = useState('');
@@ -54,6 +57,7 @@ export function SstvImageEncoder({ available, txBusy, onEncoded, receivedMode = 
     setStyle(template.style ?? '经典呼号');
     setPreviewReady(false);
     setLayers(template.layers);
+    setGraphics(template.graphics ?? []);
     setCall(template.call);
     setCw(template.cw);
     setFsk(template.fsk);
@@ -90,9 +94,10 @@ export function SstvImageEncoder({ available, txBusy, onEncoded, receivedMode = 
       <label>TX clock ppm<input type="number" min={-1000} max={1000} value={clockPpm} onChange={e => setClockPpm(Number(e.target.value))} /></label>
       <label>TX level %<input type="number" min={0} max={100} value={level} onChange={e => setLevel(Number(e.target.value))} /></label>
       <label>Source picture<input type="file" accept="image/*" onChange={e => { setPreviewReady(false); setImage(e.target.files?.[0] ?? null); }} /></label>
-      <SstvLibraryPanel image={previewReady ? image : null} template={{ modeName, layers, call, cw, fsk, style }}
+      <SstvLibraryPanel image={previewReady ? image : null} template={{ modeName, layers, call, cw, fsk, style, graphics }}
         onPicture={file => { setPreviewReady(false); setImage(file); }} onTemplate={applyTemplate} />
-      <SstvImageCanvas canvas={canvas} image={image} mode={mode} layers={layers} style={style} onReady={setPreviewReady} onError={setStatus} />
+      <SstvImageCanvas canvas={canvas} image={image} mode={mode} layers={layers} graphics={graphics} style={style} onReady={setPreviewReady} onError={setStatus} />
+      <SstvGraphicsEditor layers={graphics} onChange={setGraphics} picture={image} />
       <label>Picture style<select value={style} onChange={e => setStyle(e.target.value)}>
         {["经典呼号", "QSL 卡片", "卫星横幅", "纯图片"].map(item => <option key={item}>{item}</option>)}
       </select></label>

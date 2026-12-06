@@ -1,4 +1,5 @@
 import type { SstvTemplate } from './sstvLibrary';
+import { validateGraphics } from './sstvGraphics';
 
 const maxBytes = 24 * 1024 * 1024;
 const styles = ['经典呼号', 'QSL 卡片', '卫星横幅', '纯图片'];
@@ -13,6 +14,7 @@ function validateTemplate(template: SstvTemplate) {
       (template.style != null && !styles.includes(template.style)) ||
       !Array.isArray(template.layers) || template.layers.length !== 8)
     throw new Error('Invalid SSTV exchange template.');
+  validateGraphics(template.graphics);
   for (const [index, item] of template.layers.entries()) {
     if (!item || typeof item.text !== 'string' || item.text.length > (index < 2 ? 60 : 512) ||
         !Number.isFinite(item.x) || item.x < 0 || item.x > 99 ||
