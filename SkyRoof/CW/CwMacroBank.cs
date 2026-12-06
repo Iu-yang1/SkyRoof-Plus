@@ -36,7 +36,7 @@ namespace SkyRoof.CW
       ArgumentNullException.ThrowIfNull(settings);
       ArgumentNullException.ThrowIfNull(text);
       if (text.Length > 0)
-        CwMessageTiming.ValidateText(text);
+        CwMacroTemplate.Validate(text);
 
       switch (index)
       {
@@ -54,7 +54,7 @@ namespace SkyRoof.CW
 
     public static string Prepare(
       CwMacroSettings settings,
-      int index)
+      int index,CwQsoFields? fields=null)
     {
       string text =
         Get(settings, index)
@@ -65,8 +65,7 @@ namespace SkyRoof.CW
         throw new InvalidOperationException(
           $"CW macro F{index + 1} is empty.");
 
-      CwMessageTiming.ValidateText(text);
-      return text;
+      return CwMacroTemplate.Expand(text,fields??default);
     }
 
     public static string Preview(

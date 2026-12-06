@@ -119,7 +119,7 @@ message CwRadioStatus {
   int64 actual_tx_frequency_hz = 7;
 }
 message CwSendRequest { string text = 1; string session_id = 2; }
-message CwSendReceipt { string state = 1; string text = 2; }
+message CwSendReceipt { string state = 1; string text = 2; int64 accepted_utc_milliseconds = 3; int64 actual_tx_frequency_hz = 4; }
 
 message RadioParameterRequest {
   string parameter = 1;

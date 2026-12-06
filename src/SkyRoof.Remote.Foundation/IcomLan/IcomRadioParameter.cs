@@ -32,6 +32,7 @@ public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Le
                 new(name, [0x27, 0x1E, (byte)range, (byte)edge], 10,
                     $"U SCOPE_READ_EDGE {range} {edge}", $"U SCOPE_FIXED_EDGE {range} {edge}"),
             "RF_GAIN" => new(name, [0x14, 0x02], 2, "U RF_GAIN_READ", "U RF_GAIN"),
+            "CW_PITCH" => new(name, [0x14, 0x09], 2, "U FILTER_READ 1409", ""),
             _ => throw new ArgumentException("Unknown radio parameter or invalid fixed-edge selector.")
         };
     }
@@ -60,6 +61,7 @@ public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Le
         if (data.Length != Length) throw new InvalidDataException("Radio parameter length mismatch.");
         if (Choices is { } choices)
             return data[0] < choices.Length ? choices[data[0]] : throw new InvalidDataException("Invalid radio parameter readback.");
+        if (Key == "CW_PITCH") return DecodeCwPitch(data);
         string value = Key switch
         {
             "SPAN" => DecodeFrequency(data).ToString(CultureInfo.InvariantCulture),
@@ -72,23 +74,4 @@ public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Le
         Encode(value);
         return value;
     }
-
-    public string ParseSkyCatReadback(string reply)
-    {
-        if (Key == "FIXED_EDGE")
-        {
-            string prefix = $"RANGE={Query[2]};EDGE={Query[3]};LOWER=";
-            if (!reply.StartsWith(prefix, StringComparison.Ordinal))
-                throw new IOException("Fixed-edge readback selector mismatch.");
-            string[] edges = reply[prefix.Length..].Split(";UPPER=", StringSplitOptions.None);
-            if (edges.Length != 2) throw new IOException("Invalid fixed-edge readback.");
-            return Decode(Encode(string.Join(" ", edges)));
-        }
-        if (Key == "RF_GAIN") return Decode(Encode(reply));
-        string field = SkyCatRead.Split(' ')[^1] + "=";
-        if (!reply.StartsWith(field, StringComparison.Ordinal))
-            throw new IOException("Scope readback field mismatch.");
-        return Decode(Encode(reply[field.Length..]));
-    }
-
 }

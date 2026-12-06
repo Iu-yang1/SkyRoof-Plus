@@ -10,7 +10,7 @@ namespace SkyRoof
   /// interlock on demand; received text is never automatically transmitted.
   /// Closing the panel stops/disarms any active keyer lease.
   /// </summary>
-  public sealed class CwConsolePanel : DockContent
+  public sealed partial class CwConsolePanel : DockContent
   {
     private readonly Context ctx;
     private readonly object stateSync = new();
@@ -130,7 +130,7 @@ namespace SkyRoof
       Name = "CwConsolePanel";
       // Keep the Console usable as a compact floating tool window. The old
       // 1040x900 / 720x720 geometry was unnecessarily tall on 1080p displays.
-      ClientSize = new Size(1010, 640);
+      ClientSize = new Size(1080, 700);
       MinimumSize = new Size(720, 560);
       KeyPreview = true;
 
@@ -281,8 +281,7 @@ namespace SkyRoof
 
       ConfigureSkimmerWorkspace();
       root.Controls.Add(WorkSplit, 0, 2);
-      root.Controls.Add(SelectedRxView, 0, 3);
-      root.Controls.Add(BuildTransmitPanel(), 0, 4);
+      root.Controls.Add(BuildQsoDeck(), 0, 3);
       Controls.Add(root);
     }
 
@@ -318,8 +317,6 @@ namespace SkyRoof
       toolbar.Controls.Add(DecoderModeBtn);
 
       ConfigureSourceSelector(toolbar);
-
-      ConfigureSpectrumSelector(toolbar);
 
       SettingsBtn.Text = UiLocalizationService.Get("Cw.Settings");
       SettingsBtn.AutoSize = true;
@@ -392,7 +389,7 @@ namespace SkyRoof
 
       SpectrumCleanupBox.DropDownStyle =
         ComboBoxStyle.DropDownList;
-      SpectrumCleanupBox.Width = 150;
+      SpectrumCleanupBox.Width = 120;
       SpectrumCleanupBox.DataSource =
         Enum.GetValues<CwDenoiseMode>();
       SpectrumCleanupBox.FormattingEnabled = true;
@@ -471,7 +468,7 @@ namespace SkyRoof
       var root = new TableLayoutPanel
       {
         ColumnCount = 1,
-        RowCount = 5,
+        RowCount = 4,
         Dock = DockStyle.Fill,
         AutoScroll = false,
         Padding = new Padding(6)
@@ -481,8 +478,7 @@ namespace SkyRoof
       root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
       root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
       root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-      root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-      root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+      root.RowStyles.Add(new RowStyle(SizeType.Absolute, 270));
       return root;
     }
 
@@ -576,6 +572,7 @@ namespace SkyRoof
       };
       resetView.Click += (_, _) => WaterfallView.SetViewport(0, 1);
       controls.Controls.Add(resetView);
+      ConfigureSpectrumSelector(controls);
       left.Controls.Add(controls, 0, 1);
 
       WorkSplit.Panel1.Controls.Add(left);
@@ -592,7 +589,7 @@ namespace SkyRoof
         // untouched rather than assigning an impossible split.
         if (width > WorkSplit.SplitterWidth + 2)
           WorkSplit.SplitterDistance = Math.Clamp(
-            (int)(width * 0.65),
+            (int)(width * 0.52),
             1,
             width - WorkSplit.SplitterWidth - 1);
       };
@@ -616,136 +613,6 @@ namespace SkyRoof
         AfZoomBox.Maximum);
       if (AfZoomBox.Value != zoom)
         AfZoomBox.Value = zoom;
-    }
-
-    private Control BuildTransmitPanel()
-    {
-      var group = new GroupBox
-      {
-        Dock = DockStyle.Fill,
-        AutoSize = true,
-        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        MinimumSize = new Size(0, 145),
-        Text = "CW TX — IC-9700 / SkyCAT",
-        BackColor = CwConsolePalette.Card,
-        ForeColor = CwConsolePalette.Text,
-        Margin = new Padding(0, 2, 0, 0),
-        Padding = new Padding(7)
-      };
-      var layout = new TableLayoutPanel
-      {
-        Dock = DockStyle.Fill,
-        AutoSize = true,
-        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        ColumnCount = 1,
-        RowCount = 4,
-        Margin = new Padding(0)
-      };
-      layout.ColumnStyles.Add(
-        new ColumnStyle(SizeType.Percent, 100));
-      layout.RowStyles.Add(
-        new RowStyle(SizeType.Absolute, 22));
-      layout.RowStyles.Add(
-        new RowStyle(SizeType.Absolute, 28));
-      layout.RowStyles.Add(
-        new RowStyle(SizeType.Absolute, 35));
-      layout.RowStyles.Add(
-        new RowStyle(SizeType.Absolute, 32));
-
-      TxStatusLabel.Text = UiLocalizationService.Get("Cw.TxDisarmed");
-      TxStatusLabel.Dock = DockStyle.Fill;
-      TxStatusLabel.AutoEllipsis = true;
-      layout.Controls.Add(TxStatusLabel, 0, 0);
-
-      TxTextBox.Dock = DockStyle.Fill;
-      TxTextBox.Multiline = false;
-      TxTextBox.MaxLength = CwMessageTiming.MaxCharacters;
-      TxTextBox.Font = new Font(
-        FontFamily.GenericMonospace, 10.5f);
-      TxTextBox.BackColor = CwConsolePalette.Card;
-      TxTextBox.ForeColor = CwConsolePalette.Text;
-      TxTextBox.TextChanged +=
-        (_, _) => RefreshTransmitUi();
-      layout.Controls.Add(TxTextBox, 0, 1);
-
-      var actions = new FlowLayoutPanel
-      {
-        Dock = DockStyle.Fill,
-        AutoScroll = true,
-        WrapContents = false,
-        Margin = new Padding(0, 2, 0, 0)
-      };
-
-      SendTxBtn.Text = UiLocalizationService.Get("Cw.Send");
-      SendTxBtn.AutoSize = true;
-      SendTxBtn.FlatStyle = FlatStyle.Flat;
-      SendTxBtn.FlatAppearance.BorderColor = CwConsolePalette.Border;
-      SendTxBtn.BackColor = CwConsolePalette.Selected;
-      SendTxBtn.ForeColor = CwConsolePalette.Text;
-      SendTxBtn.Click += SendTxBtn_Click;
-      actions.Controls.Add(SendTxBtn);
-
-      StopTxBtn.Text = "STOP";
-      StopTxBtn.AutoSize = true;
-      StopTxBtn.BackColor = CwConsolePalette.Danger;
-      StopTxBtn.ForeColor = Color.White;
-      StopTxBtn.UseVisualStyleBackColor = false;
-      StopTxBtn.Click += StopTxBtn_Click;
-      actions.Controls.Add(StopTxBtn);
-
-      actions.Controls.Add(new Label
-      {
-        Text = "WPM",
-        AutoSize = true,
-        Margin = new Padding(10, 8, 2, 0)
-      });
-      KeySpeedBox.Minimum =
-        (decimal)CwMessageTiming.MinimumWpm;
-      KeySpeedBox.Maximum =
-        (decimal)CwMessageTiming.MaximumWpm;
-      KeySpeedBox.DecimalPlaces = 1;
-      KeySpeedBox.Increment = 0.5m;
-      KeySpeedBox.Value = 20m;
-      KeySpeedBox.Width = 64;
-      actions.Controls.Add(KeySpeedBox);
-      SetKeySpeedBtn.Text = UiLocalizationService.Get("Cw.SetWpm");
-      SetKeySpeedBtn.AutoSize = true;
-      SetKeySpeedBtn.FlatStyle = FlatStyle.Flat;
-      SetKeySpeedBtn.FlatAppearance.BorderColor = CwConsolePalette.Border;
-      SetKeySpeedBtn.Click += SetKeySpeedBtn_Click;
-      actions.Controls.Add(SetKeySpeedBtn);
-      layout.Controls.Add(actions, 0, 2);
-
-      var macros = new FlowLayoutPanel
-      {
-        Dock = DockStyle.Fill,
-        AutoScroll = true,
-        WrapContents = false,
-        Margin = new Padding(0)
-      };
-      for (int i = 0; i < MacroButtons.Length; i++)
-      {
-        Button button = MacroButtons[i];
-        int index = i;
-        button.AutoSize = false;
-        button.Size = new Size(62, 25);
-        button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderColor = CwConsolePalette.Border;
-        button.BackColor = CwConsolePalette.Surface;
-        button.ForeColor = CwConsolePalette.Text;
-        button.Tag = index;
-        button.Click += (_, _) =>
-          LoadMacroIntoComposer(index);
-        button.MouseUp += (_, e) =>
-        {
-          if (e.Button == MouseButtons.Right)
-            EditMacro(index);
-        };
-        macros.Controls.Add(button);
-      }
-      layout.Controls.Add(macros, 0, 3);
-      group.Controls.Add(layout);
-      return group;
     }
 
     private void Worker_TracksUpdated(
@@ -869,6 +736,9 @@ namespace SkyRoof
       RxHistoryBtn.Text = UiLocalizationService.Get("Cw.History");
       SendTxBtn.Text = UiLocalizationService.Get("Cw.Send");
       SetKeySpeedBtn.Text = UiLocalizationService.Get("Cw.SetWpm");
+      RefreshWorkspaceLabels();
+      RefreshQsoLabels();
+      SelectedRxView.RefreshFollowLabel();
       // Presentation refresh only: the decoder and CW TX state are preserved.
       RefreshSourceStatus();
       RefreshWorkerStatus();
@@ -883,6 +753,7 @@ namespace SkyRoof
       RefreshWorkerStatus();
       RefreshPileupCards();
       RefreshTransmitUi();
+      ctx.Presentation.UpdateCwConsoleMenuText();
     }
 
     private void RefreshSourceStatus()
@@ -1044,6 +915,7 @@ namespace SkyRoof
       {
         slotTextMemory.NewTimeline();
         lastTextTimelineGeneration = generation;
+        selectedSlotIndex=null;
       }
 
       IReadOnlyList<CwConsoleLaneSlot> liveSlots =
@@ -1085,11 +957,11 @@ namespace SkyRoof
       else
         SelectedRxView.UpdateLane(null, null);
 
-      string? callsign = selectedSlotIndex is int index
-        ? CwConfirmedCallsign.LastCandidate(
-            slotTextMemory.ConfirmedText(index))
+      string? callsign = chosen is CwConsoleSlotDisplay current && current.Slot.Present
+        ? CwConfirmedCallsign.LastCandidate(slotTextMemory.ConfirmedText(current.Slot.Index))
         : null;
       SelectedRxView.SetConfirmedCallsign(callsign);
+      RefreshQsoReceive(chosen,generation);
     }
 
     private void PileupList_SlotSelected(int index)
@@ -1113,18 +985,8 @@ namespace SkyRoof
 
     private void SelectedRxView_UseCallsignRequested(string callsign)
     {
-      // A user click changes only the composer; no CAT or keyer calls.
-      string insertion = callsign + " ";
-      if (TxTextBox.TextLength - TxTextBox.SelectionLength +
-          insertion.Length > TxTextBox.MaxLength)
-      {
-        MessageBox.Show(this, UiLocalizationService.Get("Cw.MessageFull"),
-          UiLocalizationService.Get("Cw.UseConfirmedCallsign"), MessageBoxButtons.OK,
-          MessageBoxIcon.Information);
-        return;
-      }
-      TxTextBox.SelectedText = insertion;
-      TxTextBox.Focus();
+      QsoCallBox.Text=callsign;
+      QsoCallBox.Focus();
     }
 
     private void PileupList_SlotHoldChanged(int index, bool hold)
@@ -1189,12 +1051,9 @@ namespace SkyRoof
       object? sender,
       CwWaterfallLaneClickedEventArgs e)
     {
-      selectedIdentity = e.Identity;
       int matchingIndex = displayedSlots.ToList().FindIndex(x =>
-        x.Slot.Identity == e.Identity);
-      selectedSlotIndex = matchingIndex >= 0 ? matchingIndex : null;
-      RefreshPileupCards();
-      RefreshWaterfallSelection();
+        x.Slot.Identity == e.Identity && x.Slot.Present);
+      if(matchingIndex>=0)PileupList_SlotSelected(matchingIndex);
     }
 
     private void RefreshWaterfall()
@@ -1474,126 +1333,6 @@ namespace SkyRoof
       }
     }
 
-    private void RefreshTransmitUi()
-    {
-      CwTransmitController? tx =
-        ctx.CwTransmit;
-      string topStatus = tx == null
-        ? UiLocalizationService.Get("Cw.TxUnavailable")
-        : tx.State.Sending
-          ? UiLocalizationService.Get("Cw.TxSending")
-          : sendRequestInProgress
-            ? UiLocalizationService.Get("Cw.TxPreflight")
-            : tx.State.Armed
-              ? UiLocalizationService.Get("Cw.TxReady")
-              : UiLocalizationService.Get("Cw.TxIdle");
-      if (HeaderTxStatusLabel.Text != topStatus)
-        HeaderTxStatusLabel.Text = topStatus;
-      HeaderTxStatusLabel.ForeColor = tx?.State.Sending == true
-        ? CwConsolePalette.Danger : CwConsolePalette.Text;
-      Text = UiLocalizationService.Get("Panel.CwConsole");
-      ctx.Presentation.UpdateCwConsoleMenuText();
-
-      if (tx == null)
-      {
-        TxStatusLabel.Text =
-          UiLocalizationService.Get("Cw.ControllerUnavailable");
-        SendTxBtn.Enabled = false;
-        StopTxBtn.Enabled = false;
-        TxTextBox.ReadOnly = true;
-        return;
-      }
-
-      CwTransmitState state =
-        tx.State;
-
-      SendTxBtn.Enabled =
-        !state.Sending &&
-        !sendRequestInProgress &&
-        !string.IsNullOrWhiteSpace(
-          TxTextBox.Text);
-
-      StopTxBtn.Enabled =
-        state.Sending || sendRequestInProgress;
-
-      SetKeySpeedBtn.Enabled =
-        !state.Sending &&
-        !statusPollInProgress;
-      KeySpeedBox.Enabled =
-        !state.Sending;
-
-      if (state.RadioStatus is CwKeyerStatus speedStatus &&
-          !KeySpeedBox.Focused)
-      {
-        decimal displayed =
-          Math.Clamp(
-            (decimal)speedStatus.Wpm,
-            KeySpeedBox.Minimum,
-            KeySpeedBox.Maximum);
-        KeySpeedBox.Value =
-          Math.Round(displayed, 1);
-      }
-
-      TxTextBox.ReadOnly =
-        state.Sending;
-
-      foreach (Button macroButton
-        in MacroButtons)
-        macroButton.Enabled =
-          !state.Sending;
-
-      if (state.Sending)
-      {
-        string timing =
-          state.RadioStatus is
-            CwKeyerStatus status
-            ? $" · {status.Wpm:F1} WPM" +
-              FormatTxFrequencyGuard(
-                tx,
-                status)
-            : string.Empty;
-
-        string watchdog =
-          state.WatchdogDueUtc is
-            DateTime due
-            ? $" · STOP watchdog {Math.Max(0, (due - DateTime.UtcNow).TotalSeconds):F1}s"
-            : string.Empty;
-
-        TxStatusLabel.Text =
-          $"TX: SENDING \"{state.ActiveText}\"" +
-          timing +
-          watchdog;
-        TxStatusLabel.ForeColor =
-          Color.Firebrick;
-        return;
-      }
-
-      string radio =
-        state.RadioStatus is
-          CwKeyerStatus ready
-          ? $" · {ready.Mode} · BK-IN {ready.BreakIn} · {ready.Wpm:F1} WPM" +
-            FormatTxFrequencyGuard(
-              tx,
-              ready)
-          : string.Empty;
-
-      TxStatusLabel.Text =
-        state.Armed
-          ? UiLocalizationService.Get("Cw.TxReady") + radio
-          : UiLocalizationService.Get("Cw.TxIdleHint") + radio;
-
-      if (!string.IsNullOrWhiteSpace(
-            state.LastError))
-        TxStatusLabel.Text +=
-          " · " +
-          state.LastError;
-
-      TxStatusLabel.ForeColor =
-        state.Armed
-          ? Theme.SpectrumPeak
-          : SystemColors.ControlText;
-    }
-
     private static string FormatTxFrequencyGuard(
       CwTransmitController tx,
       CwKeyerStatus status)
@@ -1628,15 +1367,23 @@ namespace SkyRoof
     {
       CwTransmitController? tx =
         ctx.CwTransmit;
-      if (tx == null ||
-          sendRequestInProgress)
+      if (tx == null || sendRequestInProgress || stopRequestInProgress || tx.State.Sending)
         return;
+      var preview=CwComposerPreview.Evaluate(text,tx.State.RadioStatus?.Wpm);
+      if(!preview.CanSend)
+      {
+        composerFeedback=preview.Error;
+        RefreshTransmitUi();
+        return;
+      }
+      composerFeedback=null;
+      var intent=CaptureQsoIntent(text);
 
       // WinForms may deliver repeated Shift+Fn key messages while the first
       // asynchronous preflight is still awaiting SkyCAT. Keep only one UI
       // send request in flight. STOP remains independent and always available.
       sendRequestInProgress = true;
-      SendTxBtn.Enabled = false;
+      RefreshTransmitUi();
       using var requestStop = new CancellationTokenSource();
       sendRequestStop = requestStop;
 
@@ -1648,6 +1395,7 @@ namespace SkyRoof
           throw new InvalidOperationException(
             "A CW message is already in progress. Press STOP first.");
         await tx.SendAsync(text, requestStop.Token);
+        RecordAcceptedQsoSend(intent,text);
       }
       catch (OperationCanceledException) when (requestStop.IsCancellationRequested)
       {
@@ -1655,12 +1403,7 @@ namespace SkyRoof
       }
       catch (Exception ex)
       {
-        MessageBox.Show(
-          this,
-          ex.Message,
-          "CW send failed",
-          MessageBoxButtons.OK,
-          MessageBoxIcon.Error);
+        composerFeedback=ex.Message;
       }
       finally
       {
@@ -1677,37 +1420,30 @@ namespace SkyRoof
     {
       CwTransmitController? tx =
         ctx.CwTransmit;
-      if (tx == null || statusPollInProgress)
+      if (tx == null || statusPollInProgress || sendRequestInProgress ||
+          stopRequestInProgress || tx.State.Sending)
         return;
 
       SetKeySpeedBtn.Enabled = false;
       statusPollInProgress = true;
+      speedApplyInProgress=true;
+      RefreshTransmitUi();
       try
       {
-        CwKeyerStatus status =
-          await tx.SetKeySpeedAsync(
-            (double)KeySpeedBox.Value);
-        KeySpeedBox.Value =
-          Math.Round(
-            Math.Clamp(
-              (decimal)status.Wpm,
-              KeySpeedBox.Minimum,
-              KeySpeedBox.Maximum),
-            1);
+        CwKeyerStatus status=await tx.SetKeySpeedAsync((double)KeySpeedBox.Value);
+        speedDraft.AcceptApplied(status.Wpm);
+        SyncSpeedEditor();
+        composerFeedback=null;
         nextStatusPollUtc =
           DateTime.UtcNow.AddSeconds(1);
       }
       catch (Exception ex)
       {
-        MessageBox.Show(
-          this,
-          ex.Message,
-          "CW WPM control failed",
-          MessageBoxButtons.OK,
-          MessageBoxIcon.Error);
+        composerFeedback=ex.Message;
       }
       finally
       {
+        speedApplyInProgress=false;
         statusPollInProgress = false;
         if (!IsDisposed)
           RefreshTransmitUi();
@@ -1720,8 +1456,8 @@ namespace SkyRoof
         ctx.CwTransmit;
       if (tx == null ||
           statusPollInProgress ||
-          !tx.State.Armed ||
-          tx.State.Sending ||
+          (!tx.State.Armed && !stopUnverified) ||
+          tx.State.Sending || sendRequestInProgress || stopRequestInProgress ||
           DateTime.UtcNow < nextStatusPollUtc)
         return;
 
@@ -1736,7 +1472,12 @@ namespace SkyRoof
     {
       try
       {
-        await tx.QueryStatusAsync();
+        CwKeyerStatus readback=await tx.QueryStatusAsync();
+        if(stopUnverified&&readback.Lease=="IDLE"&&!readback.Transmitting)
+        {
+          stopUnverified=false;
+          composerFeedback=null;
+        }
       }
       catch
       {
@@ -1757,10 +1498,12 @@ namespace SkyRoof
     {
       CwTransmitController? tx =
         ctx.CwTransmit;
-      if (tx == null)
+      if (tx == null || stopRequestInProgress)
         return;
 
-      StopTxBtn.Enabled = false;
+      stopRequestInProgress=true;
+      activity.Add(DateTime.UtcNow,"TX","STOP requested");
+      RefreshTransmitUi();
       // STOP is also actionable while an asynchronous preflight is waiting:
       // cancel the request before taking the keyer session lock.
       sendRequestStop?.Cancel();
@@ -1768,19 +1511,19 @@ namespace SkyRoof
       try
       {
         await tx.DisarmAsync();
+        activity.Add(DateTime.UtcNow,"TX","STOP/disarm returned");
+        composerFeedback=null;
       }
       catch (Exception ex)
       {
-        MessageBox.Show(
-          this,
-          ex.Message +
-          "\r\n\r\nThe TCP lease was closed so SkyCAT can run its disconnect fail-safe STOP.",
-          "CW STOP failed",
-          MessageBoxButtons.OK,
-          MessageBoxIcon.Error);
+        stopUnverified=true;
+        activity.Add(DateTime.UtcNow,"TX","STOP NOT VERIFIED");
+        composerFeedback=ex.Message;
+        Serilog.Log.Warning(ex,"CW STOP not verified; verify the radio is in RX");
       }
       finally
       {
+        stopRequestInProgress=false;
         if (!IsDisposed)
           RefreshTransmitUi();
       }
@@ -1829,7 +1572,7 @@ namespace SkyRoof
           button,
           string.IsNullOrWhiteSpace(raw)
             ? $"F{i + 1} is empty. Right-click to edit."
-            : $"F{i + 1}: load · right-click: edit\r\nShift+F{i + 1}: send\r\n\r\n{raw}");
+            : $"F{i + 1}: load · right-click: edit\r\nShift+F{i + 1} / Shift-click: send\r\n\r\n{raw}");
       }
     }
 
@@ -1852,7 +1595,7 @@ namespace SkyRoof
         Multiline = true,
         AcceptsReturn = true,
         ScrollBars = ScrollBars.Vertical,
-        MaxLength = CwMessageTiming.MaxCharacters,
+        MaxLength = CwMacroTemplate.MaxTemplateCharacters,
         Text = initial,
         Font = new Font(FontFamily.GenericMonospace, 10f)
       };
@@ -1881,7 +1624,7 @@ namespace SkyRoof
           string value = input.Text.Trim().ToUpperInvariant();
           // Validate before changing the persistent preset.
           if (value.Length > 0)
-            CwMessageTiming.ValidateText(value);
+            CwMacroTemplate.Validate(value);
           CwMacroBank.Set(ctx.Settings.CwConsole.Macros, index, value);
           ctx.Settings.SaveToFile();
           dialog.DialogResult = DialogResult.OK;
@@ -1898,6 +1641,8 @@ namespace SkyRoof
       dialog.CancelButton = cancel;
       dialog.Controls.Add(input);
       dialog.Controls.Add(footer);
+      dialog.Controls.Add(new Label{Dock=DockStyle.Top,Height=24,
+        Text="Variables: {CALL} {MYCALL} {RST} {RST_RCVD} · expanded ≤30 chars"});
       if (dialog.ShowDialog(this) == DialogResult.OK)
         RefreshMacroButtons();
     }
@@ -1910,7 +1655,7 @@ namespace SkyRoof
         string text =
           CwMacroBank.Prepare(
             ctx.Settings.CwConsole.Macros,
-            index);
+            index,ReadQsoFields());
 
         TxTextBox.Text = text;
         TxTextBox.SelectionStart =
@@ -1919,36 +1664,29 @@ namespace SkyRoof
       }
       catch (Exception ex)
       {
-        MessageBox.Show(
-          this,
-          ex.Message,
-          $"CW macro F{index + 1}",
-          MessageBoxButtons.OK,
-          MessageBoxIcon.Warning);
+        composerFeedback=$"F{index+1}: {ex.Message}";
+        RefreshTransmitUi();
       }
     }
 
     private async Task SendMacroAsync(
       int index)
     {
+      if(sendRequestInProgress||stopRequestInProgress||ctx.CwTransmit?.State.Sending!=false)return;
       try
       {
         string text =
           CwMacroBank.Prepare(
             ctx.Settings.CwConsole.Macros,
-            index);
+            index,ReadQsoFields());
 
         TxTextBox.Text = text;
         await SendTextAsync(text);
       }
       catch (Exception ex)
       {
-        MessageBox.Show(
-          this,
-          ex.Message,
-          $"CW macro F{index + 1}",
-          MessageBoxButtons.OK,
-          MessageBoxIcon.Warning);
+        composerFeedback=$"F{index+1}: {ex.Message}";
+        RefreshTransmitUi();
       }
     }
 
@@ -1958,6 +1696,18 @@ namespace SkyRoof
     {
       Keys key =
         keyData & Keys.KeyCode;
+
+      bool repeated=(msg.LParam.ToInt64() & (1L<<30))!=0;
+      if(keyData==(Keys.Control|Keys.Enter))
+      {
+        if(!repeated)_=SendTextAsync(TxTextBox.Text);
+        return true;
+      }
+      if(keyData==Keys.Escape && (sendRequestInProgress||ctx.CwTransmit?.State.Sending==true||stopRequestInProgress))
+      {
+        if(!repeated)StopTxBtn_Click(this,EventArgs.Empty);
+        return true;
+      }
 
       if (key >= Keys.F1 &&
           key <= Keys.F8)
@@ -1982,7 +1732,9 @@ namespace SkyRoof
           (int)Keys.F1;
 
         if (modifiers == Keys.Shift)
-          _ = SendMacroAsync(index);
+        {
+          if(!repeated)_ = SendMacroAsync(index);
+        }
         else
           LoadMacroIntoComposer(index);
 
@@ -2024,6 +1776,8 @@ namespace SkyRoof
               throw new TimeoutException(
                 "SkyCAT CW STOP has not completed within 5 seconds.");
           }
+          if(stopUnverified)
+            throw new InvalidOperationException("The previous CW STOP is not verified. Read the radio status or check the radio.");
           closeStopChecked=true;
           Serilog.Log.Information(
             "CW console close: CW STOP/disarm phase completed in {Ms}ms",

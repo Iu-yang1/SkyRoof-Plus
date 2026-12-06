@@ -8,20 +8,39 @@ public sealed partial class StationDeviceService
     private async Task<TimedTxReceipt> ExecuteTimedTxAsync(PreparedTimedTx tx, CancellationToken ct)
     {
         long target = tx.Job.ArmedMonotonicNanoseconds ?? throw new InvalidOperationException("Job not armed.");
-        await StationMonotonicClock.WaitUntilAsync(target - KeyLead.Ticks * 100, ct);
+        using var playbackLifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var keyed = new ManualResetEventSlim();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        long workerReadyNs = 0, keyedNs = 0;
+        var playback = Task.Factory.StartNew(() =>
+        {
+            workerReadyNs = StationMonotonicClock.Now;
+            ready.SetResult();
+            keyed.Wait(playbackLifetime.Token);
+            return PlayTimedWaveform(tx, target, playbackLifetime.Token);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
+            await ready.Task.WaitAsync(ct);
+            await StationMonotonicClock.WaitUntilAsync(target - KeyLead.Ticks * 100, ct);
             await KeyTimedTxAsync(tx, target, ct);
-            // One dedicated worker for the sealed waveform, not a new
-            // thread per frame. Start it during the pre-key lead interval.
-            long first = await Task.Factory.StartNew(
-                () => PlayTimedWaveform(tx, target, ct), ct,
-                TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            keyedNs = StationMonotonicClock.Now;
+            keyed.Set();
+            long first = await playback;
             await StationMonotonicClock.WaitUntilAsync(StationMonotonicClock.Now + Tail.Ticks * 100, ct);
             await ReleaseTimedTxAsync(tx.Command);
             tx.Scheduler.Complete(tx.Job.Id);
             return new() { JobId = tx.Job.Id.ToString("N"), State = "completed",
                 ActualFirstPacketUtcNanoseconds = first, SourceSamples = tx.Job.SampleCount, PlaybackBackend = "native-icom-lan" };
+        }
+        catch
+        {
+            playbackLifetime.Cancel();
+            try { await playback; }
+            catch (Exception error) { logger.LogDebug(error, "Timed TX playback stopped during cleanup."); }
+            logger.LogWarning("Timed TX {JobId} worker lead={WorkerLeadMs:F3}ms key confirmation lead={KeyLeadMs:F3}ms",
+                tx.Job.Id, (target - workerReadyNs) / 1e6, keyedNs == 0 ? double.NaN : (target - keyedNs) / 1e6);
+            throw;
         }
         finally
         {

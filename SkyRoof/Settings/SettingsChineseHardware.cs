@@ -8,6 +8,8 @@ namespace SkyRoof
   {
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
     {
+      ["External CW normal side"] = "外部 CW 常规边带方向",
+      ["External AF delay (ms)"] = "外部 AF 延迟 (ms)",
       ["SkyCAT CW Keyer Port"] = "SkyCAT CW 键控 TCP 端口",
       ["Position Jump Limit"] = "旋转器位置突变限值",
       ["Rotator Network Host"] = "旋转器网络主机地址",
@@ -27,6 +29,8 @@ namespace SkyRoof
       ["CwConsoleSettings.AudioSource"] = "CW 接收可选择内部 SDR AF、电台 USB AF 声卡，或 RS-BA1 播放设备回环。USB Audio CODEC 模式要求电台的 USB AF/IF Output 设为 AF 而不是 IF。",
       ["CwConsoleSettings.CaptureDeviceId"] = "CW 使用的 Windows AF 录音设备（通常为麦克风 USB Audio CODEC）。此处采集解调后 AF，不应输入原始 12 kHz IF。",
       ["CwConsoleSettings.RsBa1LoopbackDeviceId"] = "CW 使用的 RS-BA1 播放设备回环：选择 RS-BA1 Remote Utility 实际播放到的扬声器或虚拟设备，而非 USB 麦克风录音端点。",
+      ["CwConsoleSettings.ExternalCwNormalSide"] = "电台菜单中的 CW Normal Side：+1 表示 USB，-1 表示 LSB，0 表示未确认。CW-R 使用相反符号。外部 AF 调谐前请核对实际设置。",
+      ["CwConsoleSettings.ExternalAfDelayMs"] = "电台 AF 至 CW PCM 时间戳之间实测的总延迟（毫秒），包含 USB 或 RS-BA1 缓冲；-1 表示尚未测量。",
       ["CwConsoleSettings.SpectrumDenoiseMode"] = "仅处理 CW 频谱与瀑布图的显示副本。HamNoise 不改变供跟踪器、DeepCW 与译文使用的原始 PCM 音频。",
       ["CwConsoleSettings.CwKeyerPort"] = "仅回环地址使用的 SkyCAT CW 键控 TCP 端口，默认 4538；须与 skycatd --cw-port 保持一致。",
       ["CwConsoleSettings.Macros"] = "可持久保存 F1–F8 CW 宏；右键编辑。F1–F8 载入消息框，Shift+F1–F8 在确认电台状态后手动发送。",

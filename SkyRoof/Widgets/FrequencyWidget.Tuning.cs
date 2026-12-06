@@ -118,10 +118,60 @@ namespace SkyRoof
       RadioLinkToUi();
     }
 
+    // Share the existing RX-only RadioLink transaction. The receiver
+    // coordinate is either actual SDR mixing or time-aligned CAT readback.
+    internal bool TryTuneCwSdr(double afHz,DateTime sampleUtc,
+      (DateTime Utc,double ModelRf) anchor,out string feedback)
+    {
+      feedback="CW Tune RX requires an active native SDR CW slicer.";
+      if(ctx.Settings.CwConsole.AudioSource!=CwReceiveAudioSource.SDR||
+         ctx.Slicer?.Enabled!=true||ctx.Slicer.CurrentMode!=Slicer.Mode.CW||
+         CurrentIfAfRadioMode!=Slicer.Mode.CW)return false;
+      if(afHz is <350 or >850||!ctx.Slicer.CwRfCoordinates.TryGet(sampleUtc,out double receiverRf))
+      {feedback="No applied SDR RF coordinate for this CW observation.";return false;}
+      return TryTuneCwReference(afHz,600,1,receiverRf,sampleUtc,anchor,out feedback);
+    }
+
+    internal bool TryTuneCwExternal(double afHz,DateTime sampleUtc,
+      (DateTime Utc,double ModelRf) anchor,IcomScopeHardwareFilter? filter,out string feedback)
+    {
+      var settings=ctx.Settings.CwConsole;
+      feedback="Set the actual CW Normal Side and measured external AF delay in CW settings.";
+      if(settings.AudioSource==CwReceiveAudioSource.SDR||settings.ExternalCwNormalSide is not (1 or -1)||
+         !double.IsFinite(settings.ExternalAfDelayMs)||settings.ExternalAfDelayMs<0||
+         settings.ExternalAfDelayMs>10000)return false;
+      DateTime rfUtc=sampleUtc.AddMilliseconds(-settings.ExternalAfDelayMs);
+      if(filter is null||filter.PitchHz is not int pitch||!filter.IsFresh(rfUtc)||
+         !AfcCatTimeline.TryWindowReadback(filter.CapturedUtc,.5,out long surveyCat,out double surveyUncertainty)||
+         Math.Abs(surveyCat-filter.DialHz)>Math.Max(3,surveyUncertainty))
+      {feedback="Waiting for matching RX mode/pitch and CAT history.";return false;}
+      int side=CW.CwTuneGeometry.CwSide(filter.Mode,settings.ExternalCwNormalSide);
+      if(side==0||!AfcCatTimeline.TryWindowReadback(rfUtc,.1,out _,out double uncertainty)||uncertainty>Math.Max(5,Math.Abs(afHz-pitch)*.25))
+      {feedback="CW receiver coordinate is uncertain during a CAT transition.";return false;}
+      double receiverRf=GetAfcReadbackAt(rfUtc);
+      return TryTuneCwReference(afHz,pitch,side,receiverRf,rfUtc,anchor,out feedback);
+    }
+
+    private bool TryTuneCwReference(double afHz,double pitch,int side,double receiverRf,DateTime sampleUtc,
+      (DateTime Utc,double ModelRf) anchor,out string feedback)
+    {
+      feedback="RX tuning is unavailable during TX, echo measurement or AFC calibration.";
+      if(IsAfcTransmitting||CwEchoMeasuring||afcCalibrationActive)return false;
+      double replayed=anchor.Utc==default?double.NaN:GetAfcModelRfAt(anchor.Utc);
+      if(!double.IsFinite(anchor.ModelRf)||!double.IsFinite(replayed)||Math.Abs(replayed-anchor.ModelRf)>.5||
+         !CW.CwTuneGeometry.TryRfDelta(afHz,pitch,side,receiverRf,GetAfcModelRfAt(sampleUtc),out double delta))
+      {feedback="CW AF/RF tuning reference changed or is not established; select a new observation.";return false;}
+      if(Math.Abs(delta)<.5&&Math.Abs(AfcRxOffset)<.5){feedback=$"Already centered at {pitch:0} Hz.";return true;}
+      if(!TuneDownlinkToFrequency(RadioLink.CorrectedDownlinkFrequency+delta,true,false,resetRxAfc:true))
+      {feedback="The existing radio link did not accept this RIT target.";return false;}
+      feedback=$"RX RIT requested: {delta:+0.0;-0.0;0.0} Hz (pitch {pitch:0} Hz); check the next AF observation.";
+      return true;
+    }
+
     internal bool TuneDownlinkToFrequency(
       double targetFrequency,
       bool useRit,
-      bool lightweightUi)
+      bool lightweightUi, bool resetRxAfc=false)
     {
       if (!double.IsFinite(
             targetFrequency))
@@ -154,6 +204,7 @@ namespace SkyRoof
             useRit))
         return false;
 
+      if(resetRxAfc)AfcController.OnUserTune();
       // CAT polling reads before writes. Ignore the old dial readback while
       // the spectrum gesture is actively driving the new RX target.
       SuppressCatTuneFeedback();

@@ -122,3 +122,51 @@ test('English and Chinese switch without reconnecting or changing saved layout k
   await expect(page.getByText('电台 · CAT 实时读回')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
 });
+
+test('CW QSO review retries identical Station record and survives New QSO without sending RF', async ({ page }) => {
+  const attempts: unknown[] = [];
+  let transmissions = 0;
+  await page.route('**/api/v1/device/cw/send', async route => {
+    transmissions++;
+    await route.abort();
+  });
+  await page.route('**/api/v1/station/logbook/save', async route => {
+    const payload = route.request().postDataJSON();
+    attempts.push(payload);
+    if (attempts.length === 1) await route.fulfill({ status:503, contentType:'application/json', body:JSON.stringify({detail:'Simulated lost acknowledgement'}) });
+    else await route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify(payload) });
+  });
+  await page.goto('http://127.0.0.1:8076');
+  await page.getByLabel('USER').fill('browser-admin');
+  await page.getByLabel('PASSWORD').fill('BrowserSmokeTestP@ssw0rd!');
+  await page.getByRole('button', { name:'SIGN IN' }).click();
+  await expect(page.getByText('SignalR/MessagePack connected')).toBeVisible({ timeout:20000 });
+  const cw = page.locator('.workspace-slot').first().locator('.cw-workbench');
+  const fields = cw.locator('.cw-qso-fields');
+  await fields.getByLabel('CALL', { exact:true }).fill('K1ABC');
+  await fields.getByLabel('MY CALL', { exact:true }).fill('BG5JSU');
+  await fields.getByLabel('RST RX', { exact:true }).fill('579');
+  await fields.getByRole('button', { name:'LOG…', exact:true }).click();
+  const review = cw.getByRole('region', { name:'CW QSO log review' });
+  await expect(review.getByLabel('CALL', { exact:true })).toHaveValue('K1ABC');
+  await review.getByLabel('BAND', { exact:true }).fill('2m');
+  await review.getByLabel('SATELLITE', { exact:true }).fill('RS-44');
+  await review.getByLabel('UTC', { exact:true }).fill('2026-12-06T04:00:00');
+  await expect.poll(() => attempts.length).toBe(0);
+  await review.getByRole('button', { name:'SAVE QSO', exact:true }).click();
+  await expect(review.getByRole('status')).toContainText('Simulated lost acknowledgement');
+  await fields.getByRole('button', { name:'NEW QSO', exact:true }).click();
+  await expect(fields.getByLabel('CALL', { exact:true })).toHaveValue('');
+  await expect(review.getByLabel('CALL', { exact:true })).toHaveValue('K1ABC');
+  await page.reload();
+  await expect(page.getByText('SignalR/MessagePack connected')).toBeVisible({ timeout:20000 });
+  await expect(review.getByLabel('CALL', {exact:true})).toHaveValue('K1ABC');
+  await review.getByRole('button', { name:'RETRY SAME QSO', exact:true }).click();
+  await expect(review.getByRole('status')).toContainText('QSO saved to Station');
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  expect(attempts[0]).toMatchObject({call:'K1ABC',stationCall:'BG5JSU',mode:'CW',band:'2m',satellite:'RS-44',propagation:'SAT',sent:'599',received:'579'});
+  expect(transmissions).toBe(0);
+  await review.getByRole('button', {name:'CLOSE',exact:true}).click();
+  await expect(review).toHaveCount(0);
+});

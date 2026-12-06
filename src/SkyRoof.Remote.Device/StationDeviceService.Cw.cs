@@ -6,12 +6,14 @@ namespace SkyRoof.Remote.Device;
 
 public sealed partial class StationDeviceService
 {
-    private sealed class ActiveCw(ICwKeyerSession keyer, string sessionId, string transactionId, TimeSpan duration)
+    private sealed class ActiveCw(ICwKeyerSession keyer, string sessionId, string transactionId, TimeSpan duration, long acceptedUtcMilliseconds, long actualTxFrequencyHz)
     {
         public ICwKeyerSession Keyer { get; } = keyer;
         public string SessionId { get; } = sessionId;
         public string TransactionId { get; } = transactionId;
         public TimeSpan Duration { get; } = duration;
+        public long AcceptedUtcMilliseconds { get; } = acceptedUtcMilliseconds;
+        public long ActualTxFrequencyHz { get; } = actualTxFrequencyHz;
         public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
@@ -44,7 +46,8 @@ public sealed partial class StationDeviceService
             var finished = await Task.WhenAny(delay, active.Stopped.Task);
             if (finished == delay) await delay;
             return new CwSendReceipt { Text = message,
-                State = finished == delay ? "watchdog-elapsed" : "interrupted" };
+                State = finished == delay ? "watchdog-elapsed" : "interrupted",
+                AcceptedUtcMilliseconds = active.AcceptedUtcMilliseconds, ActualTxFrequencyHz = active.ActualTxFrequencyHz };
         }
         catch (ArgumentException e) { throw new RpcException(new Status(StatusCode.InvalidArgument, e.Message)); }
         catch (InvalidOperationException e) { throw new RpcException(new Status(StatusCode.FailedPrecondition, e.Message)); }

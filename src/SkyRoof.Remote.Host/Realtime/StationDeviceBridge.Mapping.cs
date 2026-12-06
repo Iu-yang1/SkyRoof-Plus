@@ -7,6 +7,7 @@ public sealed partial class StationDeviceBridge
     private static RemoteCatStatus Map(DeviceSnapshot result) => new()
     {
         RxFrequencyHz = result.RxFrequencyHz,
+        RxReadbackUtcMilliseconds = result.RxReadbackUtcMilliseconds,
         TxFrequencyHz = result.TxFrequencyHz,
         RxMode = result.RxMode,
         TxMode = result.TxMode,

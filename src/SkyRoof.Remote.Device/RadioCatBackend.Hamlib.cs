@@ -38,6 +38,13 @@ public sealed partial class RadioCatBackend
     private async Task<string> HamlibParameterAsync(IcomRadioParameter parameter, bool sub,
         string? value, CancellationToken ct)
     {
+        if (parameter.Key == "CW_PITCH" && !sub && value is null)
+        {
+            string pitch=await link.ReadStringAsync("l CWPITCH",ct);
+            if(!int.TryParse(pitch,NumberStyles.Integer,CultureInfo.InvariantCulture,out int hz)||hz<=0)
+                throw new IOException("Invalid Hamlib CW pitch readback.");
+            return hz.ToString(CultureInfo.InvariantCulture);
+        }
         if (parameter.Key != "RF_GAIN" || sub)
             throw new InvalidOperationException("This Hamlib backend exposes selected receiver RF gain only.");
         if (value is not null)

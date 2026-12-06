@@ -53,6 +53,12 @@ namespace SkyRoof
       Margin = new Padding(3, 0, 1, 0)
     };
 
+    private readonly CheckBox follow=new(){Text="Follow live",Checked=true,AutoSize=true,Dock=DockStyle.Fill};
+    internal void RefreshFollowLabel()
+    {
+      follow.Text=UiLocalizationService.Current==UiLanguage.SimplifiedChinese?"跟随接收":"Follow live";
+    }
+
     private string? confirmedCall;
     internal event Action<string>? UseCallsignRequested;
     internal Button UseCallButton => useCall;
@@ -61,6 +67,7 @@ namespace SkyRoof
     {
       confirmedCall = callsign;
       useCall.Enabled = callsign != null;
+      useCall.AccessibleDescription=callsign??"No confirmed callsign";
     }
 
     private CwConsoleLaneIdentity? currentIdentity;
@@ -110,7 +117,7 @@ namespace SkyRoof
         AutoSize = true,
         AutoSizeMode = AutoSizeMode.GrowAndShrink,
         ColumnCount = 3,
-        RowCount = 2,
+        RowCount = 3,
         Margin = new Padding(0)
       };
       layout.ColumnStyles.Add(
@@ -119,24 +126,29 @@ namespace SkyRoof
         new ColumnStyle(SizeType.AutoSize));
       layout.ColumnStyles.Add(
         new ColumnStyle(SizeType.AutoSize));
-      layout.RowStyles.Add(
-        new RowStyle(SizeType.Absolute, 29));
-      layout.RowStyles.Add(
-        new RowStyle(SizeType.Absolute, 60));
+      layout.RowStyles.Add(new RowStyle(SizeType.Absolute,24));
+      layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+      layout.RowStyles.Add(new RowStyle(SizeType.Absolute,29));
 
-      layout.Controls.Add(status, 0, 0);
-      layout.Controls.Add(copy, 1, 0);
-      layout.Controls.Add(useCall, 2, 0);
-      layout.Controls.Add(transcript, 0, 1);
-      layout.SetColumnSpan(transcript, 3);
+      layout.Controls.Add(status,0,0);
+      layout.SetColumnSpan(status,3);
+      layout.Controls.Add(transcript,0,1);
+      layout.SetColumnSpan(transcript,3);
+      layout.Controls.Add(follow,0,2);
+      layout.Controls.Add(copy,1,2);
+      layout.Controls.Add(useCall,2,2);
+      follow.CheckedChanged+=(_,_)=>{
+        if(follow.Checked){transcript.Select(transcript.TextLength,0);transcript.ScrollToCaret();}
+      };
       Controls.Add(layout);
 
       copy.Click += (_, _) =>
       {
         if (copyText.Length > 0)
-          Clipboard.SetText(copyText);
+          Clipboard.SetText(transcript.SelectionLength>0?transcript.SelectedText:copyText);
       };
 
+      RefreshFollowLabel();
       UpdateLane(null, null);
     }
 
@@ -196,6 +208,8 @@ namespace SkyRoof
         provisionalLength != provisional.Length;
       if (laneChanged || transcript.Text != shown || stylingChanged)
       {
+        int start=transcript.SelectionStart,length=transcript.SelectionLength;
+        bool tail=laneChanged||follow.Checked&&length==0&&start>=transcript.TextLength;
         transcript.Text = shown;
         transcript.SelectAll();
         transcript.SelectionColor = CwConsolePalette.Text;
@@ -204,8 +218,9 @@ namespace SkyRoof
           transcript.Select(committed.Length, provisional.Length);
           transcript.SelectionColor = CwConsolePalette.Provisional;
         }
-        transcript.Select(transcript.TextLength, 0);
-        transcript.ScrollToCaret();
+        int position=tail?transcript.TextLength:Math.Min(start,transcript.TextLength);
+        transcript.Select(position,tail?0:Math.Min(length,transcript.TextLength-position));
+        if(tail||length==0&&!follow.Checked)transcript.ScrollToCaret();
       }
       committedLength = committed.Length;
       provisionalLength = provisional.Length;

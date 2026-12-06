@@ -418,7 +418,8 @@ namespace SkyRoof
     private CatControlEngine CreateRxEngine()
     {
       var engine = new CatControlEngine(ResolveRadioSettings(ctx.Settings.Cat.RxCat), ctx.Settings.Cat);
-      engine.AfcReadbackRequired = () => ctx.Settings.Afc.Enabled;
+      engine.AfcReadbackRequired = () => ctx.Settings.Afc.Enabled ||
+        (ctx.Settings.CwConsole.ReceiveEnabled && ctx.Settings.CwConsole.AudioSource!=CwReceiveAudioSource.SDR);
       engine.RxReadbackSampled += (hz, utc) =>
         Bindings.AfcReadback(hz, utc);
       engine.RxTuned += (s, e) => Bindings.RxTuned();
