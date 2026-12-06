@@ -82,6 +82,7 @@ internal static class LocalWaveformChecks
         internal TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool Stopped { get; private set; }
         public Task Completion => Finished.Task;
+        public long RenderedSourceSamples => Finished.Task.IsCompletedSuccessfully ? 4800 : 0;
         public void Start() => Started.TrySetResult();
         public void Stop() { Stopped = true; Finished.TrySetCanceled(); }
         public void Dispose() => Stop();

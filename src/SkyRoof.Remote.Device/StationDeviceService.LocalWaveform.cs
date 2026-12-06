@@ -40,7 +40,9 @@ public sealed partial class StationDeviceService
             await KeyLocalWaveformAsync(command, output, ct);
             await Task.Delay(250, ct);
             long startedUtc = await StartLocalWaveformAsync(command, output, ct);
+            waveformProgress.Report(id, "station-wasapi", 0);
             await AwaitLocalWaveformAsync(command, output, bytes.Length / 96000.0, ct);
+            waveformProgress.Report(id, "station-wasapi", bytes.Length / 2);
             await Task.Delay(Tail, ct);
             await ReleaseTimedTxAsync(command);
             receipt = new TimedTxReceipt { JobId = command.TransactionId, State = "completed",
@@ -92,6 +94,7 @@ public sealed partial class StationDeviceService
         {
             await Task.WhenAny(output.Completion, Task.Delay(300, ct));
             ct.ThrowIfCancellationRequested();
+            waveformProgress.Report(Guid.ParseExact(command.TransactionId, "N"), "station-wasapi", output.RenderedSourceSamples);
             if (StationMonotonicClock.Now > deadline) throw new TimeoutException("Station local waveform playback timed out.");
             await _commands.WaitAsync(ct);
             try

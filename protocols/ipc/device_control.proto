@@ -8,6 +8,7 @@ service StationDevice {
   rpc ReadParameter(RadioParameterRequest) returns (RadioParameterReply);
   rpc WriteParameter(RadioParameterRequest) returns (RadioParameterReply);
   rpc RunTimedTx(TimedTxRequest) returns (TimedTxReceipt);
+  rpc ReadTimedTxProgress(TimedTxProgressRequest) returns (TimedTxProgress);
   rpc PushTxPcm(TxPcmChunk) returns (TxPcmReceipt);
   rpc GetCwStatus(CwStatusRequest) returns (CwRadioStatus);
   rpc SetCwSpeed(CwSpeedRequest) returns (CwRadioStatus);
@@ -97,6 +98,17 @@ message TimedTxRequest {
   bytes pcm16 = 7; // mono 48 kHz LE, preloaded before arming
   string sha256 = 8;
   bool start_when_ready = 9; // schedule on Device only after the waveform is sealed
+}
+message TimedTxProgressRequest {
+  string job_id = 1;
+  string authorized_principal = 2;
+}
+message TimedTxProgress {
+  string job_id = 1;
+  string state = 2;
+  int64 source_samples = 3;
+  int64 processed_source_samples = 4;
+  string playback_backend = 5;
 }
 message TimedTxReceipt {
   string job_id = 1;

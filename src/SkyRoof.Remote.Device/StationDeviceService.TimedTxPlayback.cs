@@ -25,9 +25,8 @@ public sealed partial class StationDeviceService
             // Keying must not depend on a delayed ThreadPool timer continuation.
             // The dedicated worker invokes the existing CAT transaction at the same
             // absolute deadline; PTT confirmation and PCM deadline remain mandatory.
-            keyedNs = await Task.Factory.StartNew(() => KeyOnDedicatedWorker(tx, target, playbackLifetime.Token),
+            keyedNs = await Task.Factory.StartNew(() => KeyOnDedicatedWorker(tx, target, keyed, playbackLifetime.Token),
                 CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            keyed.Set();
             long first = await playback;
             await StationMonotonicClock.WaitUntilAsync(StationMonotonicClock.Now + Tail.Ticks * 100, ct);
             await ReleaseTimedTxAsync(tx.Command);
@@ -50,7 +49,7 @@ public sealed partial class StationDeviceService
         }
     }
 
-    private long KeyOnDedicatedWorker(PreparedTimedTx tx, long target, CancellationToken ct)
+    private long KeyOnDedicatedWorker(PreparedTimedTx tx, long target, ManualResetEventSlim keyed, CancellationToken ct)
     {
         if (OperatingSystem.IsWindows()) Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
         long keyTarget = target - KeyLead.Ticks * 100;
@@ -59,7 +58,9 @@ public sealed partial class StationDeviceService
         try
         {
             KeyTimedTxAsync(tx, target, ct).GetAwaiter().GetResult();
-            return StationMonotonicClock.Now;
+            long confirmed = StationMonotonicClock.Now;
+            keyed.Set(); // Release PCM worker here, not on a later pool continuation.
+            return confirmed;
         }
         finally
         {
@@ -126,6 +127,7 @@ public sealed partial class StationDeviceService
                 if (first == 0) first = StationMonotonicClock.UtcNow;
                 tx.Waveform.SendNext(ct);
                 previousSendNs = StationMonotonicClock.Now - acquired;
+                waveformProgress.Report(tx.Job.Id, "native-icom-lan", tx.Waveform.ProcessedSourceSamples);
             }
             finally { _commands.Release(); }
             due += 20_000_000;
