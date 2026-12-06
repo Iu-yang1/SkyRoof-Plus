@@ -15,6 +15,9 @@ public sealed record RemoteTrackingTune
     public long? EchoCalibrationHz { get; init; }
     public string? CalibrationKey { get; init; }
     public bool? TxAfcEnabled { get; init; }
+    public double? CwSampleRfHz { get; init; }
+    public long? CwSampleUtcMilliseconds { get; init; }
+    public RemoteRadioLink? ExpectedCwLink { get; init; }
 
     internal TrackingJobTune ToIpc()
     {
@@ -29,6 +32,9 @@ public sealed record RemoteTrackingTune
         if (EchoCalibrationHz is long echo) input.EchoCalibrationHz = echo;
         if (CalibrationKey is string key) input.CalibrationKey = key;
         if (TxAfcEnabled is bool enabled) input.TxAfcEnabled = enabled;
+        if (CwSampleRfHz is double cwRf) input.CwSampleRfHz = cwRf;
+        if (CwSampleUtcMilliseconds is long cwUtc) input.CwSampleUtcMilliseconds = cwUtc;
+        if (ExpectedCwLink is { } expected) input.ExpectedCwLink = expected.ToIpc();
         return input;
     }
 }

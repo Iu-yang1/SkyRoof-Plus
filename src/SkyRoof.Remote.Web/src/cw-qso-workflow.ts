@@ -57,3 +57,24 @@ export function buildCwLogRecord(fields: CwFields, metadata: CwLogMetadata) {
     satellite, propagation: satellite ? 'SAT' : '', myGrid: metadata.myGrid.trim().toUpperCase(),
     txHz: hz(metadata.txMHz), rxHz: hz(metadata.rxMHz) };
 }
+
+export type CwCatCoordinate = {
+  RxFrequencyHz: number; RxReadbackUtcMilliseconds: number; RxMode: string;
+  ActualPtt: boolean; ActiveTransactionId: string; Epoch: number;
+};
+export function cwSampleRf(af:number,pitch:number,normalSide:number,sample:number,before:CwCatCoordinate,after:CwCatCoordinate) {
+  const mode=before.RxMode.toUpperCase();
+  const sign=mode==='CW'?normalSide:['CWR','CW-R'].includes(mode)?-normalSide:0;
+  if(![1,-1].includes(normalSide)||!sign||!Number.isFinite(af)||af<=0||!Number.isFinite(pitch)||pitch<=0||
+     !Number.isFinite(sample)||!Number.isFinite(before.RxReadbackUtcMilliseconds)||!Number.isFinite(after.RxReadbackUtcMilliseconds)||
+     sample<before.RxReadbackUtcMilliseconds||sample>after.RxReadbackUtcMilliseconds||
+     before.RxMode!==after.RxMode||before.Epoch!==after.Epoch||before.ActualPtt||after.ActualPtt||
+     before.ActiveTransactionId||after.ActiveTransactionId||before.RxFrequencyHz<=0||after.RxFrequencyHz<=0)
+    throw new Error('No coherent CAT reference for this CW sample.');
+  const uncertainty=Math.abs(after.RxFrequencyHz-before.RxFrequencyHz);
+  if(!Number.isFinite(uncertainty)||uncertainty>Math.max(5,Math.abs(af-pitch)*.25))
+    throw new Error('CAT transition during CW sample; try again after a fresh observation.');
+  const rf=before.RxFrequencyHz+sign*(af-pitch);
+  if(!Number.isFinite(rf)||rf<=0)throw new Error('Invalid CW sample RF.');
+  return rf;
+}

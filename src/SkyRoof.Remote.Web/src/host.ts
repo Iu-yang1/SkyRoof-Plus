@@ -23,6 +23,8 @@ export enum DeviceOperation {
 
 export interface DeviceReadback {
   RxFrequencyHz: number;
+  RxReadbackUtcMilliseconds: number;
+  SupportsDuplexFrequencies?: boolean;
   TxFrequencyHz: number;
   RxMode: string;
   TxMode: string;

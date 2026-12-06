@@ -27,6 +27,7 @@ public sealed partial class StationDeviceService
                 if (write) ++_revision;
                 return new() { Parameter = request.Parameter, Value = reply };
             }
+            if (write && request.Parameter == "CW_PITCH") throw new ArgumentException("CW pitch is read-only in this interface.");
             var parameter = IcomRadioParameter.Resolve(request.Parameter, request.Sub, request.Range, request.Edge);
             string? value = write ? parameter.Decode(parameter.Encode(request.Value)) : null;
             string actual = cat switch

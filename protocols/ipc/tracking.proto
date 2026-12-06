@@ -172,6 +172,9 @@ message TrackingJobTune {
   optional int64 echo_calibration_hz = 9;
   optional string calibration_key = 10;
   optional bool tx_afc_enabled = 11;
+  optional double cw_sample_rf_hz = 12;
+  optional int64 cw_sample_utc_milliseconds = 13;
+  RadioLinkProfile expected_cw_link = 14;
 }
 message TrackingJobPredictionRequest {
   string job_id = 1;

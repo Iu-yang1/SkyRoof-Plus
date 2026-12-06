@@ -42,3 +42,14 @@ test('CW review rejects invalid identity, RST, UTC, band and RF before save', ()
   assert.throws(() => workflow.buildCwLogRecord({...fields, call:''}, metadata));
   assert.throws(() => workflow.buildCwLogRecord({...fields, received:'699'}, metadata));
 });
+
+test('CW RF observation uses real readback epoch and configured CW-R sign', () => {
+  const before = {RxFrequencyHz:145900000,RxReadbackUtcMilliseconds:1000,RxMode:'CW',ActualPtt:false,ActiveTransactionId:'',Epoch:4};
+  const after = {...before,RxReadbackUtcMilliseconds:1200};
+  assert.equal(workflow.cwSampleRf(750,600,1,1100,before,after),145900150);
+  assert.equal(workflow.cwSampleRf(750,600,-1,1100,before,after),145899850);
+  assert.equal(workflow.cwSampleRf(750,600,1,1100,{...before,RxMode:'CWR'},{...after,RxMode:'CWR'}),145899850);
+  assert.throws(()=>workflow.cwSampleRf(750,600,1,900,before,after));
+  assert.throws(()=>workflow.cwSampleRf(750,600,1,1100,before,{...after,RxFrequencyHz:145900200}));
+  assert.throws(()=>workflow.cwSampleRf(750,600,1,1100,before,{...after,ActualPtt:true}));
+});

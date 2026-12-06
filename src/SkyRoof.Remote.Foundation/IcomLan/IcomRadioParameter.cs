@@ -32,6 +32,7 @@ public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Le
                 new(name, [0x27, 0x1E, (byte)range, (byte)edge], 10,
                     $"U SCOPE_READ_EDGE {range} {edge}", $"U SCOPE_FIXED_EDGE {range} {edge}"),
             "RF_GAIN" => new(name, [0x14, 0x02], 2, "U RF_GAIN_READ", "U RF_GAIN"),
+            "CW_PITCH" => new(name, [0x14, 0x09], 2, "U FILTER_READ 1409", ""),
             _ => throw new ArgumentException("Unknown radio parameter or invalid fixed-edge selector.")
         };
     }
@@ -60,6 +61,12 @@ public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Le
         if (data.Length != Length) throw new InvalidDataException("Radio parameter length mismatch.");
         if (Choices is { } choices)
             return data[0] < choices.Length ? choices[data[0]] : throw new InvalidDataException("Invalid radio parameter readback.");
+        if (Key == "CW_PITCH")
+        {
+            int raw=DecodeGain(data);
+            if(raw>255)throw new InvalidDataException("Invalid CW pitch level.");
+            return (300+5*(int)Math.Round(120.0*raw/255,MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture);
+        }
         string value = Key switch
         {
             "SPAN" => DecodeFrequency(data).ToString(CultureInfo.InvariantCulture),
@@ -83,6 +90,16 @@ public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Le
             string[] edges = reply[prefix.Length..].Split(";UPPER=", StringSplitOptions.None);
             if (edges.Length != 2) throw new IOException("Invalid fixed-edge readback.");
             return Decode(Encode(string.Join(" ", edges)));
+        }
+        if (Key == "CW_PITCH")
+        {
+            byte[] frame;
+            try { frame=Convert.FromHexString(reply); }
+            catch(FormatException e){throw new IOException("SkyCAT CW pitch readback unavailable.",e);}
+            if(frame.Length!=9||frame[0]!=0xFE||frame[1]!=0xFE||frame[2]!=0xE0||
+               frame[4]!=0x14||frame[5]!=0x09||frame[8]!=0xFD)
+                throw new IOException("Invalid CI-V CW pitch reply.");
+            return Decode(frame[6..8]);
         }
         if (Key == "RF_GAIN") return Decode(Encode(reply));
         string field = SkyCatRead.Split(' ')[^1] + "=";

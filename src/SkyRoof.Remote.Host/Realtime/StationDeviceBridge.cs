@@ -13,6 +13,7 @@ public sealed record RemoteCatCommand(string TransactionId, DeviceOperation Oper
 public sealed record RemoteCatStatus
 {
     public long RxFrequencyHz { get; init; }
+    public long RxReadbackUtcMilliseconds { get; init; }
     public long TxFrequencyHz { get; init; }
     public string RxMode { get; init; } = "";
     public string TxMode { get; init; } = "";

@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { DeviceHubContext, DeviceOperation, type DeviceReadback } from './host';
+import { cwSampleRf } from './cw-qso-workflow';
 import { useCwQso, validCall } from './CwQsoContext';
 import { CwHistoryPanel } from './CwHistoryPanel';
 
 type Track = { id: number; associationHintId: number; frequencyHz: number; snrDb: number; driftHzPerSecond: number;
-  keying: string; active: boolean; confirmed: boolean };
+  keying: string; active: boolean; confirmed: boolean; ambiguous?: boolean; lastSeenUtc?: string };
 type Transcript = { trackId: number; associationHintId: number; committedText: string;
   provisionalText: string; lastWindowEndUtc: string };
 type CwState = { enabled?: boolean; mode?: string; state: string; sourceEpoch?: number;
-  tracks?: Track[]; transcripts?: Transcript[]; inferenceBusy?: boolean;
+  sessionId?: string; tracks?: Track[]; transcripts?: Transcript[]; inferenceBusy?: boolean;
   completedInferenceWindows?: number; skippedInferenceWindows?: number; lastError?: string };
 
 export function CwReceivePanel({ available }: { available: boolean }) {
@@ -16,9 +18,19 @@ export function CwReceivePanel({ available }: { available: boolean }) {
   const [error, setError] = useState('');
   const [changing, setChanging] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const hub = useContext(DeviceHubContext);
+  const [normalSide, setNormalSide] = useState('');
+  const [afDelay, setAfDelay] = useState('');
+  const [pitchOverride, setPitchOverride] = useState('');
+  const [tuning, setTuning] = useState(false);
+  const [tuneStatus, setTuneStatus] = useState('');
+  const tuneRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => tuneRequest.current?.abort(), []);
+  useEffect(() => { if (!available) tuneRequest.current?.abort(); }, [available]);
   const previous = useRef(new Map<string, string>());
   const qso = useCwQso();
-  const identity = (track: Track) => (state.sourceEpoch ?? 0) + ':' + (track.associationHintId ? 'H' + track.associationHintId : 'T' + track.id);
+  const trackIdentity = (s: CwState, track: Track) => (s.sessionId ?? s.sourceEpoch ?? 0) + ':' + (track.associationHintId ? 'H' + track.associationHintId : 'T' + track.id);
+  const identity = (track: Track) => trackIdentity(state, track);
   const transcript = (track: Track) => state.transcripts?.find(t => track.associationHintId ?
     t.associationHintId === track.associationHintId : !t.associationHintId && t.trackId === track.id);
   const lane = available ? state.tracks?.find(t => identity(t) === selected) : undefined;
@@ -55,6 +67,71 @@ export function CwReceivePanel({ available }: { available: boolean }) {
     const timer = window.setInterval(() => { void poll(); }, 500);
     return () => { abort.abort(); window.clearInterval(timer); };
   }, [available]);
+
+  async function tune() {
+    if (!hub || !available || !selected || !lane?.active || !lane.confirmed || lane.ambiguous || tuneRequest.current) return;
+    const side = Number(normalSide), delay = Number(afDelay);
+    if (!afDelay.trim() || !Number.isFinite(delay) || delay < 0 || delay > 10000 || ![1,-1].includes(side)) {
+      setTuneStatus('Set actual CW Normal Side and measured AF delay in Tune settings.'); return;
+    }
+    const controller = new AbortController();
+    tuneRequest.current = controller; setTuning(true);
+    type Job = { JobId: string; Running: boolean; CelestialTarget?: string; ActiveRadioLink?: object | null };
+    const check = () => { if (controller.signal.aborted) throw new Error('Tune cancelled'); };
+    try {
+      setTuneStatus('Reading radio pitch and RX coordinate…');
+      let pitch: number;
+      try {
+        const reply = await hub.invoke<{ Value: string }>('ReadRadioParameter', {Parameter:'CW_PITCH', Sub:false, Value:'', Range:0, Edge:0});
+        pitch = Number(reply.Value);
+      } catch (e) {
+        if (!pitchOverride.trim()) throw e;
+        pitch = Number(pitchOverride);
+      }
+      if (!Number.isFinite(pitch) || pitch <= 0) throw new Error('Invalid CW pitch.');
+      const job = await hub.invoke<Job>('GetTrackingJob');
+      const before = await hub.invoke<DeviceReadback>('GetCatReadback');
+      if (before.ActualPtt || before.ActiveTransactionId) throw new Error('Wait for RX.');
+      let observed: Track | undefined;
+      let rfUtc = 0;
+      const until = performance.now() + Math.max(3000, delay+2000);
+      while (performance.now() < until) {
+        check();
+        const r = await fetch('/api/v1/dsp/cw', {credentials:'include', cache:'no-store', signal:controller.signal});
+        if (!r.ok) throw new Error('CW result HTTP '+r.status);
+        const latest = await r.json() as CwState;
+        const current = latest.tracks?.find(t=>trackIdentity(latest,t)===selected);
+        if (current?.active && current.confirmed && !current.ambiguous && current.lastSeenUtc) {
+          const epoch = Date.parse(current.lastSeenUtc)-delay;
+          if(epoch>=before.RxReadbackUtcMilliseconds) { observed=current;rfUtc=epoch;break; }
+        }
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      if (!observed) throw new Error('No fresh CW sample for selected lane.');
+      const after = await hub.invoke<DeviceReadback>('GetCatReadback');
+      check();
+      const rf = cwSampleRf(observed.frequencyHz, pitch, side, rfUtc, before, after);
+      const currentJob = await hub.invoke<Job>('GetTrackingJob');
+      check();
+      if(currentJob.JobId!==job.JobId || currentJob.Running!==job.Running ||
+         JSON.stringify(currentJob.ActiveRadioLink)!==JSON.stringify(job.ActiveRadioLink))
+        throw new Error('Tracking link changed; select another observation.');
+      if (job.Running) {
+        if (!job.ActiveRadioLink || job.CelestialTarget) throw new Error('CW RIT needs a satellite radio link.');
+        const result = await hub.invoke<{ Phase:string }>('TuneTrackingJob', {
+          JobId:job.JobId, CwSampleRfHz:rf, CwSampleUtcMilliseconds:Math.round(rfUtc), ExpectedCwLink:job.ActiveRadioLink
+        });
+        setTuneStatus('RX RIT requested · '+result.Phase+' · verify next AF observation');
+      } else {
+        const result = await hub.invoke<DeviceReadback>('ExecuteCatCommand', {
+          TransactionId:crypto.randomUUID(), Operation:DeviceOperation.RxFrequency, FrequencyHz:Math.round(rf)
+        });
+        setTuneStatus('RX readback '+result.RxFrequencyHz+' Hz · verify next AF observation');
+      }
+      qso.add('RX tune', rf.toFixed(1)+' Hz · pitch '+pitch+' Hz');
+    } catch(e) { setTuneStatus(String(e)); }
+    finally { tuneRequest.current=null;setTuning(false); }
+  }
 
   async function configure(enabled: boolean) {
     setChanging(true);
@@ -96,6 +173,14 @@ export function CwReceivePanel({ available }: { available: boolean }) {
       <strong>{lane ? lane.frequencyHz.toFixed(1) + ' Hz' : 'Select a lane'}</strong>
       <pre>{committed}<i>{detail?.provisionalText}</i></pre>
       <button disabled={!lane?.active || !lane.confirmed || !candidate} onClick={() => candidate && qso.setField('call', candidate)}>USE CALL {candidate ?? ''}</button>
+      <button disabled={!available || !lane?.active || !lane.confirmed || lane.ambiguous || tuning} onClick={() => void tune()}>{tuning?'MEASURING RX…':'TUNE RX'}</button>
+      <details><summary>Tune settings</summary>
+        <label>CW Normal Side<select value={normalSide} onChange={e=>setNormalSide(e.target.value)}><option value="">Confirm on radio</option><option value="1">USB</option><option value="-1">LSB</option></select></label>
+        <label>Measured AF delay ms<input type="number" min="0" step="any" value={afDelay} onChange={e=>setAfDelay(e.target.value)} /></label>
+        <label>Pitch fallback Hz (if CAT unsupported)<input type="number" min="1" value={pitchOverride} onChange={e=>setPitchOverride(e.target.value)} /></label>
+        <small>Use radio AF from this receiver only. CW-R reverses Normal Side. Native SDR mixed AF is not this profile.</small>
+      </details>
+      <p role="status">{tuneStatus}</p>
     </div>
     <CwHistoryPanel available={available} />
     <small>Original CW tracker · eight lanes · provisional text in italics.</small>
