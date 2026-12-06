@@ -120,3 +120,12 @@ RX 实时频谱及 AFC、信号强度与同步状态、暂停/停止、手动模
 - P1：本地和 Station Desktop 的模板图元编辑、Web 图层编辑支持 rectangle/ellipse/line/image、几何位置、颜色、不透明度、stroke、色键 RGB 容差、排序删除、图片快照；使用 schema 1 可选 graphics 字段，兼容旧模板。每模板最多 16 图元、图层 PNG 最长边 320px、累计 1MiB，以控制旧图库交换和内存开销；本地库文件上限调整至能容纳原 100 模板数量限制。不是 MMSSTV 私有模板格式的二进制兼容实现。
 - P2：采样块 EndUtc 与 raster absolute sample index 绑定，接受行同步测量后形成原始 AF offset，冻结观测历元，不使用 UI 收到消息的时间。Station audio frame 新增 optional UTC 字段；旧客户端仍可接收。Station Desktop / Web 根据前后 CAT 读回、模式、事务 epoch、显式输入的 AF 延迟与卫星模型重放计算 RX 目标/RIT；通用 RX sample IPC 新字段不替换已有 CW 字段。Local Desktop 复用 CAT timeline、模型与已知 IF demodulation；普通 AF 需可信 mode 回读。FM 音调不等同 RF。保持默认仅 AF 修正，用户主动操作才调整 RIT。未通过真实 RF/IF 链路标定，delivery timestamp 不等同 ADC hardware timestamp。
 - 新增 C# 模板 roundtrip、透明色键及 CAT 几何测试和 Web 纯函数测试。全部新测试尚待本轮 CI。外部实录全模式验收、真实 CAT/IF 时间坐标及固定延迟标定、MMSSTV 私有格式完整兼容、实机 Q65 PTT deadline 仍是开放验收项。不得以代码完成代替验收。PR 保持 Draft，不合并、不发布。
+
+
+## 3e6602d 回归与质量修复
+
+- 20 项 CI 中 17 项成功。Compile Check 和 Integrated Package 已编译通过，但各自单元测试 2258/2260；共同失败为 Scottie S2 -250 Hz 独立 PCM 图像测试（首个超限通道 26，原限制 25）。另外分别出现旋转器子进程启动超时与 Trapezoidal waypoint 调度不足。Web Build、Browser Smoke、真实 CAT 模拟集成、Station E2E 已通过。
+- Scottie S2 的公开扫描时间 88.064 ms、9 ms 行同步、1.5 ms separator/porch 保持不变。引入仅用于视频鉴频的六采样延迟平均 H(z)=(1+z^-6)/2，48kHz 时在 4kHz 处产生零点，新增群时延 3 samples (62.5us)，通过像素采样时间补偿。VIS/行同步保留原鉴频器。Python 独立数值复算抽样最大 RGB 通道误差：Scottie S2 30→10，Martin M2 15→2；不是 C# 实测或空口金样。保留 25 误差阈值，新增独立稳态纹波测试。
+- 接收会话拆分为 generation-owned ReceivePipeline 与事件路由，保持原有 PCM 断流重置、AF 频偏所有权及 native/managed 模式行为。同步/图像回调仅当前 generation 发布。透明图层 PNG 缺失改为显式数据异常，不修改 aislop 基线。
+- NativeRotatorWorkerTests 使用 xUnit DisableParallelization 独占集合，隔离 CPU-intensive DSP fixture；不延长启动/运动 deadline、不取消 STOP 与 waypoint 安全断言。尚不能确认旋转器生产故障是否存在，须以复验结果为依据。
+- 最新代码集中触发 CI，保留 Draft。真实全模式录音、完整 MMSSTV 私有格式兼容、物理台站 AF/IF 时延标定与 Q65 完整包仍未验收。

@@ -49,6 +49,29 @@ public sealed class SstvRxRasterOptionsTests
     }
 
     [Theory]
+    [InlineData(1250)]
+    [InlineData(1650)]
+    [InlineData(2050)]
+    [InlineData(2550)]
+    public void VideoImageRejectionReducesSteadyStateFrequencyRipple(int hz)
+    {
+        var sync = new SstvAfToneDiscriminator();
+        var video = new SstvAfToneDiscriminator(video: true);
+        double syncPower = 0, videoPower = 0;
+        for (int n = 0; n < 4800; n++)
+        {
+            float sample = (float)(.7 * Math.Sin(2 * Math.PI * hz * n / 48000));
+            double a = sync.Process(sample) - hz;
+            double b = video.Process(sample) - hz;
+            if (n < 2400) continue;
+            syncPower += a * a;
+            videoPower += b * b;
+        }
+        Assert.True(videoPower < syncPower * .25,
+            $"Tone {hz}: sync squared error {syncPower:F1}; video {videoPower:F1}");
+    }
+
+    [Theory]
     [InlineData(false, 1500, 2300)]
     [InlineData(true, 2044, 2300)]
     public void TwoPointCalibrationPreservesEndpoints(bool narrow, int black, int white)
