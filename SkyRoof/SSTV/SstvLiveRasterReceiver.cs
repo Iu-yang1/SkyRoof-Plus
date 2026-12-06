@@ -50,6 +50,11 @@ namespace SkyRoof.SSTV
       {
         available = write = 0;
         lastDetectionSamples = streamSamples;
+        if (armedMode is { } selected)
+        {
+          manualSync = new SstvManualSyncAcquisition(SstvRasterTiming.For(selected));
+          manualStartSample = streamSamples;
+        }
       }
     }
     private bool disposed;

@@ -220,6 +220,7 @@ namespace SkyRoof.SSTV
       int nativeCorrection = 0;
       int previousManual = ManualCorrectionHz;
       bool previousAuto = AutoVisEnabled;
+      bool intermediateIf = source is SstvReceiveSource.Capture12kIf or SstvReceiveSource.Loopback12kIf;
       nativeSync.OffsetUpdated += offset =>
       {
         if (Volatile.Read(ref epoch) == version && AutoVisEnabled)
@@ -252,8 +253,7 @@ namespace SkyRoof.SSTV
       };
       double fmPhase = 0;
       long lastDropped = 0;
-      var spectrumWindow = new float[2048];
-      int spectrumWrite = 0, spectrumFilled = 0, spectrumInterval = 0;
+      var spectrum = new SstvReceiveSpectrum();
       void OnImage(SstvImageEvent evt)
       {
         if (evt.Final)
@@ -261,7 +261,7 @@ namespace SkyRoof.SSTV
           nativeSync.Disable();
           nativeCorrection = 0;
         }
-        if (!disposed && Volatile.Read(ref epoch) == version && !raster.IsDecoding)
+        if (!disposed && Volatile.Read(ref epoch) == version && !raster.IsDecoding && !raster.IsWaitingForSync)
           ImageAvailable?.Invoke(evt);
       }
 
@@ -294,14 +294,11 @@ namespace SkyRoof.SSTV
             Volatile.Write(ref autoVisCorrectionHz, 0);
             nativeCorrection = 0;
             fmPhase = 0;
-            spectrumWrite = spectrumFilled = spectrumInterval = 0;
-            Array.Clear(spectrumWindow);
+            spectrum.Reset();
             // Keep receiving, but do not claim seamless scan timing.
           }
           var iq = new Complex32[samples.Length];
           var af = new float[samples.Length];
-          bool intermediateIf = source is SstvReceiveSource.Capture12kIf or
-            SstvReceiveSource.Loopback12kIf;
           // Operator correction must precede *both* VIS acquisition and
           // the extended live raster decoder. Previously it affected only
           // the native Robot/PD branch, so ±300 Hz satellite tuning errors
@@ -332,26 +329,7 @@ namespace SkyRoof.SSTV
             float clean = (float)Math.Clamp(double.IsFinite(audio) ? audio : 0, -1.0, 1.0);
             af[i] = manualShifter.Process(clean, manualHz);
           }
-          // Show the operator the same AF that enters the VIS detector:
-          // live 600–3000 Hz tone power, without unverified dBm claims.
-          for (int i = 0; i < af.Length; i++)
-          {
-            spectrumWindow[spectrumWrite] = af[i];
-            if (++spectrumWrite == spectrumWindow.Length) spectrumWrite = 0;
-            if (spectrumFilled < spectrumWindow.Length) spectrumFilled++;
-          }
-          spectrumInterval += af.Length;
-          if (spectrumFilled == spectrumWindow.Length &&
-              spectrumInterval >= 9600 && SpectrumAvailable != null)
-          {
-            spectrumInterval = 0;
-            float[] spectrumAudio = new float[spectrumWindow.Length];
-            int tail = spectrumWindow.Length - spectrumWrite;
-            Array.Copy(spectrumWindow, spectrumWrite, spectrumAudio, 0, tail);
-            if (spectrumWrite > 0)
-              Array.Copy(spectrumWindow, 0, spectrumAudio, tail, spectrumWrite);
-            SpectrumAvailable.Invoke(SstvToneSpectrum.Measure(spectrumAudio));
-          }
+          spectrum.Push(af, SpectrumAvailable);
           // VIS offset is now estimated relative to the manually centered
           // AF. Do not include that manual correction again downstream.
           visDetector.Process(af);
