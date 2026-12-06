@@ -135,6 +135,7 @@ namespace SkyRoof
       Width = 66, Minimum = 2, Maximum = 25, Increment = 0.5m,
       DecimalPlaces = 1
     };
+    private readonly NumericUpDown textOpacityBox = new() { Width = 66, Minimum = 0, Maximum = 255, Value = 255 };
     private readonly Button textColorButton = new()
     {
       Text = "文字颜色", Width = 88, Height = 30,
@@ -309,6 +310,14 @@ namespace SkyRoof
         int index = Math.Max(0, textLayerBox.SelectedIndex);
         SetTextLayer(index, GetTextLayer(index) with
           { SizePercent = (float)textSizeBox.Value });
+        RefreshTxPreview();
+      };
+      textOpacityBox.ValueChanged += (_, _) =>
+      {
+        if (updatingTextControls || textLayerBox.SelectedIndex < 0) return;
+        int index = textLayerBox.SelectedIndex;
+        var layer = GetTextLayer(index);
+        SetTextLayer(index, layer with { ColorArgb = ((int)textOpacityBox.Value << 24) | (layer.ColorArgb & 0xffffff) });
         RefreshTxPreview();
       };
       textColorButton.Click += (_, _) => PickTextColor();
@@ -796,6 +805,7 @@ namespace SkyRoof
       Field("Sstv.FieldObject", textLayerBox);
       Field("Sstv.FieldContent", activeCaptionInput);
       Field("Sstv.FieldSize", textSizeBox);
+      Field("Sstv.FieldOpacity", textOpacityBox);
       Buttons(textColorButton, Btn("Sstv.AddLayer", AddTextLayer, 56),
         Btn("Sstv.Copy", DuplicateTextLayer, 56), Btn("Sstv.Delete", RemoveTextLayer, 56));
       Field("Sstv.FieldVariable", macroSelector);
@@ -2026,7 +2036,8 @@ namespace SkyRoof
         activeCaptionInput.Text = GetCaptionText(textLayerBox.SelectedIndex);
         textSizeBox.Value = Math.Clamp((decimal)style.SizePercent,
           textSizeBox.Minimum, textSizeBox.Maximum);
-        textColorButton.BackColor = Color.FromArgb(style.ColorArgb);
+        textOpacityBox.Value = (style.ColorArgb >> 24) & 255;
+        textColorButton.BackColor = Color.FromArgb(style.ColorArgb | unchecked((int)0xff000000));
         Color c = textColorButton.BackColor;
         textColorButton.ForeColor = (c.R * 299 + c.G * 587 + c.B * 114) / 1000 > 140
           ? Color.Black : Color.White;
@@ -2045,7 +2056,7 @@ namespace SkyRoof
       };
       if (dialog.ShowDialog(this) != DialogResult.OK) return;
       SetTextLayer(index, GetTextLayer(index) with
-        { ColorArgb = dialog.Color.ToArgb() });
+        { ColorArgb = (GetTextLayer(index).ColorArgb & unchecked((int)0xff000000)) | (dialog.Color.ToArgb() & 0xffffff) });
       UpdateTextEditorControls();
       RefreshTxPreview();
     }
@@ -2242,7 +2253,7 @@ namespace SkyRoof
         float y = Math.Clamp(canvas.Height * layout.Y,
           0, Math.Max(0, canvas.Height - size.Height));
         textBounds[i] = new RectangleF(x, y, size.Width, size.Height);
-        using var shadow = new SolidBrush(Color.FromArgb(200, 0, 0, 0));
+        using var shadow = new SolidBrush(Color.FromArgb(200 * ((layout.ColorArgb >> 24) & 255) / 255, 0, 0, 0));
         using var foreground = new SolidBrush(Color.FromArgb(layout.ColorArgb));
         g.DrawString(caption, font, shadow, x + 1.5f, y + 1.5f);
         g.DrawString(caption, font, foreground, x, y);

@@ -104,6 +104,7 @@ export function SstvImageEncoder({ available, txBusy, onEncoded, receivedMode = 
       <label>Y %<input type="number" min={0} max={99} value={layers[layer].y} onChange={e => updateLayer({ y: Number(e.target.value) })} /></label>
       <label>Size %<input type="number" min={2} max={25} value={layers[layer].size} onChange={e => updateLayer({ size: Number(e.target.value) })} /></label>
       <label>Text color<input type="color" value={layers[layer].color} onChange={e => updateLayer({ color: e.target.value })} /></label>
+      <label>Text opacity (0–255)<input type="range" min={0} max={255} value={layers[layer].opacity ?? 255} onChange={e => updateLayer({ opacity: Number(e.target.value) })} /></label>
       <label>ID callsign<input value={call} onChange={e => setCall(e.target.value)} /></label>
       <label><input type="checkbox" checked={cw} onChange={e => setCw(e.target.checked)} />CW ID</label>
       <label><input type="checkbox" checked={fsk} onChange={e => setFsk(e.target.checked)} />FSK ID</label>

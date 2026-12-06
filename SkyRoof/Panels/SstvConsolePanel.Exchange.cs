@@ -31,7 +31,7 @@ public sealed partial class SstvConsolePanel
         {
             var layout = index < TextLayerCount ? GetTextLayer(index).Normalized() : SstvTextLayer.CustomDefault;
             return new SstvExchangeCaption(index < TextLayerCount ? GetCaptionText(index) : "",
-                layout.X * 100, layout.Y * 100, layout.SizePercent, $"#{layout.ColorArgb & 0xffffff:x6}");
+                layout.X * 100, layout.Y * 100, layout.SizePercent, $"#{layout.ColorArgb & 0xffffff:x6}", (layout.ColorArgb >> 24) & 255);
         }).ToArray();
         return new(mode.Name, layers, StationIdCallsign, txCwId.Checked, txFskId.Checked, style);
     }
@@ -90,7 +90,7 @@ public sealed partial class SstvConsolePanel
 
     private static SstvTextLayer ExchangeLayout(SstvExchangeCaption item) =>
         new(item.X / 100f, item.Y / 100f, item.Size,
-            unchecked((int)0xff000000) | Convert.ToInt32(item.Color[1..], 16));
+            ((item.Opacity ?? 255) << 24) | Convert.ToInt32(item.Color[1..], 16));
 
     private void ApplyExchangeTemplate(SstvExchangeTemplate value)
     {

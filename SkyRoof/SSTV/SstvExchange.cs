@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace SkyRoof.SSTV;
 
-internal sealed record SstvExchangeCaption(string Text, float X, float Y, float Size, string Color);
+internal sealed record SstvExchangeCaption(string Text, float X, float Y, float Size, string Color, int? Opacity = null);
 internal sealed record SstvExchangeTemplate(string ModeName, SstvExchangeCaption[] Layers,
     string Call, bool Cw, bool Fsk, string? Style);
 internal sealed record SstvExchangePicture(string Name, string Mime, byte[] Data);
@@ -68,7 +68,7 @@ internal sealed record SstvExchange(int Schema, string Name, SstvExchangeTemplat
                 !float.IsFinite(item.Y) || item.Y is < 0 or > 99 ||
                 !float.IsFinite(item.Size) || item.Size is < 2 or > 25 ||
                 item.Color is not { Length: 7 } || item.Color[0] != '#' ||
-                !item.Color[1..].All(Uri.IsHexDigit))
+                !item.Color[1..].All(Uri.IsHexDigit) || item.Opacity is < 0 or > 255)
                 throw new InvalidDataException("Invalid or non-portable SSTV caption.");
         }
     }

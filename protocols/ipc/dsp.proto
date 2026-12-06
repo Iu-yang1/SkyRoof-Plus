@@ -43,6 +43,9 @@ message SstvReplayRequest {
   double clock_ppm = 5;
   double phase_ms = 6;
   bool headerless = 7;
+  int32 filter_preset = 8;
+  int32 black_offset_hz = 9;
+  int32 white_offset_hz = 10;
 }
 message SstvReplayResult { bytes png = 1; string mode = 2; }
 message NativeDigitalRxConfiguration {

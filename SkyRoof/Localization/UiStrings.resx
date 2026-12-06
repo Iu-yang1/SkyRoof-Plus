@@ -849,4 +849,5 @@ STOP cancels</value></data>
   <data name="Sstv.AutoSyncStart" xml:space="preserve"><value>Start from sync pulses (unique mode)</value></data>
   <data name="Sstv.AutoRestart" xml:space="preserve"><value>Restart on new VIS</value></data>
   <data name="Sstv.AutoStop" xml:space="preserve"><value>Stop after sustained sync loss</value></data>
+  <data name="Sstv.FieldOpacity" xml:space="preserve"><value>Opacity (0–255)</value></data>
 </root>

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 
 export type SstvMode = { name: string; width: number; height: number };
-export type Caption = { text: string; x: number; y: number; size: number; color: string };
+export type Caption = { text: string; x: number; y: number; size: number; color: string; opacity?: number | null };
 
 export function SstvImageCanvas({ canvas, image, mode, layers, style, onReady, onError }: {
   canvas: RefObject<HTMLCanvasElement | null>; image: File | null; mode: SstvMode | undefined; layers: Caption[]; style?: string; onReady: (ready: boolean) => void; onError: (message: string) => void;
@@ -30,12 +30,14 @@ export function SstvImageCanvas({ canvas, image, mode, layers, style, onReady, o
       ctx.textBaseline = 'top';
       drawPreset(ctx, target.width, target.height, style);
       for (const layer of style === '纯图片' ? [] : layers) {
+        ctx.globalAlpha = (layer.opacity ?? 255) / 255;
         const size = Math.max(2, layer.size * target.width / 100);
         ctx.font = 'bold ' + size + 'px sans-serif'; ctx.fillStyle = layer.color;
         ctx.strokeStyle = '#000000'; ctx.lineWidth = Math.max(1, size / 12);
         ctx.strokeText(layer.text, layer.x * target.width / 100, layer.y * target.height / 100);
         ctx.fillText(layer.text, layer.x * target.width / 100, layer.y * target.height / 100);
       }
+    ctx.globalAlpha = 1;
     onReady(bitmap !== null);
   }, [canvas, image, mode, layers, style, decoded, onReady]);
   return <canvas ref={canvas} aria-label="SSTV picture preview" style={{ maxWidth: '100%', height: 'auto' }} />;

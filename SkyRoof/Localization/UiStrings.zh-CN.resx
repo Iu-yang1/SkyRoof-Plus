@@ -849,4 +849,5 @@
   <data name="Sstv.AutoSyncStart" xml:space="preserve"><value>行周期自动启动（唯一模式）</value></data>
   <data name="Sstv.AutoRestart" xml:space="preserve"><value>新 VIS 自动重启</value></data>
   <data name="Sstv.AutoStop" xml:space="preserve"><value>持续失锁自动停止</value></data>
+  <data name="Sstv.FieldOpacity" xml:space="preserve"><value>不透明度 (0–255)</value></data>
 </root>

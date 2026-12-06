@@ -19,7 +19,8 @@ export function SstvReplayPanel({ available, config }: { available: boolean; con
     try {
       const query = new URLSearchParams({ mode: config.sstvManualMode ?? '', afShiftHz: String(config.sstvAfShiftHz ?? 0),
         autoAfc: String(config.sstvAfc ?? true), clockPpm: String(config.sstvClockPpm ?? 0),
-        phaseMs: String(phase), headerless: String(headerless) });
+        phaseMs: String(phase), headerless: String(headerless), filterPreset: String(config.sstvFilterPreset ?? 0),
+        blackOffsetHz: String(config.sstvBlackOffsetHz ?? 0), whiteOffsetHz: String(config.sstvWhiteOffsetHz ?? 0) });
       const response = await fetch('/api/v1/dsp/sstv/replay?' + query, {
         method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav, signal: controller.signal
       });

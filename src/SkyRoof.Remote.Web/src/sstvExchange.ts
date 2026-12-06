@@ -18,7 +18,8 @@ function validateTemplate(template: SstvTemplate) {
         !Number.isFinite(item.x) || item.x < 0 || item.x > 99 ||
         !Number.isFinite(item.y) || item.y < 0 || item.y > 99 ||
         !Number.isFinite(item.size) || item.size < 2 || item.size > 25 ||
-        typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color))
+        typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color) ||
+        (item.opacity != null && (!Number.isInteger(item.opacity) || item.opacity < 0 || item.opacity > 255)))
       throw new Error('Invalid or non-portable SSTV caption.');
   }
 }

@@ -31,7 +31,8 @@ public sealed partial class DspWaveformService
             double offset = request.AutoAfc && identity.HasValue ? identity.Value.FrequencyOffsetHz - request.AfShiftHz : -request.AfShiftHz;
             token.ThrowIfCancellationRequested();
             using var image = SstvOfflineRasterDecoder.Decode(path, mode, identity?.LeadingAudio ?? default,
-                offset, request.ClockPpm, new SstvRasterReplayOptions(request.Headerless, request.PhaseMs, token));
+                offset, request.ClockPpm, new SstvRasterReplayOptions(request.Headerless, request.PhaseMs, token,
+                    new(request.FilterPreset, request.BlackOffsetHz, request.WhiteOffsetHz)));
             using var png = new MemoryStream();
             image.Save(png, ImageFormat.Png);
             return new SstvReplayResult { Png = ByteString.CopyFrom(png.ToArray()), Mode = mode.Name };
