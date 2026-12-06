@@ -33,7 +33,7 @@ public sealed partial class SstvConsolePanel
             return new SstvExchangeCaption(index < TextLayerCount ? GetCaptionText(index) : "",
                 layout.X * 100, layout.Y * 100, layout.SizePercent, $"#{layout.ColorArgb & 0xffffff:x6}", (layout.ColorArgb >> 24) & 255);
         }).ToArray();
-        return new(mode.Name, layers, StationIdCallsign, txCwId.Checked, txFskId.Checked, style);
+        return new(mode.Name, layers, StationIdCallsign, txCwId.Checked, txFskId.Checked, style, graphicsLayers.ToArray());
     }
 
     private void ExportExchange()
@@ -103,7 +103,8 @@ public sealed partial class SstvConsolePanel
             MyCallText = layers[0].Text, TheirCallText = layers[1].Text,
             MyCallStyle = ExchangeLayout(layers[0]), TheirCallStyle = ExchangeLayout(layers[1]),
             OverlayStyle = ExchangeLayout(layers[2]),
-            ExtraCaptions = layers.Skip(3).Select(x => new SstvAdditionalCaption(x.Text, ExchangeLayout(x))).ToArray()
+            ExtraCaptions = layers.Skip(3).Select(x => new SstvAdditionalCaption(x.Text, ExchangeLayout(x))).ToArray(),
+            Graphics = value.Graphics
         });
         txIdCallInput.Text = value.Call;
         txCwId.Checked = value.Cw;

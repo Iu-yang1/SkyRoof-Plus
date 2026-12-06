@@ -802,6 +802,7 @@ namespace SkyRoof
       }, 88));
 
       Heading("Sstv.HeadingText");
+      Buttons(ExchangeButton("Graphics / 图元", EditGraphics));
       Field("Sstv.FieldObject", textLayerBox);
       Field("Sstv.FieldContent", activeCaptionInput);
       Field("Sstv.FieldSize", textSizeBox);
@@ -1843,6 +1844,7 @@ namespace SkyRoof
           MyCallStyle = textLayers[0].Normalized(),
           TheirCallStyle = textLayers[1].Normalized(),
           OverlayStyle = textLayers[2].Normalized(),
+          Graphics = graphicsLayers.ToArray(),
           ExtraCaptions = extraCaptions.Select(x =>
             x with { Style = x.Style.Normalized() }).ToArray()
         };
@@ -1865,6 +1867,7 @@ namespace SkyRoof
 
     private void ApplyUserTemplate(SstvUserTemplate selected)
     {
+      graphicsLayers = (selected.Graphics ?? []).Select(x => x with { }).ToList();
       // Older templates contain only OverlayText. Missing positions/colors
       // are intentionally restored from defaults rather than guessed.
       myCallInput.Text = selected.MyCallText ?? initialCall;
@@ -2221,6 +2224,7 @@ namespace SkyRoof
         g.DrawString("SATELLITE SSTV", captionFont, Brushes.White,
           canvas.Width * .035f, canvas.Height * .035f);
       }
+      if (template != "纯图片") SstvGraphicRenderer.Draw(g, canvas.Size, graphicsLayers);
       // Picture editing and offline WAV export work even when the radio
       // widget has not yet been initialized or no satellite is selected.
       RadioLink radio = ctx?.FrequencyControl?.RadioLink ?? new RadioLink();
