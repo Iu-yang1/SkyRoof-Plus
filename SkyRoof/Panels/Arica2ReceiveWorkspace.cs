@@ -16,12 +16,19 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
     private readonly ListBox messages = new() { Dock = DockStyle.Fill };
     private readonly ListBox events = new() { Dock = DockStyle.Fill };
     private byte[]? jpeg;
+    private readonly Arica2CaptureArchive archive;
+    private string capturePath;
+    private bool dirty;
+    private readonly System.Windows.Forms.Timer checkpointTimer = new() { Interval = 2000 };
+    private string? checkpointError;
 
     private static string L(string en, string zh) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? zh : en;
 
-    public Arica2ReceiveWorkspace()
+    public Arica2ReceiveWorkspace(string archiveDirectory)
     {
+        archive = new Arica2CaptureArchive(archiveDirectory);
+        capturePath = archive.NewPath();
         Dock = DockStyle.Fill;
         var tabs = new TabControl { Dock = DockStyle.Fill };
         var images = new TabPage(L("Images", "图像接收"));
@@ -55,9 +62,9 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
         AddButton(actions, L("Open KISS", "导入 KISS"), (_, _) => Import());
         AddButton(actions, L("New capture", "新建会话"), (_, _) =>
         {
-            if (MessageBox.Show(this, L("Start a new capture? Export the current session first if needed.",
-                "新建会话？如需保留当前会话，请先导出。"), "ARICA-2", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            if (!Checkpoint()) return;
             capture = new Arica2CaptureSession();
+            capturePath = archive.NewPath();
             RefreshCandidates();
         });
         candidates.Format += (_, e) => { if (e.ListItem is int command) e.Value = $"Command 0x{command:X2}"; };
@@ -68,7 +75,41 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
         var status = new Label { Dock = DockStyle.Bottom, Height = 24,
             Text = L("RX only — Station TX integration pending", "仅接收 — 台站发射链路待接入") };
         Controls.Add(status);
-        RefreshImage();
+        try
+        {
+            if (archive.List().FirstOrDefault() is string latest)
+            {
+                capture = archive.Read(latest);
+                capturePath = latest;
+            }
+        }
+        catch (IOException ex) { AddEvent(events, ex.Message); }
+        catch (UnauthorizedAccessException ex) { AddEvent(events, ex.Message); }
+        RefreshCandidates();
+        checkpointTimer.Tick += (_, _) => Checkpoint();
+        checkpointTimer.Start();
+    }
+
+    private bool Checkpoint()
+    {
+        if (!dirty) return true;
+        try
+        {
+            archive.Checkpoint(capturePath, capture);
+            dirty = false;
+            checkpointError = null;
+            return true;
+        }
+        catch (IOException ex) { ReportCheckpointError(ex); }
+        catch (UnauthorizedAccessException ex) { ReportCheckpointError(ex); }
+        return false;
+    }
+
+    private void ReportCheckpointError(Exception error)
+    {
+        if (checkpointError == error.Message) return;
+        checkpointError = error.Message;
+        AddEvent(events, L("Capture save failed: ", "会话保存失败：") + error.Message);
     }
 
     private static void AddButton(FlowLayoutPanel panel, string text, EventHandler handler)
@@ -85,7 +126,10 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
         if (outcome != Arica2PacketResult.NotImage)
         {
             if (outcome is Arica2PacketResult.Added or Arica2PacketResult.Conflict)
+            {
+                dirty = true;
                 RefreshCandidates();
+            }
             if (outcome != Arica2PacketResult.Duplicate &&
                 Arica2Protocol.TryReadImagePacket(frame, out int command, out int packet))
                 AddEvent(events, $"RX 0x{command:X2} #{packet:D3} {outcome}");
@@ -189,14 +233,15 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
     {
         using var dialog = new OpenFileDialog { Filter = "KISS LOG|*.log;*.txt|All files|*.*" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (capture.CommandIds.Count != 0 && MessageBox.Show(this,
-            L("Replace the active capture? Export it first if needed.", "替换当前会话？如需保留，请先导出。"),
-            "ARICA-2", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+        if (!Checkpoint()) return;
         RunFileOperation(() =>
         {
             using var reader = File.OpenText(dialog.FileName);
             capture = Arica2CaptureSession.ReadKissLog(reader);
+            capturePath = archive.NewPath();
+            dirty = true;
             RefreshCandidates();
+            Checkpoint();
         });
     }
 
@@ -209,7 +254,13 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) ReplaceImage(null);
+        if (disposing)
+        {
+            checkpointTimer.Stop();
+            Checkpoint();
+            checkpointTimer.Dispose();
+            ReplaceImage(null);
+        }
         base.Dispose(disposing);
     }
 }
