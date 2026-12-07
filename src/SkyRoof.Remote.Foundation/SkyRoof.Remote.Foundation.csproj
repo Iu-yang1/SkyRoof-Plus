@@ -8,6 +8,8 @@
   <ItemGroup>
     <Compile Include="../../SkyRoof/DSP/Arica2Protocol.cs" Link="Telemetry/Arica2Protocol.cs" />
     <Compile Include="../../SkyRoof/DSP/Arica2TransportCodec.cs" Link="Telemetry/Arica2TransportCodec.cs" />
+    <Compile Include="../../SkyRoof/DSP/Arica2MessageDecoder.cs" Link="Telemetry/Arica2MessageDecoder.cs" />
+    <Compile Include="../../SkyRoof/DSP/Arica2Waveform.cs" Link="Telemetry/Arica2Waveform.cs" />
     <Compile Include="../../SkyRoof/IcomLan/IcomCivFrequencyCodec.cs" Link="IcomLan/IcomCivFrequencyCodec.cs" />
     <Compile Include="../../SkyRoof/IcomLan/IcomLanTxAudioPacerBuffer.cs" Link="IcomLan/IcomLanTxAudioPacerBuffer.cs" />
     <Compile Include="../../SkyRoof/IcomLan/IcomRadioProfile.cs" Link="IcomLan/IcomRadioProfile.cs" />
