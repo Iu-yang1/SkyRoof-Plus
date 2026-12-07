@@ -22,6 +22,7 @@ internal static class Arica2Endpoints
         configuration = new { s.Configuration.Callsign, s.Configuration.Mission, s.Configuration.StartUtcMs,
             s.Configuration.EndUtcMs, s.Configuration.Bt, s.Configuration.Amplitude, s.Configuration.PreambleFlags,
             s.Configuration.TailFlags, s.Configuration.Invert },
+        associatedCommandIds = s.AssociatedCommandIds.ToArray(), s.BeaconWindowEndUtcMs,
         commandIds = s.CommandIds.ToArray(), selectedCommandId = s.HasSelectedCommandId ? (int?)s.SelectedCommandId : null,
         groups = s.Groups.Select(g => new { g.Index, g.First, g.Last, g.Received }),
         s.ReceivedPackets, s.Conflicts, recommendedGroup = s.HasRecommendedGroup ? (int?)s.RecommendedGroup : null,
