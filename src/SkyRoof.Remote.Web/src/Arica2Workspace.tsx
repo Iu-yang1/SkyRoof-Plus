@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useUiLanguage } from './ui-language';
 
 type Mission = { callsign: string; mission: string; startUtcMs: number; endUtcMs: number;
-  bt: number; amplitude: number; preambleFlags: number; tailFlags: number; invert: boolean };
+  bt: number; amplitude: number; preambleFlags: number; tailFlags: number; invert: boolean; externalKiss: boolean };
 type Snapshot = { associatedCommandIds: number[]; beaconWindowEndUtcMs: number; configuration: Mission; commandIds: number[]; selectedCommandId: number | null;
   groups: { index: number; first: number; last: number; received: number }[]; receivedPackets: number;
   conflicts: number; recommendedGroup: number | null; jpeg: string | null; recoveredIntervals: number;
@@ -10,7 +10,7 @@ type Snapshot = { associatedCommandIds: number[]; beaconWindowEndUtcMs: number; 
   events: string[]; txState: string; detail: string };
 const root = '/api/v1/dsp/arica2';
 const defaults: Mission = { callsign: '', mission: 'image', startUtcMs: 0, endUtcMs: 0, bt: 0.5,
-  amplitude: 0.5, preambleFlags: 32, tailFlags: 4, invert: false };
+  amplitude: 0.5, preambleFlags: 32, tailFlags: 4, invert: false, externalKiss: false };
 const utcInput = (ms: number) => ms > 0 ? new Date(ms).toISOString().slice(0, 16) : '';
 
 export function Arica2Workspace({ available }: { available: boolean }) {
@@ -126,6 +126,7 @@ export function Arica2Workspace({ available }: { available: boolean }) {
       <label>TX flags <input type="number" value={config.preambleFlags} onChange={e => { setEditing(true); setConfig({ ...config, preambleFlags: Number(e.target.value) }); }} /></label>
       <label>Tail flags <input type="number" value={config.tailFlags} onChange={e => { setEditing(true); setConfig({ ...config, tailFlags: Number(e.target.value) }); }} /></label>
       <label><input type="checkbox" checked={config.invert} onChange={e => { setEditing(true); setConfig({ ...config, invert: e.target.checked }); }} /> Invert</label>
+      <label><input type="checkbox" checked={config.externalKiss} onChange={e => { setEditing(true); setConfig({ ...config, externalKiss: e.target.checked }); }} />{l('External KISS modem (disable modem PTT/VOX)', '外部 KISS 调制器（关闭调制器 PTT/VOX）')}</label>
       <button disabled={!available || !idle} onClick={async () => { if (await request('/configuration', 'PUT', config)) setEditing(false); }}>{l('Save configuration', '保存设置')}</button>
     </div>}
     <p>{l('After hearing the CW beacon end, mark the observed clear RX window, then send one request.', '确认 CW 信标结束且信道空闲后，标记接收窗口，再发送一次请求。')}</p>
