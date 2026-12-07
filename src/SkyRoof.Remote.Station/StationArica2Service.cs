@@ -40,9 +40,10 @@ public sealed class Arica2StationRuntime : BackgroundService
     private Arica2MissionConfiguration config = new() { Mission = "image", Bt = 0.5, Amplitude = 0.5f, PreambleFlags = 32, TailFlags = 4 };
     private Arica2TxTransaction? transaction;
     private CancellationTokenSource? sending;
+    private long kissGeneration;
     private (string Job, string Principal, DateTimeOffset Armed, DateTimeOffset End)? kissArm;
-    private readonly Channel<(Arica2SendRequest Request, string Job)> kissRequests =
-        Channel.CreateBounded<(Arica2SendRequest, string)>(1);
+    private readonly Channel<(Arica2SendRequest Request, string Job, long Generation)> kissRequests =
+        Channel.CreateBounded<(Arica2SendRequest, string, long)>(1);
     private bool dirty;
     private string detail = "";
 
@@ -129,6 +130,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             transaction?.Stop();
             config = replacement;
             kissArm = null;
+            kissGeneration++;
             AddEvent("Mission configuration updated");
             return Snapshot(null);
         }
@@ -156,13 +158,14 @@ public sealed class Arica2StationRuntime : BackgroundService
         {
             transaction?.Stop();
             kissArm = null;
+            kissGeneration++;
             sending?.Cancel();
             AddEvent("Stop requested");
             return Snapshot(null);
         }
     }
 
-    public async Task<Arica2WorkspaceSnapshot> SendAsync(Arica2SendRequest input, CancellationToken ct, string? expectedJob = null)
+    public async Task<Arica2WorkspaceSnapshot> SendAsync(Arica2SendRequest input, CancellationToken ct, string? expectedJob = null, long? expectedKissGeneration = null)
     {
         var job = await tracking.GetStatusAsync(ct);
         if (!job.Running || job.Latest?.NoradNumber != 68796 || (expectedJob != null && job.JobId != expectedJob))
@@ -177,6 +180,8 @@ public sealed class Arica2StationRuntime : BackgroundService
         {
             if (sending != null || transaction?.State == Arica2TransactionState.AwaitingResponse)
                 throw new InvalidOperationException("An ARICA-2 request is already active.");
+            if (expectedKissGeneration is long generation && generation != kissGeneration)
+                throw new InvalidOperationException("KISS authorization was revoked.");
             options = config.Clone();
             if (input.Operation == "arm-kiss")
             {
@@ -184,12 +189,14 @@ public sealed class Arica2StationRuntime : BackgroundService
                 var stop = DateTimeOffset.FromUnixTimeMilliseconds(options.EndUtcMs);
                 if (now < start || now >= stop || end <= now || end > now.AddSeconds(15))
                     throw new InvalidOperationException("Mark a current receive window within the published mission first.");
+                kissGeneration++;
                 kissArm = (job.JobId, input.Principal, now, end < stop ? end : stop);
                 detail = "One local KISS request armed";
                 AddEvent(detail);
                 return Snapshot(null);
             }
             kissArm = null;
+            kissGeneration++;
             var mode = options.Mission == "image" ? Arica2MissionMode.Image : Arica2MissionMode.Message;
             Arica2TxRequest request = input.Operation switch
             {
@@ -288,7 +295,7 @@ public sealed class Arica2StationRuntime : BackgroundService
     {
         await foreach (var item in kissRequests.Reader.ReadAllAsync(token))
         {
-            try { await SendAsync(item.Request, token, item.Job); }
+            try { await SendAsync(item.Request, token, item.Job, item.Generation); }
             catch (Exception error) when (error is not OperationCanceledException)
             { lock (sync) AddEvent("KISS request rejected: " + error.Message); }
         }
@@ -308,7 +315,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             {
                 Operation = operation, GroupIndex = group, Slot = slot, Message = message,
                 Principal = arm.Principal, ConfirmedWindowEndUtcMs = arm.End.ToUnixTimeMilliseconds()
-            }, arm.Job))) AddEvent("KISS request dropped: Station queue busy");
+            }, arm.Job, kissGeneration))) AddEvent("KISS request dropped: Station queue busy");
             else AddEvent("Local KISS request accepted: " + operation);
         }
     }
