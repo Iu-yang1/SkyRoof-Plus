@@ -35,6 +35,9 @@ public sealed partial class TrackingJobRunner
             long tx = predicted.TxHz > 0 ? predicted.TxHz :
                 (long)Math.Round(nominal / (1 - predicted.RangeRateMetresPerSecond / c));
 
+            if (options.ExternalKiss)
+                return await SendArica2ExternalAsync(expectedJob, payload, rx, tx, windowEnd, token);
+
             var symbols = Arica2G3ruh.Encode(payload, options.PreambleFlags, options.TailFlags);
             var pcm = Arica2Waveform.CreateBaseband(symbols,
                 new Arica2WaveformOptions(48000, options.Bt, 1200, options.Amplitude, options.Invert));
@@ -92,5 +95,75 @@ public sealed partial class TrackingJobRunner
             }
         }
         finally { _gate.Release(); }
+    }
+
+    // The external modem supplies audio only; its own PTT/VOX must be disabled.
+    // Station's existing digital lease is the sole owner of RF keying. KISS has
+    // no transmission receipt; do not label a successful write as measured RF.
+    private async Task<TimedTxReceipt> SendArica2ExternalAsync(string jobId, byte[] payload,
+        long rx, long tx, DateTimeOffset end, CancellationToken token)
+    {
+        string host = Environment.GetEnvironmentVariable("SKYROOF_ARICA2_TNC_HOST") ?? "127.0.0.1";
+        int port = int.TryParse(Environment.GetEnvironmentVariable("SKYROOF_ARICA2_TNC_PORT"), out int p) ? p : 8101;
+        int holdMs = int.TryParse(Environment.GetEnvironmentVariable("SKYROOF_ARICA2_TNC_HOLD_MS"), out int h) ? h : 1500;
+        int leadMs = int.TryParse(Environment.GetEnvironmentVariable("SKYROOF_ARICA2_TNC_LEAD_MS"), out int l) ? l : 150;
+        if (port is < 1 or > 65535 || holdMs <= 0 || leadMs < 0)
+            throw new InvalidOperationException("Invalid external modem configuration.");
+        if (end - DateTimeOffset.UtcNow <= TimeSpan.FromMilliseconds((long)leadMs + holdMs + 1000))
+            throw new TimeoutException("Not enough receive-window time for external TNC.");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(end - DateTimeOffset.UtcNow);
+        var ct = limit.Token;
+        await using var modem = new Arica2KissClient();
+        await modem.ConnectAsync(host, port, ct);
+        var radio = await device.Cat.ReadbackAsync(new(), deadline: end.UtcDateTime, cancellationToken: ct);
+        if (radio.ActualPtt || radio.ActiveTransactionId.Length != 0 || radio.TxMode is not ("FM" or "FM-D"))
+            throw new InvalidOperationException("Radio is busy or FM data mode is not selected.");
+        string id = Guid.NewGuid().ToString("N");
+        var command = new DeviceCommand
+        {
+            Operation = DeviceOperation.DeviceDigitalBegin, TransactionId = id,
+            SessionId = "arica2-tnc:" + jobId, FrequencyHz = tx, Mode = radio.TxMode,
+            AudioSource = "EXTERNAL"
+        };
+        try
+        {
+            if (end - DateTimeOffset.UtcNow <= TimeSpan.FromMilliseconds((long)leadMs + holdMs + 1000))
+                throw new TimeoutException("External TNC window elapsed during preparation.");
+            var keyed = await device.Cat.ExecuteAsync(command, deadline: end.UtcDateTime, cancellationToken: ct);
+            if (!keyed.ActualPtt || keyed.ActiveTransactionId != id)
+                throw new InvalidOperationException("External TNC did not acquire the Station PTT lease.");
+            await Task.Delay(leadMs, ct);
+            await modem.QueueAsync(payload, 0, ct);
+            // Renew the existing watchdog lease while the modem plays its
+            // configured TX delay, frame, and tail. No retransmission.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (watch.ElapsedMilliseconds < holdMs)
+            {
+                await Task.Delay((int)Math.Min(200, Math.Max(1, holdMs - watch.ElapsedMilliseconds)), ct);
+                var renewed = await device.Cat.ExecuteAsync(new DeviceCommand
+                {
+                    Operation = DeviceOperation.DeviceDigitalHeartbeat, TransactionId = id, SessionId = command.SessionId
+                }, deadline: end.UtcDateTime, cancellationToken: ct);
+                if (!renewed.ActualPtt || renewed.ActiveTransactionId != id)
+                    throw new IOException("External TNC lost the PTT lease.");
+            }
+            return new TimedTxReceipt { JobId = id, State = "queued-unverified", PlaybackBackend = "external-kiss" };
+        }
+        finally
+        {
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var released = await device.Cat.ExecuteAsync(new DeviceCommand
+            {
+                Operation = DeviceOperation.DeviceDigitalEnd, TransactionId = id, SessionId = command.SessionId
+            }, cancellationToken: cleanup.Token);
+            if (!released.ActualPtt && released.ActiveTransactionId.Length == 0 && !released.SupportsDuplexFrequencies)
+                await device.Cat.ExecuteAsync(new DeviceCommand
+                {
+                    Operation = DeviceOperation.DeviceTrackFrequencies, FrequencyHz = rx,
+                    HalfDuplexRxTracking = true, RequireRx = true
+                }, cancellationToken: cleanup.Token);
+            _nextTick = 0;
+        }
     }
 }
