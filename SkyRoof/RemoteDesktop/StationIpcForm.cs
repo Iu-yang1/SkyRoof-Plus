@@ -62,7 +62,7 @@ internal sealed partial class StationIpcForm : RemoteLocalizedForm
         radioPage.Controls.Add(layout);
         workspace = new RemoteDockWorkspace(new[]
         {
-            radioPage, CreateSignalsPage(), CreateDigitalPage(), CreateTrackingPage(), CreateAutoPage(), CreatePassesPage(), CreateEarthPage(), CreateQsoPage(), CreateRecorderPage(), CreateAfcPage()
+            radioPage, CreateSignalsPage(), CreateDigitalPage(), CreateTrackingPage(), CreateAutoPage(), CreatePassesPage(), CreateEarthPage(), CreateQsoPage(), CreateRecorderPage(), CreateAfcPage(), CreateArica2Page()
         }, RemoteLayoutPath(name, hostOrigin, localServer));
         workspace.AddSettingsAction(() =>
         {
@@ -79,6 +79,13 @@ internal sealed partial class StationIpcForm : RemoteLocalizedForm
         Deactivate += async (_, _) => await ReleasePttAsync();
         FormClosed += (_, _) => ReleaseResources();
         Disposed += (_, _) => ReleaseResources();
+    }
+
+    private TabPage CreateArica2Page()
+    {
+        var page = new TabPage("ARICA-2");
+        page.Controls.Add(new RemoteArica2Workspace(client));
+        return page;
     }
 
     private static string RemoteLayoutPath(string name, string? origin, bool localServer)
