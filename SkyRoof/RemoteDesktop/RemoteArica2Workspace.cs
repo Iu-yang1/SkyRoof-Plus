@@ -24,6 +24,7 @@ internal sealed class RemoteArica2Workspace : UserControl
     private readonly NumericUpDown amplitude = new() { DecimalPlaces = 2, Minimum = 0.01m, Maximum = 1, Increment = 0.05m, Value = 0.5m };
     private readonly NumericUpDown flags = new() { Minimum = 1, Maximum = 9000, Value = 32 };
     private readonly NumericUpDown tail = new() { Minimum = 1, Maximum = 9000, Value = 4 };
+    private readonly CheckBox autoWindow = new() { Text = "Wait for CW beacon (experimental)", AutoSize = true };
     private readonly CheckBox invert = new() { Text = "Invert", AutoSize = true };
     private readonly List<Button> sendButtons = new();
     private Arica2WorkspaceSnapshot? snapshot;
@@ -81,7 +82,7 @@ internal sealed class RemoteArica2Workspace : UserControl
         options.Controls.Add(Row(ButtonFor(L("Save configuration", "保存设置"), SaveConfigAsync)));
         settings.Controls.Add(options);
         Controls.Add(tabs);
-        Controls.Add(Row(ButtonFor(L("CW ended / mark RX window", "CW 结束 / 标记接收窗口"), () =>
+        Controls.Add(Row(autoWindow, ButtonFor(L("CW ended / mark RX window", "CW 结束 / 标记接收窗口"), () =>
         {
             windowEnd = DateTimeOffset.UtcNow.AddSeconds(15);
             UpdateButtons();
@@ -124,7 +125,7 @@ internal sealed class RemoteArica2Workspace : UserControl
         {
             var request = new Arica2SendRequest { Operation = operation,
                 GroupIndex = Math.Max(0, groups.SelectedIndex), Slot = slots.SelectedItems.Count == 0 ? 1 : int.Parse(slots.SelectedItems[0].Text),
-                Message = message.Text, ConfirmedWindowEndUtcMs = windowEnd.ToUnixTimeMilliseconds() };
+                Message = message.Text, ConfirmedWindowEndUtcMs = autoWindow.Checked && operation != "arm-kiss" ? 0 : windowEnd.ToUnixTimeMilliseconds() };
             ShowSnapshot(await client.SendArica2Async(request, lifetime.Token));
         }
         finally { busy = false; if (!disposing) UpdateButtons(); }
@@ -223,7 +224,7 @@ internal sealed class RemoteArica2Workspace : UserControl
     {
         bool idle = !busy && snapshot?.TxState is not ("Transmitting" or "AwaitingResponse");
         foreach (var button in sendButtons)
-            button.Enabled = idle && windowEnd > DateTimeOffset.UtcNow &&
+            button.Enabled = idle && (autoWindow.Checked || windowEnd > DateTimeOffset.UtcNow) &&
                 snapshot?.Configuration.Mission == (button.Tag as string == "image" ? "image" : "message");
     }
 
