@@ -42,81 +42,94 @@ public static class Arica2PartialJpeg
                 else if (actual != Header[i]) { match = false; break; }
             }
             if (!match) continue;
-            var intervals = new byte[]?[IntervalCount];
-            bool endObserved = false;
-            int count = 0;
-            bool countKnown = true, intervalStartKnown = true, ff = false;
-            var data = new List<byte>();
-            // Offset traverses exactly one ring without the counter bytes. Counter at
-            // a block boundary anchors the absolute number of preceding restart markers.
-            for (int offset = Header.Length; offset < 325 * 96; offset++)
+            var (intervals, endObserved) = ReadIntervals(offset => Read(origin + offset),
+                offset => Data(origin, offset));
+            if (BuildImage(intervals, synthesized, endObserved) is { } image) return image;
+        }
+        return null;
+    }
+
+    private static (byte[]?[] Intervals, bool EndObserved) ReadIntervals(Func<int, int> read, Func<int, int> dataAt)
+    {
+        var intervals = new byte[]?[IntervalCount];
+        bool endObserved = false;
+        int count = 0;
+        bool countKnown = true, intervalStartKnown = true, ff = false;
+        var data = new List<byte>();
+        // Offset traverses exactly one ring without the counter bytes. Counter at
+        // a block boundary anchors the absolute number of preceding restart markers.
+        for (int offset = Header.Length; offset < 325 * 96; offset++)
+        {
+            if (offset % 96 == 0)
             {
-                if (offset % 96 == 0)
-                {
-                    int anchor = Read(origin + offset / 96 * 97);
-                    if (anchor is < 0 or >= IntervalCount)
-                    {
-                        countKnown = intervalStartKnown = ff = false;
-                        data.Clear();
-                    }
-                    else if (!countKnown || anchor != count)
-                    {
-                        count = anchor;
-                        countKnown = true;
-                        intervalStartKnown = ff = false;
-                        data.Clear();
-                    }
-                }
-                int value = Data(origin, offset);
-                if (value < 0)
+                int anchor = read(offset / 96 * 97);
+                if (anchor is < 0 or >= IntervalCount)
                 {
                     countKnown = intervalStartKnown = ff = false;
                     data.Clear();
-                    continue;
                 }
-                if (ff && value is >= 0xD0 and <= 0xD7)
+                else if (!countKnown || anchor != count)
                 {
-                    if (countKnown && (count & 7) == value - 0xD0 && count < IntervalCount - 1)
-                    {
-                        if (intervalStartKnown && data.Count > 1)
-                            intervals[count] ??= data.Take(data.Count - 1).ToArray();
-                        count++;
-                        intervalStartKnown = true;
-                    }
-                    else
-                    {
-                        countKnown = intervalStartKnown = false;
-                    }
+                    count = anchor;
+                    countKnown = true;
+                    intervalStartKnown = ff = false;
                     data.Clear();
-                    ff = false;
-                    continue;
                 }
-                if (ff && value == 0xD9)
+            }
+            int value = dataAt(offset);
+            if (value < 0)
+            {
+                countKnown = intervalStartKnown = ff = false;
+                data.Clear();
+                continue;
+            }
+            if (ff && value is >= 0xD0 and <= 0xD7)
+            {
+                if (countKnown && (count & 7) == value - 0xD0 && count < IntervalCount - 1)
                 {
-                    endObserved = true;
-                    if (countKnown && count == IntervalCount - 1 && intervalStartKnown && data.Count > 1)
+                    if (intervalStartKnown && data.Count > 1)
                         intervals[count] ??= data.Take(data.Count - 1).ToArray();
-                    break;
+                    count++;
+                    intervalStartKnown = true;
                 }
-                if (ff && value != 0 && value != 0xFF)
+                else
                 {
                     countKnown = intervalStartKnown = false;
-                    data.Clear();
                 }
-                if (intervalStartKnown) data.Add((byte)value);
-                ff = value == 0xFF;
+                data.Clear();
+                ff = false;
+                continue;
             }
-            var recovered = intervals.Select(x => x != null).ToArray();
-            if (!recovered.Any(x => x)) continue;
-            var jpeg = new List<byte>(Header);
-            for (int i = 0; i < IntervalCount; i++)
+            if (ff && value == 0xD9)
             {
-                jpeg.AddRange(intervals[i] ?? NeutralInterval);
-                jpeg.Add(0xFF);
-                jpeg.Add(i == IntervalCount - 1 ? (byte)0xD9 : (byte)(0xD0 + i % 8));
+                endObserved = true;
+                if (countKnown && count == IntervalCount - 1 && intervalStartKnown && data.Count > 1)
+                    intervals[count] ??= data.Take(data.Count - 1).ToArray();
+                break;
             }
-            return new Arica2PartialImage(jpeg.ToArray(), Array.AsReadOnly(recovered), synthesized, endObserved);
+            if (ff && value != 0 && value != 0xFF)
+            {
+                countKnown = intervalStartKnown = false;
+                data.Clear();
+            }
+            if (intervalStartKnown) data.Add((byte)value);
+            ff = value == 0xFF;
         }
-        return null;
+        return (intervals, endObserved);
+    }
+
+    private static Arica2PartialImage? BuildImage(byte[]?[] intervals, bool synthesized, bool endObserved)
+    {
+        var recovered = intervals.Select(x => x != null).ToArray();
+        if (!recovered.Any(x => x)) return null;
+        var jpeg = new List<byte>(Header);
+        for (int i = 0; i < IntervalCount; i++)
+        {
+            jpeg.AddRange(intervals[i] ?? NeutralInterval);
+            jpeg.Add(0xFF);
+            jpeg.Add(i == IntervalCount - 1 ? (byte)0xD9 : (byte)(0xD0 + i % 8));
+        }
+        return new Arica2PartialImage(jpeg.ToArray(), Array.AsReadOnly(recovered), synthesized, endObserved);
+
     }
 }
