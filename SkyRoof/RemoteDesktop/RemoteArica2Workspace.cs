@@ -94,8 +94,10 @@ internal sealed class RemoteArica2Workspace : UserControl
         candidates.Format += (_, e) => { if (e.ListItem is int id) e.Value = $"0x{id:X2}"; };
         candidates.FormattingEnabled = true;
         timer.Tick += async (_, _) => await RefreshAsync();
-        VisibleChanged += (_, _) => timer.Enabled = Visible && !disposing;
-        timer.Start();
+        VisibleChanged += (_, _) => timer.Enabled = IsHandleCreated && Visible && !disposing;
+        // Start polling only when a displayed workspace has a window handle.
+        HandleCreated += (_, _) => timer.Enabled = Visible && !disposing;
+        HandleDestroyed += (_, _) => timer.Stop();
         UpdateButtons();
     }
 
@@ -204,8 +206,8 @@ internal sealed class RemoteArica2Workspace : UserControl
             if (!next.Jpeg.IsEmpty)
             {
                 try { using var stream = new MemoryStream(next.Jpeg.ToByteArray()); using var decoded = Image.FromStream(stream, false, true); bitmap = new Bitmap(decoded); }
-                catch (ArgumentException) { }
-                catch (System.Runtime.InteropServices.ExternalException) { }
+                catch (Exception error) when (error is ArgumentException or System.Runtime.InteropServices.ExternalException)
+                { Serilog.Log.Warning(error, "ARICA-2 remote JPEG decode failed"); }
             }
             var previous = image.Image; image.Image = bitmap; previous?.Dispose();
         }
