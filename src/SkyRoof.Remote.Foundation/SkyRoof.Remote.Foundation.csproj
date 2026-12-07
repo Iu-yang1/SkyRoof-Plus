@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../SkyRoof/DSP/Arica2Protocol.cs" Link="Telemetry/Arica2Protocol.cs" />
+    <Compile Include="../../SkyRoof/DSP/Arica2PartialJpeg.cs" Link="Telemetry/Arica2PartialJpeg.cs" />
     <Compile Include="../../SkyRoof/DSP/Arica2TransportCodec.cs" Link="Telemetry/Arica2TransportCodec.cs" />
     <Compile Include="../../SkyRoof/DSP/Arica2MessageDecoder.cs" Link="Telemetry/Arica2MessageDecoder.cs" />
     <Compile Include="../../SkyRoof/DSP/Arica2Waveform.cs" Link="Telemetry/Arica2Waveform.cs" />
