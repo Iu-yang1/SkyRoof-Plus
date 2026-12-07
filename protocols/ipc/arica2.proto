@@ -20,6 +20,7 @@ message Arica2MissionConfiguration {
   int32 preamble_flags = 7;
   int32 tail_flags = 8;
   bool invert = 9;
+  bool external_kiss = 10; // station-configured TNC, PTT owned by Device
 }
 message Arica2SendRequest {
   string operation = 1; // image, download, upload, confirm, parrot
