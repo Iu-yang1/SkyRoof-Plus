@@ -237,7 +237,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             var receipt = await tracking.SendArica2WaveformAsync(job.JobId, tx.Payload(), options, end, input.Principal, lifetime.Token);
             lock (sync)
             {
-                if (receipt.State != "completed") tx.MarkFailed(receipt.State);
+                if (receipt.State is not ("completed" or "queued-unverified")) tx.MarkFailed(receipt.State);
                 else tx.MarkTransmitted(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(15));
                 detail = receipt.State + " / " + receipt.PlaybackBackend;
                 AddEvent("TX " + detail);
