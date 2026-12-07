@@ -26,6 +26,9 @@ public sealed class Arica2CaptureSession
     public byte[]? ExtractJpeg(int command) =>
         candidates.TryGetValue(command, out var candidate) ? candidate.ExtractContiguousJpeg() : null;
 
+    public Arica2PartialImage? RecoverPartial(int command) =>
+        candidates.TryGetValue(command, out var candidate) ? candidate.RecoverPartial() : null;
+
     // Text format compatible with the official Python decoder: one space-delimited KISS frame per line.
     public void WriteKissLog(TextWriter writer)
     {
