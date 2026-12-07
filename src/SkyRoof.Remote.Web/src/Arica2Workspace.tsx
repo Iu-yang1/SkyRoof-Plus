@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { useUiLanguage } from './ui-language';
 
 type Mission = { callsign: string; mission: string; startUtcMs: number; endUtcMs: number;
   bt: number; amplitude: number; preambleFlags: number; tailFlags: number; invert: boolean };
-type Snapshot = { configuration: Mission; commandIds: number[]; selectedCommandId: number | null;
+type Snapshot = { associatedCommandIds: number[]; beaconWindowEndUtcMs: number; configuration: Mission; commandIds: number[]; selectedCommandId: number | null;
   groups: { index: number; first: number; last: number; received: number }[]; receivedPackets: number;
   conflicts: number; recommendedGroup: number | null; jpeg: string | null; recoveredIntervals: number;
   imageState: string; slots: { id: number; state: string; callsign: string; message: string; observedUtcMs: number }[];
@@ -11,10 +12,10 @@ const root = '/api/v1/dsp/arica2';
 const defaults: Mission = { callsign: '', mission: 'image', startUtcMs: 0, endUtcMs: 0, bt: 0.5,
   amplitude: 0.5, preambleFlags: 32, tailFlags: 4, invert: false };
 const utcInput = (ms: number) => ms > 0 ? new Date(ms).toISOString().slice(0, 16) : '';
-const language = () => document.documentElement.lang.startsWith('zh') || navigator.language.startsWith('zh');
 
 export function Arica2Workspace({ available }: { available: boolean }) {
-  const l = (en: string, zh: string) => language() ? zh : en;
+  const language = useUiLanguage();
+  const l = (en: string, zh: string) => language === 'zh-CN' ? zh : en;
   const [tab, setTab] = useState('image');
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [config, setConfig] = useState<Mission>(defaults);
@@ -88,6 +89,7 @@ export function Arica2Workspace({ available }: { available: boolean }) {
             <option value="">{l('Current capture', '当前会话')}</option>
             {snapshot?.commandIds.map(id => <option key={id} value={id}>0x{id.toString(16).toUpperCase()}</option>)}
           </select>
+          <small>{l('Associated commands', '关联指令')}: {snapshot?.associatedCommandIds.map(id => '0x' + id.toString(16).toUpperCase()).join(', ')}</small>
           <p>{snapshot?.receivedPackets ?? 0}/325 · {snapshot?.imageState}
             {snapshot && snapshot.recoveredIntervals >= 0 ? ' · ' + snapshot.recoveredIntervals + '/120 RST' : ''}</p>
           <div>{snapshot?.groups.map(g => <button key={g.index} aria-pressed={group === g.index}
