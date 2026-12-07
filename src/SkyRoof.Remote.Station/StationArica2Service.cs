@@ -135,6 +135,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             File.Move(temp, configPath, true);
             transaction?.Stop();
             config = replacement;
+            beaconWindowEnd = default;
             kissArm = null;
             kissGeneration++;
             AddEvent("Mission configuration updated");
@@ -180,8 +181,13 @@ public sealed class Arica2StationRuntime : BackgroundService
         if (string.IsNullOrWhiteSpace(input.Principal)) throw new ArgumentException("Operator identity is required.");
         var now = DateTimeOffset.UtcNow;
         var end = DateTimeOffset.FromUnixTimeMilliseconds(input.ConfirmedWindowEndUtcMs);
+        long? autoGeneration = null;
         if (input.ConfirmedWindowEndUtcMs == 0)
-            end = await WaitForBeaconAsync(job.JobId, ct);
+        {
+            var observed = await WaitForBeaconAsync(job.JobId, ct);
+            end = observed.End;
+            autoGeneration = observed.Generation;
+        }
         Arica2MissionConfiguration options;
         Arica2TxTransaction tx;
         CancellationTokenSource lifetime;
@@ -190,6 +196,8 @@ public sealed class Arica2StationRuntime : BackgroundService
         {
             if (sending != null || transaction?.State == Arica2TransactionState.AwaitingResponse)
                 throw new InvalidOperationException("An ARICA-2 request is already active.");
+            if (autoGeneration is long auto && (auto != kissGeneration || beaconJob != job.JobId || beaconWindowEnd != end))
+                throw new InvalidOperationException("CW receive window changed while preparing the request.");
             if (expectedKissGeneration is long generation && generation != kissGeneration)
                 throw new InvalidOperationException("KISS authorization was revoked.");
             options = config.Clone();
@@ -227,6 +235,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             if (!tx.TryBegin(job.JobId, mission, now, duration, end, true))
                 throw new InvalidOperationException("No valid published mission/observed receive window for this request.");
             transaction = tx;
+            beaconWindowEnd = default;
             lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
             sending = lifetime;
             detail = "Station waveform requested";
@@ -301,7 +310,7 @@ public sealed class Arica2StationRuntime : BackgroundService
         }
     }
 
-    private async Task<DateTimeOffset> WaitForBeaconAsync(string job, CancellationToken token)
+    private async Task<(DateTimeOffset End, long Generation)> WaitForBeaconAsync(string job, CancellationToken token)
     {
         long generation;
         lock (sync) generation = kissGeneration;
@@ -313,7 +322,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             {
                 if (generation != kissGeneration) throw new InvalidOperationException("Beacon wait cancelled.");
                 if (beaconJob == job && beaconWindowEnd > DateTimeOffset.UtcNow.AddSeconds(5))
-                    return beaconWindowEnd;
+                    return (beaconWindowEnd, generation);
             }
             await Task.Delay(100, token);
         }
@@ -364,7 +373,7 @@ public sealed class Arica2StationRuntime : BackgroundService
                     if (tone) beaconWindowEnd = default;
                     if (beacon.Observe(beaconLane, true, tone, utc) is DateTimeOffset end)
                     {
-                        beaconWindowEnd = end.AddSeconds(15);
+                        beaconWindowEnd = (beaconLastTone < end ? beaconLastTone : end).AddSeconds(15);
                         AddEvent("Identified CW end candidate; receive window until " + beaconWindowEnd.ToString("HH:mm:ss") + "Z");
                     }
                 }
@@ -428,6 +437,8 @@ public sealed class Arica2StationRuntime : BackgroundService
                 var utc = root.TryGetProperty("utc", out var stamp) && stamp.TryGetDateTimeOffset(out var observed) ? observed : DateTimeOffset.UtcNow;
                 lock (sync)
                 {
+                    // A valid downlink is evidence that the satellite has left its receive interval.
+                    beaconWindowEnd = default;
                     var result = capture.Accept(data);
                     if (result is Arica2PacketResult.Added or Arica2PacketResult.Conflict) dirty = true;
                     if (result != Arica2PacketResult.NotImage)
