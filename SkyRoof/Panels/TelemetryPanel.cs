@@ -41,7 +41,7 @@ namespace SkyRoof
           aricaTabs = new TabControl { Dock = DockStyle.Fill };
           aricaTelemetryTab = new TabPage("Telemetry / 遥测");
           var work = new TabPage("ARICA-2");
-          aricaWorkspace = new Arica2ReceiveWorkspace();
+          aricaWorkspace = new Arica2ReceiveWorkspace(Path.Combine(Utils.GetUserDataFolder(), "ARICA-2"));
           work.Controls.Add(aricaWorkspace);
           aricaTabs.TabPages.AddRange(new[] { aricaTelemetryTab, work });
         }
