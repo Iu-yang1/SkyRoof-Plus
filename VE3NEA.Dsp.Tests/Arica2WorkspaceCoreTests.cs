@@ -70,6 +70,36 @@ public sealed class Arica2WorkspaceCoreTests
     }
 
     [Fact]
+    public void ArchiveCheckpointRoundTripsAndKeepsHistory()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "skyroof-arica-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var archive = new Arica2CaptureArchive(dir);
+            var session = new Arica2CaptureSession();
+            byte[] frame = new byte[100];
+            frame[0] = 0x76; frame[2] = 0x20;
+            session.Accept(frame);
+            string first = archive.NewPath();
+            archive.Checkpoint(first, session);
+            frame[2] = 0x40;
+            session.Accept(frame);
+            archive.Checkpoint(first, session);
+            Assert.Equal(2, archive.Read(first).Progress(0x76)!.Received);
+            string second = archive.NewPath();
+            archive.Checkpoint(second, new Arica2CaptureSession());
+            Assert.Equal(2, archive.List().Count);
+            Assert.Equal(2, archive.Read(first).Progress(0x76)!.Received);
+            Assert.Empty(archive.Read(second).CommandIds);
+            Assert.Empty(Directory.EnumerateFiles(dir, "*.tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void GaussianWaveformAndIqPreserveLengthAndDeviation()
     {
         var options = new Arica2WaveformOptions();
