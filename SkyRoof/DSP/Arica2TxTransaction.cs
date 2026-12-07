@@ -10,8 +10,9 @@ public sealed record Arica2MissionWindow(string PassId, Arica2MissionMode Mode, 
 }
 
 public sealed record Arica2TxRequest(string PassId, string Callsign, Arica2MissionMode Mode,
-    int? GroupIndex = null, Arica2MessageType? MessageType = null, int Slot = 0, string Message = "")
+    int? GroupIndex = null, Arica2MessageType? MessageType = null, int Slot = 0)
 {
+    public string Message { get; init; } = "";
     public byte[] Encode() => Mode switch
     {
         Arica2MissionMode.Image when GroupIndex is int group && MessageType == null =>
