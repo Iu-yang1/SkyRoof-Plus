@@ -25,6 +25,7 @@ export function Arica2Workspace({ available }: { available: boolean }) {
   const [slot, setSlot] = useState(1);
   const [message, setMessage] = useState('');
   const [windowEnd, setWindowEnd] = useState(0);
+  const [autoWindow, setAutoWindow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -65,11 +66,11 @@ export function Arica2Workspace({ available }: { available: boolean }) {
   async function send(operation: string) {
     setBusy(true); setError('');
     try { await request('/send', 'POST', { operation, groupIndex: group, slot, message,
-      confirmedWindowEndUtcMs: windowEnd }); }
+      confirmedWindowEndUtcMs: autoWindow && operation !== 'arm-kiss' ? 0 : windowEnd }); }
     finally { setBusy(false); }
   }
   const idle = !busy && snapshot?.txState !== 'Transmitting' && snapshot?.txState !== 'AwaitingResponse';
-  const enabled = available && idle && windowEnd > Date.now();
+  const enabled = available && idle && (autoWindow || windowEnd > Date.now());
   const validMessage = /^[\x20-\x7e]{1,8}$/.test(message);
   return <section className="panel">
     <header>ARICA-2 · JS1YSD · 436.830 MHz · GMSK 4800</header>
@@ -129,7 +130,9 @@ export function Arica2Workspace({ available }: { available: boolean }) {
     </div>}
     <p>{l('After hearing the CW beacon end, mark the observed clear RX window, then send one request.', '确认 CW 信标结束且信道空闲后，标记接收窗口，再发送一次请求。')}</p>
     <button disabled={!available} onClick={() => setWindowEnd(Date.now() + 15000)}>{l('CW ended / mark RX window', 'CW 结束 / 标记接收窗口')}</button>
-    <button disabled={!enabled} onClick={() => void send('arm-kiss')}>{l('Arm one local KISS request', '允许一次本地 KISS 请求')}</button>
+    <label><input type="checkbox" checked={autoWindow} onChange={e => setAutoWindow(e.target.checked)} />{l('Wait for identified CW beacon (experimental)', '等待已识别 CW 信标（实验）')}</label>
+    <small>{snapshot && snapshot.beaconWindowEndUtcMs > Date.now() ? l('CW candidate window available', '已发现候选接收窗口') : ''}</small>
+    <button disabled={!available || !idle || windowEnd <= Date.now()} onClick={() => void send('arm-kiss')}>{l('Arm one local KISS request', '允许一次本地 KISS 请求')}</button>
     <button disabled={!available} onClick={() => { setWindowEnd(0); void request('/stop', 'POST'); }}>STOP TX</button>
     {windowEnd > Date.now() && <small> · {Math.ceil((windowEnd - Date.now()) / 1000)} s</small>}
   </section>;
