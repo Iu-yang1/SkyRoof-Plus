@@ -39,6 +39,11 @@ internal interface IStationClient : IDisposable
     Task<CwHistoryReply> ReadCwHistoryAsync(CancellationToken token);
     Task<Q65RxConfiguration> ConfigureQ65Async(Q65RxConfiguration config, CancellationToken token);
     Task<TelemetryRxConfiguration> ConfigureTelemetryAsync(TelemetryRxConfiguration config, CancellationToken token);
+    Task<Arica2WorkspaceSnapshot> ReadArica2Async(Arica2ReadRequest request, CancellationToken token);
+    Task<Arica2WorkspaceSnapshot> ConfigureArica2Async(Arica2MissionConfiguration request, CancellationToken token);
+    Task<Arica2WorkspaceSnapshot> SendArica2Async(Arica2SendRequest request, CancellationToken token);
+    Task<Arica2WorkspaceSnapshot> StopArica2Async(CancellationToken token);
+    Task<Arica2WorkspaceSnapshot> NewArica2CaptureAsync(CancellationToken token);
     Task<EncodedWaveform> EncodeFt4Async(Ft4EncodeRequest request, CancellationToken token);
     Task<NativeDigitalWaveform> EncodeNativeDigitalAsync(NativeDigitalEncodeRequest request, CancellationToken token);
     Task<NativeDigitalRxConfiguration> ConfigureNativeDigitalAsync(NativeDigitalRxConfiguration request, CancellationToken token);
