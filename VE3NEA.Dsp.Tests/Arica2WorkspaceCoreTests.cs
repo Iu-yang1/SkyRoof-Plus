@@ -6,6 +6,34 @@ namespace VE3NEA.Dsp.Tests;
 public sealed class Arica2WorkspaceCoreTests
 {
     [Fact]
+    public async Task ExternalKissClientSendsApplicationPayloadAndReadsFragmentedFrame()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        await using var client = new Arica2KissClient();
+        await client.ConnectAsync("127.0.0.1", port, token);
+        using var peer = await listener.AcceptTcpClientAsync(token);
+        var stream = peer.GetStream();
+        byte[] payload = Arica2Protocol.ImageRequest("BG5JSU", 0);
+        byte[] expected = Arica2Protocol.EncodeKiss(payload);
+        await client.QueueAsync(payload, 0, token);
+        var received = new byte[expected.Length];
+        await stream.ReadExactlyAsync(received, token);
+        Assert.Equal(expected, received);
+
+        byte[] reply = Arica2Protocol.EncodeKiss(new byte[] { 0xC0, 0xDB, 0x42 });
+        await stream.WriteAsync(reply.AsMemory(0, 3), token);
+        await stream.WriteAsync(reply.AsMemory(3), token);
+        await using var reader = client.ReadAsync(token).GetAsyncEnumerator(token);
+        Assert.True(await reader.MoveNextAsync());
+        Assert.Equal(0, reader.Current.Port);
+        Assert.Equal(new byte[] { 0xC0, 0xDB, 0x42 }, reader.Current.Payload);
+    }
+
+    [Fact]
     public void OfficialSavedResponseDecodes()
     {
         byte[] frame = Convert.FromHexString("94A662B2A68A6094A662B2A688E103F0736176656420274141412720617420626F783A2031");
