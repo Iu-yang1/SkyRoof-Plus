@@ -21,6 +21,11 @@ public sealed partial class TelemetryLiveReceiver
                 {
                     await FinishIqAsync(finish);
                 }
+                else if (work is KissInput kiss)
+                {
+                    if (_enabled && _config.NoradId == 68796 && kiss.Version == _configurationVersion)
+                        Publish(new { state = "arica2-kiss-request", utc = kiss.Utc, config = _config, hex = Convert.ToHexString(kiss.Payload) });
+                }
                 else if (work is Input input && _modem is not null && input.ConfigurationVersion == _configurationVersion && input.Iq == _iqEnabled)
                 {
                     try { Process(input.Frame, input.Iq); }
