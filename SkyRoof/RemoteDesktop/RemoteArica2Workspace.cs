@@ -24,6 +24,7 @@ internal sealed class RemoteArica2Workspace : UserControl
     private readonly NumericUpDown amplitude = new() { DecimalPlaces = 2, Minimum = 0.01m, Maximum = 1, Increment = 0.05m, Value = 0.5m };
     private readonly NumericUpDown flags = new() { Minimum = 1, Maximum = 9000, Value = 32 };
     private readonly NumericUpDown tail = new() { Minimum = 1, Maximum = 9000, Value = 4 };
+    private readonly CheckBox externalKiss = new() { Text = "External TNC (modem PTT/VOX off)", AutoSize = true };
     private readonly CheckBox autoWindow = new() { Text = "Wait for CW beacon (experimental)", AutoSize = true };
     private readonly CheckBox invert = new() { Text = "Invert", AutoSize = true };
     private readonly List<Button> sendButtons = new();
@@ -79,6 +80,7 @@ internal sealed class RemoteArica2Workspace : UserControl
         options.Controls.Add(Row(LabelFor(L("Published start UTC", "公告开始 UTC")), start));
         options.Controls.Add(Row(LabelFor(L("Published end UTC", "公告结束 UTC")), end));
         options.Controls.Add(Row(LabelFor("BT"), bt, LabelFor("AF amplitude"), amplitude, LabelFor("TX flags"), flags, LabelFor("Tail"), tail, invert));
+        options.Controls.Add(Row(externalKiss));
         options.Controls.Add(Row(ButtonFor(L("Save configuration", "保存设置"), SaveConfigAsync)));
         settings.Controls.Add(options);
         Controls.Add(tabs);
@@ -137,7 +139,7 @@ internal sealed class RemoteArica2Workspace : UserControl
             StartUtcMs = new DateTimeOffset(DateTime.SpecifyKind(start.Value, DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
             EndUtcMs = new DateTimeOffset(DateTime.SpecifyKind(end.Value, DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
             Bt = (double)bt.Value, Amplitude = (float)amplitude.Value, PreambleFlags = (int)flags.Value,
-            TailFlags = (int)tail.Value, Invert = invert.Checked };
+            TailFlags = (int)tail.Value, Invert = invert.Checked, ExternalKiss = externalKiss.Checked };
         configured = true;
         ShowSnapshot(await client.ConfigureArica2Async(config, lifetime.Token));
     }
@@ -183,6 +185,7 @@ internal sealed class RemoteArica2Workspace : UserControl
             flags.Value = Math.Clamp(c.PreambleFlags, (int)flags.Minimum, (int)flags.Maximum);
             tail.Value = Math.Clamp(c.TailFlags, (int)tail.Minimum, (int)tail.Maximum);
             invert.Checked = c.Invert;
+            externalKiss.Checked = c.ExternalKiss;
         }
         if (!candidates.Items.Cast<int>().SequenceEqual(next.CommandIds))
         {
