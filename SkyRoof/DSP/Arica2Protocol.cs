@@ -54,6 +54,38 @@ public static class Arica2Protocol
         return frame;
     }
 
+    // Accept only the documented amateur application operations, never raw RF frames.
+    public static bool TryDecodeUplink(ReadOnlySpan<byte> frame, out string callsign,
+        out string operation, out int group, out int slot, out string message)
+    {
+        callsign = operation = message = ""; group = slot = 0;
+        if (frame.Length != UplinkSize || frame[0] != 0x42 || frame[1] != 0xF8 || frame[2] != 0xBD)
+            return false;
+        callsign = Encoding.ASCII.GetString(frame.Slice(5, 6)).TrimEnd(' ');
+        if (callsign.Length == 0 || callsign.Any(c => !(c is >= 'A' and <= 'Z' || c is >= '0' and <= '9'))) return false;
+        if ((frame[3] & 0xC0) == 0x80)
+        {
+            group = frame[4] & 0x7F;
+            if (group >= 13) return false;
+            operation = "image";
+            return true;
+        }
+        if ((frame[3] & 0xC0) != 0x40) return false;
+        int type = (frame[3] >> 4) & 3;
+        slot = ((frame[3] & 15) << 1) | (frame[4] >> 7);
+        operation = type switch { 0 => "download", 1 => "upload", 2 => "confirm", _ => "parrot" };
+        if (type == 0 && slot is < 1 or > 20) return false;
+        if (type is 1 or 3)
+        {
+            var body = frame[11..];
+            int zero = body.IndexOf((byte)0);
+            if (zero >= 0) body = body[..zero];
+            foreach (byte value in body) if (value is < 32 or > 126) return false;
+            message = Encoding.ASCII.GetString(body);
+        }
+        return true;
+    }
+
     public static ushort Fcs(ReadOnlySpan<byte> payload)
     {
         ushort crc = 0xFFFF;
