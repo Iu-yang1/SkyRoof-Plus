@@ -84,6 +84,32 @@ public sealed class Arica2ProtocolTests
         Assert.Equal(jpeg, store.ExtractContiguousJpeg());
     }
 
+    [Fact]
+    public void KissDecoderHandlesFragmentationAndMalformedEscapes()
+    {
+        var parser = new KissDataDecoder(19);
+        Assert.Empty(parser.Feed(new byte[] { 0xFF, 0xC0, 0x00, 0xDB }));
+        var decoded = Assert.Single(parser.Feed(new byte[] { 0xDC, 0xDB, 0xDD, 0xC0 }));
+        Assert.Equal(0, decoded.Port);
+        Assert.Equal(new byte[] { 0xC0, 0xDB }, decoded.Payload);
+        Assert.Empty(parser.Feed(new byte[] { 0x00, 0xDB, 0xFF, 0xC0, 0x01, 0x44, 0xC0 }));
+        var recovered = Assert.Single(parser.Feed(new byte[] { 0x10, 0x42, 0xC0 }));
+        Assert.Equal(1, recovered.Port);
+        Assert.Equal(new byte[] { 0x42 }, recovered.Payload);
+        Assert.Empty(parser.Feed(Arica2Protocol.EncodeKiss(new byte[20])));
+        Assert.Single(parser.Feed(Arica2Protocol.EncodeKiss(new byte[19])));
+    }
+
+    [Fact]
+    public void G3ruhSymbolsMatchIndependentPythonVector()
+    {
+        var payload = Arica2Protocol.MessageRequest("JS1YSE", Arica2MessageType.Upload, message: "AAA");
+        var symbols = Arica2G3ruh.Encode(payload, 32, 4);
+        Assert.Equal(457, symbols.Length);
+        Assert.Equal("C3BEA2D3ED74DE4C67A7784CA839F5C8127C9851ACF3807E747C68AFBF66978B",
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(symbols)));
+    }
+
     private static byte[] Packet(int command, int id)
     {
         var result = new byte[100];
