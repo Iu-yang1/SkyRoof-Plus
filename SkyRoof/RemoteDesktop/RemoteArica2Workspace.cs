@@ -86,7 +86,7 @@ internal sealed class RemoteArica2Workspace : UserControl
             windowEnd = DateTimeOffset.UtcNow.AddSeconds(15);
             UpdateButtons();
             return Task.CompletedTask;
-        }), ButtonFor("STOP TX", async () => { windowEnd = default; ShowSnapshot(await client.StopArica2Async(lifetime.Token)); })));
+        }), ButtonFor(L("Arm one local KISS request", "允许一次本地 KISS 请求"), () => SendAsync("arm-kiss")), ButtonFor("STOP TX", async () => { windowEnd = default; ShowSnapshot(await client.StopArica2Async(lifetime.Token)); })));
         Controls.Add(status);
         candidates.Format += (_, e) => { if (e.ListItem is int id) e.Value = $"0x{id:X2}"; };
         candidates.FormattingEnabled = true;
