@@ -39,7 +39,7 @@ public static class Arica2Waveform
             kernel[n + radius] = weight;
             sum += weight;
         }
-        for (int i = 0; i < kernel.Length; i++) kernel[i] /= sum;
+        for (int k = -radius; k <= radius; k++) kernel[k + radius] /= sum;
 
         var samples = new float[checked(symbols.Length * sps)];
         int polarity = options.Invert ? -1 : 1;
@@ -63,10 +63,11 @@ public static class Arica2Waveform
         double phase = 0;
         double phaseScale = 2 * Math.PI * options.DeviationHz /
             (options.SampleRate * options.Amplitude);
-        for (int n = 0; n < iq.Length; n++)
+        int n = 0;
+        foreach (float sample in baseband)
         {
-            phase = Math.IEEERemainder(phase + phaseScale * baseband[n], 2 * Math.PI);
-            iq[n] = Complex.FromPolarCoordinates(options.Amplitude, phase);
+            phase = Math.IEEERemainder(phase + phaseScale * sample, 2 * Math.PI);
+            iq[n++] = Complex.FromPolarCoordinates(options.Amplitude, phase);
         }
         return iq;
     }
