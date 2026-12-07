@@ -6,6 +6,41 @@ namespace VE3NEA.Dsp.Tests;
 public sealed class Arica2ProtocolTests
 {
     [Fact]
+    public void LocalKissUplinkRoundTripsEveryOperation()
+    {
+        var vectors = new[]
+        {
+            (Arica2Protocol.ImageRequest("BG5JSU", 12), "image", 12, 0, ""),
+            (Arica2Protocol.MessageRequest("BG5JSU", Arica2MessageType.Download, 20), "download", 0, 20, ""),
+            (Arica2Protocol.MessageRequest("BG5JSU", Arica2MessageType.Upload, message: "ABCDEFGH"), "upload", 0, 0, "ABCDEFGH"),
+            (Arica2Protocol.MessageRequest("BG5JSU", Arica2MessageType.Confirm), "confirm", 0, 0, ""),
+            (Arica2Protocol.MessageRequest("BG5JSU", Arica2MessageType.Parrot, message: "73"), "parrot", 0, 0, "73")
+        };
+        foreach (var (bytes, name, g, s, m) in vectors)
+        {
+            Assert.True(Arica2Protocol.TryDecodeUplink(bytes, out var call, out var op, out int group, out int slot, out var msg));
+            Assert.Equal("BG5JSU", call);
+            Assert.Equal((name, g, s, m), (op, group, slot, msg));
+            Assert.False(Arica2Protocol.TryDecodeUplink(Arica2Protocol.AppendFcs(bytes), out _, out _, out _, out _, out _));
+        }
+    }
+
+    [Fact]
+    public void BeaconEndIsOneShotAndRequiresIdentifiedLane()
+    {
+        var detector = new Arica2BeaconDetector();
+        var t = DateTimeOffset.UnixEpoch;
+        Assert.Null(detector.Observe("other", false, true, t));
+        Assert.Null(detector.Observe("other", false, false, t.AddSeconds(1.8)));
+        Assert.Null(detector.Observe("sat", true, true, t.AddSeconds(2)));
+        Assert.Null(detector.Observe("sat", true, false, t.AddSeconds(3)));
+        Assert.Equal(t.AddSeconds(2), detector.Observe("sat", true, false, t.AddSeconds(3.5)));
+        Assert.Null(detector.Observe("sat", true, false, t.AddSeconds(4)));
+        detector.Reset();
+        Assert.Null(detector.Observe("sat", true, false, t.AddSeconds(5)));
+    }
+
+    [Fact]
     public void OfficialUplinkVectors()
     {
         Assert.Equal(Convert.FromHexString("42F8BD50004A5331595345414141000000000015E5"),
