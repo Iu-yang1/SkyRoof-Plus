@@ -85,18 +85,18 @@ public sealed class Arica2StationRuntime : BackgroundService
         int? selected = command ?? (capture.CommandIds.Count == 0 ? null : capture.CommandIds[0]);
         var associated = selected is int id ? capture.Associated(id) : null;
         var progress = associated?.Progress;
-        if (progress != null && selected is int selectedId)
+        if (associated != null && progress != null && selected is int selectedId)
         {
             result.SelectedCommandId = selectedId;
-            result.AssociatedCommandIds.AddRange(associated!.SourceCommands);
+            result.AssociatedCommandIds.AddRange(associated.SourceCommands);
             result.ReceivedPackets = progress.Received;
             result.Conflicts = progress.Conflicts;
             if (progress.SuggestedGroupIndex is int recommendation) result.RecommendedGroup = recommendation;
             foreach (var group in progress.Groups)
                 result.Groups.Add(new Arica2PacketGroup { Index = group.Index, First = group.FirstPacketId, Last = group.LastPacketId, Received = group.Received });
-            var jpeg = associated!.ContiguousJpeg;
+            var jpeg = associated.ContiguousJpeg;
             if (jpeg != null) { result.Jpeg = ByteString.CopyFrom(jpeg); result.ImageState = "contiguous-candidate"; }
-            else if (associated!.Partial is { } partial)
+            else if (associated.Partial is { } partial)
             {
                 result.Jpeg = ByteString.CopyFrom(partial.Jpeg);
                 result.RecoveredIntervals = partial.RecoveredCount;
@@ -128,7 +128,7 @@ public sealed class Arica2StationRuntime : BackgroundService
         lock (sync)
         {
             if (sending != null) throw new RpcException(new Status(StatusCode.FailedPrecondition, "Finish the active TX first."));
-            Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(configPath) ?? throw new InvalidOperationException("Missing mission directory."));
             var replacement = input.Clone();
             string temp = configPath + ".tmp";
             File.WriteAllText(temp, JsonFormatter.Default.Format(replacement));
@@ -220,9 +220,9 @@ public sealed class Arica2StationRuntime : BackgroundService
             {
                 "image" => new(job.JobId, options.Callsign, Arica2MissionMode.Image, GroupIndex: input.GroupIndex),
                 "download" => new(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Download, Slot: input.Slot),
-                "upload" => new(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Upload, Message: input.Message),
+                "upload" => new Arica2TxRequest(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Upload) { Message = input.Message },
                 "confirm" => new(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Confirm),
-                "parrot" => new(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Parrot, Message: input.Message),
+                "parrot" => new Arica2TxRequest(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Parrot) { Message = input.Message },
                 _ => throw new ArgumentException("Unknown ARICA-2 operation.")
             };
             tx = new(request);
@@ -302,7 +302,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             {
                 var before = transaction?.State;
                 transaction?.Tick(DateTimeOffset.UtcNow);
-                if (before != transaction?.State) AddEvent("TX " + transaction!.State);
+                if (transaction is { } active && before != active.State) AddEvent("TX " + active.State);
                 try { Checkpoint(); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 { logger.LogWarning(error, "ARICA-2 capture checkpoint failed"); }
