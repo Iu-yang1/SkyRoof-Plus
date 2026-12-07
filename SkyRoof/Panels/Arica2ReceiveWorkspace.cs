@@ -183,6 +183,8 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
             string summary = $"{state.Received}/325 ({state.Received / 325d:P1})";
             if (state.Conflicts > 0) summary += $"  |  {L("Conflicts", "冲突")}: {state.Conflicts}";
             byte[]? candidate = capture.ExtractJpeg(command);
+            Arica2PartialImage? partial = candidate == null ? capture.RecoverPartial(command) : null;
+            candidate ??= partial?.Jpeg;
             Bitmap? bitmap = null;
             if (candidate != null)
             {
@@ -199,7 +201,8 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
             ReplaceImage(bitmap);
             progress.Text = summary + Environment.NewLine +
                 (jpeg == null ? L("Awaiting contiguous JPEG", "等待完整 JPEG 数据") :
-                    L("JPEG decoded (candidate)", "JPEG 已解码（候选）"));
+                    partial is null ? L("JPEG decoded (candidate)", "JPEG 已解码（候选）") :
+                    $"{L("Restart intervals", "重启区段")}: {partial.RecoveredCount}/120 · {L("partial preview", "部分恢复预览")}");
         }
         else
         {
