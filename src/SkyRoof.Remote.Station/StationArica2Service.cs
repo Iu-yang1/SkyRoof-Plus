@@ -259,20 +259,20 @@ public sealed partial class Arica2StationRuntime : BackgroundService
         Arica2TxRequest request = input.Operation switch
         {
             "image" => new(jobId, options.Callsign, Arica2MissionMode.Image, GroupIndex: input.GroupIndex),
-            "download" => new(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Download, Slot: input.Slot),
-            "upload" => new Arica2TxRequest(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Upload) { Message = input.Message },
-            "confirm" => new(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Confirm),
-            "parrot" => new Arica2TxRequest(job.JobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Parrot) { Message = input.Message },
+            "download" => new(jobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Download, Slot: input.Slot),
+            "upload" => new Arica2TxRequest(jobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Upload) { Message = input.Message },
+            "confirm" => new(jobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Confirm),
+            "parrot" => new Arica2TxRequest(jobId, options.Callsign, Arica2MissionMode.Message, MessageType: Arica2MessageType.Parrot) { Message = input.Message },
             _ => throw new ArgumentException("Unknown ARICA-2 operation.")
         };
         var tx = new Arica2TxTransaction(request);
-        var mission = new Arica2MissionWindow(job.JobId, mode, DateTimeOffset.FromUnixTimeMilliseconds(options.StartUtcMs),
+        var mission = new Arica2MissionWindow(jobId, mode, DateTimeOffset.FromUnixTimeMilliseconds(options.StartUtcMs),
             DateTimeOffset.FromUnixTimeMilliseconds(options.EndUtcMs));
         if (end > mission.EndUtc) end = mission.EndUtc;
         if (end > now.AddSeconds(15))
             throw new ArgumentException("Message receive window cannot exceed 15 seconds from the observed beacon end.");
         var duration = TimeSpan.FromSeconds(4 + Arica2G3ruh.Encode(tx.Payload(), options.PreambleFlags, options.TailFlags).Length / 4800d);
-        if (!tx.TryBegin(job.JobId, mission, now, duration, end, true))
+        if (!tx.TryBegin(jobId, mission, now, duration, end, true))
             throw new InvalidOperationException("No valid published mission/observed receive window for this request.");
         return tx;
     }
