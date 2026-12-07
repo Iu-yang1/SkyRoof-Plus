@@ -34,12 +34,13 @@ public static class Arica2MessageDecoder
     private static string? ReadCall(ReadOnlySpan<byte> address)
     {
         Span<char> call = stackalloc char[6];
-        for (int i = 0; i < call.Length; i++)
+        int index = 0;
+        foreach (byte encoded in address)
         {
-            if ((address[i] & 1) != 0) return null;
-            char c = (char)(address[i] >> 1);
+            if ((encoded & 1) != 0) return null;
+            char c = (char)(encoded >> 1);
             if (!(c is >= 'A' and <= 'Z' or >= '0' and <= '9' or ' ')) return null;
-            call[i] = c;
+            call[index++] = c;
         }
         string value = new string(call).TrimEnd();
         return value.Length == 0 || value.Contains(' ') ? null : value;
