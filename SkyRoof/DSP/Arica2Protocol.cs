@@ -178,6 +178,56 @@ public sealed class Arica2ImagePackets
         return Arica2PacketResult.Added;
     }
 
+    internal byte[]? PayloadAt(int id) => packets[id - 1];
+
+    internal Arica2ImagePackets CopyAs(int command)
+    {
+        var copy = new Arica2ImagePackets(command);
+        copy.MergeFrom(this);
+        return copy;
+    }
+
+    internal void MergeFrom(Arica2ImagePackets source)
+    {
+        for (int i = 0; i < packets.Length; i++)
+            if (packets[i] == null && source.packets[i] is byte[] payload)
+            {
+                packets[i] = payload.ToArray();
+                Count++;
+            }
+    }
+
+    // A common JPEG header or zero padding is not evidence of image identity.
+    // Require two distinct high-diversity matching packets, and no disagreement
+    // anywhere in the overlapping RF positions. Do not use transitive identity.
+    internal bool CanAssociate(Arica2ImagePackets other)
+    {
+        if (Conflicts != 0 || other.Conflicts != 0) return false;
+        var matches = new HashSet<string>();
+        for (int i = 0; i < packets.Length; i++)
+        {
+            if (packets[i] is not byte[] a || other.packets[i] is not byte[] b) continue;
+            if (!a.AsSpan().SequenceEqual(b)) return false;
+            if (a.Distinct().Count() >= 32) matches.Add(Convert.ToHexString(a));
+        }
+        return matches.Count >= 2;
+    }
+
+    // Estimate marginal repair opportunity: missing packets adjacent to known
+    // data can reconnect a broken scan interval. Prefer those over empty padding
+    // regions when there is already a JPEG candidate; report as a heuristic.
+    internal int? RepairGroup()
+    {
+        if (Count == Arica2Protocol.PacketCount) return null;
+        var progress = GetProgress();
+        return progress.Groups.Where(g => g.Missing > 0)
+            .Select(g => new { g.Index, g.Missing, Boundary = g.MissingPacketIds.Count(id =>
+                PayloadAt(id == 1 ? 325 : id - 1) != null ||
+                PayloadAt(id == 325 ? 1 : id + 1) != null) })
+            .OrderByDescending(g => g.Boundary).ThenByDescending(g => g.Missing)
+            .ThenBy(g => g.Index).First().Index;
+    }
+
     public int ReceivedInGroup(int group)
     {
         if (group is < 0 or >= 13) throw new ArgumentOutOfRangeException(nameof(group));
