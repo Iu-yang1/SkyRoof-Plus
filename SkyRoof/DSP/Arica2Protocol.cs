@@ -174,6 +174,17 @@ public sealed class Arica2ImagePackets
         return new Arica2ImageProgress(CommandId, Count, Conflicts, groups.AsReadOnly(), suggested);
     }
 
+    public Arica2PartialImage? RecoverPartial()
+    {
+        var ring = new int[Arica2Protocol.PacketCount * Arica2Protocol.DataSize];
+        Array.Fill(ring, -1);
+        for (int i = 0; i < packets.Length; i++)
+            if (packets[i] is byte[] data)
+                for (int j = 0; j < data.Length; j++)
+                    ring[i * Arica2Protocol.DataSize + j] = data[j];
+        return Arica2PartialJpeg.Recover(ring);
+    }
+
     /// <summary>Lossless candidate extraction only. Never compress gaps or synthesize JPEG bytes.
     /// The result is structurally bounded by SOI/EOI and still needs an independent JPEG decoder.</summary>
     public byte[]? ExtractContiguousJpeg()
