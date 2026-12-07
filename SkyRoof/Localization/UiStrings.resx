@@ -274,7 +274,8 @@
   <data name="Sstv.StopReceive" xml:space="preserve"><value>Stop RX</value></data>
   <data name="Sstv.AutoVis" xml:space="preserve"><value>Auto tuning</value></data>
   <data name="Sstv.TextColor" xml:space="preserve"><value>Text color</value></data>
-  <data name="Sstv.TuningHz" xml:space="preserve"><value>Tuning Hz</value></data>
+  <data name="Sstv.TuningHz" xml:space="preserve"><value>AF shift Hz</value></data>
+  <data name="Sstv.TuningHint" xml:space="preserve"><value>Drag a received tone to its reference line to shift AF. Wheel: 5 Hz; Shift+wheel: 1 Hz. AF shift does not retune CAT.</value></data>
   <data name="Sstv.ImageSlant" xml:space="preserve"><value>Image slant</value></data>
   <data name="Sstv.GalleryGroup" xml:space="preserve"><value>Gallery / recent images</value></data>
   <data name="Sstv.TxMode" xml:space="preserve"><value>TX mode</value></data>
@@ -830,4 +831,23 @@ STOP cancels</value></data>
   <data name="Spectrum.DiagnosticsExpand" xml:space="preserve"><value>Show details</value></data>
   <data name="Spectrum.DiagnosticsCollapse" xml:space="preserve"><value>Hide details</value></data>
   <data name="Spectrum.DiagnosticsCopyAll" xml:space="preserve"><value>Copy full report</value></data>
+  <data name="Sstv.Sync" xml:space="preserve"><value>Sync / slant</value></data>
+  <data name="Sstv.AutoSlant" xml:space="preserve"><value>Auto slant (managed raster)</value></data>
+  <data name="Sstv.AutoResync" xml:space="preserve"><value>Auto resync (managed raster)</value></data>
+  <data name="Sstv.SyncWait" xml:space="preserve"><value>Awaiting measured line synchronization. Native automatic RX uses its existing decoder.</value></data>
+  <data name="Sstv.SaveRxAudio" xml:space="preserve"><value>Save received WAV</value></data>
+  <data name="Sstv.RedrawRx" xml:space="preserve"><value>Redraw buffered image</value></data>
+  <data name="Sstv.PhaseMs" xml:space="preserve"><value>Phase (ms)</value></data>
+  <data name="Sstv.BufferDone" xml:space="preserve"><value>Buffer operation completed</value></data>
+  <data name="Sstv.BufferEmpty" xml:space="preserve"><value>No buffered RX audio.</value></data>
+  <data name="Sstv.TuneTx" xml:space="preserve"><value>Tune tone</value></data>
+  <data name="Sstv.TuneSeconds" xml:space="preserve"><value>Duration (s)</value></data>
+  <data name="Sstv.TxFollowRx" xml:space="preserve"><value>Follow RX mode</value></data>
+  <data name="Sstv.TxClockPpm" xml:space="preserve"><value>TX clock ppm</value></data>
+  <data name="Sstv.TxLevel" xml:space="preserve"><value>TX level %</value></data>
+  <data name="Sstv.ManagedNative" xml:space="preserve"><value>Managed Robot/PD RX</value></data>
+  <data name="Sstv.AutoSyncStart" xml:space="preserve"><value>Start from sync pulses (unique mode)</value></data>
+  <data name="Sstv.AutoRestart" xml:space="preserve"><value>Restart on new VIS</value></data>
+  <data name="Sstv.AutoStop" xml:space="preserve"><value>Stop after sustained sync loss</value></data>
+  <data name="Sstv.FieldOpacity" xml:space="preserve"><value>Opacity (0–255)</value></data>
 </root>

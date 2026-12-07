@@ -45,6 +45,11 @@ namespace SkyRoof.SSTV
 
     public void Disable() => spec = null;
 
+    public void ShiftReference(int deltaHz)
+    {
+      if (Active) estimatedOffsetHz = Math.Clamp(estimatedOffsetHz + deltaHz, -500, 500);
+    }
+
     public void Reset()
     {
       spec = null;

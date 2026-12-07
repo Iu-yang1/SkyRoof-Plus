@@ -259,6 +259,7 @@ try
     await WavelogReconcileChecks.RunAsync(stationPipe, admin, wavelog);
     await LogbookMutationChecks.RunAsync(stationPipe, admin);
     await TargetGroupChecks.RunAsync(stationPipe, admin);
+    await SstvLibraryChecks.RunAsync(stationPipe, anonymous, admin);
     await QrzChecks.RunAsync(stationPipe, admin, wavelog);
     Console.WriteLine("PASS: authenticated Host -> Station Core -> real CAT Device; two operators, disconnect and token revocation.");
 }

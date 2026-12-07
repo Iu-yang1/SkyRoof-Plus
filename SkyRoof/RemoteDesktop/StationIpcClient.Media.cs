@@ -41,17 +41,22 @@ internal sealed partial class StationIpcClient
         dsp.EncodeQ65Async(request, deadline: DateTime.UtcNow.AddSeconds(35), cancellationToken: token).ResponseAsync;
 
     public Task<TimedTxReceipt> TimedTxAsync(EncodedWaveform waveform, long hz, long target, CancellationToken token) =>
-        SendWaveformAsync(waveform, hz, "USB-D", target, false, token);
+        SendWaveformAsync(waveform, new(hz, "USB-D", target, false, null), token);
 
-    public Task<TimedTxReceipt> PlayWaveformAsync(EncodedWaveform waveform, long hz, string mode, CancellationToken token) =>
-        SendWaveformAsync(waveform, hz, mode, 0, true, token);
+    public Task<TimedTxReceipt> PlayWaveformAsync(EncodedWaveform waveform, long hz, string mode, CancellationToken token, string? jobId = null) =>
+        SendWaveformAsync(waveform, new(hz, mode, 0, true, jobId), token);
 
-    private Task<TimedTxReceipt> SendWaveformAsync(EncodedWaveform waveform, long hz, string mode,
-        long target, bool immediate, CancellationToken token) =>
+    public Task<TimedTxProgress> ReadTimedTxProgressAsync(string jobId, CancellationToken token) =>
+        cat.ReadTimedTxProgressAsync(new() { JobId = jobId, AuthorizedPrincipal = session },
+            deadline: DateTime.UtcNow.AddSeconds(2), cancellationToken: token).ResponseAsync;
+
+    private sealed record WaveformTarget(long Hz, string Mode, long Utc, bool Immediate, string? JobId);
+
+    private Task<TimedTxReceipt> SendWaveformAsync(EncodedWaveform waveform, WaveformTarget target, CancellationToken token) =>
         cat.RunTimedTxAsync(new TimedTxRequest
         {
-            JobId = Guid.NewGuid().ToString("N"), SessionId = session, AuthorizedPrincipal = session,
-            FrequencyHz = hz, Mode = mode, TargetUtcNanoseconds = target, StartWhenReady = immediate,
+            JobId = target.JobId ?? Guid.NewGuid().ToString("N"), SessionId = session, AuthorizedPrincipal = session,
+            FrequencyHz = target.Hz, Mode = target.Mode, TargetUtcNanoseconds = target.Utc, StartWhenReady = target.Immediate,
             Pcm16 = waveform.Pcm16, Sha256 = waveform.Sha256
         }, deadline: DateTime.UtcNow.AddMinutes(16), cancellationToken: token).ResponseAsync;
 }

@@ -74,7 +74,7 @@ namespace SkyRoof
     };
     private readonly NumericUpDown pitchCorrection = new()
     {
-      Minimum = -500, Maximum = 500, Increment = 5,
+      Minimum = -500, Maximum = 500, Increment = 1,
       DecimalPlaces = 0, Width = 72, Height = 30
     };
     private readonly NumericUpDown imageSlantCorrection = new()
@@ -135,6 +135,7 @@ namespace SkyRoof
       Width = 66, Minimum = 2, Maximum = 25, Increment = 0.5m,
       DecimalPlaces = 1
     };
+    private readonly NumericUpDown textOpacityBox = new() { Width = 66, Minimum = 0, Maximum = 255, Value = 255 };
     private readonly Button textColorButton = new()
     {
       Text = "文字颜色", Width = 88, Height = 30,
@@ -242,6 +243,7 @@ namespace SkyRoof
       SetRxStatus("Sstv.StatusRxIdle");
       SetTxStatus("Sstv.StatusTxIdle");
       InitializeModeChoices();
+      InitializeAdvancedSstvControls();
       InitializeTextLayerControls();
       BindTextAndPictureEvents();
       InitializeReceiveControls();
@@ -308,6 +310,14 @@ namespace SkyRoof
         int index = Math.Max(0, textLayerBox.SelectedIndex);
         SetTextLayer(index, GetTextLayer(index) with
           { SizePercent = (float)textSizeBox.Value });
+        RefreshTxPreview();
+      };
+      textOpacityBox.ValueChanged += (_, _) =>
+      {
+        if (updatingTextControls || textLayerBox.SelectedIndex < 0) return;
+        int index = textLayerBox.SelectedIndex;
+        var layer = GetTextLayer(index);
+        SetTextLayer(index, layer with { ColorArgb = ((int)textOpacityBox.Value << 24) | (layer.ColorArgb & 0xffffff) });
         RefreshTxPreview();
       };
       textColorButton.Click += (_, _) => PickTextColor();
@@ -427,6 +437,11 @@ namespace SkyRoof
       rxToggleButton.Click += (_, _) => ToggleReceive();
       pitchCorrection.ValueChanged += (_, _) =>
         receiveSession.ManualCorrectionHz = (int)pitchCorrection.Value;
+      rxToneReference.EnableTuning(UiLocalizationService.Get("Sstv.TuningHint"));
+      rxToneReference.TuneDeltaRequested += delta =>
+        pitchCorrection.Value = Math.Clamp(pitchCorrection.Value + delta,
+          pitchCorrection.Minimum, pitchCorrection.Maximum);
+      imageSlantCorrection.ValueChanged += (_, _) => receiveSession.SampleClockPpm = (int)imageSlantCorrection.Value;
       autoVisCorrection.CheckedChanged += (_, _) =>
         receiveSession.AutoVisEnabled = autoVisCorrection.Checked;
       receiveSession.ImageAvailable += OnAudioReceived;
@@ -557,6 +572,7 @@ namespace SkyRoof
       rxToggleButton.Text = UiLocalizationService.Get(receiveSession.IsRunning || stationRx is not null
         ? "Sstv.StopReceive" : "Sstv.StartReceive");
       autoVisCorrection.Text = UiLocalizationService.Get("Sstv.AutoVis");
+      rxToneReference.EnableTuning(UiLocalizationService.Get("Sstv.TuningHint"));
       textColorButton.Text = UiLocalizationService.Get("Sstv.TextColor");
       myCallInput.PlaceholderText = UiLocalizationService.Get("Sstv.MyCallPlaceholder");
       theirCallInput.PlaceholderText = UiLocalizationService.Get("Sstv.TheirCallPlaceholder");
@@ -623,6 +639,9 @@ namespace SkyRoof
         if (rxPicture.Image != null) Clipboard.SetImage(rxPicture.Image);
       }));
       actions.Controls.Add(Btn("Sstv.RxHistory", () => { ReloadHistory(); tabs.SelectedIndex = 2; }));
+      actions.Controls.Add(Btn("Sstv.Sync", ShowSyncControls, 82));
+      actions.Controls.Add(ExchangeButton("RF / RIT", OpenSstvRfTune));
+      actions.AutoScroll = true;
       page.Controls.Add(rxPicture);
       page.Controls.Add(rxToneReference);
       page.Controls.Add(rxStatus);
@@ -688,6 +707,7 @@ namespace SkyRoof
       actions.Controls.Add(txSendButton);
       actions.Controls.Add(txStopButton);
       actions.Controls.Add(Btn("Sstv.SaveWav", () => _ = ExportWaveAsync(), 82));
+      actions.Controls.Add(Btn("Sstv.TuneTx", () => _ = TuneTxAsync(), 90));
       left.Controls.Add(txPicture);
       left.Controls.Add(actions);
       main.Controls.Add(left, 0, 0);
@@ -758,10 +778,14 @@ namespace SkyRoof
 
       Heading("Sstv.HeadingMode");
       Field("Sstv.FieldMode", modeBox);
+      Buttons(txFollowRx);
+      Field("Sstv.TxClockPpm", txClockPpm);
+      Field("Sstv.TxLevel", txLevel);
       Field("Sstv.FieldTemplate", templateBox);
       Buttons(Btn("Sstv.SaveTemplate", SaveUserTemplate, 88),
         Btn("Sstv.DeleteTemplate", DeleteUserTemplate, 88));
       Buttons(ExchangeButton("Import SSTV", ImportExchange), ExchangeButton("Export SSTV", ExportExchange));
+      if (station is not null) Buttons(ExchangeButton("Station SSTV library", OpenStationSstvLibrary));
 
       Heading("Sstv.HeadingStation");
       Field("Sstv.FieldMy", myCallInput);
@@ -780,9 +804,11 @@ namespace SkyRoof
       }, 88));
 
       Heading("Sstv.HeadingText");
+      Buttons(ExchangeButton("Graphics / 图元", EditGraphics));
       Field("Sstv.FieldObject", textLayerBox);
       Field("Sstv.FieldContent", activeCaptionInput);
       Field("Sstv.FieldSize", textSizeBox);
+      Field("Sstv.FieldOpacity", textOpacityBox);
       Buttons(textColorButton, Btn("Sstv.AddLayer", AddTextLayer, 56),
         Btn("Sstv.Copy", DuplicateTextLayer, 56), Btn("Sstv.Delete", RemoveTextLayer, 56));
       Field("Sstv.FieldVariable", macroSelector);
@@ -1332,16 +1358,23 @@ namespace SkyRoof
           ? new SstvIdOptions(StationIdCallsign,
             txCwId.Checked, txFskId.Checked)
           : null;
+        var waveOptions = CurrentTxWaveOptions();
         await Task.Run(() =>
           SstvRgbWaveExporter.Export(snapshot, spec, temporaryWave,
-            operation.Token, stationId),
+            operation.Token, stationId, waveOptions),
           operation.Token);
         operation.Token.ThrowIfCancellationRequested();
         if (closed) return;
-        await transmitSession.SendWavAsync(
-          temporaryWave, output.Id, true,
-          message => { if (!closed) txStatus.Text = message; },
-          operation.Token);
+        void UpdateProgress(string message) { if (!closed) txStatus.Text = message; }
+        if (transmitSession is SstvTransmitSession local)
+          await local.SendWavAsync(temporaryWave, output.Id, true, new SstvTransmitSession.RasterProgress(spec, waveOptions),
+            UpdateProgress, operation.Token);
+        else if (transmitSession is RemoteSstvTransmitSession remote)
+          await remote.SendWavAsync(temporaryWave, output.Id, true, new SstvTransmitSession.RasterProgress(spec, waveOptions),
+            UpdateProgress, operation.Token);
+        else
+          await transmitSession.SendWavAsync(temporaryWave, output.Id, true,
+            UpdateProgress, operation.Token);
       }
       catch (OperationCanceledException)
       {
@@ -1494,11 +1527,6 @@ namespace SkyRoof
       {
         MessageBox.Show(this, UiLocalizationService.Get("Sstv.StartRxFirst"), "SSTV",
           MessageBoxButtons.OK, MessageBoxIcon.Information);
-        return;
-      }
-      if (mode.Native != null)
-      {
-        SetRxStatus("Sstv.StatusSkySignalsMode", mode.Name);
         return;
       }
       receiveSession.ManualStart(mode);
@@ -1818,6 +1846,7 @@ namespace SkyRoof
           MyCallStyle = textLayers[0].Normalized(),
           TheirCallStyle = textLayers[1].Normalized(),
           OverlayStyle = textLayers[2].Normalized(),
+          Graphics = graphicsLayers.ToArray(),
           ExtraCaptions = extraCaptions.Select(x =>
             x with { Style = x.Style.Normalized() }).ToArray()
         };
@@ -1840,6 +1869,7 @@ namespace SkyRoof
 
     private void ApplyUserTemplate(SstvUserTemplate selected)
     {
+      graphicsLayers = (selected.Graphics ?? []).Select(x => x with { }).ToList();
       // Older templates contain only OverlayText. Missing positions/colors
       // are intentionally restored from defaults rather than guessed.
       myCallInput.Text = selected.MyCallText ?? initialCall;
@@ -2014,7 +2044,8 @@ namespace SkyRoof
         activeCaptionInput.Text = GetCaptionText(textLayerBox.SelectedIndex);
         textSizeBox.Value = Math.Clamp((decimal)style.SizePercent,
           textSizeBox.Minimum, textSizeBox.Maximum);
-        textColorButton.BackColor = Color.FromArgb(style.ColorArgb);
+        textOpacityBox.Value = (style.ColorArgb >> 24) & 255;
+        textColorButton.BackColor = Color.FromArgb(style.ColorArgb | unchecked((int)0xff000000));
         Color c = textColorButton.BackColor;
         textColorButton.ForeColor = (c.R * 299 + c.G * 587 + c.B * 114) / 1000 > 140
           ? Color.Black : Color.White;
@@ -2033,7 +2064,7 @@ namespace SkyRoof
       };
       if (dialog.ShowDialog(this) != DialogResult.OK) return;
       SetTextLayer(index, GetTextLayer(index) with
-        { ColorArgb = dialog.Color.ToArgb() });
+        { ColorArgb = (GetTextLayer(index).ColorArgb & unchecked((int)0xff000000)) | (dialog.Color.ToArgb() & 0xffffff) });
       UpdateTextEditorControls();
       RefreshTxPreview();
     }
@@ -2195,6 +2226,7 @@ namespace SkyRoof
         g.DrawString("SATELLITE SSTV", captionFont, Brushes.White,
           canvas.Width * .035f, canvas.Height * .035f);
       }
+      if (template != "纯图片") SstvGraphicRenderer.Draw(g, canvas.Size, graphicsLayers);
       // Picture editing and offline WAV export work even when the radio
       // widget has not yet been initialized or no satellite is selected.
       RadioLink radio = ctx?.FrequencyControl?.RadioLink ?? new RadioLink();
@@ -2230,7 +2262,7 @@ namespace SkyRoof
         float y = Math.Clamp(canvas.Height * layout.Y,
           0, Math.Max(0, canvas.Height - size.Height));
         textBounds[i] = new RectangleF(x, y, size.Width, size.Height);
-        using var shadow = new SolidBrush(Color.FromArgb(200, 0, 0, 0));
+        using var shadow = new SolidBrush(Color.FromArgb(200 * ((layout.ColorArgb >> 24) & 255) / 255, 0, 0, 0));
         using var foreground = new SolidBrush(Color.FromArgb(layout.ColorArgb));
         g.DrawString(caption, font, shadow, x + 1.5f, y + 1.5f);
         g.DrawString(caption, font, foreground, x, y);
@@ -2273,8 +2305,9 @@ namespace SkyRoof
           ? new SstvIdOptions(StationIdCallsign,
             txCwId.Checked, txFskId.Checked)
           : null;
+        var waveOptions = CurrentTxWaveOptions();
         await Task.Run(() => SstvRgbWaveExporter.Export(
-          snapshot, spec, save.FileName, default, stationId));
+          snapshot, spec, save.FileName, default, stationId, waveOptions));
         if (!closed) SetTxStatus("Sstv.StatusAudioSaved");
       }
       catch (Exception ex)
@@ -2303,6 +2336,7 @@ namespace SkyRoof
       if (final)
       {
         lastReceivedMode = mode;
+        FollowReceivedSstvMode(mode);
         if (!string.IsNullOrWhiteSpace(savedFile))
           ReloadHistory();
       }

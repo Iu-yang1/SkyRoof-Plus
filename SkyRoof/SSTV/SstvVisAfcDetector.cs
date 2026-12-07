@@ -17,7 +17,7 @@ namespace SkyRoof.SSTV
     private enum Stage { Searching, FirstLeader, Break, SecondLeader, Start, Data, Stop }
     private Stage stage;
     private readonly float[] frame = new float[FrameSize];
-    private int fill, leaderCount, secondCount, shortCount, dataFrame, dataBit;
+    private int fill, leaderCount, secondCount, shortCount, dataFrame;
     private int dataByte, bitsRead, oneFrames, zeroFrames;
     private double leaderFreqSum, secondFreqSum;
     private int leaderFreqCount, secondFreqCount;
@@ -30,7 +30,7 @@ namespace SkyRoof.SSTV
     {
       stage = Stage.Searching;
       epoch = nextEpoch;
-      fill = leaderCount = secondCount = shortCount = dataFrame = dataBit = 0;
+      fill = leaderCount = secondCount = shortCount = dataFrame = 0;
       bitsRead = oneFrames = zeroFrames = dataByte = 0;
       leaderFreqSum = secondFreqSum = 0;
       leaderFreqCount = secondFreqCount = 0;

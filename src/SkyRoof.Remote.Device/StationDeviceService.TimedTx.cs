@@ -8,6 +8,10 @@ namespace SkyRoof.Remote.Device;
 public sealed partial class StationDeviceService
 {
     private string? _timedTransaction;
+    private readonly TimedTxProgressRegistry waveformProgress = new();
+
+    public override Task<TimedTxProgress> ReadTimedTxProgress(TimedTxProgressRequest request, ServerCallContext context) =>
+        Task.FromResult(waveformProgress.Read(request));
     private static readonly TimeSpan KeyLead = TimeSpan.FromMilliseconds(800);
     private static readonly TimeSpan Tail = TimeSpan.FromMilliseconds(100);
     private const long MaxLatenessNs = 80_000_000;
@@ -18,8 +22,10 @@ public sealed partial class StationDeviceService
         PreparedTimedTx? prepared = null;
         TimedTxReceipt? receipt = null;
         string final = "failed";
+        Guid? progressId = null;
         try
         {
+            if (request.StartWhenReady) progressId = waveformProgress.Begin(request);
             if (request.StartWhenReady && LocalWaveformPlayback.Configured)
                 return await RunLocalWaveformAsync(request, LocalWaveformPlayback.Prepare, ct);
             prepared = await PrepareTimedTxAsync(request, ct);
@@ -40,8 +46,12 @@ public sealed partial class StationDeviceService
         { throw FailedCat(e); }
         finally
         {
-            if (prepared is not null)
-                TimedTxHistory.Finish(prepared.Job.Id, final, receipt, logger);
+            try
+            {
+                if (prepared is not null)
+                    TimedTxHistory.Finish(prepared.Job.Id, final, receipt, logger);
+            }
+            finally { if (progressId is Guid id) waveformProgress.End(id); }
         }
     }
 

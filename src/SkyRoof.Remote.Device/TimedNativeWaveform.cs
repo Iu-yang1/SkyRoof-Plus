@@ -13,12 +13,14 @@ internal sealed class TimedNativeWaveform
     private readonly short[] _samples;
     private readonly short[] _frame;
     private int _offset, _remainder;
+    private readonly int _sourceSamples;
 
     public TimedNativeWaveform(IcomLanAudioSocket socket, int rate,
         IcomLanAudioCodec codec, byte[] pcm)
     {
         _socket = socket;
         _rate = rate;
+        _sourceSamples = pcm.Length / 2;
         _codec = codec;
         _frame = new short[(rate + 49) / 50];
         var resampler = new IcomLanAudioResampler(rate);
@@ -33,6 +35,8 @@ internal sealed class TimedNativeWaveform
     }
 
     public bool Completed => _offset >= _samples.Length;
+    public long ProcessedSourceSamples => _samples.Length == 0 ? 0 :
+        (long)Math.Round(_offset * (double)_sourceSamples / _samples.Length);
 
     public void SendNext(CancellationToken ct)
     {

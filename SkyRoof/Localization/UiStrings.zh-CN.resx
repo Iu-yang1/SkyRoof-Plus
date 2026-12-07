@@ -274,7 +274,8 @@
   <data name="Sstv.StopReceive" xml:space="preserve"><value>停止接收</value></data>
   <data name="Sstv.AutoVis" xml:space="preserve"><value>自动校频</value></data>
   <data name="Sstv.TextColor" xml:space="preserve"><value>文字颜色</value></data>
-  <data name="Sstv.TuningHz" xml:space="preserve"><value>校频 Hz</value></data>
+  <data name="Sstv.TuningHz" xml:space="preserve"><value>AF 校频 Hz</value></data>
+  <data name="Sstv.TuningHint" xml:space="preserve"><value>将接收谱线拖至参考线以校正 AF。滚轮 5 Hz，Shift+滚轮 1 Hz。仅校正音频，不改变电台 CAT 频率。</value></data>
   <data name="Sstv.ImageSlant" xml:space="preserve"><value>图像倾斜</value></data>
   <data name="Sstv.GalleryGroup" xml:space="preserve"><value>图片库 / 最近图片</value></data>
   <data name="Sstv.TxMode" xml:space="preserve"><value>TX 模式</value></data>
@@ -830,4 +831,23 @@
   <data name="Spectrum.DiagnosticsExpand" xml:space="preserve"><value>展开详情</value></data>
   <data name="Spectrum.DiagnosticsCollapse" xml:space="preserve"><value>收起详情</value></data>
   <data name="Spectrum.DiagnosticsCopyAll" xml:space="preserve"><value>复制完整报告</value></data>
+  <data name="Sstv.Sync" xml:space="preserve"><value>同步 / 倾斜</value></data>
+  <data name="Sstv.AutoSlant" xml:space="preserve"><value>自动倾斜校正（托管解码）</value></data>
+  <data name="Sstv.AutoResync" xml:space="preserve"><value>自动重新同步（托管解码）</value></data>
+  <data name="Sstv.SyncWait" xml:space="preserve"><value>等待行同步测量；原生自动 RX 仍使用既有解码器。</value></data>
+  <data name="Sstv.SaveRxAudio" xml:space="preserve"><value>保存接收录音</value></data>
+  <data name="Sstv.RedrawRx" xml:space="preserve"><value>重绘缓存图像</value></data>
+  <data name="Sstv.PhaseMs" xml:space="preserve"><value>扫描相位 (ms)</value></data>
+  <data name="Sstv.BufferDone" xml:space="preserve"><value>缓存操作完成</value></data>
+  <data name="Sstv.BufferEmpty" xml:space="preserve"><value>尚无接收音频缓存。</value></data>
+  <data name="Sstv.TuneTx" xml:space="preserve"><value>调谐发射音</value></data>
+  <data name="Sstv.TuneSeconds" xml:space="preserve"><value>持续时间 (秒)</value></data>
+  <data name="Sstv.TxFollowRx" xml:space="preserve"><value>跟随接收模式</value></data>
+  <data name="Sstv.TxClockPpm" xml:space="preserve"><value>发射时钟 ppm</value></data>
+  <data name="Sstv.TxLevel" xml:space="preserve"><value>发射音量 %</value></data>
+  <data name="Sstv.ManagedNative" xml:space="preserve"><value>托管 Robot/PD 接收</value></data>
+  <data name="Sstv.AutoSyncStart" xml:space="preserve"><value>行周期自动启动（唯一模式）</value></data>
+  <data name="Sstv.AutoRestart" xml:space="preserve"><value>新 VIS 自动重启</value></data>
+  <data name="Sstv.AutoStop" xml:space="preserve"><value>持续失锁自动停止</value></data>
+  <data name="Sstv.FieldOpacity" xml:space="preserve"><value>不透明度 (0–255)</value></data>
 </root>

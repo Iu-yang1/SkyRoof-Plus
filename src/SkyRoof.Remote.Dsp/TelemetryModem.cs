@@ -16,14 +16,14 @@ internal sealed class TelemetryModem : IDisposable
     private readonly bool _unne;
 
     public TelemetryModem(TelemetryRxConfiguration config, Action<Frame, bool> frame,
-        Action<TelemetryMediaProduct>? product = null)
+        Action<TelemetryMediaProduct>? product = null, Action<object>? sstvStatus = null)
     {
         _frame = frame;
         if (config.DecodeSstv || config.SstvOnly)
         {
-            if (config.Input is not ("fm-discriminator" or "iq-cf32"))
+            if (config.Input is not ("fm-discriminator" or "iq-cf32" or "tone-audio"))
                 throw new ArgumentException("SSTV requires FM discriminator audio or CF32 IQ.");
-            if (product is not null) _sstv = new TelemetrySstvAssembler(product);
+            if (product is not null) _sstv = new TelemetrySstvAssembler(product, config, sstvStatus);
         }
         if (config.SstvOnly) return;
         var signal = CreateSignal(config);
@@ -91,9 +91,11 @@ internal sealed class TelemetryModem : IDisposable
         _ => throw new ArgumentException("Invalid CCSDS option.")
     };
 
-    public void Push(ReadOnlySpan<float> pcm)
+    internal void UpdateSstv(TelemetryRxConfiguration config) => _sstv?.ApplySettings(config);
+
+    public void Push(ReadOnlySpan<float> pcm, DateTime sampleEndUtc = default)
     {
-        _sstv?.PushAudio(pcm);
+        _sstv?.PushAudio(pcm, sampleEndUtc);
         if (_pipeline is null) return;
         Complex32[] iq = (_convert ?? throw new InvalidOperationException("PCM cannot feed complex IQ mode."))(pcm);
         _pipeline.Push(iq);

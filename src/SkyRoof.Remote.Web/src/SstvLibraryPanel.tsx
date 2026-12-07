@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { exportSstvExchange, importSstvExchange } from './sstvExchange';
+import { StationSstvLibraryPanel } from './StationSstvLibraryPanel';
 import { deleteSstvLibrary, listSstvLibrary, saveSstvLibrary, type LibraryEntry, type SstvTemplate } from './sstvLibrary';
 
 type Props = {
@@ -60,7 +61,7 @@ export function SstvLibraryPanel({ image, template, onPicture, onTemplate }: Pro
     }}>SAVE PICTURE</button>
     <button type="button" disabled={busy || !name.trim()} onClick={() => void change(() =>
       saveSstvLibrary({ kind: 'template', name: name.trim(), template }))}>SAVE TEMPLATE</button>
-    <label>Library entry<select value={selection} onChange={event => setSelection(event.target.value)}>
+    <label>Library entry<select aria-label="Local library entry" value={selection} onChange={event => setSelection(event.target.value)}>
       <option value="">Select…</option>
       {entries.map(entry => <option key={entry.id} value={entry.id}>{entry.kind}: {entry.name}</option>)}
     </select></label>
@@ -72,5 +73,6 @@ export function SstvLibraryPanel({ image, template, onPicture, onTemplate }: Pro
     <label>Import SSTV exchange<input type="file" accept=".json,.sstv.json,application/json" disabled={busy}
       onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void transfer(file); }} /></label>
     <p role="status">{status}</p>
+    <StationSstvLibraryPanel image={image} template={template} name={name} onPicture={onPicture} onTemplate={onTemplate} />
   </details>;
 }

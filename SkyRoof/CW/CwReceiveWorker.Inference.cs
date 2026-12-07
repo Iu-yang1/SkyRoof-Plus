@@ -66,11 +66,9 @@ namespace SkyRoof.CW
       lock(sync)revision=modeRevision;
 
       Task task =
-        Task.Run(
-          () => RunInference(
-            pcm,
-            trackSnapshot,
-            generation,revision));
+        Task.Factory.StartNew(
+          () => RunInference(pcm, trackSnapshot, generation, revision),
+          CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
       lock (sync)
         inferenceTask = task;

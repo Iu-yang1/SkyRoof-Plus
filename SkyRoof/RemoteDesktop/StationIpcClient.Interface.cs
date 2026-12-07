@@ -44,7 +44,8 @@ internal interface IStationClient : IDisposable
     Task<NativeDigitalRxConfiguration> ConfigureNativeDigitalAsync(NativeDigitalRxConfiguration request, CancellationToken token);
     Task<Q65EncodedWaveform> EncodeQ65Async(Q65EncodeRequest request, CancellationToken token);
     Task<TimedTxReceipt> TimedTxAsync(EncodedWaveform waveform, long hz, long target, CancellationToken token);
-    Task<TimedTxReceipt> PlayWaveformAsync(EncodedWaveform waveform, long hz, string mode, CancellationToken token);
+    Task<TimedTxReceipt> PlayWaveformAsync(EncodedWaveform waveform, long hz, string mode, CancellationToken token, string? jobId = null);
+    Task<TimedTxProgress> ReadTimedTxProgressAsync(string jobId, CancellationToken token);
     Task<OfflineAfDecodeResult> DecodeOfflineAfAsync(OfflineAfDecodeRequest request, CancellationToken token);
     Task<DeviceSnapshot> ManualPttAsync(DeviceOperation operation, string transaction, CancellationToken token, string audioSource = "");
     bool OwnsPtt(DeviceSnapshot snapshot, string transaction);
@@ -59,6 +60,10 @@ internal interface IStationClient : IDisposable
     Task<CatalogSearchResult> SearchCatalogAsync(string query, CancellationToken token);
     Task<GroundTrackResult> GroundTrackAsync(GroundTrackRequest request, CancellationToken token);
     Task<StationTargetGroups> ListGroupsAsync(CancellationToken token);
+    Task<SstvLibraryList> ListSstvLibraryAsync(CancellationToken token);
+    Task<SstvLibraryStored> GetSstvLibraryAsync(string id, CancellationToken token);
+    Task<SstvLibraryEntry> SaveSstvLibraryAsync(byte[] data, CancellationToken token);
+    Task<SstvLibraryEntry> DeleteSstvLibraryAsync(string id, CancellationToken token);
     Task<StationTargetGroups> SaveGroupAsync(StationGroupMutation request, CancellationToken token);
     Task<PassSchedulePlan> PlanGroupAsync(StationGroupSearch request, CancellationToken token);
     Task<PassSearchResult> PlanPassesAsync(PassSearchRequest request, CancellationToken token);

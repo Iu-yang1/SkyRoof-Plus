@@ -31,15 +31,21 @@ public sealed partial class SstvConsolePanel
         {
             var layout = index < TextLayerCount ? GetTextLayer(index).Normalized() : SstvTextLayer.CustomDefault;
             return new SstvExchangeCaption(index < TextLayerCount ? GetCaptionText(index) : "",
-                layout.X * 100, layout.Y * 100, layout.SizePercent, $"#{layout.ColorArgb & 0xffffff:x6}");
+                layout.X * 100, layout.Y * 100, layout.SizePercent, $"#{layout.ColorArgb & 0xffffff:x6}", (layout.ColorArgb >> 24) & 255);
         }).ToArray();
-        return new(mode.Name, layers, StationIdCallsign, txCwId.Checked, txFskId.Checked, style);
+        return new(mode.Name, layers, StationIdCallsign, txCwId.Checked, txFskId.Checked, style, graphicsLayers.ToArray());
     }
 
     private void ExportExchange()
     {
         using var dialog = new SaveFileDialog { Filter = "SSTV exchange|*.sstv.json", FileName = "skyroof.sstv.json" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        CaptureExchangeDraft((templateBox.SelectedItem as SstvUserTemplate)?.Name ?? "SSTV").Write(dialog.FileName);
+        txStatus.Text = "SSTV exchange saved; no transmit requested.";
+    }
+
+    private SstvExchange CaptureExchangeDraft(string name)
+    {
         SstvExchangePicture? picture = null;
         if (txBase is not null)
         {
@@ -47,16 +53,18 @@ public sealed partial class SstvConsolePanel
             txBase.Save(stream, ImageFormat.Png);
             picture = new("picture.png", "image/png", stream.ToArray());
         }
-        new SstvExchange(1, (templateBox.SelectedItem as SstvUserTemplate)?.Name ?? "SSTV",
-            CaptureExchangeTemplate(), picture).Write(dialog.FileName);
-        txStatus.Text = "SSTV exchange saved; no transmit requested.";
+        return new SstvExchange(1, name, CaptureExchangeTemplate(), picture);
     }
 
     private void ImportExchange()
     {
         using var dialog = new OpenFileDialog { Filter = "SSTV exchange|*.json" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var draft = SstvExchange.Read(dialog.FileName);
+        ApplyExchangeDraft(SstvExchange.Read(dialog.FileName));
+    }
+
+    private void ApplyExchangeDraft(SstvExchange draft)
+    {
         if (draft.Template is { } template && !SstvTxModeProfile.All.Any(m => m.Name == template.ModeName))
             throw new InvalidDataException("Unsupported SSTV mode: " + template.ModeName);
         Bitmap? picture = null;
@@ -82,7 +90,7 @@ public sealed partial class SstvConsolePanel
 
     private static SstvTextLayer ExchangeLayout(SstvExchangeCaption item) =>
         new(item.X / 100f, item.Y / 100f, item.Size,
-            unchecked((int)0xff000000) | Convert.ToInt32(item.Color[1..], 16));
+            ((item.Opacity ?? 255) << 24) | Convert.ToInt32(item.Color[1..], 16));
 
     private void ApplyExchangeTemplate(SstvExchangeTemplate value)
     {
@@ -95,7 +103,8 @@ public sealed partial class SstvConsolePanel
             MyCallText = layers[0].Text, TheirCallText = layers[1].Text,
             MyCallStyle = ExchangeLayout(layers[0]), TheirCallStyle = ExchangeLayout(layers[1]),
             OverlayStyle = ExchangeLayout(layers[2]),
-            ExtraCaptions = layers.Skip(3).Select(x => new SstvAdditionalCaption(x.Text, ExchangeLayout(x))).ToArray()
+            ExtraCaptions = layers.Skip(3).Select(x => new SstvAdditionalCaption(x.Text, ExchangeLayout(x))).ToArray(),
+            Graphics = value.Graphics
         });
         txIdCallInput.Text = value.Call;
         txCwId.Checked = value.Cw;

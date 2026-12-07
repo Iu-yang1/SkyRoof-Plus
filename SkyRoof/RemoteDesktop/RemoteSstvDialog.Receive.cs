@@ -22,9 +22,11 @@ internal sealed partial class RemoteSstvDialog
                     status.Text = "Receiving station PCM";
                     while (await stream.ResponseStream.MoveNext(source.Token))
                     {
-                        var (reset, samples) = input.Decode(stream.ResponseStream.Current);
+                        var frame = stream.ResponseStream.Current;
+                        var (reset, samples) = input.Decode(frame);
                         if (reset) receiver.StartExternalAf();
-                        await receiver.FeedExternalAfAsync(samples, source.Token);
+                        await receiver.FeedExternalAfAsync(samples, source.Token, frame.HasSampleEndUtcMilliseconds ?
+                            DateTimeOffset.FromUnixTimeMilliseconds(frame.SampleEndUtcMilliseconds).UtcDateTime : default);
                     }
                 }
                 catch (RpcException ex) when (ex.StatusCode == StatusCode.Unavailable)

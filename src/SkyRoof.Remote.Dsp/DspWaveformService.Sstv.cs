@@ -13,7 +13,11 @@ public sealed partial class DspWaveformService
     {
         var result = new SstvModeList();
         result.Modes.AddRange(SstvTxModeProfile.All.Select(mode =>
-            new SstvModeInfo { Name = mode.Name, Width = mode.Width, Height = mode.Height }));
+        {
+            var timing = SstvRasterTiming.For(mode);
+            return new SstvModeInfo { Name = mode.Name, Width = mode.Width, Height = mode.Height,
+                HeaderMs = SstvRasterTiming.HeaderMs(mode), LineMs = timing.LineMs, Lines = timing.Lines };
+        }));
         return Task.FromResult(result);
     }
 
@@ -42,7 +46,8 @@ public sealed partial class DspWaveformService
         try
         {
             var id = new SstvIdOptions(request.Callsign, request.IncludeCw, request.IncludeFsk);
-            SstvRgbWaveExporter.Export(bitmap, mode, path, token, id);
+            SstvRgbWaveExporter.Export(bitmap, mode, path, token, id,
+                new SstvTxWaveOptions(request.ClockPpm, request.HasLevel ? request.Level : null));
             token.ThrowIfCancellationRequested();
             return new SstvEncodedWav { Wav = ByteString.CopyFrom(File.ReadAllBytes(path)) };
         }

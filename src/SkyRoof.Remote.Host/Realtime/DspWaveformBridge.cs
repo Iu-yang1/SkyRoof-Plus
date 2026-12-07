@@ -52,6 +52,10 @@ public sealed class DspWaveformBridge : IDisposable
         await new DspWaveform.DspWaveformClient(_channel.Value).EncodeSstvAsync(request,
             deadline: DateTime.UtcNow.AddMinutes(2), cancellationToken: ct);
 
+    public async Task<SstvReplayResult> ReplaySstvAsync(SstvReplayRequest request, CancellationToken ct) =>
+        await new DspWaveform.DspWaveformClient(_channel.Value).ReplaySstvAsync(request,
+            deadline: DateTime.UtcNow.AddMinutes(3), cancellationToken: ct);
+
     public void Dispose()
     {
         if (_channel.IsValueCreated) _channel.Value.Dispose();

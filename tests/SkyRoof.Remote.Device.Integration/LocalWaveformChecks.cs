@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Google.Protobuf;
+using Grpc.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using SkyRoof.Remote.Device;
 using SkyRoof.Remote.Ipc;
@@ -8,6 +9,7 @@ internal static class LocalWaveformChecks
 {
     internal static async Task RunAsync()
     {
+        VerifyProgressRegistry();
         string root = Path.Combine(Path.GetTempPath(), "skyroof-local-tx-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         const string variable = "SKYROOF_TIMED_TX_DIRECTORY";
@@ -59,6 +61,30 @@ internal static class LocalWaveformChecks
         Check(output.Stopped && !journal.Exists && rig.Count("T 0") == 2, "Cancellation stops audio and releases PTT");
     }
 
+    private static void VerifyProgressRegistry()
+    {
+        var registry = new TimedTxProgressRegistry();
+        var request = Request();
+        var id = registry.Begin(request);
+        var query = new TimedTxProgressRequest { JobId = request.JobId, AuthorizedPrincipal = request.AuthorizedPrincipal };
+        var initial = registry.Read(query);
+        Check(initial.State == "preparing" && initial.SourceSamples == 4800 && initial.ProcessedSourceSamples == 0, "initial waveform progress");
+        registry.Report(id, "station-wasapi", 2400);
+        var current = registry.Read(query);
+        Check(current.State == "playing" && current.ProcessedSourceSamples == 2400 && current.PlaybackBackend == "station-wasapi", "rendered waveform progress");
+        ExpectNotFound(registry, new() { JobId = request.JobId, AuthorizedPrincipal = "different-principal" });
+        registry.Report(id, "station-wasapi", 5000);
+        Check(registry.Read(query).ProcessedSourceSamples == 4800, "bounded sample count");
+        registry.End(id);
+        ExpectNotFound(registry, query);
+    }
+
+    private static void ExpectNotFound(TimedTxProgressRegistry registry, TimedTxProgressRequest query)
+    {
+        try { registry.Read(query); throw new InvalidOperationException("Unexpected waveform visibility."); }
+        catch (RpcException error) when (error.StatusCode == StatusCode.NotFound) { }
+    }
+
     private static TimedTxRequest Request()
     {
         byte[] pcm = new byte[9600];
@@ -82,6 +108,7 @@ internal static class LocalWaveformChecks
         internal TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool Stopped { get; private set; }
         public Task Completion => Finished.Task;
+        public long RenderedSourceSamples => Finished.Task.IsCompletedSuccessfully ? 4800 : 0;
         public void Start() => Started.TrySetResult();
         public void Stop() { Stopped = true; Finished.TrySetCanceled(); }
         public void Dispose() => Stop();

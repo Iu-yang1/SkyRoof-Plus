@@ -11,7 +11,7 @@ public sealed partial class SstvAudioReceiveSession
         ObjectDisposedException.ThrowIf(disposed, this);
         Stop();
         Interlocked.Exchange(ref manuallyRequestedMode, null);
-        var queue = Channel.CreateBounded<float[]>(new BoundedChannelOptions(16)
+        var queue = Channel.CreateBounded<AudioBlock>(new BoundedChannelOptions(16)
         {
             SingleReader = true,
             SingleWriter = true,
@@ -32,11 +32,11 @@ public sealed partial class SstvAudioReceiveSession
         }
     }
 
-    internal async ValueTask FeedExternalAfAsync(float[] samples, CancellationToken token)
+    internal async ValueTask FeedExternalAfAsync(float[] samples, CancellationToken token, DateTime sampleEndUtc = default)
     {
-        ChannelWriter<float[]>? writer;
+        ChannelWriter<AudioBlock>? writer;
         lock (gate) writer = externalAf ? channel?.Writer : null;
         if (writer is null) throw new InvalidOperationException("External SSTV RX is not running.");
-        await writer.WriteAsync(samples, token).ConfigureAwait(false);
+        await writer.WriteAsync(new AudioBlock(samples, sampleEndUtc), token).ConfigureAwait(false);
     }
 }

@@ -8,8 +8,9 @@ namespace SkyRoof.RemoteDesktop;
 
 // The Station owns the sealed waveform and its PTT transaction. The desktop
 // never opens a CAT or audio output device in this mode.
-internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTransmitSession
+internal sealed partial class RemoteSstvTransmitSession(IStationClient transport) : ISstvTransmitSession
 {
+    private readonly IStationClient client = transport;
     private CancellationTokenSource? stop;
     public bool RequiresPttVerification { get; private set; }
     public bool IsSending => stop is not null;
@@ -24,8 +25,12 @@ internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTr
         return radio;
     }
 
-    public async Task SendWavAsync(string wavPath, string outputDeviceId, bool approved,
-        Action<string>? status = null, CancellationToken cancellationToken = default)
+    public Task SendWavAsync(string wavPath, string outputDeviceId, bool approved,
+        Action<string>? status = null, CancellationToken cancellationToken = default) =>
+        SendWavAsync(wavPath, outputDeviceId, approved, null, status, cancellationToken);
+
+    internal async Task SendWavAsync(string wavPath, string outputDeviceId, bool approved,
+        SstvTransmitSession.RasterProgress? raster, Action<string>? status, CancellationToken cancellationToken)
     {
         if (IsSending) throw new InvalidOperationException("SSTV waveform already active.");
         using var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -39,13 +44,16 @@ internal sealed class RemoteSstvTransmitSession(IStationClient client) : ISstvTr
                 throw new InvalidOperationException(SstvTxPolicy.PttReleaseUnconfirmedMessage);
             status?.Invoke($"Station TX · {radio.TxFrequencyHz:N0} Hz · {radio.TxMode}");
             submitted = true;
-            var receipt = await client.PlayWaveformAsync(waveform, radio.TxFrequencyHz, radio.TxMode, source.Token);
+            string jobId = Guid.NewGuid().ToString("N");
+            var sending = client.PlayWaveformAsync(waveform, radio.TxFrequencyHz, radio.TxMode, source.Token, jobId);
+            var receipt = await AwaitProgressAsync(sending, jobId, raster, status, source.Token);
             if (receipt.State != "completed")
                 throw new IOException("Station waveform: " + receipt.State);
             status?.Invoke($"TX completed · {receipt.SourceSamples} samples");
         }
         catch
         {
+            source.Cancel();
             if (submitted)
             {
                 RequiresPttVerification = true;

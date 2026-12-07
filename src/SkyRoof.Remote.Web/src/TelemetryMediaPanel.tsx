@@ -41,7 +41,7 @@ export function TelemetryMediaPanel({ products, available, norad }: { products: 
   return <section aria-label="Decoded satellite products">
     <header>DECODED MEDIA · HISTORY</header>
     <label>UTC DATE <input type="date" value={day} onChange={e => setDay(e.target.value)} /></label>
-    <button disabled={busy || norad <= 0 || !day} onClick={() => void load()}>LOAD MEDIA</button>
+    <button disabled={busy || norad < 0 || !day} onClick={() => void load()}>LOAD MEDIA</button>
     {next && <button disabled={busy} onClick={() => void load(next)}>OLDER MEDIA</button>}
     {error && <p role="alert">{error}</p>}
     {product && <>

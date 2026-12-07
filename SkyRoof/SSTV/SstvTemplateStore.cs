@@ -18,6 +18,7 @@ namespace SkyRoof.SSTV
     public SstvTextLayer? TheirCallStyle { get; init; }
     public SstvTextLayer? OverlayStyle { get; init; }
     public SstvAdditionalCaption[]? ExtraCaptions { get; init; }
+    public SstvGraphicLayer[]? Graphics { get; init; }
     public override string ToString() => Name;
   }
 
@@ -26,6 +27,8 @@ namespace SkyRoof.SSTV
     private static readonly string[] Styles =
       { "经典呼号", "QSL 卡片", "卫星横幅", "纯图片" };
     private const int MaxTemplates = 100;
+    // 100 templates, each with up to 1 MiB of PNG data, encoded as base64.
+    private const int MaxLibraryBytes = 144 * 1024 * 1024;
 
     public static string DefaultPath(string folder) =>
       Path.Combine(folder, "SstvImages", "templates.json");
@@ -34,7 +37,7 @@ namespace SkyRoof.SSTV
     {
       if (!File.Exists(path)) return Array.Empty<SstvUserTemplate>();
       var data = new FileInfo(path);
-      if (data.Length > 2 * 1024 * 1024)
+      if (data.Length > MaxLibraryBytes)
         throw new InvalidDataException("SSTV template library is too large");
       try
       {
@@ -98,6 +101,7 @@ namespace SkyRoof.SSTV
         (template.ExtraCaptions.Length <= 5 &&
          template.ExtraCaptions.All(x => x != null && x.Text != null &&
            x.Text.Length <= 512 && x.Style != null))) &&
+      SstvGraphicLayer.ValidAll(template.Graphics) &&
       Styles.Contains(template.Style) &&
       template.SavedUtc.Kind == DateTimeKind.Utc;
   }

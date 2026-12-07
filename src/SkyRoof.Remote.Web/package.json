@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "node --test tests/pcm-buffer.test.mjs tests/ui-localization.test.mjs tests/cw-qso-workflow.test.mjs && tsc -b && vite build",
+    "build": "node --test tests/pcm-buffer.test.mjs tests/ui-localization.test.mjs tests/cw-qso-workflow.test.mjs tests/sstv-progress.test.mjs tests/sstv-editor.test.mjs && tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {

@@ -1,4 +1,7 @@
+using System.Drawing;
 using System.Drawing.Imaging;
+using SkyRoof.Remote.Ipc;
+using SkyRoof.SSTV;
 using MathNet.Numerics;
 using VE3NEA.SkySSTV;
 
@@ -9,17 +12,96 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     private readonly SstvDecoder _decoder = new();
     private readonly TelemetryAfskFmIqConverter _audio = new(3300);
     private bool _flushed;
+    private readonly SstvLiveRasterReceiver _raster = new();
+    private readonly SstvAfFrequencyShifter _shift = new();
+    private readonly SstvReceiveSpectrum _spectrum = new();
+    private TelemetryRxConfiguration _config;
+    private readonly Action<object>? _status;
+    private string _rasterKey = "";
+    private readonly string _observationSession = Guid.NewGuid().ToString("N");
+    private long _samplesReceived;
+    private long _observedIndex = -1;
+    private int _observedShift;
+    private object? _observedCoordinate;
+    private DateTime _sampleEndUtc;
+    private readonly SstvRxAudioBuffer _recording = new();
     private readonly Dictionary<int, long> _lastPreview = new();
 
-    internal TelemetrySstvAssembler(Action<TelemetryMediaProduct> publish)
+    internal TelemetrySstvAssembler(Action<TelemetryMediaProduct> publish, TelemetryRxConfiguration? config = null,
+        Action<object>? status = null)
     {
+        _config = config?.Clone() ?? new();
+        _status = status;
+        _raster.FrameStarted += anchor =>
+        {
+            _recording.Mark(anchor);
+            _rasterKey = "sstv-raster:" + Guid.NewGuid().ToString("N");
+        };
+        _raster.ImageReady += (image, mode, final, offset) => PublishRaster(image, mode, final, offset, publish);
+        _raster.ReceiveStateChanged += state => _status?.Invoke(new { state = "sstv-state", detail = state, config = _config });
         _decoder.ImageCompleted += image => PublishImage(image, publish);
         _decoder.ImageUpdated += image => PublishImage(image, publish);
+        ConfigureRaster(true);
+    }
+
+    internal void ApplySettings(TelemetryRxConfiguration config)
+    {
+        int delta = config.SstvAfShiftHz - _config.SstvAfShiftHz;
+        bool arm = config.SstvManualMode != _config.SstvManualMode;
+        if (config.SstvManagedNative != _config.SstvManagedNative)
+        {
+            _decoder.Flush();
+            arm = true;
+        }
+        _config = config.Clone();
+        if (delta != 0) _raster.ShiftReference(delta);
+        ConfigureRaster(arm);
+    }
+
+    private void ConfigureRaster(bool arm)
+    {
+        _raster.ManagedNative = _config.SstvManagedNative;
+        _raster.AutoFrequencyCorrection = !_config.HasSstvAfc || _config.SstvAfc;
+        _raster.ManualClockPpm = _config.SstvClockPpm;
+        _raster.AutoSlant = _config.SstvAutoSlant;
+        _raster.AutoResync = _config.SstvAutoResync;
+        _raster.AutoStartBySync = _config.SstvAutoStartSync;
+        _raster.AutoRestart = _config.SstvAutoRestart;
+        _raster.AutoStop = _config.SstvAutoStop;
+        _raster.RasterOptions = new(_config.SstvFilterPreset, _config.SstvBlackOffsetHz, _config.SstvWhiteOffsetHz);
+        if (!arm) return;
+        if (_config.SstvManualMode.Length == 0) _raster.Reset();
+        else
+        {
+            var mode = SstvTxModeProfile.All.FirstOrDefault(x => x.Name == _config.SstvManualMode)
+                ?? throw new ArgumentException("Unknown manual SSTV mode.");
+            _raster.ArmMode(mode);
+        }
+    }
+
+    private void PublishRaster(Bitmap image, string mode, bool final, double offset, Action<TelemetryMediaProduct> publish)
+    {
+        using (image)
+        using (var output = new MemoryStream())
+        {
+            image.Save(output, ImageFormat.Png);
+            publish(new("png", output.ToArray(), $"SSTV {mode} · {image.Width}×{image.Height}",
+                _raster.ReceivedRows, image.Height, final && _raster.ReceivedRows == image.Height, _rasterKey, final));
+            if (final && _config.SstvSaveAudio) PublishRecording(mode, publish);
+        }
+    }
+
+    private void PublishRecording(string mode, Action<TelemetryMediaProduct> publish)
+    {
+        var capture = _recording.Snapshot();
+        if (capture.Anchor == null || capture.Pcm.Length == 0) return;
+        publish(new("wav", capture.ToWav(), $"SSTV raw AF · {mode} · {capture.Pcm.Length / 48000.0:F1}s",
+            capture.Pcm.Length, capture.Pcm.Length, true, _rasterKey + ":audio"));
     }
 
     private void PublishImage(SstvImageEvent image, Action<TelemetryMediaProduct> publish)
     {
-            if (image.ValidRows <= 0) return;
+            if (image.ValidRows <= 0 || _raster.IsDecoding || _raster.IsWaitingForSync || _config.SstvManagedNative) return;
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
             if (image.Final) _lastPreview.Remove(image.ImageId);
             else
@@ -37,7 +119,46 @@ internal sealed class TelemetrySstvAssembler : IDisposable
                 "sstv:" + image.ImageId, image.Final));
     }
 
-    internal void PushAudio(ReadOnlySpan<float> samples) => PushIq(_audio.Convert(samples));
+    internal void PushAudio(ReadOnlySpan<float> samples, DateTime sampleEndUtc = default)
+    {
+        _samplesReceived += samples.Length;
+        _sampleEndUtc = sampleEndUtc;
+        _recording.Append(samples);
+        float[] corrected = new float[samples.Length];
+        int at = 0;
+        foreach (float sample in samples)
+            corrected[at++] = _shift.Process(float.IsFinite(sample) ? sample : 0, _config.SstvAfShiftHz);
+        _raster.Process(corrected);
+        _spectrum.Push(corrected, PublishSpectrum);
+        if (!_config.SstvManagedNative) _decoder.Process(_audio.Convert(corrected));
+    }
+
+    private void PublishSpectrum(float[] levels) => _status?.Invoke(new
+    {
+        state = "sstv-spectrum", config = _config, levels,
+        mode = _raster.CurrentMode, rows = _raster.ReceivedRows, afcHz = _raster.CorrectionHz,
+        sync = _raster.SyncClock, observation = FrequencyObservation()
+    });
+
+    private object? FrequencyObservation()
+    {
+        if (_sampleEndUtc == default || _raster.LatestFrequencyObservation is not { } observation)
+        {
+            _observedIndex = -1;
+            _observedCoordinate = null;
+            return null;
+        }
+        long age = _samplesReceived - observation.SampleIndex;
+        if (age is < 0 or > 240000) return null;
+        if (_observedIndex == observation.SampleIndex && _observedShift == _config.SstvAfShiftHz) return _observedCoordinate;
+        var utc = _sampleEndUtc.AddSeconds(-age / 48000.0);
+        _observedIndex = observation.SampleIndex;
+        _observedShift = _config.SstvAfShiftHz;
+        return _observedCoordinate = new { session = _observationSession, sampleIndex = observation.SampleIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            sampleUtcMs = new DateTimeOffset(utc).ToUnixTimeMilliseconds(),
+            rawOffsetHz = observation.ShiftedOffsetHz - _config.SstvAfShiftHz };
+    }
+
     internal void PushIq(ReadOnlySpan<Complex32> samples) => _decoder.Process(samples);
 
     internal void Flush()
@@ -51,5 +172,6 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     {
         Flush();
         _decoder.Dispose();
+        _raster.Dispose();
     }
 }

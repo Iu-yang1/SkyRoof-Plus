@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using SkyRoof.Remote.Ipc;
 using SkyRoof.Remote.SignalBus;
 
 namespace SkyRoof.Remote.Dsp;
@@ -39,8 +40,16 @@ public sealed partial class TelemetryLiveReceiver
 
     private async Task ApplyAsync(Configure work)
     {
+        if (CanUpdateSstvInPlace(work.Config) && _modem is { } current)
+        {
+            current.UpdateSstv(work.Config);
+            _config = work.Config;
+            Publish(new { state = "receiving", config = _config, generation = _generation, outputs = OutputStatus() });
+            work.Reply.TrySetResult(_config.Clone());
+            return;
+        }
         // Build first so an invalid profile cannot tear down a working receiver.
-        var next = work.Config.Enabled ? new TelemetryModem(work.Config, FrameDecoded, MediaDecoded) : null;
+        var next = work.Config.Enabled ? new TelemetryModem(work.Config, FrameDecoded, MediaDecoded, Publish) : null;
         try
         {
             _modem?.Flush();
@@ -62,6 +71,25 @@ public sealed partial class TelemetryLiveReceiver
         work.Reply.TrySetResult(_config.Clone());
     }
 
+    private bool CanUpdateSstvInPlace(TelemetryRxConfiguration next)
+    {
+        if (!_config.Enabled || !next.Enabled || !_config.SstvOnly || !next.SstvOnly ||
+            _config.Input == "iq-cf32" || next.Input == "iq-cf32") return false;
+        var prior = _config.Clone();
+        prior.SstvAfShiftHz = next.SstvAfShiftHz;
+        if (next.HasSstvAfc) prior.SstvAfc = next.SstvAfc; else prior.ClearSstvAfc();
+        prior.SstvManualMode = next.SstvManualMode;
+        prior.SstvClockPpm = next.SstvClockPpm;
+        prior.SstvAutoSlant = next.SstvAutoSlant;
+        prior.SstvAutoResync = next.SstvAutoResync;
+        prior.SstvAutoStartSync = next.SstvAutoStartSync;
+        prior.SstvAutoRestart = next.SstvAutoRestart;
+        prior.SstvAutoStop = next.SstvAutoStop;
+        prior.SstvManagedNative = next.SstvManagedNative;
+        prior.SstvSaveAudio = next.SstvSaveAudio;
+        return prior.Equals(next);
+    }
+
     private void Process(SignalFrame frame, bool iq)
     {
         if (frame.SampleRate != 48000 || frame.Payload.Length != frame.SampleCount * (iq ? 8 : _channels * 2))
@@ -71,7 +99,7 @@ public sealed partial class TelemetryLiveReceiver
             if (_epoch != 0)
             {
                 _modem?.Dispose();
-                _modem = new TelemetryModem(_config, FrameDecoded, MediaDecoded);
+                _modem = new TelemetryModem(_config, FrameDecoded, MediaDecoded, Publish);
                 ++_generation;
                 Publish(new { state = "discontinuity", config = _config, generation = _generation,
                     droppedBlocks = Interlocked.Read(ref _dropped) });
@@ -93,6 +121,6 @@ public sealed partial class TelemetryLiveReceiver
             if (_channels == 2) value += BinaryPrimitives.ReadInt16LittleEndian(frame.Payload.AsSpan(offset + 2));
             pcm[i] = value / (32768f * _channels);
         }
-        (_modem ?? throw new InvalidOperationException("Telemetry receiver stopped during PCM processing.")).Push(pcm);
+        (_modem ?? throw new InvalidOperationException("Telemetry receiver stopped during PCM processing.")).Push(pcm, DateTime.UtcNow - System.Diagnostics.Stopwatch.GetElapsedTime(frame.MonotonicTimestampTicks));
     }
 }

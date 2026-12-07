@@ -4,6 +4,10 @@ export type TelemetryConfig = {
   differential: boolean; manchester: boolean; downlinkHz: number; afCarrierHz: number;
   convolutional: string; frameSize: number; rsInterleaving: number; rsBasis: string; saveFrames: boolean; kissPort: number; uploadSatnogs: boolean;
   decodeMedia: boolean; decodeSstv: boolean; sstvOnly: boolean;
+  sstvAfShiftHz?: number; sstvAfc?: boolean; sstvManualMode?: string; sstvClockPpm?: number;
+  sstvAutoSlant?: boolean; sstvAutoResync?: boolean; sstvAutoStartSync?: boolean;
+  sstvFilterPreset?: number; sstvBlackOffsetHz?: number; sstvWhiteOffsetHz?: number;
+  sstvAutoRestart?: boolean; sstvAutoStop?: boolean; sstvManagedNative?: boolean; sstvSaveAudio?: boolean;
   differentialMode: string; rsMode: string; scramblerMode: string; decoderProtocol: string;
 };
 const base: TelemetryConfig = { enabled: false, noradId: 39444, satellite: 'AO-73', transmitter: 'Telemetry',

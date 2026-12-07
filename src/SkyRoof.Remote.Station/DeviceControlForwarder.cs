@@ -65,6 +65,9 @@ public sealed class DeviceControlForwarder : StationDevice.StationDeviceBase, ID
             deadline: DateTime.UtcNow.AddSeconds(5),
             cancellationToken: context.CancellationToken);
 
+    public override Task<TimedTxProgress> ReadTimedTxProgress(TimedTxProgressRequest request, ServerCallContext context) =>
+        _device.ReadTimedTxProgressAsync(request, deadline: context.Deadline, cancellationToken: context.CancellationToken).ResponseAsync;
+
     public override async Task<TimedTxReceipt> RunTimedTx(
         TimedTxRequest request, ServerCallContext context) =>
         await _device.RunTimedTxAsync(request, deadline: context.Deadline,

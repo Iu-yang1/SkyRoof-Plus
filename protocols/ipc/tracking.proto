@@ -175,6 +175,9 @@ message TrackingJobTune {
   optional double cw_sample_rf_hz = 12;
   optional int64 cw_sample_utc_milliseconds = 13;
   RadioLinkProfile expected_cw_link = 14;
+  optional double rx_sample_rf_hz = 15;
+  optional int64 rx_sample_utc_milliseconds = 16;
+  RadioLinkProfile expected_rx_link = 17;
 }
 message TrackingJobPredictionRequest {
   string job_id = 1;

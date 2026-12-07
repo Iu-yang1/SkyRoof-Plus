@@ -1,4 +1,5 @@
 import type { SstvTemplate } from './sstvLibrary';
+import { validateGraphics } from './sstvGraphics';
 
 const maxBytes = 24 * 1024 * 1024;
 const styles = ['经典呼号', 'QSL 卡片', '卫星横幅', '纯图片'];
@@ -13,12 +14,14 @@ function validateTemplate(template: SstvTemplate) {
       (template.style != null && !styles.includes(template.style)) ||
       !Array.isArray(template.layers) || template.layers.length !== 8)
     throw new Error('Invalid SSTV exchange template.');
+  validateGraphics(template.graphics);
   for (const [index, item] of template.layers.entries()) {
     if (!item || typeof item.text !== 'string' || item.text.length > (index < 2 ? 60 : 512) ||
         !Number.isFinite(item.x) || item.x < 0 || item.x > 99 ||
         !Number.isFinite(item.y) || item.y < 0 || item.y > 99 ||
         !Number.isFinite(item.size) || item.size < 2 || item.size > 25 ||
-        typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color))
+        typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color) ||
+        (item.opacity != null && (!Number.isInteger(item.opacity) || item.opacity < 0 || item.opacity > 255)))
       throw new Error('Invalid or non-portable SSTV caption.');
   }
 }
@@ -30,14 +33,21 @@ function dataUrl(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
-export async function exportSstvExchange(name: string, picture: File | null, template: SstvTemplate) {
-  validateTemplate(template);
+export async function createSstvExchangeBlob(name: string, picture: File | null, template?: SstvTemplate) {
+  if (template) validateTemplate(template);
+  if (!name.trim() || (!template && !picture)) throw new Error('Name and SSTV content required.');
   const draft: Exchange = { schema: 1, name, template };
   if (picture) {
     if (picture.size > 16 * 1024 * 1024) throw new Error('Portable picture exceeds 16 MiB.');
     draft.picture = { name: picture.name, mime: picture.type || 'application/octet-stream', data: await dataUrl(picture) };
   }
-  const url = URL.createObjectURL(new Blob([JSON.stringify(draft)], { type: 'application/json' }));
+  const blob = new Blob([JSON.stringify(draft)], { type: 'application/json' });
+  if (blob.size > maxBytes) throw new Error('SSTV exchange exceeds 24 MiB.');
+  return blob;
+}
+
+export async function exportSstvExchange(name: string, picture: File | null, template: SstvTemplate) {
+  const url = URL.createObjectURL(await createSstvExchangeBlob(name, picture, template));
   const link = document.createElement('a');
   link.href = url; link.download = 'skyroof.sstv.json'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

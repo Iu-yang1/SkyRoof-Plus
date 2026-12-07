@@ -23,7 +23,7 @@ namespace SkyRoof.SSTV
 
     public static void Export(Bitmap source, SstvMode mode, string outputPath,
       CancellationToken cancellationToken = default,
-      SstvIdOptions? stationId = null)
+      SstvIdOptions? stationId = null, SstvTxWaveOptions options = default)
     {
       ArgumentNullException.ThrowIfNull(source);
       if (string.IsNullOrWhiteSpace(outputPath)) throw new ArgumentException("Output path required", nameof(outputPath));
@@ -44,7 +44,7 @@ namespace SkyRoof.SSTV
       Directory.CreateDirectory(Path.GetDirectoryName(fullPath) ?? throw new IOException("Invalid WAV directory."));
       using var stream = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.None);
       using var wave = new WaveFileWriter(stream, new WaveFormat(SampleRate, 16, 1));
-      using var oscillator = new WaveOscillator(wave, cancellationToken);
+      using var oscillator = new WaveOscillator(wave, cancellationToken, options);
       EmitVis(oscillator, spec.VisCode);
 
       for (int line = 0; line < spec.LineCount; line++)
@@ -129,13 +129,16 @@ namespace SkyRoof.SSTV
     {
       private readonly WaveFileWriter output;
       private readonly CancellationToken cancellationToken;
+      private readonly SstvTxWaveOptions options;
       private readonly byte[] bytes = new byte[8192];
       private int pending;
       private long sampleCount;
       private double idealSamples, phase;
 
-      internal WaveOscillator(WaveFileWriter output, CancellationToken cancellationToken = default)
+      internal WaveOscillator(WaveFileWriter output, CancellationToken cancellationToken = default, SstvTxWaveOptions options = default)
       {
+        options.Validate();
+        this.options = options;
         this.output = output;
         this.cancellationToken = cancellationToken;
       }
@@ -187,7 +190,7 @@ namespace SkyRoof.SSTV
 
       private int Samples(double milliseconds)
       {
-        idealSamples += SampleRate * milliseconds / 1000.0;
+        idealSamples += SampleRate * milliseconds / 1000.0 * options.ClockScale;
         return Math.Max(0, checked((int)(Math.Round(idealSamples) - sampleCount)));
       }
 
@@ -200,11 +203,11 @@ namespace SkyRoof.SSTV
         // microphone ports must not receive a DC plateau during CW gaps.
         if (frequency > 0)
         {
-          phase += TwoPi * frequency / SampleRate;
+          phase += TwoPi * frequency / (SampleRate * options.ClockScale);
           if (phase >= TwoPi) phase -= TwoPi;
         }
         short pcm = frequency == 0 ? (short)0 :
-          (short)Math.Round(Math.Sin(phase) * (short.MaxValue * PeakLevel * gain));
+          (short)Math.Round(Math.Sin(phase) * (short.MaxValue * PeakLevel * gain * options.Amplitude));
         bytes[pending++] = (byte)pcm;
         bytes[pending++] = (byte)(pcm >> 8);
         sampleCount++;

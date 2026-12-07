@@ -47,7 +47,7 @@ public static partial class TelemetryArchiveRetention
         if (!ArchiveRetention.OldRegularFile(metadata, cutoff)) return;
         var record = TelemetryProductStore.Read(metadata);
         if (record is null || !record.Final || record.UpdatedUtc.UtcDateTime >= cutoff ||
-            record.Id == Guid.Empty || record.Norad <= 0 || !TelemetryProductStore.ValidFormat(record.Format) ||
+            record.Id == Guid.Empty || record.Norad < 0 || !TelemetryProductStore.ValidFormat(record.Format) ||
             Path.GetFileNameWithoutExtension(metadata) != TelemetryProductStore.Cursor(record) ||
             Path.GetFullPath(Path.GetDirectoryName(metadata) ?? "") != Path.GetFullPath(TelemetryProductStore.CatalogPath(root,
                 record.Norad, record.Utc.ToString("yyyyMMdd", CultureInfo.InvariantCulture)))) return;

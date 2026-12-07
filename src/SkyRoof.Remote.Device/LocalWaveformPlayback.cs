@@ -8,6 +8,7 @@ namespace SkyRoof.Remote.Device;
 internal interface ILocalWaveformPlayback : IDisposable
 {
     Task Completion { get; }
+    long RenderedSourceSamples { get; }
     void Start();
     void Stop();
 }
@@ -86,6 +87,8 @@ internal sealed class LocalWaveformPlayback : ILocalWaveformPlayback
     }
 
     public Task Completion => completion.Task;
+    public long RenderedSourceSamples => started ? Math.Clamp((long)Math.Round(
+        player.GetPosition() / (double)player.OutputWaveFormat.AverageBytesPerSecond * 48000), 0, source.Length / 2) : 0;
     public void Start()
     {
         ObjectDisposedException.ThrowIf(disposed, this);

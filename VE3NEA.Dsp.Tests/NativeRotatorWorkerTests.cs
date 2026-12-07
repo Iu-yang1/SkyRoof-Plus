@@ -13,6 +13,7 @@ using Xunit;
 
 namespace VE3NEA.Dsp.Tests;
 
+[Collection("Native rotator real-time loopback")]
 public sealed class NativeRotatorWorkerTests
 {
   [Fact]

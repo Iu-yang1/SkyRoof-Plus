@@ -39,12 +39,30 @@ namespace SkyRoof.SSTV
     private IfAfService? sharedIf;
     private readonly object gate = new();
     private CancellationTokenSource? cancel;
-    private Channel<float[]>? channel;
+    private sealed record AudioBlock(float[] Samples, DateTime EndUtc);
+    private Channel<AudioBlock>? channel;
+    private SstvTimedFrequencyObservation? latestFrequencyObservation;
+    internal SstvTimedFrequencyObservation? FrequencyObservation => IsRunning ? Volatile.Read(ref latestFrequencyObservation) : null;
     private Task? worker;
     private int epoch;
     private int dropped;
     private SstvTxModeProfile? manuallyRequestedMode;
     private int manualCorrectionHz;
+    private SstvRxAudioBuffer? rxAudio;
+    internal SstvRxCapture? CaptureRecentAudio() => Volatile.Read(ref rxAudio)?.Snapshot();
+    private int sampleClockPpm;
+    private SstvRxRasterOptions rasterOptions;
+    public SstvRxRasterOptions RasterOptions { get { lock (gate) return rasterOptions; } set { value.Validate(); lock (gate) rasterOptions = value; } }
+    private bool autoSlant, autoResync, autoStartBySync, autoRestart, autoStop, managedNative;
+    public bool AutoStartBySync { get => Volatile.Read(ref autoStartBySync); set => Volatile.Write(ref autoStartBySync, value); }
+    public bool AutoRestart { get => Volatile.Read(ref autoRestart); set => Volatile.Write(ref autoRestart, value); }
+    public bool AutoStop { get => Volatile.Read(ref autoStop); set => Volatile.Write(ref autoStop, value); }
+    public bool ManagedNative { get => Volatile.Read(ref managedNative); set => Volatile.Write(ref managedNative, value); }
+    public event Action<string>? ReceiveStateChanged;
+    public int SampleClockPpm { get => Volatile.Read(ref sampleClockPpm); set => Volatile.Write(ref sampleClockPpm, Math.Clamp(value, -1000, 1000)); }
+    public bool AutoSlant { get => Volatile.Read(ref autoSlant); set => Volatile.Write(ref autoSlant, value); }
+    public bool AutoResync { get => Volatile.Read(ref autoResync); set => Volatile.Write(ref autoResync, value); }
+    public event Action<SstvSyncClockSnapshot>? SyncClockUpdated;
     public void ManualStart(SstvTxModeProfile mode)
     {
       ObjectDisposedException.ThrowIf(disposed, this);
@@ -68,6 +86,7 @@ namespace SkyRoof.SSTV
       {
         if (value is < -500 or > 500) throw new ArgumentOutOfRangeException(nameof(value));
         Volatile.Write(ref manualCorrectionHz, value);
+        Volatile.Write(ref latestFrequencyObservation, null);
       }
     }
     private bool disposed;
@@ -93,7 +112,7 @@ namespace SkyRoof.SSTV
         throw new ArgumentException("Choose a valid soundcard endpoint.", nameof(deviceId));
       Stop();
       Interlocked.Exchange(ref manuallyRequestedMode, null);
-      var queue = Channel.CreateBounded<float[]>(new BoundedChannelOptions(16)
+      var queue = Channel.CreateBounded<AudioBlock>(new BoundedChannelOptions(16)
       {
         SingleReader = true,
         SingleWriter = false,
@@ -139,7 +158,7 @@ namespace SkyRoof.SSTV
       if (!hub.IsRunning) throw new InvalidOperationException("Shared IF input stopped");
       Stop();
       Interlocked.Exchange(ref manuallyRequestedMode, null);
-      var next = Channel.CreateBounded<float[]>(new BoundedChannelOptions(16)
+      var next = Channel.CreateBounded<AudioBlock>(new BoundedChannelOptions(16)
       {
         SingleReader = true,
         SingleWriter = false,
@@ -172,6 +191,7 @@ namespace SkyRoof.SSTV
       lock (gate)
       {
         externalAf = false;
+        Volatile.Write(ref latestFrequencyObservation, null);
         epoch++;
         channel?.Writer.TryComplete();
         channel = null;
@@ -195,164 +215,21 @@ namespace SkyRoof.SSTV
       int count = Math.Min(args.Count, args.Data.Length);
       var copy = new float[count];
       Array.Copy(args.Data, copy, count);
-      if (!destination.Writer.TryWrite(copy))
+      if (!destination.Writer.TryWrite(new AudioBlock(copy, args.Utc)))
         Interlocked.Increment(ref dropped);
     }
 
-    private async Task RunAsync(ChannelReader<float[]> reader, CancellationToken token,
-      SstvReceiveSource source, int version, SstvIfModulation ifModulation)
+    private void ApplyRasterControls(SstvLiveRasterReceiver raster, bool automatic)
     {
-      SstvDecoder decoder = new();
-      var ifDemod = new SstvIfAudioDemodulator(ifModulation);
-      using var raster = new SstvLiveRasterReceiver();
-      raster.ImageReady += (bitmap, mode, final, offset) =>
-      {
-        if (Volatile.Read(ref epoch) == version && !disposed)
-        {
-          if (RasterImageAvailable == null) bitmap.Dispose();
-          else RasterImageAvailable.Invoke(bitmap, mode, final, offset);
-        }
-        else bitmap.Dispose();
-      };
-      var manualShifter = new SstvAfFrequencyShifter();
-      var shifter = new SstvAfFrequencyShifter();
-      var nativeSync = new SstvNativeLineSyncAfc();
-      nativeSync.OffsetUpdated += offset =>
-      {
-        if (Volatile.Read(ref epoch) == version && AutoVisEnabled)
-          Volatile.Write(ref autoVisCorrectionHz,
-            Math.Clamp((int)Math.Round(-offset), -500, 500));
-      };
-      var liveFsk = new SstvLiveFskIdDetector();
-      liveFsk.StationIdentified += call =>
-      {
-        if (Volatile.Read(ref epoch) == version && !disposed)
-          FskStationIdentified?.Invoke(call);
-      };
-      var visDetector = new SstvVisAfcDetector();
-      visDetector.Reset(version);
-      visDetector.VisLocked += detected =>
-      {
-        if (Volatile.Read(ref epoch) != version) return;
-        if (AutoVisEnabled)
-          Volatile.Write(ref autoVisCorrectionHz,
-            Math.Clamp((int)Math.Round(-detected.OffsetHz), -500, 500));
-        SstvModeSpec? native = SstvModes.FromVisByte(detected.VisByte);
-        if (native != null) nativeSync.Begin(detected, native);
-        else nativeSync.Disable();
-        VisSynchronized?.Invoke(detected);
-      };
-      double fmPhase = 0;
-      long lastDropped = 0;
-      var spectrumWindow = new float[2048];
-      int spectrumWrite = 0, spectrumFilled = 0, spectrumInterval = 0;
-      void OnImage(SstvImageEvent evt)
-      {
-        if (!disposed && Volatile.Read(ref epoch) == version)
-          ImageAvailable?.Invoke(evt);
-      }
-
-      decoder.ImageUpdated += OnImage;
-      decoder.ImageCompleted += OnImage;
-      try
-      {
-        await foreach (float[] samples in reader.ReadAllAsync(token))
-        {
-          if (Volatile.Read(ref epoch) != version) return;
-          long droppedNow = DroppedBlocks;
-          if (droppedNow != lastDropped)
-          {
-            // A gap invalidates SSTV scan timing; resync instead of joining
-            // disconnected PCM into a plausible-looking corrupted image.
-            lastDropped = droppedNow;
-            decoder.ImageUpdated -= OnImage;
-            decoder.ImageCompleted -= OnImage;
-            decoder.Dispose();
-            decoder = new SstvDecoder();
-            decoder.ImageUpdated += OnImage;
-            decoder.ImageCompleted += OnImage;
-            ifDemod.Reset();
-            manualShifter.Reset();
-            shifter.Reset();
-            raster.Reset();
-            nativeSync.Reset();
-            liveFsk.Reset();
-            visDetector.Reset(version);
-            Volatile.Write(ref autoVisCorrectionHz, 0);
-            fmPhase = 0;
-            spectrumWrite = spectrumFilled = spectrumInterval = 0;
-            Array.Clear(spectrumWindow);
-            // Keep receiving, but do not claim seamless scan timing.
-          }
-          var iq = new Complex32[samples.Length];
-          var af = new float[samples.Length];
-          bool intermediateIf = source is SstvReceiveSource.Capture12kIf or
-            SstvReceiveSource.Loopback12kIf;
-          // Operator correction must precede *both* VIS acquisition and
-          // the extended live raster decoder. Previously it affected only
-          // the native Robot/PD branch, so ±300 Hz satellite tuning errors
-          // could not be recovered by manual tune for RGB modes.
-          int manualHz = ManualCorrectionHz;
-          for (int i = 0; i < samples.Length; i++)
-          {
-            double audio = intermediateIf ? ifDemod.Process(samples[i]) : samples[i];
-            float clean = (float)Math.Clamp(double.IsFinite(audio) ? audio : 0, -1.0, 1.0);
-            af[i] = manualShifter.Process(clean, manualHz);
-          }
-          // Show the operator the same AF that enters the VIS detector:
-          // live 900–2400 Hz tone power, without unverified dBm claims.
-          for (int i = 0; i < af.Length; i++)
-          {
-            spectrumWindow[spectrumWrite] = af[i];
-            if (++spectrumWrite == spectrumWindow.Length) spectrumWrite = 0;
-            if (spectrumFilled < spectrumWindow.Length) spectrumFilled++;
-          }
-          spectrumInterval += af.Length;
-          if (spectrumFilled == spectrumWindow.Length &&
-              spectrumInterval >= 9600 && SpectrumAvailable != null)
-          {
-            spectrumInterval = 0;
-            float[] spectrumAudio = new float[spectrumWindow.Length];
-            int tail = spectrumWindow.Length - spectrumWrite;
-            Array.Copy(spectrumWindow, spectrumWrite, spectrumAudio, 0, tail);
-            if (spectrumWrite > 0)
-              Array.Copy(spectrumWindow, 0, spectrumAudio, tail, spectrumWrite);
-            SpectrumAvailable.Invoke(SstvToneSpectrum.Measure(spectrumAudio));
-          }
-          // VIS offset is now estimated relative to the manually centered
-          // AF. Do not include that manual correction again downstream.
-          visDetector.Process(af);
-          nativeSync.Process(af);
-          liveFsk.Process(af);
-          SstvTxModeProfile? forced =
-            Interlocked.Exchange(ref manuallyRequestedMode, null);
-          if (forced != null) raster.ForceMode(forced);
-          int correction = AutoVisEnabled ? AutoVisCorrectionHz : 0;
-          var correctedAf = new float[af.Length];
-          // VIS and line-sync estimators always inspect pre-AFC audio.
-          // Feed the SAME software-corrected AF to both extended raster
-          // (Scottie/Martin/SC2) and native Robot/PD decoder branches.
-          for (int i = 0; i < af.Length; i++)
-          {
-            double audio = shifter.Process(af[i], correction);
-            correctedAf[i] = (float)audio;
-            fmPhase += 2.0 * Math.PI * (FmDeviationHz / SampleRate) * audio;
-            if (fmPhase > Math.PI) fmPhase -= 2 * Math.PI;
-            if (fmPhase < -Math.PI) fmPhase += 2 * Math.PI;
-            iq[i] = new Complex32((float)Math.Cos(fmPhase), (float)Math.Sin(fmPhase));
-          }
-          raster.Process(correctedAf);
-          decoder.Process(iq);
-        }
-      }
-      catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-      catch (Exception ex) { Log.Error(ex, "SSTV AF/IF receiver stopped unexpectedly"); }
-      finally
-      {
-        decoder.ImageUpdated -= OnImage;
-        decoder.ImageCompleted -= OnImage;
-        decoder.Dispose();
-      }
+      raster.AutoFrequencyCorrection = automatic;
+      raster.ManualClockPpm = SampleClockPpm;
+      raster.AutoSlant = AutoSlant;
+      raster.AutoResync = AutoResync;
+      raster.AutoStartBySync = AutoStartBySync;
+      raster.AutoRestart = AutoRestart;
+      raster.AutoStop = AutoStop;
+      raster.ManagedNative = ManagedNative;
+      raster.RasterOptions = RasterOptions;
     }
 
     public void Dispose()

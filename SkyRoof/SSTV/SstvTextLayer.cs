@@ -21,8 +21,7 @@ namespace SkyRoof.SSTV
       float y = float.IsFinite(Y) ? Math.Clamp(Y, 0f, .99f) : 0f;
       float size = float.IsFinite(SizePercent)
         ? Math.Clamp(SizePercent, 2f, 25f) : 6f;
-      // ColorDialog always emits an opaque color. Preserve alpha from older
-      // user data only for backward compatibility; never hide active text.
+      // Preserve explicit operator-selected alpha, including fully transparent layers.
       return this with { X = x, Y = y, SizePercent = size };
     }
   }

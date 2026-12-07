@@ -35,6 +35,14 @@ public sealed class NativeStationDevice : StationDevice.StationDeviceBase
         await Client.WriteParameterAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken);
 
     [Authorize(Roles = "Operator,Administrator")]
+    public override Task<TimedTxProgress> ReadTimedTxProgress(TimedTxProgressRequest request, ServerCallContext context)
+    {
+        request.AuthorizedPrincipal = NativeRpcContext.Principal(context);
+        return Client.ReadTimedTxProgressAsync(request, deadline: NativeRpcContext.Deadline(context),
+            cancellationToken: context.CancellationToken).ResponseAsync;
+    }
+
+    [Authorize(Roles = "Operator,Administrator")]
     public override Task<TimedTxReceipt> RunTimedTx(TimedTxRequest request, ServerCallContext context) =>
         NativeRpcContext.WithLeaseAsync(context, async token =>
         {

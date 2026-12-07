@@ -64,7 +64,9 @@ public sealed class StationSignalService : StationSignals.StationSignalsBase
                     FirstSampleIndex = frame.FirstSampleIndex, MonotonicTicks = frame.MonotonicTimestampTicks,
                     SampleRate = frame.SampleRate, SampleCount = frame.SampleCount,
                     Payload = ByteString.CopyFrom(frame.Payload), LostFrames = cursor.LostFrames,
-                    Channels = spec.Channels
+                    Channels = spec.Channels,
+                    SampleEndUtcMilliseconds = new DateTimeOffset(DateTime.UtcNow -
+                        System.Diagnostics.Stopwatch.GetElapsedTime(frame.MonotonicTimestampTicks)).ToUnixTimeMilliseconds()
                 };
             }
         }

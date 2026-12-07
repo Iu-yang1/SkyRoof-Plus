@@ -9,10 +9,26 @@ namespace VE3NEA.Dsp.Tests
 {
   public sealed class SstvLiveRasterReceiverTests
   {
+    [Fact]
+    public void DisablingAfcClearsActiveEstimateAndManualRetuneDoesNotReenableIt()
+    {
+      using var receiver = new SstvLiveRasterReceiver();
+      var mode = Assert.Single(SstvTxModeProfile.All, x => x.Name == "Martin 1");
+      receiver.ForceMode(mode);
+      receiver.ShiftReference(100);
+      Assert.Equal(-100, receiver.CorrectionHz);
+      receiver.AutoFrequencyCorrection = false;
+      Assert.Equal(0, receiver.CorrectionHz);
+      receiver.ShiftReference(-200);
+      Assert.Equal(0, receiver.CorrectionHz);
+      Assert.True(receiver.IsDecoding);
+    }
+
     [Theory]
     [InlineData("SC2 60")]
     [InlineData("MP73")]
     [InlineData("MP73-N")]
+    [InlineData("AVT 90")]
     public void LiveAfReceiverRestoresImageAfterStandardExtendedOrNvis(
       string modeName)
     {

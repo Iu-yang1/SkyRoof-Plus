@@ -53,14 +53,29 @@ public sealed partial class TelemetryLiveReceiver : IAsyncDisposable
     public async Task<TelemetryRxConfiguration> ConfigureAsync(TelemetryRxConfiguration request, CancellationToken ct)
     {
         if (request.Enabled && !request.SstvOnly) _ = TelemetryModem.CreateSignal(request);
-        if (request.Enabled && (request.DecodeSstv || request.SstvOnly) && request.Input is not ("fm-discriminator" or "iq-cf32"))
-            throw new ArgumentException("SSTV requires FM discriminator audio or CF32 IQ.");
+        if (request.Enabled && (request.DecodeSstv || request.SstvOnly) && request.Input is not ("fm-discriminator" or "iq-cf32" or "tone-audio"))
+            throw new ArgumentException("SSTV requires AF audio or CF32 IQ.");
+        if (request.Enabled && (request.DecodeSstv || request.SstvOnly)) ValidateSstv(request);
         if (request.KissPort is < 0 or > 65535) throw new ArgumentException("Invalid KISS TCP port.");
         if (request.Enabled && request.UploadSatnogs && (!_satnogs.Ready || request.NoradId <= 0))
             throw new ArgumentException("SatNOGS requires station token, callsign, grid and NORAD ID.");
         var reply = new TaskCompletionSource<TelemetryRxConfiguration>(TaskCreationOptions.RunContinuationsAsynchronously);
         await _queue.Writer.WriteAsync(new Configure(request.Clone(), reply), ct);
         return await reply.Task.WaitAsync(ct);
+    }
+
+    private static void ValidateSstv(TelemetryRxConfiguration request)
+    {
+        new SkyRoof.SSTV.SstvRxRasterOptions(request.SstvFilterPreset, request.SstvBlackOffsetHz, request.SstvWhiteOffsetHz).Validate();
+        if (request.SstvAfShiftHz is < -500 or > 500 || request.SstvClockPpm is < -1000 or > 1000)
+            throw new ArgumentException("SSTV AF/clock adjustment outside supported range.");
+        if (request.SstvManualMode.Length > 0 && !SkyRoof.SSTV.SstvTxModeProfile.All.Any(m => m.Name == request.SstvManualMode))
+            throw new ArgumentException("Unknown manual SSTV mode.");
+        if (request.Input == "iq-cf32" && (request.SstvManagedNative || request.SstvManualMode.Length > 0 ||
+            request.SstvAfShiftHz != 0 || request.SstvClockPpm != 0 || request.SstvAutoStartSync ||
+            request.SstvAutoSlant || request.SstvAutoResync || request.SstvAutoRestart || request.SstvAutoStop ||
+            request.SstvFilterPreset != 0 || request.SstvBlackOffsetHz != 0 || request.SstvWhiteOffsetHz != 0))
+            throw new ArgumentException("Managed SSTV controls require demodulated AF; raw IQ retains the native decoder.");
     }
 
     private void Publish(object value)

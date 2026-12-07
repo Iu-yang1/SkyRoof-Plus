@@ -12,6 +12,7 @@ service DspWaveform {
   rpc EncodeFt4(Ft4EncodeRequest) returns (EncodedWaveform);
   rpc ListSstvModes(SstvModeQuery) returns (SstvModeList);
   rpc EncodeSstv(SstvEncodeRequest) returns (SstvEncodedWav);
+  rpc ReplaySstv(SstvReplayRequest) returns (SstvReplayResult);
   rpc EncodeNativeDigital(NativeDigitalEncodeRequest) returns (NativeDigitalWaveform);
   rpc ConfigureNativeDigital(NativeDigitalRxConfiguration) returns (NativeDigitalRxConfiguration);
   rpc DecodeOfflineAf(OfflineAfDecodeRequest) returns (OfflineAfDecodeResult);
@@ -22,6 +23,9 @@ message SstvModeInfo {
   string name = 1;
   int32 width = 2;
   int32 height = 3;
+  double header_ms = 4;
+  double line_ms = 5;
+  int32 lines = 6;
 }
 message SstvModeList { repeated SstvModeInfo modes = 1; }
 message SstvEncodeRequest {
@@ -30,8 +34,23 @@ message SstvEncodeRequest {
   string callsign = 3;
   bool include_cw = 4;
   bool include_fsk = 5;
+  double clock_ppm = 6;
+  optional double level = 7;
 }
 message SstvEncodedWav { bytes wav = 1; }
+message SstvReplayRequest {
+  bytes wav = 1;
+  string mode = 2;
+  int32 af_shift_hz = 3;
+  bool auto_afc = 4;
+  double clock_ppm = 5;
+  double phase_ms = 6;
+  bool headerless = 7;
+  int32 filter_preset = 8;
+  int32 black_offset_hz = 9;
+  int32 white_offset_hz = 10;
+}
+message SstvReplayResult { bytes png = 1; string mode = 2; }
 message NativeDigitalRxConfiguration {
   bool enabled = 1;
   string mode = 2;
@@ -141,6 +160,20 @@ message TelemetryRxConfiguration {
   bool decode_media = 26;
   bool decode_sstv = 27;
   bool sstv_only = 28;
+  int32 sstv_af_shift_hz = 29;
+  optional bool sstv_afc = 30;
+  string sstv_manual_mode = 31;
+  int32 sstv_clock_ppm = 32;
+  bool sstv_auto_slant = 33;
+  bool sstv_auto_resync = 34;
+  bool sstv_auto_start_sync = 35;
+  bool sstv_auto_restart = 36;
+  bool sstv_auto_stop = 37;
+  bool sstv_managed_native = 38;
+  bool sstv_save_audio = 39;
+  int32 sstv_filter_preset = 40;
+  int32 sstv_black_offset_hz = 41;
+  int32 sstv_white_offset_hz = 42;
 }
 
 message TelemetryIqBlock {
