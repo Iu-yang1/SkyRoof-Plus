@@ -3,6 +3,7 @@ using Grpc.Core;
 using SkyRoof.Remote.Ipc;
 using SkyRoof.Telemetry;
 using System.Text.Json;
+using System.Threading.Channels;
 
 namespace SkyRoof.Remote.Station;
 
@@ -39,6 +40,9 @@ public sealed class Arica2StationRuntime : BackgroundService
     private Arica2MissionConfiguration config = new() { Mission = "image", Bt = 0.5, Amplitude = 0.5f, PreambleFlags = 32, TailFlags = 4 };
     private Arica2TxTransaction? transaction;
     private CancellationTokenSource? sending;
+    private (string Job, string Principal, DateTimeOffset Armed, DateTimeOffset End)? kissArm;
+    private readonly Channel<(Arica2SendRequest Request, string Job)> kissRequests =
+        Channel.CreateBounded<(Arica2SendRequest, string)>(1);
     private bool dirty;
     private string detail = "";
 
@@ -124,6 +128,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             File.Move(temp, configPath, true);
             transaction?.Stop();
             config = replacement;
+            kissArm = null;
             AddEvent("Mission configuration updated");
             return Snapshot(null);
         }
@@ -150,16 +155,17 @@ public sealed class Arica2StationRuntime : BackgroundService
         lock (sync)
         {
             transaction?.Stop();
+            kissArm = null;
             sending?.Cancel();
             AddEvent("Stop requested");
             return Snapshot(null);
         }
     }
 
-    public async Task<Arica2WorkspaceSnapshot> SendAsync(Arica2SendRequest input, CancellationToken ct)
+    public async Task<Arica2WorkspaceSnapshot> SendAsync(Arica2SendRequest input, CancellationToken ct, string? expectedJob = null)
     {
         var job = await tracking.GetStatusAsync(ct);
-        if (!job.Running || job.Latest?.NoradNumber != 68796)
+        if (!job.Running || job.Latest?.NoradNumber != 68796 || (expectedJob != null && job.JobId != expectedJob))
             throw new InvalidOperationException("Start ARICA-2 tracking first.");
         if (string.IsNullOrWhiteSpace(input.Principal)) throw new ArgumentException("Operator identity is required.");
         var now = DateTimeOffset.UtcNow;
@@ -172,6 +178,18 @@ public sealed class Arica2StationRuntime : BackgroundService
             if (sending != null || transaction?.State == Arica2TransactionState.AwaitingResponse)
                 throw new InvalidOperationException("An ARICA-2 request is already active.");
             options = config.Clone();
+            if (input.Operation == "arm-kiss")
+            {
+                var start = DateTimeOffset.FromUnixTimeMilliseconds(options.StartUtcMs);
+                var stop = DateTimeOffset.FromUnixTimeMilliseconds(options.EndUtcMs);
+                if (now < start || now >= stop || end <= now || end > now.AddSeconds(15))
+                    throw new InvalidOperationException("Mark a current receive window within the published mission first.");
+                kissArm = (job.JobId, input.Principal, now, end < stop ? end : stop);
+                detail = "One local KISS request armed";
+                AddEvent(detail);
+                return Snapshot(null);
+            }
+            kissArm = null;
             var mode = options.Mission == "image" ? Arica2MissionMode.Image : Arica2MissionMode.Message;
             Arica2TxRequest request = input.Operation switch
             {
@@ -235,7 +253,7 @@ public sealed class Arica2StationRuntime : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try { await Task.WhenAll(ReceiveAsync(stoppingToken), TickAsync(stoppingToken)); }
+        try { await Task.WhenAll(ReceiveAsync(stoppingToken), TickAsync(stoppingToken), KissLoopAsync(stoppingToken)); }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
         {
@@ -266,6 +284,35 @@ public sealed class Arica2StationRuntime : BackgroundService
         }
     }
 
+    private async Task KissLoopAsync(CancellationToken token)
+    {
+        await foreach (var item in kissRequests.Reader.ReadAllAsync(token))
+        {
+            try { await SendAsync(item.Request, token, item.Job); }
+            catch (Exception error) when (error is not OperationCanceledException)
+            { lock (sync) AddEvent("KISS request rejected: " + error.Message); }
+        }
+    }
+
+    private void AcceptKiss(byte[] data, DateTimeOffset observed)
+    {
+        lock (sync)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (kissArm is not { } arm || observed < arm.Armed || observed > now.AddSeconds(1) || now >= arm.End) return;
+            if (!Arica2Protocol.TryDecodeUplink(data, out var call, out var operation, out int group, out int slot, out var message) ||
+                !string.Equals(call, config.Callsign.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                (operation == "image") != (config.Mission == "image")) return;
+            kissArm = null; // One operator arm permits one application request.
+            if (!kissRequests.Writer.TryWrite((new Arica2SendRequest
+            {
+                Operation = operation, GroupIndex = group, Slot = slot, Message = message,
+                Principal = arm.Principal, ConfirmedWindowEndUtcMs = arm.End.ToUnixTimeMilliseconds()
+            }, arm.Job))) AddEvent("KISS request dropped: Station queue busy");
+            else AddEvent("Local KISS request accepted: " + operation);
+        }
+    }
+
     private async Task ReceiveAsync(CancellationToken token)
     {
         await foreach (var frame in StationSignalService.ReadFramesAsync(StationSignalKind.StationSignalTelemetry, token))
@@ -274,6 +321,13 @@ public sealed class Arica2StationRuntime : BackgroundService
             {
                 using var document = JsonDocument.Parse(frame.Payload.ToByteArray());
                 var root = document.RootElement;
+                if (root.TryGetProperty("state", out var kind) && kind.GetString() == "arica2-kiss-request")
+                {
+                    if (root.TryGetProperty("hex", out var raw) && raw.GetString() is string kissHex &&
+                        root.TryGetProperty("utc", out var time) && time.TryGetDateTimeOffset(out var observedKiss))
+                        AcceptKiss(Convert.FromHexString(kissHex), observedKiss);
+                    continue;
+                }
                 if (!root.TryGetProperty("state", out var state) || state.GetString() != "frame" ||
                     !root.TryGetProperty("crcValid", out var valid) || valid.ValueKind != JsonValueKind.True ||
                     !root.TryGetProperty("config", out var source) || !source.TryGetProperty("noradId", out var norad) ||
