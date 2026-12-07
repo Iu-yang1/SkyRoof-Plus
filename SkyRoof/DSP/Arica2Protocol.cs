@@ -189,10 +189,10 @@ public sealed class Arica2ImagePackets
 
     internal void MergeFrom(Arica2ImagePackets source)
     {
-        for (int i = 0; i < packets.Length; i++)
-            if (packets[i] == null && source.packets[i] is byte[] payload)
+        for (int id = 1; id <= Arica2Protocol.PacketCount; id++)
+            if (PayloadAt(id) == null && source.PayloadAt(id) is byte[] payload)
             {
-                packets[i] = payload.ToArray();
+                packets[id - 1] = payload.ToArray();
                 Count++;
             }
     }
@@ -204,9 +204,9 @@ public sealed class Arica2ImagePackets
     {
         if (Conflicts != 0 || other.Conflicts != 0) return false;
         var matches = new HashSet<string>();
-        for (int i = 0; i < packets.Length; i++)
+        foreach (var (a, b) in packets.Zip(other.packets))
         {
-            if (packets[i] is not byte[] a || other.packets[i] is not byte[] b) continue;
+            if (a == null || b == null) continue;
             if (!a.AsSpan().SequenceEqual(b)) return false;
             if (a.Distinct().Count() >= 32) matches.Add(Convert.ToHexString(a));
         }
@@ -260,10 +260,13 @@ public sealed class Arica2ImagePackets
     {
         var ring = new int[Arica2Protocol.PacketCount * Arica2Protocol.DataSize];
         Array.Fill(ring, -1);
-        for (int i = 0; i < packets.Length; i++)
-            if (packets[i] is byte[] data)
-                for (int j = 0; j < data.Length; j++)
-                    ring[i * Arica2Protocol.DataSize + j] = data[j];
+        int offset = 0;
+        foreach (var packet in packets)
+        {
+            if (packet != null)
+                foreach (byte value in packet) ring[offset++] = value;
+            else offset += Arica2Protocol.DataSize;
+        }
         return Arica2PartialJpeg.Recover(ring);
     }
 
