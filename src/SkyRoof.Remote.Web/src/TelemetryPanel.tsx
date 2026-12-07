@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
+import { Arica2Workspace } from './Arica2Workspace';
 import { DeviceHubContext, WorkspaceActiveContext } from './host';
 import { telemetryProfiles, type TelemetryConfig } from './TelemetryProfiles';
 import { TelemetryMediaPanel, type TelemetryProduct } from './TelemetryMediaPanel';
@@ -86,5 +87,6 @@ export function TelemetryPanel() {
       <textarea readOnly value={detail.hex ?? ''} rows={5} aria-label="Decoded payload HEX" /></>}
     <TelemetryMediaPanel key={config.noradId} available={available} norad={config.noradId} products={results.filter((f): f is Frame & TelemetryProduct => f.state === 'media' && !!f.id && !!f.format && f.config?.noradId === config.noradId).reverse()} />
     <TelemetryArchivePanel available={available} norad={config.noradId} />
+    {config.noradId === 68796 && <Arica2Workspace available={available} />}
   </section>;
 }
