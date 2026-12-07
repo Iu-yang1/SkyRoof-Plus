@@ -70,6 +70,29 @@ public sealed class Arica2WorkspaceCoreTests
     }
 
     [Fact]
+    public void AssociatedCaptureRequiresDistinctMatchesAndRevokesOnConflict()
+    {
+        static byte[] Packet(int command, int id)
+        {
+            var frame = new byte[100];
+            frame[0] = (byte)command; frame[1] = (byte)(id >> 3); frame[2] = (byte)(id << 5);
+            for (int i = 3; i < frame.Length; i++) frame[i] = (byte)(i + id * 13);
+            return frame;
+        }
+        var session = new Arica2CaptureSession();
+        session.Accept(Packet(1, 1)); session.Accept(Packet(1, 2));
+        session.Accept(Packet(2, 1)); session.Accept(Packet(2, 3));
+        Assert.Single(session.Associated(1)!.SourceCommands);
+        session.Accept(Packet(2, 2));
+        Assert.Equal(new[] { 1, 2 }, session.Associated(1)!.SourceCommands);
+        Assert.Equal(3, session.Associated(1)!.Progress.Received);
+        Assert.Equal(2, session.Progress(1)!.Received);
+        var conflict = Packet(2, 2); conflict[3] ^= 1;
+        session.Accept(conflict);
+        Assert.Single(session.Associated(1)!.SourceCommands);
+    }
+
+    [Fact]
     public void ArchiveCheckpointRoundTripsAndKeepsHistory()
     {
         string dir = Path.Combine(Path.GetTempPath(), "skyroof-arica-" + Guid.NewGuid().ToString("N"));
