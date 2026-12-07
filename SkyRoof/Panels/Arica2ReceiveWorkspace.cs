@@ -65,7 +65,9 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
             if (!Checkpoint()) return;
             capture = new Arica2CaptureSession();
             capturePath = archive.NewPath();
+            dirty = true;
             RefreshCandidates();
+            Checkpoint();
         });
         candidates.Format += (_, e) => { if (e.ListItem is int command) e.Value = $"Command 0x{command:X2}"; };
         candidates.FormattingEnabled = true;
@@ -216,10 +218,10 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
 
     private void SaveJpeg()
     {
-        if (jpeg == null) return;
+        if (jpeg is not byte[] imageBytes) return;
         using var dialog = new SaveFileDialog { Filter = "JPEG|*.jpg", FileName = "ARICA-2.jpg" };
         if (dialog.ShowDialog(this) == DialogResult.OK)
-            RunFileOperation(() => File.WriteAllBytes(dialog.FileName, jpeg));
+            RunFileOperation(() => File.WriteAllBytes(dialog.FileName, imageBytes));
     }
 
     private void Export()
