@@ -1,0 +1,27 @@
+# ARICA-2 bidirectional telemetry — implementation ledger
+
+Base: master 364474c15d68d922cd63b9403f0af86e5f3744b2. Development branch only; not a release.
+
+## Sources
+
+- Aoyama Gakuin University official amateur mission protocol: https://sakamotolab.phys.aoyama.ac.jp/research/current_space/ARICA-2/amateur
+- User-supplied ARICA-2IMG_Decode_v4.py, inspected and executed locally; not redistributed in this repository.
+- G3RUH multiplicative scrambling polynomial x^17 + x^12 + 1; HDLC LSB-first, zero insertion, NRZI then scramble. Cross-modem audio interoperability remains unverified.
+
+## Verified observations
+
+- The uplink comprises 19 application bytes plus CRC-16/X-25 FCS in little-endian order. KISS transport omits FCS. Independent Python CRC calculations agree with the three official examples (15 E5, BE D5, 98 73).
+- Image downlink: 3-byte header and 97-byte data, 11-bit packet ID, 1–325. Command ID is the last team command number, not a proven globally unique capture identity. Keep separate candidate groups and retain conflict diagnostics.
+- The v4 raw JPEG header template is 602 bytes, and its JPEG-only header is 595 bytes. Deleting offsets 0, 97, 194, 291, 388, 485, 582 yields the JPEG-only header byte-for-byte. After circular data alignment the logical blocks are 1 restart counter + 96 JPEG bytes. This is not the original RF frame boundary.
+- Independent local Pillow 12.3.0 test: a synthetic 640 x 480 JPEG using matching quantization, Huffman, SOF/SOS and DRI tables contained 119 restart markers. Original 7630 bytes; interleaved 7710 bytes. Circular placement at packet 325 offset 33. Independent Python reconstruction returned the exact JPEG bytes; original v4 returned 31167 bytes with the original JPEG as its prefix and identical decoded pixels. This is not an actual satellite recording and does not validate incomplete-image recovery.
+- Independent Python G3RUH symbol vector: official AAA request, 32 leading and 4 trailing flags, zero initial NRZI and scrambler history, 457 symbols, SHA256 C3BEA2D3ED74DE4C67A7784CA839F5C8127C9851ACF3807E747C68AFBF66978B (one byte per symbol). This is a digital-stage regression vector, not an independent TNC waveform acceptance.
+
+## Implementation status
+
+- P0: application uplink commands, FCS, KISS encoding and incremental data parser, G3RUH digital symbol encoder implemented. No radio-facing TX route, pulse shaping, external TNC connection, response parser or PTT transaction yet.
+- P1: image packet ID validation, per-command storage, duplicate/conflict reporting, per-group counts, contiguous ring extraction implemented. Incomplete image recovery, explicit cross-command association, snapshot persistence, message slots, UI and reporting remain.
+- P2: beacon detection, mission timing, Doppler TX/RX switching, native/Desktop/Web/Station integration, final CI and RF testing remain.
+
+C# regression fixtures are present in VE3NEA.Dsp.Tests; no .NET SDK available in the authoring runtime, so they have not been executed. Actual 634-frame log must be replayed before claiming compatibility. No RF transmission or merge performed.
+
+Official December 2026 schedule: image mission on weekends, no uplink on weekdays or outside published amateur mission windows. Do not automatically transmit on receive-only KISS clients. When wiring TX, preserve explicit operator requests, station PTT ownership, response timing and actual mission restrictions.
