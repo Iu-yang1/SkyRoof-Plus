@@ -45,19 +45,20 @@ namespace SkyRoof
           work.Controls.Add(aricaWorkspace);
           aricaTabs.TabPages.AddRange(new[] { aricaTelemetryTab, work });
         }
+        var telemetryTab = aricaTelemetryTab ?? throw new InvalidOperationException("ARICA-2 telemetry tab not initialized.");
         int index = Controls.GetChildIndex(splitContainer1);
         SuspendLayout();
         Controls.Remove(splitContainer1);
-        aricaTelemetryTab!.Controls.Add(splitContainer1);
+        telemetryTab.Controls.Add(splitContainer1);
         Controls.Add(aricaTabs);
         Controls.SetChildIndex(aricaTabs, index);
         ResumeLayout(true);
       }
-      else if (!selected && aricaTabs?.Parent == this)
+      else if (!selected && aricaTabs?.Parent == this && aricaTelemetryTab is { } telemetryTab)
       {
         int index = Controls.GetChildIndex(aricaTabs);
         SuspendLayout();
-        aricaTelemetryTab!.Controls.Remove(splitContainer1);
+        telemetryTab.Controls.Remove(splitContainer1);
         Controls.Remove(aricaTabs);
         Controls.Add(splitContainer1);
         Controls.SetChildIndex(splitContainer1, index);
