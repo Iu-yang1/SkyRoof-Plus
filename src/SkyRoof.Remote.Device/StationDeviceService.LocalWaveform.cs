@@ -32,7 +32,7 @@ public sealed partial class StationDeviceService
         {
             Operation = DeviceOperation.DeviceDigitalBegin, TransactionId = id.ToString("N"),
             SessionId = request.SessionId, FrequencyHz = request.FrequencyHz,
-            Mode = request.Mode, AudioSource = "WASAPI"
+            Mode = request.Mode, AudioSource = "WASAPI", RestoreRxFrequencyHz = request.RestoreRxFrequencyHz
         };
         TimedTxReceipt? receipt = null;
         try
