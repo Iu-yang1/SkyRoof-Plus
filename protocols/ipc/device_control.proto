@@ -49,6 +49,8 @@ message DeviceCommand {
   bool dualwatch_enabled = 10;
   bool require_rx = 11; // idle pass preselection must not retune an active TX
   optional int32 ctcss_tenths_hz = 12; // 0 = explicitly off
+  bool half_duplex_rx_tracking = 13; // simplex receiver follows RX while idle; timed TX owns RF
+  int64 restore_rx_frequency_hz = 14; // timed TX only, restore after confirmed PTT off
 }
 
 message DeviceReadbackRequest {}
@@ -98,6 +100,7 @@ message TimedTxRequest {
   bytes pcm16 = 7; // mono 48 kHz LE, preloaded before arming
   string sha256 = 8;
   bool start_when_ready = 9; // schedule on Device only after the waveform is sealed
+  int64 restore_rx_frequency_hz = 10; // optional single-VFO downlink restore
 }
 message TimedTxProgressRequest {
   string job_id = 1;
