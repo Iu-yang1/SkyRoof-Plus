@@ -110,6 +110,33 @@ public sealed class Arica2ProtocolTests
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(symbols)));
     }
 
+    [Fact]
+    public void GroupProgressIsSnapshotAndDoesNotCountDuplicatesOrConflicts()
+    {
+        var store = new Arica2ImagePackets(0x76);
+        var empty = store.GetProgress();
+        Assert.Equal(13, empty.Groups.Count);
+        Assert.Equal(0, empty.SuggestedGroupIndex);
+        Assert.Equal(325, empty.Groups.Sum(g => g.Missing));
+        store.Add(Packet(0x76, 1));
+        store.Add(Packet(0x76, 1));
+        var conflict = Packet(0x76, 1);
+        conflict[3] = 1;
+        store.Add(conflict);
+        var progress = store.GetProgress();
+        Assert.Equal(1, progress.Received);
+        Assert.Equal(1, progress.Conflicts);
+        Assert.Equal(1, progress.Groups[0].Received);
+        Assert.Equal(Enumerable.Range(2, 24), progress.Groups[0].MissingPacketIds);
+        Assert.Equal(1, progress.SuggestedGroupIndex);
+        Assert.Equal(0, empty.Received);
+        for (int id = 2; id <= 325; id++) store.Add(Packet(0x76, id));
+        var complete = store.GetProgress();
+        Assert.Null(complete.SuggestedGroupIndex);
+        Assert.All(complete.Groups, g => Assert.Empty(g.MissingPacketIds));
+        Assert.Null(store.ExtractContiguousJpeg());
+    }
+
     private static byte[] Packet(int command, int id)
     {
         var result = new byte[100];
