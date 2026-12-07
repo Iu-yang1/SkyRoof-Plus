@@ -195,8 +195,8 @@ internal sealed class Arica2ReceiveWorkspace : UserControl
                     bitmap = new Bitmap(image);
                     jpeg = candidate;
                 }
-                catch (ArgumentException) { }
-                catch (System.Runtime.InteropServices.ExternalException) { }
+                catch (Exception error) when (error is ArgumentException or System.Runtime.InteropServices.ExternalException)
+                { AddEvent(events, L("JPEG decode failed: ", "JPEG 解码失败：") + error.Message); }
             }
             ReplaceImage(bitmap);
             progress.Text = summary + Environment.NewLine +
