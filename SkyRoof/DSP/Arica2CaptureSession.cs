@@ -2,6 +2,9 @@ namespace SkyRoof.Telemetry;
 
 /// <summary>Operator-selected capture session. Command ID is a candidate discriminator,
 /// not an image identity. Raw evidence, including conflicting duplicates, is retained.</summary>
+public sealed record Arica2AssociatedImage(Arica2ImageProgress Progress, IReadOnlyList<int> SourceCommands,
+    byte[]? ContiguousJpeg, Arica2PartialImage? Partial);
+
 public sealed class Arica2CaptureSession
 {
     private readonly Dictionary<int, Arica2ImagePackets> candidates = new();
@@ -28,6 +31,31 @@ public sealed class Arica2CaptureSession
 
     public Arica2PartialImage? RecoverPartial(int command) =>
         candidates.TryGetValue(command, out var candidate) ? candidate.RecoverPartial() : null;
+
+    // Original evidence stays immutable. Associated views are derived and can
+    // be revoked automatically if a later packet contradicts the association.
+    public Arica2AssociatedImage? Associated(int command)
+    {
+        if (!candidates.TryGetValue(command, out var primary)) return null;
+        var merged = primary.CopyAs(command);
+        var accepted = new List<Arica2ImagePackets> { primary };
+        foreach (var candidate in candidates.Values.OrderBy(c => c.CommandId))
+        {
+            if (candidate == primary || !primary.CanAssociate(candidate)) continue;
+            if (accepted.Any(prior => Enumerable.Range(1, 325).Any(id =>
+                prior.PayloadAt(id) is byte[] a && candidate.PayloadAt(id) is byte[] b &&
+                !a.AsSpan().SequenceEqual(b)))) continue;
+            merged.MergeFrom(candidate);
+            accepted.Add(candidate);
+        }
+        var progress = merged.GetProgress() with
+        {
+            Conflicts = primary.Conflicts,
+            SuggestedGroupIndex = merged.RepairGroup()
+        };
+        return new Arica2AssociatedImage(progress, accepted.Select(x => x.CommandId).ToArray(),
+            merged.ExtractContiguousJpeg(), merged.RecoverPartial());
+    }
 
     // Text format compatible with the official Python decoder: one space-delimited KISS frame per line.
     public void WriteKissLog(TextWriter writer)
