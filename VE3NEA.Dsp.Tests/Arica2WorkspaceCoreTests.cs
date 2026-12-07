@@ -100,6 +100,45 @@ public sealed class Arica2WorkspaceCoreTests
     }
 
     [Fact]
+    public void TransactionChecksMissionWindowAndActualStopAcknowledgement()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var mission = new Arica2MissionWindow("pass1", Arica2MissionMode.Image, now, now.AddMinutes(5));
+        var request = new Arica2TxRequest("pass1", "BG5JSU", Arica2MissionMode.Image, GroupIndex: 4);
+        var tx = new Arica2TxTransaction(request);
+        Assert.False(tx.TryBegin("pass1", mission, now, TimeSpan.FromSeconds(2), now.AddSeconds(1), true));
+        Assert.False(tx.TryBegin("pass1", mission, now, TimeSpan.FromSeconds(1), now.AddSeconds(5), false));
+        Assert.True(tx.TryBegin("pass1", mission, now, TimeSpan.FromSeconds(1), now.AddSeconds(5), true));
+        tx.Stop();
+        Assert.True(tx.StopRequested);
+        Assert.Equal(Arica2TransactionState.Transmitting, tx.State);
+        tx.MarkStopped();
+        Assert.Equal(Arica2TransactionState.Cancelled, tx.State);
+        Assert.False(tx.TryBegin("pass1", mission, now, TimeSpan.FromSeconds(1), now.AddSeconds(5), true));
+        var stale = new Arica2TxTransaction(request);
+        Assert.False(stale.TryBegin("pass2", mission, now, TimeSpan.FromSeconds(1), now.AddSeconds(5), true));
+        Assert.Equal(Arica2TransactionState.Cancelled, stale.State);
+    }
+
+    [Fact]
+    public void TransactionCountsUniqueObservedDataAndDoesNotAutomaticallyResend()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var mission = new Arica2MissionWindow("p", Arica2MissionMode.Image, now, now.AddMinutes(1));
+        var tx = new Arica2TxTransaction(new("p", "BG5JSU", Arica2MissionMode.Image, GroupIndex: 4));
+        Assert.True(tx.TryBegin("p", mission, now, TimeSpan.FromSeconds(1), now.AddSeconds(5), true));
+        tx.MarkTransmitted(now.AddSeconds(1), TimeSpan.FromSeconds(4));
+        Assert.False(tx.ObserveImagePacket(100, true, now.AddSeconds(2)));
+        Assert.True(tx.ObserveImagePacket(101, true, now.AddSeconds(2)));
+        Assert.False(tx.ObserveImagePacket(101, true, now.AddSeconds(2)));
+        Assert.False(tx.ObserveImagePacket(102, false, now.AddSeconds(2)));
+        tx.Tick(now.AddSeconds(5));
+        Assert.Equal(Arica2TransactionState.ResponseObserved, tx.State);
+        Assert.Equal(1, tx.ObservedPackets);
+        Assert.False(tx.TryBegin("p", mission, now.AddSeconds(6), TimeSpan.FromSeconds(1), now.AddSeconds(15), true));
+    }
+
+    [Fact]
     public void GaussianWaveformAndIqPreserveLengthAndDeviation()
     {
         var options = new Arica2WaveformOptions();
