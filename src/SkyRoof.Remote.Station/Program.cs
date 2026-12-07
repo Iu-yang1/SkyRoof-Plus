@@ -38,6 +38,8 @@ builder.Services.AddHostedService(p => p.GetRequiredService<StationAutoQsoWorker
 builder.Services.AddSingleton<StationRecordingWorker>();
 builder.Services.AddHostedService(p => p.GetRequiredService<StationRecordingWorker>());
 builder.Services.AddSingleton<TrackingJobRunner>();
+builder.Services.AddSingleton<Arica2StationRuntime>();
+builder.Services.AddHostedService(p => p.GetRequiredService<Arica2StationRuntime>());
 builder.Services.AddSingleton<StationAfcCaptureWorker>();
 builder.Services.AddHostedService(p => p.GetRequiredService<StationAfcCaptureWorker>());
 builder.Services.AddHostedService(p => p.GetRequiredService<TrackingJobRunner>());
@@ -61,6 +63,7 @@ app.MapGrpcService<TrackingJobsService>();
 app.MapGrpcService<StationRuntimeService>();
 app.MapGrpcService<StationLogbookService>();
 app.MapGrpcService<StationSstvLibraryService>();
+app.MapGrpcService<StationArica2Service>();
 app.MapGrpcService<StationAfcService>();
 app.MapGrpcService<StationAfcCaptureService>();
 app.MapGrpcService<RotatorControlForwarder>();
