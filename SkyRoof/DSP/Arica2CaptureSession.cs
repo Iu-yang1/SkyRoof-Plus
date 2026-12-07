@@ -52,3 +52,48 @@ public sealed class Arica2CaptureSession
         return result;
     }
 }
+
+
+/// <summary>Durable session files, one independent capture per log. Atomic replacement
+/// keeps the preceding checkpoint readable if a new checkpoint is interrupted.</summary>
+public sealed class Arica2CaptureArchive
+{
+    private readonly string directory;
+
+    public Arica2CaptureArchive(string directory)
+    {
+        this.directory = Path.GetFullPath(directory);
+    }
+
+    public string NewPath() => Path.Combine(directory,
+        $"ARICA-2_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.log");
+
+    public IReadOnlyList<string> List()
+    {
+        if (!Directory.Exists(directory)) return Array.Empty<string>();
+        return Directory.EnumerateFiles(directory, "ARICA-2_*.log")
+            .OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
+    }
+
+    public Arica2CaptureSession Read(string path)
+    {
+        using var reader = File.OpenText(path);
+        return Arica2CaptureSession.ReadKissLog(reader);
+    }
+
+    public void Checkpoint(string path, Arica2CaptureSession session)
+    {
+        Directory.CreateDirectory(directory);
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var writer = File.CreateText(temp))
+                session.WriteKissLog(writer);
+            File.Move(temp, path, true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+}
