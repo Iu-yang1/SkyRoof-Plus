@@ -101,6 +101,16 @@ public static class Arica2Protocol
     }
 }
 
+/// <summary>RF packet availability, not JPEG image completeness.</summary>
+public sealed record Arica2GroupProgress(int Index, int FirstPacketId, int LastPacketId,
+    int Received, IReadOnlyList<int> MissingPacketIds)
+{
+    public int Missing => MissingPacketIds.Count;
+}
+
+public sealed record Arica2ImageProgress(int CommandId, int Received, int Conflicts,
+    IReadOnlyList<Arica2GroupProgress> Groups, int? SuggestedGroupIndex);
+
 public enum Arica2PacketResult { Added, Duplicate, Conflict, NotImage, OtherCommand }
 
 /// <summary>A single command-ID candidate. A caller must explicitly choose whether different
@@ -140,6 +150,28 @@ public sealed class Arica2ImagePackets
     {
         if (group is < 0 or >= 13) throw new ArgumentOutOfRangeException(nameof(group));
         return packets.Skip(group * 25).Take(25).Count(p => p != null);
+    }
+
+    /// <summary>Snapshot for display and operator-selected requests. A recommendation
+    /// is based only on missing RF packets; it does not queue or transmit anything.
+    /// Call on the image store's owning thread, like Add and extraction.</summary>
+    public Arica2ImageProgress GetProgress()
+    {
+        var groups = new List<Arica2GroupProgress>();
+        for (int group = 0; group < Arica2Protocol.PacketCount / Arica2Protocol.GroupSize; group++)
+        {
+            int first = group * Arica2Protocol.GroupSize + 1;
+            int last = first + Arica2Protocol.GroupSize - 1;
+            var missing = new List<int>();
+            for (int id = first; id <= last; id++)
+                if (packets[id - 1] == null) missing.Add(id);
+            groups.Add(new Arica2GroupProgress(group, first, last,
+                Arica2Protocol.GroupSize - missing.Count, missing.AsReadOnly()));
+        }
+        int? suggested = groups.Where(g => g.Missing > 0)
+            .OrderByDescending(g => g.Missing).ThenBy(g => g.Index)
+            .Select(g => (int?)g.Index).FirstOrDefault();
+        return new Arica2ImageProgress(CommandId, Count, Conflicts, groups.AsReadOnly(), suggested);
     }
 
     /// <summary>Lossless candidate extraction only. Never compress gaps or synthesize JPEG bytes.
