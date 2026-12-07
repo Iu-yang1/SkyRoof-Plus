@@ -44,6 +44,9 @@ public sealed class Arica2StationRuntime : BackgroundService
     private (string Job, string Principal, DateTimeOffset Armed, DateTimeOffset End)? kissArm;
     private readonly Channel<(Arica2SendRequest Request, string Job, long Generation)> kissRequests =
         Channel.CreateBounded<(Arica2SendRequest, string, long)>(1);
+    private readonly Arica2BeaconDetector beacon = new();
+    private string beaconJob = "", beaconSession = "", beaconLane = "";
+    private DateTimeOffset beaconWindowEnd, beaconLastTone;
     private bool dirty;
     private string detail = "";
 
@@ -75,6 +78,7 @@ public sealed class Arica2StationRuntime : BackgroundService
         var result = new Arica2WorkspaceSnapshot
         {
             Configuration = config.Clone(), TxState = transaction?.State.ToString() ?? "Idle",
+            BeaconWindowEndUtcMs = beaconWindowEnd > DateTimeOffset.UtcNow ? beaconWindowEnd.ToUnixTimeMilliseconds() : 0,
             Detail = detail, RecoveredIntervals = -1, ImageState = "waiting"
         };
         result.CommandIds.AddRange(capture.CommandIds);
@@ -161,6 +165,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             transaction?.Stop();
             kissArm = null;
             kissGeneration++;
+            beaconWindowEnd = default;
             sending?.Cancel();
             AddEvent("Stop requested");
             return Snapshot(null);
@@ -175,9 +180,12 @@ public sealed class Arica2StationRuntime : BackgroundService
         if (string.IsNullOrWhiteSpace(input.Principal)) throw new ArgumentException("Operator identity is required.");
         var now = DateTimeOffset.UtcNow;
         var end = DateTimeOffset.FromUnixTimeMilliseconds(input.ConfirmedWindowEndUtcMs);
+        if (input.ConfirmedWindowEndUtcMs == 0)
+            end = await WaitForBeaconAsync(job.JobId, ct);
         Arica2MissionConfiguration options;
         Arica2TxTransaction tx;
         CancellationTokenSource lifetime;
+        now = DateTimeOffset.UtcNow;
         lock (sync)
         {
             if (sending != null || transaction?.State == Arica2TransactionState.AwaitingResponse)
@@ -262,7 +270,7 @@ public sealed class Arica2StationRuntime : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try { await Task.WhenAll(ReceiveAsync(stoppingToken), TickAsync(stoppingToken), KissLoopAsync(stoppingToken)); }
+        try { await Task.WhenAll(ReceiveAsync(stoppingToken), TickAsync(stoppingToken), KissLoopAsync(stoppingToken), BeaconLoopAsync(stoppingToken)); }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
         {
@@ -290,6 +298,79 @@ public sealed class Arica2StationRuntime : BackgroundService
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 { logger.LogWarning(error, "ARICA-2 capture checkpoint failed"); }
             }
+        }
+    }
+
+    private async Task<DateTimeOffset> WaitForBeaconAsync(string job, CancellationToken token)
+    {
+        long generation;
+        lock (sync) generation = kissGeneration;
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(40);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            token.ThrowIfCancellationRequested();
+            lock (sync)
+            {
+                if (generation != kissGeneration) throw new InvalidOperationException("Beacon wait cancelled.");
+                if (beaconJob == job && beaconWindowEnd > DateTimeOffset.UtcNow.AddSeconds(5))
+                    return beaconWindowEnd;
+            }
+            await Task.Delay(100, token);
+        }
+        throw new TimeoutException("No identified ARICA-2 CW receive window observed.");
+    }
+
+    private async Task BeaconLoopAsync(CancellationToken token)
+    {
+        await foreach (var frame in StationSignalService.ReadFramesAsync(StationSignalKind.StationSignalCw, token))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(frame.Payload.ToByteArray());
+                var root = document.RootElement;
+                var utc = DateTimeOffset.FromUnixTimeMilliseconds(frame.SampleEndUtcMilliseconds);
+                if (DateTimeOffset.UtcNow - utc > TimeSpan.FromSeconds(2)) continue;
+                var job = await tracking.GetStatusAsync(token);
+                lock (sync)
+                {
+                    string session = root.TryGetProperty("sessionId", out var sid) ? sid.GetString() ?? "" : "";
+                    if (!job.Running || job.Latest?.NoradNumber != 68796 ||
+                        session.Length == 0 || job.JobId != beaconJob || session != beaconSession)
+                    {
+                        beacon.Reset(); beaconLane = ""; beaconWindowEnd = beaconLastTone = default;
+                        beaconJob = job.JobId; beaconSession = session;
+                    }
+                    if (!job.Running || job.Latest?.NoradNumber != 68796 || session.Length == 0 ||
+                        !root.TryGetProperty("tracks", out var tracks) || !root.TryGetProperty("transcripts", out var transcripts)) continue;
+                    foreach (var transcript in transcripts.EnumerateArray())
+                    {
+                        if (!transcript.TryGetProperty("committedText", out var committed) ||
+                            !System.Text.RegularExpressions.Regex.IsMatch(committed.GetString() ?? "", @"\bJS1YSD\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+                        if (transcript.TryGetProperty("trackId", out var trackId))
+                            beaconLane = trackId.ToString();
+                    }
+                    if (beaconLane.Length == 0) continue;
+                    bool tone = false;
+                    foreach (var track in tracks.EnumerateArray())
+                    {
+                        if (track.GetProperty("id").ToString() != beaconLane ||
+                            track.GetProperty("keying").GetString() != "Verified") continue;
+                        if (track.TryGetProperty("lastSeenUtc", out var seen) && seen.TryGetDateTimeOffset(out var last) &&
+                            last > beaconLastTone && last <= utc.AddSeconds(1) && utc - last < TimeSpan.FromSeconds(1))
+                        {
+                            beaconLastTone = last; tone = true;
+                        }
+                    }
+                    if (tone) beaconWindowEnd = default;
+                    if (beacon.Observe(beaconLane, true, tone, utc) is DateTimeOffset end)
+                    {
+                        beaconWindowEnd = end.AddSeconds(15);
+                        AddEvent("Identified CW end candidate; receive window until " + beaconWindowEnd.ToString("HH:mm:ss") + "Z");
+                    }
+                }
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or ArgumentException)
+            { logger.LogDebug(error, "Ignored invalid ARICA-2 CW evidence"); }
         }
     }
 
