@@ -127,6 +127,7 @@ export function Arica2Workspace({ available }: { available: boolean }) {
     </div>}
     <p>{l('After hearing the CW beacon end, mark the observed clear RX window, then send one request.', '确认 CW 信标结束且信道空闲后，标记接收窗口，再发送一次请求。')}</p>
     <button disabled={!available} onClick={() => setWindowEnd(Date.now() + 15000)}>{l('CW ended / mark RX window', 'CW 结束 / 标记接收窗口')}</button>
+    <button disabled={!enabled} onClick={() => void send('arm-kiss')}>{l('Arm one local KISS request', '允许一次本地 KISS 请求')}</button>
     <button disabled={!available} onClick={() => { setWindowEnd(0); void request('/stop', 'POST'); }}>STOP TX</button>
     {windowEnd > Date.now() && <small> · {Math.ceil((windowEnd - Date.now()) / 1000)} s</small>}
   </section>;
