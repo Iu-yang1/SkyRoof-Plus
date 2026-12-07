@@ -193,7 +193,7 @@ internal sealed class RemoteArica2Workspace : UserControl
         foreach (var g in next.Groups) groups.Items.Add($"{g.First:D3}–{g.Last:D3}   {g.Received}/25");
         if (groups.Items.Count > 0) groups.SelectedIndex = Math.Clamp(selectedGroup, 0, groups.Items.Count - 1);
         groups.EndUpdate();
-        coverage.Text = $"{next.ReceivedPackets}/325 · {next.ImageState}\r\nRST {next.RecoveredIntervals}/120 · {L("Conflicts", "冲突")} {next.Conflicts}";
+        coverage.Text = $"{next.ReceivedPackets}/325 · {next.ImageState}\r\nRST {next.RecoveredIntervals}/120 · {L("Conflicts", "冲突")} {next.Conflicts} · ID {string.Join(",", next.AssociatedCommandIds.Select(id => id.ToString("X2")))}";
         if (old == null || !old.Jpeg.Equals(next.Jpeg))
         {
             Bitmap? bitmap = null;
