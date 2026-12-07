@@ -1,0 +1,95 @@
+using SkyRoof.Telemetry;
+using Xunit;
+
+namespace VE3NEA.Dsp.Tests;
+
+public sealed class Arica2ProtocolTests
+{
+    [Fact]
+    public void OfficialUplinkVectors()
+    {
+        Assert.Equal(Convert.FromHexString("42F8BD50004A5331595345414141000000000015E5"),
+            Arica2Protocol.AppendFcs(Arica2Protocol.MessageRequest("JS1YSE", Arica2MessageType.Upload, message: "AAA")));
+        Assert.Equal(Convert.FromHexString("42F8BD42804A53315953450000000000000000BED5"),
+            Arica2Protocol.AppendFcs(Arica2Protocol.MessageRequest("JS1YSE", Arica2MessageType.Download, 5)));
+        Assert.Equal(Convert.FromHexString("42F8BD80804A533159534500000000000000009873"),
+            Arica2Protocol.AppendFcs(Arica2Protocol.ImageRequest("JS1YSE", 0)));
+    }
+
+    [Fact]
+    public void CommandsAndKiss()
+    {
+        var frame = Arica2Protocol.ImageRequest("JA1AA", 12);
+        Assert.Equal(19, frame.Length);
+        Assert.Equal(0x8C, frame[4]);
+        Assert.Equal((byte)0x20, frame[10]);
+        Assert.Equal(0x60, Arica2Protocol.MessageRequest("BG5JSU", Arica2MessageType.Confirm)[3]);
+        Assert.Equal(0x70, Arica2Protocol.MessageRequest("BG5JSU", Arica2MessageType.Parrot, message: "73")[3]);
+        Assert.Equal(Convert.FromHexString("C000DBDCDBDD42C0"), Arica2Protocol.EncodeKiss(new byte[] { 0xC0, 0xDB, 0x42 }));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(25)]
+    [InlineData(70)]
+    [InlineData(233)]
+    [InlineData(325)]
+    public void PacketIdRoundTrip(int id)
+    {
+        var frame = Packet(0x76, id);
+        frame[2] |= 0x1F;
+        Assert.True(Arica2Protocol.TryReadImagePacket(frame, out int command, out int number));
+        Assert.Equal(0x76, command);
+        Assert.Equal(id, number);
+    }
+
+    [Fact]
+    public void ImageReblocksAcrossRingAndDetectsGaps()
+    {
+        // Synthetic framing fixture, not a decodable camera JPEG.
+        byte[] jpeg = new byte[200];
+        jpeg[0] = 0xFF; jpeg[1] = 0xD8; jpeg[2] = 0xFF; jpeg[3] = 0xDB;
+        jpeg[^2] = 0xFF; jpeg[^1] = 0xD9;
+        for (int i = 4; i < jpeg.Length - 2; i++) jpeg[i] = (byte)(1 + i % 127);
+        var raw = new List<byte>();
+        for (int i = 0; i < jpeg.Length; i++)
+        {
+            if (i % 96 == 0) raw.Add((byte)(i / 96));
+            raw.Add(jpeg[i]);
+        }
+        byte[] ring = new byte[325 * 97];
+        int offset = 324 * 97 + 33;
+        for (int i = 0; i < raw.Count; i++) ring[(offset + i) % ring.Length] = raw[i];
+        var store = new Arica2ImagePackets(0x76);
+        byte[] Frame(int id)
+        {
+            var frame = Packet(0x76, id);
+            Array.Copy(ring, (id - 1) * 97, frame, 3, 97);
+            return frame;
+        }
+        Assert.Equal(Arica2PacketResult.Added, store.Add(Frame(325)));
+        Assert.Equal(Arica2PacketResult.Added, store.Add(Frame(2)));
+        Assert.Null(store.ExtractContiguousJpeg());
+        Assert.Equal(Arica2PacketResult.Added, store.Add(Frame(1)));
+        Assert.Equal(jpeg, store.ExtractContiguousJpeg());
+        Assert.Equal(3, store.Count);
+        Assert.Equal(2, store.ReceivedInGroup(0));
+        Assert.Equal(1, store.ReceivedInGroup(12));
+        Assert.Equal(Arica2PacketResult.Duplicate, store.Add(Frame(1)));
+        var conflict = Frame(1); conflict[4] ^= 1;
+        Assert.Equal(Arica2PacketResult.Conflict, store.Add(conflict));
+        Assert.Equal(Arica2PacketResult.OtherCommand, store.Add(Packet(0x6E, 1)));
+        Assert.Equal(jpeg, store.ExtractContiguousJpeg());
+    }
+
+    private static byte[] Packet(int command, int id)
+    {
+        var result = new byte[100];
+        result[0] = (byte)command;
+        result[1] = (byte)(id >> 3);
+        result[2] = (byte)((id & 7) << 5);
+        return result;
+    }
+}
