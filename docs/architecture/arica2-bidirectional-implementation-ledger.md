@@ -25,3 +25,20 @@ Base: master 364474c15d68d922cd63b9403f0af86e5f3744b2. Development branch only; 
 C# regression fixtures are present in VE3NEA.Dsp.Tests; no .NET SDK available in the authoring runtime, so they have not been executed. Actual 634-frame log must be replayed before claiming compatibility. No RF transmission or merge performed.
 
 Official December 2026 schedule: image mission on weekends, no uplink on weekdays or outside published amateur mission windows. Do not automatically transmit on receive-only KISS clients. When wiring TX, preserve explicit operator requests, station PTT ownership, response timing and actual mission restrictions.
+
+
+## Subsequent implementation checkpoint
+
+The operator approved the UI and operation design. The current branch adds:
+- Message response decoder for normal AX.25 UI frames and known response strings; request-bound mailbox state for up to 20 slots. Confirm fragments update positive entries only; no fabricated empty slots. Compact nonstandard callsign framing and real multi-frame replay still need validation.
+- Gaussian-shaped baseband and continuous-phase complex IQ generation; default 48000 sample/s, BT 0.5, deviation 1200 Hz (h=0.5). These are configurable design defaults, not verified IC-9700 or SoundModem waveform parameters.
+- Capture sessions, per-command candidates, conflict evidence, KISS import/export, atomic session checkpoint and latest-session restore. Duplicate identical packets are not stored in this product log; use the existing telemetry archive for full RF evidence. Separate captures must be started explicitly when image identity changes; no automatic cross-command merge.
+- WinForms receive-side workspace attached to TelemetryPanel on NORAD 68796. Valid live CRC frames feed the image and message views; replay does not contaminate the active capture. Native JPEG decode is a candidate preview, not proof of complete recovery. UI changes not yet visually inspected in Windows.
+- One-shot transaction state model with mission/pass matching, receive-window duration checks, stop acknowledgement, request/response association, and timeout; this is NOT a connected radio backend. Station device lease, CAT/PTT release, Doppler control and TNC transport remain to be integrated.
+- New C# regression fixtures for messages, capture logs, checkpoints, Gaussian waveform and transaction state. They are not executed in this environment.
+
+Independent Python checks executed in current session: all three official CRCs (15e5, bed5, 9873), 457 G3RUH symbols with matching SHA256, official saved response AX.25 address/control/PID, reported renewal/Confirm grammar, normalized Gaussian kernel, constant-envelope IQ and 1200 Hz steady-symbol deviation. Python-equivalent tests are not C# execution or RF validation.
+
+References: official protocol https://sakamotolab.phys.aoyama.ac.jp/research/current_space/ARICA-2/amateur ; JAMSAT https://www.jamsat.or.jp/?page_id=2777 ; published response examples https://community.libre.space/t/arica-2-message-box-09-29-10-13/15345/ .
+
+Remaining: native partial JPEG restart recovery; actual sample replay; robust image association and useful interval priority; full message/UI actions; Station and Web integration; external KISS TX and independent TNC cross-check; beacon detector, task schedule input and Doppler/RX restoration; final localization/scaling, build, CI and aislop. No actual RF transmission or final merge. Local SDK and aislop absent; direct git clone unavailable (DNS). No claim of completed P0-P2.
