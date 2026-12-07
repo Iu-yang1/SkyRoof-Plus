@@ -79,18 +79,20 @@ public sealed class Arica2StationRuntime : BackgroundService
         };
         result.CommandIds.AddRange(capture.CommandIds);
         int? selected = command ?? (capture.CommandIds.Count == 0 ? null : capture.CommandIds[0]);
-        var progress = selected is int id ? capture.Progress(id) : null;
+        var associated = selected is int id ? capture.Associated(id) : null;
+        var progress = associated?.Progress;
         if (progress != null && selected is int selectedId)
         {
             result.SelectedCommandId = selectedId;
+            result.AssociatedCommandIds.AddRange(associated!.SourceCommands);
             result.ReceivedPackets = progress.Received;
             result.Conflicts = progress.Conflicts;
             if (progress.SuggestedGroupIndex is int recommendation) result.RecommendedGroup = recommendation;
             foreach (var group in progress.Groups)
                 result.Groups.Add(new Arica2PacketGroup { Index = group.Index, First = group.FirstPacketId, Last = group.LastPacketId, Received = group.Received });
-            var jpeg = capture.ExtractJpeg(selectedId);
+            var jpeg = associated!.ContiguousJpeg;
             if (jpeg != null) { result.Jpeg = ByteString.CopyFrom(jpeg); result.ImageState = "contiguous-candidate"; }
-            else if (capture.RecoverPartial(selectedId) is { } partial)
+            else if (associated!.Partial is { } partial)
             {
                 result.Jpeg = ByteString.CopyFrom(partial.Jpeg);
                 result.RecoveredIntervals = partial.RecoveredCount;
@@ -211,7 +213,7 @@ public sealed class Arica2StationRuntime : BackgroundService
             var mission = new Arica2MissionWindow(job.JobId, mode, DateTimeOffset.FromUnixTimeMilliseconds(options.StartUtcMs),
                 DateTimeOffset.FromUnixTimeMilliseconds(options.EndUtcMs));
             if (end > mission.EndUtc) end = mission.EndUtc;
-            if (mode == Arica2MissionMode.Message && end > now.AddSeconds(15))
+            if (end > now.AddSeconds(15))
                 throw new ArgumentException("Message receive window cannot exceed 15 seconds from the observed beacon end.");
             var duration = TimeSpan.FromSeconds(4 + Arica2G3ruh.Encode(tx.Payload(), options.PreambleFlags, options.TailFlags).Length / 4800d);
             if (!tx.TryBegin(job.JobId, mission, now, duration, end, true))
