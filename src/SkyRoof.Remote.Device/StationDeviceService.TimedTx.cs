@@ -67,7 +67,8 @@ public sealed partial class StationDeviceService
         job ??= ArmWaveform(request, scheduler, id, bytes.Length / 2, hash);
         var command = new DeviceCommand { Operation = DeviceOperation.DeviceDigitalBegin,
             TransactionId = id.ToString("N"), SessionId = request.SessionId,
-            FrequencyHz = request.FrequencyHz, Mode = request.Mode, AudioSource = "LAN" };
+            FrequencyHz = request.FrequencyHz, Mode = request.Mode, AudioSource = "LAN",
+            RestoreRxFrequencyHz = request.RestoreRxFrequencyHz };
         return new(job, scheduler, command, audio, waveform);
     }
 
