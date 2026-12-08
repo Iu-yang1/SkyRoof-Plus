@@ -1,0 +1,63 @@
+syntax = "proto3";
+package skyroof.remote.ipc.v1;
+option csharp_namespace = "SkyRoof.Remote.Ipc";
+
+service StationArica2 {
+  rpc Read(Arica2ReadRequest) returns (Arica2WorkspaceSnapshot);
+  rpc Configure(Arica2MissionConfiguration) returns (Arica2WorkspaceSnapshot);
+  rpc Send(Arica2SendRequest) returns (Arica2WorkspaceSnapshot);
+  rpc Stop(Arica2ReadRequest) returns (Arica2WorkspaceSnapshot);
+  rpc NewCapture(Arica2ReadRequest) returns (Arica2WorkspaceSnapshot);
+}
+message Arica2ReadRequest { optional int32 command_id = 1; }
+message Arica2MissionConfiguration {
+  string callsign = 1;
+  string mission = 2; // image or message
+  int64 start_utc_ms = 3;
+  int64 end_utc_ms = 4; // from published operator schedule
+  double bt = 5;
+  float amplitude = 6;
+  int32 preamble_flags = 7;
+  int32 tail_flags = 8;
+  bool invert = 9;
+  bool external_kiss = 10; // station-configured TNC, PTT owned by Device
+}
+message Arica2SendRequest {
+  string operation = 1; // image, download, upload, confirm, parrot
+  int32 group_index = 2;
+  int32 slot = 3;
+  string message = 4;
+  string principal = 5;
+  int64 confirmed_window_end_utc_ms = 6; // operator-observed clear receive window
+}
+message Arica2PacketGroup {
+  int32 index = 1;
+  int32 first = 2;
+  int32 last = 3;
+  int32 received = 4;
+}
+message Arica2SlotView {
+  int32 id = 1;
+  string state = 2;
+  string callsign = 3;
+  string message = 4;
+  int64 observed_utc_ms = 5;
+}
+message Arica2WorkspaceSnapshot {
+  Arica2MissionConfiguration configuration = 1;
+  repeated int32 command_ids = 2;
+  optional int32 selected_command_id = 3;
+  repeated Arica2PacketGroup groups = 4;
+  int32 received_packets = 5;
+  int32 conflicts = 6;
+  optional int32 recommended_group = 7;
+  bytes jpeg = 8;
+  int32 recovered_intervals = 9; // -1 = not established
+  string image_state = 10;
+  repeated Arica2SlotView slots = 11;
+  repeated string events = 12;
+  string tx_state = 13;
+  string detail = 14;
+  repeated int32 associated_command_ids = 15;
+  int64 beacon_window_end_utc_ms = 16; // candidate, not authorization
+}

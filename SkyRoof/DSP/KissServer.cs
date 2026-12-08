@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
 using Serilog;
+using SkyRoof.Telemetry;
 using VE3NEA.SkyTlm.Core;
 
 namespace SkyRoof
@@ -38,6 +39,8 @@ namespace SkyRoof
     private Task? acceptTask;
     private volatile bool active;
 
+    // Optional application-layer observer. No listener means unchanged RX-only behavior.
+    public event Action<KissDataFrame>? DataReceived;
     public bool Active => active;
     public int ClientCount { get { lock (gate) return clients.Count; } }
 
@@ -185,15 +188,23 @@ namespace SkyRoof
       }
     }
 
-    // Client commands are accepted but intentionally ignored: this is a
-    // receive-only telemetry KISS output, not a transmitting TNC.
-    private static async Task ReadClientAsync(ClientSession session, CancellationToken stop)
+    // TCP is unauthenticated KISS: accept application requests only from local clients.
+    // The subscriber decides whether a packet is a supported, explicitly enabled TX request.
+    private async Task ReadClientAsync(ClientSession session, CancellationToken stop)
     {
       try
       {
         byte[] buffer = new byte[256];
         NetworkStream stream = session.Socket.GetStream();
-        while (await stream.ReadAsync(buffer, stop).ConfigureAwait(false) > 0) { }
+        var parser = new KissDataDecoder(100);
+        bool local = session.Socket.Client.RemoteEndPoint is IPEndPoint peer && IPAddress.IsLoopback(peer.Address);
+        int read;
+        while ((read = await stream.ReadAsync(buffer, stop).ConfigureAwait(false)) > 0)
+        {
+          if (!local || DataReceived is not { } observer) continue;
+          foreach (var frame in parser.Feed(buffer.AsSpan(0, read)))
+            observer(frame);
+        }
       }
       catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
       catch (ObjectDisposedException) { Log.Debug("KISS client input closed during shutdown"); }

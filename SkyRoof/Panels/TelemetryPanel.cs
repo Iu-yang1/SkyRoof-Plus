@@ -26,6 +26,45 @@ namespace SkyRoof
   public partial class TelemetryPanel : DockContent
   {
     private readonly Context ctx;
+    private TabControl? aricaTabs;
+    private TabPage? aricaTelemetryTab;
+    private Arica2ReceiveWorkspace? aricaWorkspace;
+    private const int Arica2Norad = 68796;
+
+    private void UpdateAricaWorkspace()
+    {
+      bool selected = !Terrestrial && Satellite?.norad_cat_id == Arica2Norad;
+      if (selected && aricaTabs?.Parent != this)
+      {
+        if (aricaTabs == null)
+        {
+          aricaTabs = new TabControl { Dock = DockStyle.Fill };
+          aricaTelemetryTab = new TabPage("Telemetry / 遥测");
+          var work = new TabPage("ARICA-2");
+          aricaWorkspace = new Arica2ReceiveWorkspace(Path.Combine(Utils.GetUserDataFolder(), "ARICA-2"));
+          work.Controls.Add(aricaWorkspace);
+          aricaTabs.TabPages.AddRange(new[] { aricaTelemetryTab, work });
+        }
+        var telemetryTab = aricaTelemetryTab ?? throw new InvalidOperationException("ARICA-2 telemetry tab not initialized.");
+        int index = Controls.GetChildIndex(splitContainer1);
+        SuspendLayout();
+        Controls.Remove(splitContainer1);
+        telemetryTab.Controls.Add(splitContainer1);
+        Controls.Add(aricaTabs);
+        Controls.SetChildIndex(aricaTabs, index);
+        ResumeLayout(true);
+      }
+      else if (!selected && aricaTabs?.Parent == this && aricaTelemetryTab is { } telemetryTab)
+      {
+        int index = Controls.GetChildIndex(aricaTabs);
+        SuspendLayout();
+        telemetryTab.Controls.Remove(splitContainer1);
+        Controls.Remove(aricaTabs);
+        Controls.Add(splitContainer1);
+        Controls.SetChildIndex(splitContainer1, index);
+        ResumeLayout(true);
+      }
+    }
     private SatnogsDbSatellite? Satellite;
     // null while terrestrial: the panel declines to know about a satellite it is not decoding, so a
     // terrestrial frame cannot be filed — or uploaded — under one that was not on the air (§4.9). The
@@ -703,6 +742,7 @@ namespace SkyRoof
       Log.Information("Closing TelemetryPanel");
       telemetryClosing = true;
       telemetryUi?.Close();
+      if (aricaTabs?.Parent == null) aricaTabs?.Dispose();
       Interlocked.Increment(ref audioConfigurationGeneration);
       ctx.TelemetryPanel = null;
       ctx.Presentation.SetPanelOpen(DesktopPanel.Telemetry, false);
@@ -769,6 +809,7 @@ namespace SkyRoof
       {
         Satellite = newSatellite;
         Transmitter = newTransmitter;
+        UpdateAricaWorkspace();
         UpdateTxStatus();
         return;
       }
@@ -788,6 +829,7 @@ namespace SkyRoof
       Satellite = newTerrestrial ? null : newSatellite;
       Transmitter = newTerrestrial ? null : newTransmitter;
       Terrestrial = newTerrestrial;
+      UpdateAricaWorkspace();
 
       Interlocked.Increment(ref audioConfigurationGeneration);
       // a new transmitter discards any manual override / provenance state and resets the gear button color
@@ -1318,6 +1360,9 @@ namespace SkyRoof
         // made the parameters found, and what the save gate asks for is 2 MORE of them (§4.2).
         bool wasValidated = DemodValidated;
         AddFrame(frame, snapshot, routing);
+        if (!replayIqActive && !transportPacket && frame.CrcValid == true &&
+            snapshot.Satellite?.norad_cat_id == Arica2Norad)
+          aricaWorkspace?.Accept(frame.Bytes);
         // frames decoded AFTER the parameters went green are the evidence the save decision rests on (§2).
         // The increment is kept out of the null-conditional call so that it also runs with the dialog closed
         // — the count must survive the operator closing the dialog and letting the pass run. Gated on the

@@ -47,6 +47,17 @@ public sealed partial class StationDeviceService
         if (command.RequireRx && (_owner is not null || _cwActive is not null || await cat.ReadPttAsync(ct)))
             return ("preselection-deferred-tx", false);
         await RefreshDuplexAsync(ct);
+        if (!cat.SupportsDuplexFrequencies && command.HalfDuplexRxTracking)
+        {
+            // RX and TX are the same VFO on this path. Never retune it while any
+            // application or external controller owns PTT.
+            if (_owner is not null || _cwActive is not null || await cat.ReadPttAsync(ct))
+                return ("half-duplex-tracking-tx-deferred", false);
+            if (command.FrequencyHz <= 0) return ("half-duplex-no-rx", false);
+            await cat.SetRxFrequencyAsync(command.FrequencyHz, ct);
+            _txHz = command.FrequencyHz;
+            return ("half-duplex-rx-tracking", true);
+        }
         if (!cat.SupportsDuplexFrequencies && command.FrequencyHz > 0 && command.TxFrequencyHz > 0 &&
             command.TxFrequencyHz != command.FrequencyHz)
             throw new InvalidOperationException("The radio currently reports simplex operation. Select a supported split/SAT path for independent RX/TX tracking.");

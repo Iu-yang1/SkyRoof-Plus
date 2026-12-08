@@ -24,7 +24,11 @@ public sealed class RemoteDesktopUiSmokeTests
                         "remote-ui", "https://station.example", false)
                     : new StationIpcForm("skyroof-offline-ui-" + Guid.NewGuid().ToString("N"));
                 var workspace = form.Controls.OfType<RemoteDockWorkspace>().Single();
-                Assert.Equal(10, workspace.Panes.Count);
+                Assert.Equal(11, workspace.Panes.Count);
+                var arica = Assert.Single(workspace.Panes, pane => pane.Text == "ARICA-2");
+                Assert.Contains("Request group", Descendants<Button>(arica).Select(b => b.Text));
+                Assert.Contains("STOP TX", Descendants<Button>(arica).Select(b => b.Text));
+                Assert.False(Assert.Single(Descendants<Button>(arica), b => b.Text == "Request group").Enabled);
                 Assert.Contains("AUTO QSO", workspace.Panes.Select(page => page.Text));
                 Assert.All(workspace.Panes, pane => Assert.True(pane.HideOnClose));
                 var buttons = workspace.Panes.SelectMany(Descendants<Button>).Select(button => button.Text).ToArray();
@@ -56,7 +60,7 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("IMPORT ADIF", buttons);
                 Assert.Contains("SYNC WAVELOG", buttons);
                 Assert.Contains("IMPORT LEGACY SKYROOF LOGS", buttons);
-                Assert.Equal(10, workspace.Panes.Select(pane => pane.LayoutKey).Distinct().Count());
+                Assert.Equal(11, workspace.Panes.Select(pane => pane.LayoutKey).Distinct().Count());
                 Assert.Contains("SAVE QSO", buttons);
                 Assert.Contains("EDIT SELECTED QSO", buttons);
                 Assert.Contains("DELETE SELECTED QSO", buttons);

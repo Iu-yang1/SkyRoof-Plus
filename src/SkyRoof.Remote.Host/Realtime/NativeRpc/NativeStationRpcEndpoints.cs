@@ -12,6 +12,7 @@ internal static class NativeStationRpcEndpoints
         app.MapGrpcService<NativeStationRuntime>().RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireClaim("skyroof_credential"));
         app.MapGrpcService<NativeStationLogbook>().RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireClaim("skyroof_credential"));
         app.MapGrpcService<NativeStationSstvLibrary>().RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireClaim("skyroof_credential"));
+        app.MapGrpcService<NativeStationArica2>().RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireClaim("skyroof_credential"));
         app.MapGrpcService<NativeStationAfc>().RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireClaim("skyroof_credential"));
         app.MapGrpcService<NativeStationAfcCapture>().RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireClaim("skyroof_credential"));
         app.MapGrpcService<NativeDspWaveform>().RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireClaim("skyroof_credential"));

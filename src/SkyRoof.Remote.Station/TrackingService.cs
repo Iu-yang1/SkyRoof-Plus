@@ -47,7 +47,8 @@ public sealed partial class TrackingService(DeviceControlForwarder device, Orbit
                 FrequencyHz = result.RxHz - (long)Math.Round(result.AfcCorrectionHz),
                 AfcRxCorrectionHz = (long)Math.Round(result.AfcCorrectionHz),
                 AfcHoldCorrectionHz = result.AfcHoldCorrectionHz,
-                TxFrequencyHz = result.TxHz
+                TxFrequencyHz = result.TxHz,
+                HalfDuplexRxTracking = result.NoradNumber == 68796
             }, deadline: DateTime.UtcNow.AddSeconds(8), cancellationToken: ct);
             result.CatApplied = true;
             result.ActualRxHz = radio.RxFrequencyHz;

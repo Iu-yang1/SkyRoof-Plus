@@ -12,6 +12,7 @@ public sealed partial class TelemetryLiveReceiver : IAsyncDisposable
 {
     private abstract record Work;
     private sealed record Input(SignalFrame Frame, long ConfigurationVersion, bool Iq = false) : Work;
+    private sealed record KissInput(byte[] Payload, long Version, DateTimeOffset Utc) : Work;
     private sealed record FinishIq(long ConfigurationVersion, TaskCompletionSource Reply) : Work;
     private sealed record Configure(TelemetryRxConfiguration Config, TaskCompletionSource<TelemetryRxConfiguration> Reply) : Work;
     private readonly Channel<Work> _queue = Channel.CreateBounded<Work>(new BoundedChannelOptions(64)
@@ -41,6 +42,11 @@ public sealed partial class TelemetryLiveReceiver : IAsyncDisposable
         _archive = new TelemetryFrameArchive(ArchiveDirectory());
         _results = new NamedSignalRing(Environment.GetEnvironmentVariable("SKYROOF_TELEMETRY_RESULTS_BUS")
             ?? "skyroof-telemetry-results", 64, 262144, (ulong)RandomNumberGenerator.GetInt32(1, int.MaxValue));
+        _kiss.DataReceived += frame =>
+        {
+            if (frame.Port == 0 && frame.Payload.Length == 19)
+                _queue.Writer.TryWrite(new KissInput(frame.Payload, Volatile.Read(ref _configurationVersion), DateTimeOffset.UtcNow));
+        };
         Publish(new { state = "disabled" });
         _worker = Task.Run(RunAsync);
     }

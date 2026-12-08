@@ -145,7 +145,20 @@ public sealed partial class StationDeviceService
         {
             if (_owner is { } owner && owner.TransactionId == command.TransactionId && owner.SessionId == command.SessionId)
             {
-                try { if ((await EndAsync(command, true, timeout.Token)).Changed) ++_revision; }
+                try
+                {
+                    if ((await EndAsync(command, true, timeout.Token)).Changed)
+                    {
+                        ++_revision;
+                        if (command.RestoreRxFrequencyHz > 0 && !cat.SupportsDuplexFrequencies)
+                        {
+                            if (await cat.ReadPttAsync(timeout.Token))
+                                throw new IOException("Cannot restore downlink while PTT is asserted.");
+                            await cat.SetRxFrequencyAsync(command.RestoreRxFrequencyHz, timeout.Token);
+                            _rxHz = _txHz = command.RestoreRxFrequencyHz;
+                        }
+                    }
+                }
                 catch
                 {
                     // Retain the journal for the lease monitor / next native session.
