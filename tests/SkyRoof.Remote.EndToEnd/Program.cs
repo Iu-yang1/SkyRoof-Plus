@@ -54,8 +54,15 @@ deviceInfo.Environment["SKYROOF_DEVICE_PTT_JOURNAL"] = journal;
 deviceInfo.Environment["SKYROOF_ROTATOR_HOST"] = "127.0.0.1";
 deviceInfo.Environment["SKYROOF_ROTATOR_PORT"] = rotator.Port.ToString();
 var signalBus = "skyroof-desktop-signal-" + suffix;
+var aricaBus = "skyroof-arica2-" + suffix;
+using var aricaModem = new TcpListener(IPAddress.Loopback, 0);
+aricaModem.Start();
 var stationInfo = Setup(stationDll);
 stationInfo.Environment["SKYROOF_RX_AUDIO_BUS"] = signalBus;
+stationInfo.Environment["SKYROOF_TELEMETRY_RESULTS_BUS"] = aricaBus;
+stationInfo.Environment["SKYROOF_ARICA2_DIRECTORY"] = trackingFile + "-arica2";
+stationInfo.Environment["SKYROOF_ARICA2_TNC_HOST"] = "127.0.0.1";
+stationInfo.Environment["SKYROOF_ARICA2_TNC_PORT"] = ((IPEndPoint)aricaModem.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
 stationInfo.Environment.Remove("SKYROOF_SDR_BRIDGE_PATH");
 stationInfo.Environment.Remove("SKYROOF_SDR_DEVICE_ARGS");
 stationInfo.Environment["SKYROOF_RX_AUDIO_CHANNELS"] = "1";
@@ -261,6 +268,7 @@ try
     await TargetGroupChecks.RunAsync(stationPipe, admin);
     await SstvLibraryChecks.RunAsync(stationPipe, anonymous, admin);
     await QrzChecks.RunAsync(stationPipe, admin, wavelog);
+    await Arica2Checks.RunAsync(stationPipe, aricaBus, aricaModem, new(anonymous, admin, operatorClient), radio);
     Console.WriteLine("PASS: authenticated Host -> Station Core -> real CAT Device; two operators, disconnect and token revocation.");
 }
 finally
@@ -281,6 +289,7 @@ finally
     if (Directory.Exists(trackingFile + "-logbook")) Directory.Delete(trackingFile + "-logbook", true);
     if (Directory.Exists(trackingFile + "-recordings")) Directory.Delete(trackingFile + "-recordings", true);
     if (Directory.Exists(trackingFile + "-auto-qso")) Directory.Delete(trackingFile + "-auto-qso", true);
+    if (Directory.Exists(trackingFile + "-arica2")) Directory.Delete(trackingFile + "-arica2", true);
     File.Delete(catalogFile);
     File.Delete(catalogFile + ".satnogs.json");
     File.Delete(catalogFile + ".celestrak.json");
