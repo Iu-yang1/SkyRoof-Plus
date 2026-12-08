@@ -12,22 +12,24 @@ internal static class Arica2Checks
 {
     private const string Root = "/api/v1/dsp/arica2";
 
+    internal sealed record WebClients(HttpClient Anonymous, HttpClient Admin, HttpClient Viewer);
+
     internal static async Task RunAsync(string pipe, string telemetryBus, TcpListener modem,
-        HttpClient anonymous, HttpClient admin, HttpClient viewer, FakeRigctld radio)
+        WebClients web, FakeRigctld radio)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var ct = timeout.Token;
         using var client = new StationIpcClient(pipe);
         using var ring = new NamedSignalRing(telemetryBus, 64, 262144, 101);
         ring.ResetEpoch(102);
-        using var denied = await anonymous.GetAsync(Root + "/", ct);
+        using var denied = await web.Anonymous.GetAsync(Root + "/", ct);
         Require(denied.StatusCode == HttpStatusCode.Unauthorized, "ARICA-2 anonymous read allowed.");
-        using var forbidden = await viewer.PostAsJsonAsync(Root + "/send", new { operation = "image" }, ct);
+        using var forbidden = await web.Viewer.PostAsJsonAsync(Root + "/send", new { operation = "image" }, ct);
         Require(forbidden.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized, "ARICA-2 Viewer TX allowed.");
 
         await client.NewArica2CaptureAsync(ct);
         await client.ConfigureArica2Async(Configuration("image"), ct);
-        using var read = await admin.GetAsync(Root + "/", ct);
+        using var read = await web.Admin.GetAsync(Root + "/", ct);
         read.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await read.Content.ReadAsStringAsync(ct));
         Require(doc.RootElement.GetProperty("configuration").GetProperty("callsign").GetString() == "JS1YSE"
@@ -48,7 +50,7 @@ internal static class Arica2Checks
             }
             Require(job.Running && job.Latest?.NoradNumber == 68796, "Synthetic ARICA-2 tracking fixture unavailable.");
             await CheckImageAsync(client, modem, ring, radio, ct);
-            await CheckMessageAsync(client, admin, modem, ring, radio, ct);
+            await CheckMessageAsync(client, web.Admin, modem, ring, radio, ct);
         }
         finally
         {
