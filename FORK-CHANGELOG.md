@@ -1,3 +1,12 @@
+# SkyRoof Fork v.2.0.3 / ARICA-2, CW/SSTV and SCM lifecycle
+
+- ARICA-2 image recovery, mailbox and bidirectional Station workspace, native waveform / external KISS, owned PTT and half-duplex tracking.
+- Cumulative CW QSO and SSTV receive, image editor, RF tuning and shared Station library updates since v.2.0.2.
+- Wait for Supervisor process exit during SCM switch/removal, drain non-Device children concurrently and verify fixture process/file cleanup without suppressing persistent failures.
+- Independent versioned integrated release; retain all historical assets. Final CI and real-radio acceptance remain distinct.
+
+---
+
 # SkyRoof Fork v.2.0.2 / Unified RX AFC V4 and TX CW own-echo
 
 - Unified fast/precise production capture, sample-epoch CAT/IF alignment and optional pre-filter analog NCO.
