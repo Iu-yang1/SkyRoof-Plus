@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$PackageRoot)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/Stop-RemoteServiceProcess.ps1"
 $package = (Resolve-Path -LiteralPath $PackageRoot).Path
 $root = Join-Path $env:RUNNER_TEMP ('skyroof-upgrade-' + [guid]::NewGuid().ToString('N'))
 $svc = 'SkyRoofUpgradeCI-' + [guid]::NewGuid().ToString('N').Substring(0,8)
@@ -47,13 +48,52 @@ function Assert-HardwarePersistence([string]$Url, $Session, [string]$Configurati
     $spec = Get-Content -LiteralPath $Configuration -Raw | ConvertFrom-Json
     $device = ($spec.Processes | Where-Object Name -eq Device).Environment
     if ($device.SKYROOF_ROTATOR_AZ_MAX -ne '440') { throw 'Managed Host wrote the wrong supervisor file.' }
-    Restart-Service -Name $ServiceName
+    Stop-RemoteServiceProcess $ServiceName
+    Start-Service -Name $ServiceName
     Wait-Live $Url
     Assert-Session $Url $Session
     $after = Invoke-RestMethod -Uri $endpoint -WebSession $Session -TimeoutSec 10
     $field = $after.fields | Where-Object { $_.process -eq 'Device' -and $_.key -eq 'SKYROOF_ROTATOR_AZ_MAX' }
     if ($after.revision -ne $saved.revision -or $field.value -ne '440') { throw 'Hardware configuration was lost on actual SCM restart.' }
     Write-Host 'PASS: packaged Host received the Supervisor configuration path and retained authenticated hardware edits across actual SCM restart.'
+}
+function Get-FixtureProcesses {
+    $prefix = [IO.Path]::GetFullPath($root).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    Get-CimInstance Win32_Process | Where-Object {
+        $_.CommandLine -and $_.CommandLine.IndexOf($prefix, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+        ($_.Name -eq 'dotnet.exe' -or $_.Name -like 'SkyRoof.Remote.*.exe')
+    }
+}
+function Remove-FixtureDirectory {
+    # Verify shutdown separately from filesystem cleanup. A surviving child is
+    # a real regression, not a reason to kill unrelated dotnet processes.
+    $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
+    do {
+        $remaining = @(Get-FixtureProcesses)
+        if ($remaining.Count -eq 0) { break }
+        Start-Sleep -Milliseconds 500
+    } while ([DateTimeOffset]::UtcNow -lt $deadline)
+    if ($remaining.Count -gt 0) {
+        $remaining | Select-Object ProcessId, ParentProcessId, Name, CommandLine | Format-Table -Wrap | Out-Host
+        throw 'Managed fixture processes survived SCM removal.'
+    }
+    Write-Host 'PASS: no surviving managed processes under the upgrade fixture.'
+    # Even after process exit Windows image sections/AV may release asynchronously.
+    # Preserve the original error if this is a persistent sharing or ACL failure.
+    $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
+    while (Test-Path -LiteralPath $root) {
+        try {
+            Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop
+        } catch {
+            if ([DateTimeOffset]::UtcNow -ge $deadline) {
+                Get-FixtureProcesses | Select-Object ProcessId, ParentProcessId, Name, CommandLine | Format-Table -Wrap | Out-Host
+                throw
+            }
+            Write-Verbose "Waiting for fixture file release: $($_.Exception.Message)"
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    Write-Host 'PASS: upgrade fixture directory removed.'
 }
 try {
     New-Item -ItemType Directory -Path $root | Out-Null
@@ -100,16 +140,5 @@ try {
     Write-Host 'PASS: real SCM package switch, persisted authentication, failed replacement rollback and resumed previous Host.'
 } finally {
     if ($registered) { & "$PSScriptRoot/Remove-RemoteService.ps1" -ServiceName $svc }
-    # Windows may hold image sections briefly after SCM reports stopped.
-    # Do not suppress persistent sharing/ACL errors; retry only this fixture path.
-    for ($attempt = 0; $attempt -lt 15; $attempt++) {
-        if (-not (Test-Path -LiteralPath $root)) { break }
-        try {
-            Remove-Item -LiteralPath $root -Recurse -Force
-            break
-        } catch {
-            if ($attempt -eq 14) { throw }
-            Start-Sleep -Milliseconds 500
-        }
-    }
+    Remove-FixtureDirectory
 }

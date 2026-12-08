@@ -1,3 +1,20 @@
+# SkyRoof-Plus v.2.0.3
+
+## 2026-12-08 — ARICA-2 双向遥测、CW/SSTV 工作台与集成部署
+
+独立累计迭代版本，包含 v.2.0.2 发布后已合入的 CW / SSTV 改进和本次 ARICA-2 工作。保留 v.2.0.0、v.2.0.1、v.2.0.2 及历史发布资产。
+
+- **ARICA-2（JS1YSD / NORAD 68796）：** 4800 Bd G3RUH/HDLC 应用协议、图像组请求、消息上传/下载/确认/回显，Station 原生波形和外部 KISS 后端；同频多普勒和 PTT 事务复用现有 Device 控制。外部 KISS 入队不等于实测 RF 发射。
+- **图像接收：** 325 分包 / 13 组、独立 Command ID 记录、证据关联和冲突撤销、JPEG 重启区段部分恢复与缺包推荐；缺失区段明确标记，保留接收记录与候选图像。Legacy Desktop 支持接收，Station Desktop/Web 支持双向业务。
+- **CW / SSTV：** CW QSO 工作台、宏与多目标交互改进；SSTV 自动 VIS、行同步和手动捕获、图像与模板编辑、RF 调谐、收发预览、Station 图库和 Web 工作台。沿用已有 AFC 与远程服务架构。
+- **部署：** SCM 停止后等待实际 Supervisor 进程退出，并发停止非 Device 子进程，保留最后的 Device PTT/旋转器停止流程；升级回滚测试检查残留进程并等待 Windows 文件释放，不忽略持续清理失败。
+- **验收：** 前一提交 8a1390c 的 ARICA-2 专项三进程 E2E 在 Orekit 与 SGP.NET 两条路径通过，19/20 CI Workflow 成功；最后一项升级测试已完成业务断言但清理失败。本版发布以最终合并提交的完整构建、pinned aislop、SCM 安装/升级/回滚、浏览器和资产 SHA-256 验证为准。
+- **实机边界：** 尚未完成真实卫星图像日志回放、CW 信标误触发率和 SoundModem 射频兼容性测试。自动信标候选窗口为实验性；按卫星公开任务时间操作，外部 TNC 使用 Station PTT 时关闭调制器自身 PTT/VOX。安装器签名以发布流水线实际状态为准。
+
+**English:** Cumulative independent 2.0.3 release: ARICA-2 image and mailbox workspace, native/external KISS uplink, sparse JPEG repair, CW/SSTV operator workspaces, and SCM shutdown/upgrade cleanup improvements. Final source and assets are gated by the integrated release workflow. Real RF, automatic beacon identification and hardware modem acceptance remain separate.
+
+---
+
 # SkyRoof-Plus v.2.0.2
 
 ## 2026-12-05 — Unified RX AFC V4 / TX AFC own-echo acquisition

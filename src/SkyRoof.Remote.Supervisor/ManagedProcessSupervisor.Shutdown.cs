@@ -7,9 +7,11 @@ public sealed partial class ManagedProcessSupervisor
     private static async Task ShutdownChildrenAsync(
         Child[] children, ILogger<ManagedProcessSupervisor> logger)
     {
-        foreach (var child in children.Where(x =>
-            !string.Equals(x.Spec.Name, "Device", StringComparison.OrdinalIgnoreCase)))
-            await StopChildAsync(child.Process, logger);
+        // Drain non-Device processes concurrently so their exit waits do not
+        // consume the shutdown budget needed for the final Device RX/STOP.
+        await Task.WhenAll(children.Where(x =>
+            !string.Equals(x.Spec.Name, "Device", StringComparison.OrdinalIgnoreCase))
+            .Select(child => StopChildAsync(child.Process, logger)));
 
         foreach (var child in children.Where(x =>
             string.Equals(x.Spec.Name, "Device", StringComparison.OrdinalIgnoreCase)))

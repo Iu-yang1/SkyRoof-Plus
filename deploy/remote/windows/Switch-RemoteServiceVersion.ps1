@@ -7,6 +7,7 @@ param(
     [ValidateRange(10,300)][int]$ReadyTimeoutSeconds = 60
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/Stop-RemoteServiceProcess.ps1"
 $root = (Resolve-Path -LiteralPath $PackageRoot).Path
 $revision = & "$PSScriptRoot/Test-RemotePackage.ps1" -PackageRoot $root
 $config = (Resolve-Path -LiteralPath $Configuration).Path
@@ -25,12 +26,7 @@ $wasRunning = $service.Status -eq 'Running'
 $previousCommand = $old.PathName
 $exe = Join-Path $root 'Supervisor/SkyRoof.Remote.Supervisor.exe'
 $newCommand = '"' + $exe + '" --config "' + $config + '" --service-name "' + $ServiceName + '"'
-function Stop-Station {
-    if ((Get-Service -Name $ServiceName).Status -ne 'Stopped') {
-        Stop-Service -Name $ServiceName
-        (Get-Service -Name $ServiceName).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(35))
-    }
-}
+function Stop-Station { Stop-RemoteServiceProcess $ServiceName }
 function Set-StationCommand([string]$Command) {
     & sc.exe config $ServiceName 'binPath=' $Command
     if ($LASTEXITCODE -ne 0) { throw "SCM configuration failed: $LASTEXITCODE" }
