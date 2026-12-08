@@ -54,7 +54,8 @@ public sealed partial class Arica2StationRuntime : BackgroundService
     {
         this.tracking = tracking;
         this.logger = logger;
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyRoof", "Remote", "ARICA-2");
+        string root = Environment.GetEnvironmentVariable("SKYROOF_ARICA2_DIRECTORY") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyRoof", "Remote", "ARICA-2");
         archive = new Arica2CaptureArchive(root);
         configPath = Path.Combine(root, "mission.json");
         capturePath = archive.NewPath();
