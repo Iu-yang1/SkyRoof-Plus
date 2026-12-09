@@ -33,10 +33,14 @@ public sealed class StationTelemetryReplayService : StationTelemetryReplay.Stati
         await Dsp.StartAsync(ReplayAttemptFactory.Prepare(store, request, orbit), cancellationToken: token);
 
     public override Task<ReplayBatchReply> StartSegments(ReplayStart request, ServerCallContext context) =>
-        TranslateAsync(() => ReplayBatchCoordinator.StartAsync(ReplaySegmentPlanner.Plan(store, request), StartAsync, context.CancellationToken));
+        TranslateAsync(() => StartGroupAsync(ReplaySegmentPlanner.Plan(store, request), context.CancellationToken));
 
     public override Task<ReplayBatchReply> StartBatch(ReplayBatchRequest request, ServerCallContext context) =>
-        TranslateAsync(() => ReplayBatchCoordinator.StartAsync(request, StartAsync, context.CancellationToken));
+        TranslateAsync(() => StartGroupAsync(request, context.CancellationToken));
+
+    private Task<ReplayBatchReply> StartGroupAsync(ReplayBatchRequest request, CancellationToken token) =>
+        ReplayBatchCoordinator.StartPreparedAsync(request, item => ReplayAttemptFactory.Prepare(store, item, orbit),
+            async (group, ct) => await Dsp.StartGroupAsync(group, cancellationToken: ct), token);
 
     public override Task<ReplayCompareReply> Compare(ReplayCompareRequest request, ServerCallContext context) =>
         TranslateAsync(async () =>
