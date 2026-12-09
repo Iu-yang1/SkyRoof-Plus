@@ -118,7 +118,7 @@ export function useReplayWorkbench() {
   const tr = (en: string, cn: string) => zh ? cn : en;
   const [saved] = useState(load);
   const state=useWorkbenchState(saved);
-  const {setTab,job,setJob,attempt,setAttempt,setHistory,transportJobs,setTransportJobs,autoRecover,autoRecoveryJobs,setAutoRecoveryJobs,setFrames,setProducts,selected,setSelected,busy,setBusy,setError,setDetail,jumpTarget,setJumpTarget,transportIds,operation,seekRequest}=state;
+  const {setTab,job,setJob,attempt,setAttempt,setHistory,transportJobs,setTransportJobs,autoRecover,autoRecoveryJobs,setAutoRecoveryJobs,setFrames,setProducts,setSelected,busy,setBusy,setError,setDetail,jumpTarget,setJumpTarget,transportIds,operation,seekRequest}=state;
 
   const recording=useReplayRecording({saved,run,busy,setTab,setDetail,tr});
   const {config,input,fingerprint,info,segments}=recording;
