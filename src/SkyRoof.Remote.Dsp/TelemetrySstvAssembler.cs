@@ -206,7 +206,8 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     {
         if (_flushed) return;
         _flushed = true;
-        _decoder.Flush();
+        if (_offlineReplay && _config.SstvManagedNative) _raster.FinishReplay();
+        else _decoder.Flush();
     }
 
     public void Dispose()
