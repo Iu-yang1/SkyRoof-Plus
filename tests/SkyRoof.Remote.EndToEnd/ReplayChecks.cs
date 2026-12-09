@@ -50,6 +50,7 @@ internal static class ReplayChecks
         var completed = await WaitAsync(local, next.AttemptId, "Completed", ct);
         Require(completed.SamplesConsumed == info.SampleCount, "Decode ended before EOF.");
         await VerifyArchiveAsync(local, admin, completed, ct);
+        await VerifyDerivedExportAsync(admin, completed, ct);
         var playback = await local.ReplayResultsAsync(new ReplayPageRequest { AttemptId = completed.AttemptId, Stream = "spectrum" }, ct);
         Require(playback.Lines.Count > 0, "DSP playback spectrum missing.");
         using (var row = System.Text.Json.JsonDocument.Parse(playback.Lines[0]))
@@ -66,6 +67,25 @@ internal static class ReplayChecks
         Require(txBefore == radio.Count("T 1") && rxBefore == radio.Count("T 0"),
             "Offline replay changed the real radio PTT.");
         Console.WriteLine("PASS: actual Host HTTP / Native WAN / Station pipe / DSP replay, upload resume, spectrum, pause/stop, attempt isolation and archive.");
+    }
+
+    private static async Task VerifyDerivedExportAsync(HttpClient admin, ReplayJob job, CancellationToken ct)
+    {
+        string attempt = job.AttemptId;
+        var derived = await PostAsync<ReplayDerivedResult>(admin, "/reparse", new ReplayReparseRequest { AttemptId = attempt }, ct);
+        using var listResponse = await admin.GetAsync(Root + "/jobs/" + attempt + "/derived", ct);
+        listResponse.EnsureSuccessStatusCode();
+        var list = JsonParser.Default.Parse<ReplayDerivedList>(await listResponse.Content.ReadAsStringAsync(ct));
+        Require(list.Names.Contains(derived.Name), "Derived replay result not discoverable.");
+        using var page = await admin.GetAsync(Root + "/jobs/" + attempt + "/results?stream=" + derived.Name + "&cursor=0", ct);
+        page.EnsureSuccessStatusCode();
+        var export = await PostAsync<ReplayExportReply>(admin, "/export", new ReplayExportRequest
+        { AttemptId = attempt, Stream = derived.Name, Format = "pcap" }, ct);
+        using var download = await admin.GetAsync(Root + "/jobs/" + attempt + "/artifact/" + export.Name, ct);
+        download.EnsureSuccessStatusCode();
+        byte[] bytes = await download.Content.ReadAsByteArrayAsync(ct);
+        Require(bytes.Length >= 24 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes) == 0xa1b2c3d4u,
+            "PCAP export header missing.");
     }
 
     private static async Task VerifyHistoricalAsync(StationIpcClient local, ReplayStart request, CancellationToken ct)
