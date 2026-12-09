@@ -13,6 +13,7 @@ export type ReplaySpectrum = {
 };
 export type ReplayResult = {
   hex?: string; crcValid?: boolean | null; recordingSeconds?: number; capturedUtc?: string;
+  frameIndex?: number; payloadStatus?: string;
   framing?: string; snrDb?: number; cfoHz?: number; note?: string; fields?: {name: string; value: string}[];
   file?: string; label?: string; contiguous?: string; partial?: string; received?: number; expected?: number;
   complete?: boolean; aricaMessage?: unknown;
