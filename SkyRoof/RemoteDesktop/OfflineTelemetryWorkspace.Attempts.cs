@@ -157,7 +157,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         UpdateFrameCount();
         RefreshCommands();
         _frameCursor = _productCursor = 0;
-        _frames.Items.Clear(); _products.Items.Clear(); _frameDetails.Clear(); _fieldGrid.Items.Clear(); _qualityPlot.Invalidate();
+        _frames.Items.Clear(); _products.Items.Clear(); _frameDetails.Clear(); _fieldGrid.Items.Clear();
+        _overviewFields.Items.Clear(); _frameSignalDetails.Clear(); _qualityPlot.Invalidate(); _eventTrack.Invalidate();
     }
 
     private async Task PollAsync()
