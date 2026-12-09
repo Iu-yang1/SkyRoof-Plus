@@ -10,10 +10,8 @@ internal static class ReplayAttemptFactory
     {
         var r = request.Clone();
         if (r.Input is null || r.Profile is null) throw new ArgumentException("Recording and protocol profile are required.");
-        if (r.Input.StationRecording.Length > 0 && r.Input.RecordingId.Length == 0)
-            r.Input.RecordingId = Guid.NewGuid().ToString("N");
-        r.Input.RecordingId = ReplayRecordingStore.Id(r.Input.RecordingId);
         var info = store.Inspect(r.Input);
+        r.Input = info.Input;
         Validate(r, info.SampleCount);
         string now = DateTimeOffset.UtcNow.ToString("O");
         var job = new ReplayJob
