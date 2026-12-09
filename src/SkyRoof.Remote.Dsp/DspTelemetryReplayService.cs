@@ -191,7 +191,7 @@ internal sealed class DspReplayJob : IDisposable
             result.TuningBasis = resolved.AutoTuneReport?.Basis ?? (resolved.FrequencyTrack is { Count: > 0 } ? "frequency-trajectory" : "manual");
         }
         result.Detail = Volatile.Read(ref _detail);
-        if (state == ReplayRunState.Ready && (_options.AfcSearchHz > 0 || _options.AutoTune)) result.Detail = "Offline spectral AFC acquisition";
+        if (state == ReplayRunState.Ready && result.Detail.Length == 0 && (_options.AfcSearchHz > 0 || _options.AutoTune)) result.Detail = "Offline spectral AFC acquisition";
         result.UpdatedUtc = DateTimeOffset.UtcNow.ToString("O");
         return result;
     }
@@ -216,7 +216,8 @@ internal sealed class DspReplayJob : IDisposable
             var session = new TelemetryReplaySession(_input.Request.Profile, _identity);
             await session.RunArchivedAsync(_reader, _options, _control, _input.ArchiveRoot,
                 (position, _) => Interlocked.Exchange(ref _consumed, position), token,
-                resolved => Volatile.Write(ref _resolved, resolved));
+                resolved => { Volatile.Write(ref _resolved, resolved); Volatile.Write(ref _detail, ""); },
+                detail => Volatile.Write(ref _detail, detail));
         }
         catch (Exception error)
         {

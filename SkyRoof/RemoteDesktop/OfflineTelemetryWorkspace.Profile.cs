@@ -25,7 +25,8 @@ internal sealed partial class OfflineTelemetryWorkspace
                 var preset = Preset(name);
                 if (preset.NoradId == config.NoradId && preset.Modulation == config.Modulation &&
                     preset.Framing == config.Framing && preset.Baud == config.Baud &&
-                    preset.DecoderProtocol == config.DecoderProtocol)
+                    preset.DecoderProtocol == config.DecoderProtocol &&
+                    (!_catalogPresets.ContainsKey(name) || (preset.Transmitter == config.Transmitter && preset.DownlinkHz == config.DownlinkHz)))
                 { _preset.SelectedIndex = index; break; }
             }
         }
@@ -76,7 +77,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         }
         if (ambiguousTransmitter) { _status.Text = "Select a matching transmitter"; return; }
         if (ids.Length > 1) { _status.Text = "Multiple satellites in recording; choose a decoder"; return; }
-        string? presetName = _preset.Items.Cast<string>().Skip(1).FirstOrDefault(p =>
+        string? presetName = BuiltInPresets.FirstOrDefault(p =>
             ids.Length == 1 ? Preset(p).NoradId == ids[0] : name.Contains(p, StringComparison.OrdinalIgnoreCase));
         if (ids.Length == 1)
         {

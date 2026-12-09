@@ -18,7 +18,7 @@ internal static class ReplayCandidateRecovery
 
     internal static ReplayDecodeOptions Select(IReplayIqSource reader, ReplayDecodeOptions options,
         ReplayIdentity identity, TelemetryRxConfiguration profile, List<ReplayAutoTuneResult> alternatives,
-        List<ReplayFrame> supplemental, CancellationToken token)
+        List<ReplayFrame> supplemental, CancellationToken token, Action<string>? detail = null)
     {
         var primary = options.AutoTuneReport ?? throw new InvalidOperationException("Frequency acquisition has no primary candidate.");
         int rate = reader.Format.SampleRate;
@@ -35,7 +35,21 @@ internal static class ReplayCandidateRecovery
                 choices.Any(c => Math.Abs(c.OffsetHz - candidate.OffsetHz) < 30)) continue;
             choices.Add(candidate);
         }
-        var trials = choices.Select(c => Probe(reader, options, identity, profile, c, token)).ToArray();
+        // A full-length pass must not be blocked by up to 144 recording seconds of
+        // preflight demodulation. Keep completed trials, then start real playback.
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromSeconds(5));
+        var completed = new List<Trial>();
+        for (int i = 0; i < choices.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            detail?.Invoke($"CRC frequency trial {i + 1}/{choices.Count} · {choices[i].OffsetHz:F1} Hz");
+            try { completed.Add(Probe(reader, options, identity, profile, choices[i], budget.Token)); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && budget.IsCancellationRequested) { break; }
+        }
+        token.ThrowIfCancellationRequested();
+        if (completed.Count == 0) return options;
+        var trials = completed.ToArray();
         var winner = trials.OrderByDescending(t => t.Score).First();
         // Preserve the trusted/initial result on a tie or lack of any valid frame.
         if (winner.Score > trials[0].Score)
@@ -55,8 +69,9 @@ internal static class ReplayCandidateRecovery
         decoderProfile.DecodeMedia = decoderProfile.DecodeSstv = false;
         int rate = reader.Format.SampleRate;
         long first = options.FirstSample, end = options.EndSample ?? reader.SampleCount;
-        long span = Math.Min(end - first, 12L * rate);
-        int windows = (int)Math.Min(3, Math.Max(1, (end - first) / Math.Max(1, span)));
+        long duration = end - first;
+        long span = Math.Min(duration, (duration > 60L * rate ? 4L : 12L) * rate);
+        int windows = (int)Math.Min(duration > 60L * rate ? 2 : 3, Math.Max(1, duration / Math.Max(1, span)));
         for (int i = 0; i < windows; i++)
         {
             token.ThrowIfCancellationRequested();

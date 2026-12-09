@@ -1157,7 +1157,7 @@
     "Selected recordings contain different satellites. Decode them separately.": "所选录制包含不同卫星，请分别解码。",
     "Playback uses the whole selected file queue.": "播放整个已选文件队列。",
     "recordings": "份录制",
-    "Offline spectral AFC acquisition": "正在进行离线信号捕获",
+    "Offline spectral AFC acquisition": "正在进行频谱捕获",
     "Follow playback": "跟随播放",
     "Browse all telemetry": "浏览全部遥测",
     "Playback": "回放",
@@ -1166,7 +1166,11 @@
     "Zoom": "缩放",
     "Reset view": "重置视图",
     "Right drag to pan": "右键拖动平移",
-    "Export merged verified frames": "导出合并后的校验有效帧"
+    "Export merged verified frames": "导出合并后的校验有效帧",
+    "Loading telemetry presets...": "正在加载遥测预设…",
+    "decoder profiles": "个目录解码预设",
+    "Catalog unavailable — retry presets": "目录暂不可用，重新打开预设列表重试",
+    "Select satellite": "选择卫星"
   },
   "en": {
     "PLAY RX 使用无损 PCM；PLAY VOICE 使用 Opus，失败时回退 PCM WSS。公网 ICE/FRP 仍需验收。": "PLAY RX uses lossless PCM; PLAY VOICE uses Opus with PCM WSS fallback. Public-network ICE/FRP requires field acceptance.",

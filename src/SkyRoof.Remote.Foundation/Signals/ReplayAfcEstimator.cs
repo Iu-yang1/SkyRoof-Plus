@@ -11,7 +11,7 @@ public sealed record ReplayAfcOptions(long First, long End, double NominalHz, Re
 /// This is a coarse signal-centering estimate, not a CRC or symbol lock indication.</summary>
 public static class ReplayAfcEstimator
 {
-    public static ReplayAfcResult Estimate(IReplayIqSource reader, ReplayAfcOptions options, CancellationToken token = default)
+    public static ReplayAfcResult Estimate(IReplayIqSource reader, ReplayAfcOptions options, CancellationToken token = default, Action<int, int>? progress = null)
     {
         var (first, end, nominalHz, prediction, conjugate, searchHz, occupiedHz, minPeakDb, fskDeviation) = options;
         if (!double.IsFinite(searchHz) || searchHz <= 0 || !double.IsFinite(occupiedHz) || occupiedHz <= 0 ||
@@ -39,6 +39,7 @@ public static class ReplayAfcEstimator
             }
             else if (++missed > 2) lastResidual = 0;
             total++;
+            progress?.Invoke(total, rows);
             points.Add(new(at, (prediction?.At(at) ?? 0) + lastResidual));
         }, token);
         if (locked == 0)

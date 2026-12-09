@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useReplaySpectrumStream } from './useReplaySpectrumStream';
 import type { useReplayWorkbench } from './useReplayWorkbench';
-import { SatelliteCatalogPicker } from './SatelliteCatalogPicker';
+import { SatelliteCatalogPicker, type CatalogSelection, catalogTelemetryDescription } from './SatelliteCatalogPicker';
 import { TelemetryProfileEditor } from './TelemetryProfileEditor';
 import { stationApi } from './stationApi';
 import { artifactUrl,replayApi,replayJson,type ReplayJob,type ReplaySpectrum } from './offlineReplayApi';
@@ -50,12 +50,28 @@ export function ReplayTransport({config,info,segments,running,first,setFirst,end
 
 export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSearch,setAfcSearch,bandwidth,setBandwidth,conjugate,historical,autoTune,setAutoTune,track,spectrum,setSpectrum,loadProfile,active,tr,setTab,job,busy,current,selectedJobCurrent,run,range,parseTrack}: Pick<ReplayWorkbench, 'config'|'setConfig'|'input'|'info'|'offset'|'setOffset'|'afcSearch'|'setAfcSearch'|'bandwidth'|'setBandwidth'|'conjugate'|'historical'|'autoTune'|'setAutoTune'|'track'|'spectrum'|'setSpectrum'|'loadProfile'|'active'|'tr'|'setTab'|'job'|'busy'|'current'|'selectedJobCurrent'|'run'|'range'|'parseTrack'>) {
   const [follow,setFollow]=useState(true);
+  const [catalogPresets,setCatalogPresets]=useState<CatalogSelection[]>([]);
+  const [catalogStatus,setCatalogStatus]=useState('');
+  const [reloadCatalog,setReloadCatalog]=useState(0);
+  useEffect(()=>{if(job?.attemptId)setFollow(true);},[job?.attemptId]);
+  useEffect(()=>{
+    if(!active)return;
+    const abort=new AbortController();
+    fetch('/api/v1/catalog/satellites?q='+encodeURIComponent('@telemetry'),{credentials:'include',signal:abort.signal})
+      .then(r=>{if(!r.ok)throw new Error('Catalog HTTP '+r.status);return r.json() as Promise<CatalogSelection['satellite'][]>;})
+      .then(sats=>{if(!abort.signal.aborted){setCatalogPresets(sats.flatMap(satellite=>satellite.transmitters.filter(t=>t.telemetry).map(transmitter=>({satellite,transmitter}))));setCatalogStatus('');}})
+      .catch(e=>{if(!abort.signal.aborted)setCatalogStatus(String(e));});
+    return()=>abort.abort();
+  },[active,reloadCatalog]);
+  const catalogKey=(c:CatalogSelection)=>c.satellite.satelliteId+':'+c.transmitter.id;
+  const selectedCatalog=catalogPresets.find(c=>c.satellite.norad===config.noradId&&catalogTelemetryDescription(c.transmitter)===config.transmitter&&c.transmitter.link.downlinkLowHz===config.downlinkHz&&c.transmitter.telemetry?.framing===config.framing&&c.transmitter.telemetry?.baud===config.baud);
   const {preview,previewError}=useReplaySpectrumStream(job,follow&&Boolean(active)&&Boolean(selectedJobCurrent));
   const displayed=preview??spectrum;
   return <div className="replay-signal">
         <div className="replay-profile">
-          <label>{tr('Preset','卫星预设')} <select disabled={busy} value={Object.values(presets).find(p=>p.noradId===config.noradId&&p.modulation===config.modulation&&p.framing===config.framing&&p.baud===config.baud&&p.decoderProtocol===config.decoderProtocol)?.satellite ?? ''} onChange={e=>{ const preset=Object.values(presets).find(p=>p.satellite===e.target.value); if(preset)setConfig({...preset,input:'iq-cf32',decodeMedia:true}); }}>
-            <option value="">{tr('Choose satellite / custom','选择卫星／自定义')}</option>{Object.keys(presets).map(name=><option key={name}>{name}</option>)}</select></label>
+          <label>{tr('Preset','卫星预设')} <select disabled={busy} value={selectedCatalog?catalogKey(selectedCatalog):Object.values(presets).find(p=>p.noradId===config.noradId&&p.modulation===config.modulation&&p.framing===config.framing&&p.baud===config.baud&&p.decoderProtocol===config.decoderProtocol)?.satellite ?? ''} onChange={e=>{ const preset=Object.values(presets).find(p=>p.satellite===e.target.value); if(preset)setConfig({...preset,input:'iq-cf32',decodeMedia:true});else{const entry=catalogPresets.find(c=>catalogKey(c)===e.target.value);if(entry)loadProfile(entry);} }}>
+            <option value="">{tr('Choose satellite / custom','选择卫星／自定义')}</option>{Object.keys(presets).map(name=><option key={name}>{name}</option>)}<optgroup label={tr('Catalog presets','目录预设')}>{catalogPresets.map(c=><option key={catalogKey(c)} value={catalogKey(c)}>{c.satellite.name} · {c.satellite.norad} · {catalogTelemetryDescription(c.transmitter)} · {c.transmitter.telemetry?.modulation}/{c.transmitter.telemetry?.framing} {c.transmitter.telemetry?.baud} Bd</option>)}</optgroup></select></label>
+          <small>{catalogPresets.length} {tr('catalog decoder profiles','目录解码预设')} {catalogStatus&&<span role="status">{catalogStatus}</span>} <button disabled={busy} onClick={()=>setReloadCatalog(n=>n+1)}>{tr('Refresh presets','刷新预设')}</button></small>
           <strong>{config.noradId ? config.satellite+' · '+config.noradId+' · '+config.modulation+' / '+config.framing+' · '+config.baud+' Bd' : tr('Choose a satellite or preset','请选择卫星或预设')}</strong>
           <button onClick={()=>setTab('advanced')}>{tr('Edit decoder','解码器设置')}</button>
           <details><summary>{tr('Browse satellite telemetry presets','浏览卫星遥测预设')}</summary><SatelliteCatalogPicker available={Boolean(active)&&!busy} onSelect={loadProfile} purpose="telemetry"/></details>

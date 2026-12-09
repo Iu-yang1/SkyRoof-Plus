@@ -45,6 +45,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     private async Task StartAsync(CancellationToken token)
     {
         _autoRecoveryJobs = [];
+        _followPlayback.Checked = true;
         if (_segmentsList.Items.Count > 0) { await StartSegmentsAsync(token); return; }
         if (_info is null) await InspectAsync(token);
         var job = await _client.StartReplayAsync(BuildRequest(), token);
@@ -57,6 +58,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     private async Task StartBatchAsync(CancellationToken token)
     {
         _autoRecoveryJobs = [];
+        _followPlayback.Checked = true;
         var request = new ReplayBatchRequest { SessionId = Guid.NewGuid().ToString("N") };
         var template = BuildRequest();
         foreach (string item in _batchOffsets.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

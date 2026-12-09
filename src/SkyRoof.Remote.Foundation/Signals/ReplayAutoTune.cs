@@ -10,7 +10,7 @@ public sealed record ReplayAutoTuneResult(double OffsetHz, string Basis, double?
 public static class ReplayAutoTune
 {
     public static ReplayAutoTuneResult Estimate(IReplayIqSource reader, ReplayAutoTuneOptions options,
-        CancellationToken token = default, ICollection<ReplayAutoTuneResult>? alternatives = null)
+        CancellationToken token = default, ICollection<ReplayAutoTuneResult>? alternatives = null, Action<int, int>? progress = null)
     {
         int rate = reader.Format.SampleRate;
         double sign = options.Conjugate ? -1 : 1;
@@ -41,6 +41,7 @@ public static class ReplayAutoTune
             {
                 for (int k = 0; k < fft; k++) peak[k] = Math.Max(peak[k], row.Dbfs[k]);
             }, token);
+            progress?.Invoke(i + 1, count);
         }
         var spectral = Select(peak, rate, limit, options);
         if (alternatives is not null)

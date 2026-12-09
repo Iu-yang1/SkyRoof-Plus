@@ -80,14 +80,16 @@ internal sealed class TelemetryReplaySession
 
     public async Task<string> RunArchivedAsync(IReplayIqSource reader, ReplayDecodeOptions options,
         ReplayRunControl control, string archiveRoot, Action<long, long>? progress = null,
-        CancellationToken cancellationToken = default, Action<ReplayDecodeOptions>? resolved = null)
+        CancellationToken cancellationToken = default, Action<ReplayDecodeOptions>? resolved = null, Action<string>? acquisitionDetail = null)
     {
         var supplemental = new List<ReplayFrame>();
         if (options.AfcSearchHz > 0 || options.AutoTune)
         {
             using var acquisition = CancellationTokenSource.CreateLinkedTokenSource(control.Token, cancellationToken);
-            options = await Task.Run(() => Acquire(reader, options, supplemental, acquisition.Token), acquisition.Token).ConfigureAwait(false);
+            options = await Task.Run(() => Acquire(reader, options, supplemental, acquisition.Token, acquisitionDetail), acquisition.Token).ConfigureAwait(false);
         }
+        control.Token.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         resolved?.Invoke(options);
         using var archive = new TelemetryReplayArchive(archiveRoot, ResolveIdentity(reader), _profile, options,
             reader.Format.SampleRate, reader.Metadata);
@@ -96,7 +98,7 @@ internal sealed class TelemetryReplaySession
         return archive.DirectoryPath;
     }
 
-    private ReplayDecodeOptions Acquire(IReplayIqSource reader, ReplayDecodeOptions options, List<ReplayFrame> supplemental, CancellationToken token)
+    private ReplayDecodeOptions Acquire(IReplayIqSource reader, ReplayDecodeOptions options, List<ReplayFrame> supplemental, CancellationToken token, Action<string>? detail)
     {
         var prediction = options.FrequencyTrack is { Count: > 0 } knots ? new ReplayFrequencyTrack(knots) : null;
         long origin = options.FirstSample - (long)Math.Min(options.FirstSample, options.PreRollSeconds * reader.Format.SampleRate);
@@ -106,14 +108,14 @@ internal sealed class TelemetryReplaySession
         {
             var candidates = new List<ReplayAutoTuneResult>();
             var tune = ReplayAutoTune.Estimate(reader, new(origin, options.EndSample ?? reader.SampleCount,
-                options.OffsetHz, _profile.DownlinkHz, occupied, options.Conjugate, fskDeviation), token, candidates);
+                options.OffsetHz, _profile.DownlinkHz, occupied, options.Conjugate, fskDeviation), token, candidates, (done, total) => detail?.Invoke($"Spectral acquisition {done}/{total}"));
             options = options with { OffsetHz = tune.OffsetHz, AutoTuneReport = tune };
             if (!_profile.SstvOnly && options.AfcSearchHz <= 0)
-                options = ReplayCandidateRecovery.Select(reader, options, ResolveIdentity(reader), _profile, candidates, supplemental, token);
+                options = ReplayCandidateRecovery.Select(reader, options, ResolveIdentity(reader), _profile, candidates, supplemental, token, detail);
         }
         if (options.AfcSearchHz <= 0) return options;
         var report = ReplayAfcEstimator.Estimate(reader, new(origin, options.EndSample ?? reader.SampleCount,
-            options.OffsetHz, prediction, options.Conjugate, options.AfcSearchHz, occupied, options.AfcMinPeakDb, fskDeviation), token);
+            options.OffsetHz, prediction, options.Conjugate, options.AfcSearchHz, occupied, options.AfcMinPeakDb, fskDeviation), token, (done, total) => detail?.Invoke($"AFC trajectory {done}/{total}"));
         // With no confident estimate, leave the original trajectory exactly intact.
         return options with { FrequencyTrack = report.LockedRows > 0 ? report.Points : options.FrequencyTrack, AfcReport = report };
     }

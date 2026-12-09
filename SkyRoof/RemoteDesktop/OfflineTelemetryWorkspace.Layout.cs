@@ -72,7 +72,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _catalog.Width = 270;
         var selection = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
         selection.Controls.Add(Row(LabelFor("PRESET"), _preset, LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync),
-            ButtonFor("Browse all telemetry", BrowseCatalogAsync)), 0, 0);
+            ButtonFor("Browse all telemetry", BrowseCatalogAsync), _presetCount), 0, 0);
         selection.Controls.Add(Row(_catalog, _frameCount, ButtonFor("View results", () => { _tabs.SelectedIndex = 1; return Task.CompletedTask; })), 0, 1);
         layout.Controls.Add(selection, 0, 0);
         layout.Controls.Add(Row(_profileSummary, _followPlayback, _plotRange, LabelFor("Zoom"), _zoom,
@@ -236,10 +236,11 @@ internal sealed partial class OfflineTelemetryWorkspace
         { if (!_disposed) _status.Text = error.Message; }
     }
 
-    private Task BrowseCatalogAsync()
+    private async Task BrowseCatalogAsync()
     {
         _query.Clear();
-        return SearchAsync();
+        await SearchAsync();
+        await RefreshPresetCatalogAsync(force: true);
     }
 
     private Task ControlSafelyAsync(string operation) => RunUiAsync(() => ControlAsync(operation));
