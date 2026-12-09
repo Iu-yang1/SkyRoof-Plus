@@ -1,5 +1,11 @@
 {
   "zh": {
+    "Reparse archived frames": "重新解析历史帧",
+    "Use an imported telemetry definition?": "是否使用导入的卫星遥测定义？",
+    "Reading archived frames": "正在读取已归档帧",
+    "Reparsed frames": "已重新解析帧",
+    "unknown-packet": "未知数据包类型",
+    "header-only": "仅识别协议头",
     "Copy HEX": "复制 HEX",
     "Save frame BIN": "保存数据帧 BIN",
     "Export raw frames": "导出原始帧",
@@ -1196,6 +1202,12 @@
     "Select transmitter": "选择转发器"
   },
   "en": {
+    "Reparse archived frames": "Reparse archived frames",
+    "Use an imported telemetry definition?": "Use an imported telemetry definition?",
+    "Reading archived frames": "Reading archived frames",
+    "Reparsed frames": "Reparsed frames",
+    "unknown-packet": "unknown-packet",
+    "header-only": "header-only",
     "Copy HEX": "Copy HEX",
     "Save frame BIN": "Save frame BIN",
     "Export raw frames": "Export raw frames",
