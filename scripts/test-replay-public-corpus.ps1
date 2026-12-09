@@ -34,15 +34,46 @@ foreach ($case in $cases) {
       autoTune = $true; speed = 0
     }
     # Observation time is provenance only; exact first-sample UTC has not been independently established.
-    $config = Join-Path $folder "request.json"
-    $request | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8NoBOM $config
-    & dotnet $Dsp --telemetry-replay-concurrent-benchmark $config $iq $folder 1
-    if ($LASTEXITCODE -ne 0) { throw "Production replay exited with code $LASTEXITCODE." }
-    $report = Get-Content (Join-Path $folder "concurrent-benchmark.json") -Raw | ConvertFrom-Json
-    $result.frames = $report.channels[0].frames
-    $result.crcValid = $report.channels[0].verified
-    $result.packetTypes = $report.channels[0].packetTypes
-    $result.status = if ($result.crcValid -gt 0) { "verified-link-frames" } else { "no-verified-frames" }
+    # Do not assume a strongest occupied-band estimate represents the target.
+    # SatNOGS baseband may already be Doppler-corrected; also test conjugate IQ
+    # and the GFSK pulse-shape hypothesis for GEOSCAN (same CRC/framing).
+    $trials = @(
+      @{ Name = "auto"; Auto = $true; Conjugate = $false; Modulation = $case.Modulation },
+      @{ Name = "center"; Auto = $false; Conjugate = $false; Modulation = $case.Modulation },
+      @{ Name = "center-conjugate"; Auto = $false; Conjugate = $true; Modulation = $case.Modulation },
+      @{ Name = "auto-conjugate"; Auto = $true; Conjugate = $true; Modulation = $case.Modulation }
+    )
+    if ($case.Framing -eq "GEOSCAN") {
+      $trials += @(
+        @{ Name = "gfsk-center"; Auto = $false; Conjugate = $false; Modulation = "GFSK" },
+        @{ Name = "gfsk-auto"; Auto = $true; Conjugate = $false; Modulation = "GFSK" }
+      )
+    }
+    $result.trials = @()
+    $result.crcValid = 0
+    $result.status = "no-verified-frames"
+    foreach ($trial in $trials) {
+      $trialRoot = Join-Path $folder $trial.Name
+      New-Item -ItemType Directory -Force -Path $trialRoot | Out-Null
+      $request.autoTune = $trial.Auto
+      $request.conjugate = $trial.Conjugate
+      $request.profile.modulation = $trial.Modulation
+      $config = Join-Path $trialRoot "request.json"
+      $request | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8NoBOM $config
+      & dotnet $Dsp --telemetry-replay-concurrent-benchmark $config $iq $trialRoot 1
+      if ($LASTEXITCODE -ne 0) { throw "Production replay $($trial.Name) exited with code $LASTEXITCODE." }
+      $report = Get-Content (Join-Path $trialRoot "concurrent-benchmark.json") -Raw | ConvertFrom-Json
+      $channel = $report.channels[0]
+      $result.trials += [pscustomobject]@{ name = $trial.Name; frames = $channel.frames; crcValid = $channel.verified; packetTypes = $channel.packetTypes }
+      if ($channel.verified -gt 0) {
+        $result.frames = $channel.frames
+        $result.crcValid = $channel.verified
+        $result.packetTypes = $channel.packetTypes
+        $result.selectedTrial = $trial.Name
+        $result.status = "verified-link-frames"
+        break
+      }
+    }
   } catch {
     $result.status = "error"
     $result.error = $_.Exception.Message
