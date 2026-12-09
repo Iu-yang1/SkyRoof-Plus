@@ -5,9 +5,17 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
 
-public sealed class StationTelemetryReplayService(ReplayRecordingStore store, DspControlForwarder forwarder)
-    : StationTelemetryReplay.StationTelemetryReplayBase
+public sealed class StationTelemetryReplayService : StationTelemetryReplay.StationTelemetryReplayBase
 {
+    private readonly ReplayRecordingStore store;
+    private readonly DspControlForwarder forwarder;
+
+    public StationTelemetryReplayService(ReplayRecordingStore store, DspControlForwarder forwarder)
+    {
+        this.store = store;
+        this.forwarder = forwarder;
+    }
+
     private DspTelemetryReplay.DspTelemetryReplayClient Dsp => forwarder.ReplayClient;
 
     public override Task<ReplayUploadReceipt> Upload(ReplayUpload request, ServerCallContext context) =>
