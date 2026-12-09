@@ -83,7 +83,15 @@ internal sealed partial class OfflineTelemetryWorkspace
         var trends = new TabPage("Data trends");
         _qualityPlot.Dock = DockStyle.Fill;
         _qualityPlot.Paint += (_, args) => PaintQuality(args.Graphics);
-        trends.Controls.Add(_qualityPlot);
+        _trendField.Items.Add("SNR / CFO");
+        _trendField.SelectedIndex = 0;
+        _trendField.SelectedIndexChanged += (_, _) => _qualityPlot.Invalidate();
+        var trendLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        trendLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        trendLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        trendLayout.Controls.Add(Row(LabelFor("Field"), _trendField), 0, 0);
+        trendLayout.Controls.Add(_qualityPlot, 0, 1);
+        trends.Controls.Add(trendLayout);
         _tabs.TabPages.Add(trends);
         _tabs.TabPages.Add(BuildAdvanced());
         _tabs.TabPages.Add(BuildTools());
