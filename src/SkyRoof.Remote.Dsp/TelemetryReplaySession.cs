@@ -13,10 +13,13 @@ internal sealed record ReplayIdentity(Guid SessionId, Guid RecordingId, Guid Att
 }
 
 internal sealed record ReplayFrame(ReplayIdentity Identity, Frame Frame, bool InnerTransport,
-    long SamplesConsumed, DateTimeOffset DecodedUtc);
+    long SamplesConsumed, DateTimeOffset DecodedUtc, double? RecordingSeconds = null);
 
 internal sealed record ReplayProduct(ReplayIdentity Identity, TelemetryMediaProduct Product,
     long SamplesConsumed, DateTimeOffset DecodedUtc);
+
+internal sealed record ReplayDecodeOptions(double OffsetHz = 0, double? BandwidthHz = null,
+    bool Conjugate = false, long FirstSample = 0, long? EndSample = null, double PreRollSeconds = 2);
 
 /// <summary>Single attempt; caller owns reader, scheduling, and result persistence.
 /// No live receiver, KISS server, radio, or live result bus is used.</summary>
@@ -35,38 +38,118 @@ internal sealed class TelemetryReplaySession
         _identity = identity;
     }
 
-    public async Task DecodeAsync(ReplayIqReader reader, double offsetHz,
+    public Task DecodeAsync(ReplayIqReader reader, double offsetHz,
         Action<ReplayFrame> frame, Action<ReplayProduct> product,
         Func<CancellationToken, Task>? beforeBlock = null, Action<long, long>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        DecodeCoreAsync(reader, new(offsetHz, FirstSample: reader.Position), frame, product,
+            beforeBlock is null ? null : (_, token) => beforeBlock(token), progress, cancellationToken);
+
+    public async Task RunAsync(ReplayIqReader reader, ReplayDecodeOptions options, ReplayRunControl control,
+        Action<ReplayFrame> frame, Action<ReplayProduct> product, Action<long, long>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        int rate = reader.Format.SampleRate;
-        var channelizer = rate == IqChannelizer.OutputRate && offsetHz == 0
-            ? null : new IqChannelizer(rate, offsetHz);
-        long consumed = reader.Position;
-        using var modem = new TelemetryModem(_profile,
-            (value, inner) => frame(new(_identity, value, inner, consumed, DateTimeOffset.UtcNow)),
-            value => product(new(_identity, value, consumed, DateTimeOffset.UtcNow)));
-        var input = new float[8192];
-        while (true)
+        control.Start();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(control.Token, cancellationToken);
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (beforeBlock is not null) await beforeBlock(cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            int count = reader.Read(input);
-            if (count == 0) break;
-            consumed = reader.Position;
-            Push(modem, channelizer, input, count);
-            progress?.Invoke(consumed, reader.SampleCount);
+            await Task.Run(() => DecodeCoreAsync(reader, options, frame, product, control.WaitAsync,
+                progress, linked.Token), linked.Token).ConfigureAwait(false);
+            control.Finish(ReplayRunState.Completed);
         }
-        cancellationToken.ThrowIfCancellationRequested();
-        modem.Flush();
+        catch (OperationCanceledException) when (linked.IsCancellationRequested || control.State == ReplayRunState.Cancelling)
+        {
+            control.Finish(ReplayRunState.Cancelled);
+            throw;
+        }
+        catch
+        {
+            control.Finish(ReplayRunState.Failed);
+            throw;
+        }
     }
 
-    private static void Push(TelemetryModem modem, IqChannelizer? channelizer, float[] input, int count)
+    private async Task DecodeCoreAsync(ReplayIqReader reader, ReplayDecodeOptions options,
+        Action<ReplayFrame> frame, Action<ReplayProduct> product,
+        Func<double, CancellationToken, Task>? beforeBlock, Action<long, long>? progress, CancellationToken token)
     {
-        ReadOnlySpan<float> samples = input.AsSpan(0, count * 2);
-        if (channelizer is not null) samples = channelizer.Process(samples);
-        modem.PushIq(MemoryMarshal.Cast<float, Complex32>(samples));
+        int rate = reader.Format.SampleRate;
+        long first = options.FirstSample, end = options.EndSample ?? reader.SampleCount;
+        if (first < 0 || end < first || end > reader.SampleCount ||
+            !double.IsFinite(options.PreRollSeconds) || options.PreRollSeconds < 0)
+            throw new ArgumentException("Invalid replay sample range.");
+        if (!double.IsFinite(options.OffsetHz)) throw new ArgumentException("Invalid offset.");
+        double bandwidth = options.BandwidthHz ?? Math.Min(36000,
+            0.8 * (rate - 2 * Math.Abs(options.OffsetHz)));
+        var channelizer = rate == IqChannelizer.OutputRate && options.OffsetHz == 0 && options.BandwidthHz is null
+            ? null : new IqChannelizer(rate, options.OffsetHz, bandwidth);
+        long origin = first - (long)Math.Min(first, options.PreRollSeconds * rate);
+        reader.Seek(origin);
+        long consumed = origin;
+        bool publish = true;
+        double delay = channelizer?.GroupDelaySeconds ?? 0;
+        using var modem = new TelemetryModem(_profile,
+            (value, inner) =>
+            {
+                if (!publish) return;
+                double? position = value.TimeSeconds is double frameSeconds && double.IsFinite(frameSeconds) && frameSeconds >= 0
+                    ? origin / (double)rate + frameSeconds - delay : null;
+                // Decoder-relative timing is not guaranteed to denote the frame start.
+                if (position is double seconds && (seconds < first / (double)rate || seconds >= end / (double)rate)) return;
+                if (position is null && consumed <= first) return;
+                frame(new(_identity, value, inner, consumed, DateTimeOffset.UtcNow, position));
+            },
+            value =>
+            {
+                if (publish && consumed > first)
+                    product(new(_identity, value, consumed, DateTimeOffset.UtcNow));
+            });
+        var input = new float[8192];
+        try
+        {
+            while (reader.Position < end)
+            {
+                token.ThrowIfCancellationRequested();
+                if (beforeBlock is not null)
+                    await beforeBlock(Math.Max(0, reader.Position - first) / (double)rate, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                int length = (int)Math.Min(input.Length / 2, end - reader.Position);
+                int count = Read(reader, input, length);
+                if (count == 0) throw new EndOfStreamException("Recording ended before selected sample range.");
+                consumed = reader.Position;
+                Push(modem, channelizer, input, count, options.Conjugate);
+                progress?.Invoke(Math.Max(first, consumed), end);
+            }
+            if (beforeBlock is not null)
+                await beforeBlock((end - first) / (double)rate, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            // Drain FIR group delay without advancing the recording coordinate.
+            if (channelizer is not null && end > origin)
+            {
+                Array.Clear(input);
+                long padding = (long)Math.Ceiling(channelizer.GroupDelaySeconds * rate);
+                while (padding > 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    int count = (int)Math.Min(input.Length / 2, padding);
+                    Push(modem, channelizer, input, count, options.Conjugate);
+                    padding -= count;
+                }
+            }
+            modem.Flush();
+        }
+        finally { publish = false; }
+    }
+
+    private static int Read(ReplayIqReader reader, float[] buffer, int count) =>
+        reader.Read(buffer.AsSpan(0, count * 2));
+
+    private static void Push(TelemetryModem modem, IqChannelizer? channelizer, float[] input, int count, bool conjugate)
+    {
+        var samples = input.AsSpan(0, count * 2);
+        if (conjugate)
+            for (int i = 1; i < samples.Length; i += 2) samples[i] = -samples[i];
+        ReadOnlySpan<float> output = channelizer is null ? samples : channelizer.Process(samples);
+        modem.PushIq(MemoryMarshal.Cast<float, Complex32>(output));
     }
 }
