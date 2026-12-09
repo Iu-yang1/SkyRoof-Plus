@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
@@ -91,10 +92,19 @@ public sealed class ReplayRecordingStore
 
     internal ReplayRecordingInfo Inspect(ReplayInput input)
     {
-        using var reader = ReplayIqReader.Open(Resolve(input), input.Format, input.SampleRate, input.BigEndian, input.SwapIq);
+        string source = Resolve(input);
+        var resolved = input.Clone();
+        if (resolved.StationRecording.Length > 0)
+        {
+            var info = new FileInfo(source);
+            string key = $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+            resolved.RecordingId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16)).ToString("N");
+        }
+        else resolved.RecordingId = Id(resolved.RecordingId);
+        using var reader = ReplayIqReader.Open(source, input.Format, input.SampleRate, input.BigEndian, input.SwapIq);
         return new()
         {
-            Input = input.Clone(), SampleCount = reader.SampleCount, SampleRate = reader.Format.SampleRate,
+            Input = resolved, SampleCount = reader.SampleCount, SampleRate = reader.Format.SampleRate,
             MetadataJson = JsonSerializer.Serialize(reader.Metadata, new JsonSerializerOptions(JsonSerializerDefaults.Web))
         };
     }
@@ -106,16 +116,20 @@ public sealed class ReplayRecordingStore
         string path = StatusPath(job.AttemptId);
         Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new IOException("Invalid job directory."));
         File.WriteAllText(Path.Combine(Root, "jobs", job.AttemptId + ".request.json"), JsonFormatter.Default.Format(request));
-        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-        using var output = new StreamWriter(stream);
-        output.Write(JsonFormatter.Default.Format(job));
+        string part = path + ".tmp";
+        try
+        {
+            File.WriteAllText(part, JsonFormatter.Default.Format(job));
+            File.Move(part, path);
+        }
+        finally { File.Delete(part); }
     }
 
     internal ReplayJob Status(string id)
     {
         string path = StatusPath(id);
         if (!File.Exists(path)) throw new RpcException(new Status(StatusCode.NotFound, "Replay attempt not found."));
-        return JsonParser.Default.Parse<ReplayJob>(File.ReadAllText(path));
+        return ReadStatus(path);
     }
 
     internal ReplayJobList List()
@@ -125,8 +139,15 @@ public sealed class ReplayRecordingStore
         if (!Directory.Exists(jobs)) return result;
         foreach (string path in Directory.EnumerateFiles(jobs, "*.status.json")
             .OrderByDescending(File.GetLastWriteTimeUtc).Take(200))
-            result.Jobs.Add(JsonParser.Default.Parse<ReplayJob>(File.ReadAllText(path)));
+            result.Jobs.Add(ReadStatus(path));
         return result;
+    }
+
+    private static ReplayJob ReadStatus(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        return JsonParser.Default.Parse<ReplayJob>(reader.ReadToEnd());
     }
 
     internal string ArchivePath(string attempt) 
