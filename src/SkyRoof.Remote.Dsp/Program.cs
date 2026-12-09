@@ -10,6 +10,11 @@ if (args is ["--telemetry-recorded-test", var directory])
     TelemetryCommand.VerifyRecordedAudio(directory);
     return;
 }
+if (args is ["--telemetry-replay-test", var replayCorpus])
+{
+    await TelemetryReplaySelfTest.RunAsync(replayCorpus);
+    return;
+}
 if (args is ["--telemetry-media-test", var corpus])
 {
     TelemetryMediaSelfTest.Run(corpus);
