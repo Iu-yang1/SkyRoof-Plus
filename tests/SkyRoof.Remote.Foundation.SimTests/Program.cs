@@ -45,6 +45,7 @@ Test("SDR rational complex channelizer anti-aliasing", IqChannelizerProbe.Run);
 Test("Offline IQ recording reader", ReplayIqReaderProbe.Run);
 Test("Replay rational resampling", IqChannelizerProbe.RunReplay);
 Test("Replay multistage SIMD channelizer", IqChannelizerProbe.RunMultistage);
+Test("Replay continuous segments and shared IQ read pool", ReplaySharedSourceProbe.Run);
 Test("Replay task lifecycle", ReplayRunControlProbe.Run);
 Test("Replay frequency track and full-range spectrum", ReplayAnalysisProbe.Run);
 
