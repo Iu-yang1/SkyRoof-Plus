@@ -19,7 +19,8 @@ internal sealed record ReplayProduct(ReplayIdentity Identity, TelemetryMediaProd
 
 internal sealed record ReplayDecodeOptions(double OffsetHz = 0, double? BandwidthHz = null,
     bool Conjugate = false, long FirstSample = 0, long? EndSample = null, double PreRollSeconds = 2, int BlockSamples = 4096,
-    IReadOnlyList<ReplayFrequencyPoint>? FrequencyTrack = null);
+    IReadOnlyList<ReplayFrequencyPoint>? FrequencyTrack = null, double AfcSearchHz = 0,
+    double AfcMinPeakDb = 8, ReplayAfcResult? AfcReport = null);
 
 internal sealed record ReplayOutput(Action<ReplayFrame> Frame, Action<ReplayProduct> Product,
     Action<long, long>? Progress = null, Action? Complete = null);
@@ -80,11 +81,27 @@ internal sealed class TelemetryReplaySession
         ReplayRunControl control, string archiveRoot, Action<long, long>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        if (options.AfcSearchHz > 0)
+        {
+            using var acquisition = CancellationTokenSource.CreateLinkedTokenSource(control.Token, cancellationToken);
+            options = await Task.Run(() => Acquire(reader, options, acquisition.Token), acquisition.Token).ConfigureAwait(false);
+        }
         using var archive = new TelemetryReplayArchive(archiveRoot, ResolveIdentity(reader), _profile, options,
             reader.Format.SampleRate, reader.Metadata);
         await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, progress, archive.Complete),
             cancellationToken).ConfigureAwait(false);
         return archive.DirectoryPath;
+    }
+
+    private ReplayDecodeOptions Acquire(ReplayIqReader reader, ReplayDecodeOptions options, CancellationToken token)
+    {
+        var prediction = options.FrequencyTrack is { Count: > 0 } knots ? new ReplayFrequencyTrack(knots) : null;
+        long origin = options.FirstSample - (long)Math.Min(options.FirstSample, options.PreRollSeconds * reader.Format.SampleRate);
+        double occupied = options.BandwidthHz ?? Math.Max(500, 2 * Math.Abs(_profile.DeviationHz) + 2 * _profile.Baud);
+        var report = ReplayAfcEstimator.Estimate(reader, origin, options.EndSample ?? reader.SampleCount,
+            options.OffsetHz, prediction, options.Conjugate, options.AfcSearchHz, occupied, options.AfcMinPeakDb, token);
+        // With no confident estimate, leave the original trajectory exactly intact.
+        return options with { FrequencyTrack = report.LockedRows > 0 ? report.Points : options.FrequencyTrack, AfcReport = report };
     }
 
     private ReplayIdentity ResolveIdentity(ReplayIqReader reader) =>
