@@ -1059,7 +1059,12 @@
     "New decode attempt": "新建解码任务",
     "Save artifact": "保存产物",
     "Export frames": "导出帧",
-    "Speed": "速度"
+    "Speed": "速度",
+    "Import metadata": "导入元数据",
+    "Historical orbit Doppler JSON": "历史轨道多普勒 JSON",
+    "Offset sweep (Hz)": "频偏扫描（Hz）",
+    "Start grouped attempts": "启动同组尝试",
+    "Compare attempts": "比较解码结果"
   },
   "en": {
     "PLAY RX 使用无损 PCM；PLAY VOICE 使用 Opus，失败时回退 PCM WSS。公网 ICE/FRP 仍需验收。": "PLAY RX uses lossless PCM; PLAY VOICE uses Opus with PCM WSS fallback. Public-network ICE/FRP requires field acceptance.",
@@ -1095,7 +1100,12 @@
     "History": "History",
     "Save artifact": "Save artifact",
     "Export frames": "Export frames",
-    "Speed": "Speed"
+    "Speed": "Speed",
+    "Import metadata": "Import metadata",
+    "Historical orbit Doppler JSON": "Historical orbit Doppler JSON",
+    "Offset sweep (Hz)": "Offset sweep (Hz)",
+    "Start grouped attempts": "Start grouped attempts",
+    "Compare attempts": "Compare attempts"
   },
   "prefixZh": {
     "SignalR unavailable · retrying: ": "SignalR 不可用 · 正在重试：",
