@@ -1,0 +1,45 @@
+using Grpc.Core;
+using Microsoft.AspNetCore.Authorization;
+using SkyRoof.Remote.Ipc;
+
+namespace SkyRoof.Remote.Host.Realtime;
+
+[Authorize(Roles = "Operator,Administrator")]
+public sealed class NativeStationTelemetryReplay(StationDeviceBridge bridge) : StationTelemetryReplay.StationTelemetryReplayBase
+{
+    private StationTelemetryReplay.StationTelemetryReplayClient Client => new(bridge.NativeChannel);
+
+    public override Task<ReplayUploadReceipt> Upload(ReplayUpload request, ServerCallContext context) =>
+        Client.UploadAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
+    public override Task<ReplayRecordingInfo> Inspect(ReplayInput request, ServerCallContext context) =>
+        Client.InspectAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
+    public override Task<ReplayJob> Start(ReplayStart request, ServerCallContext context) =>
+        Client.StartAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
+    public override Task<ReplayJob> Status(ReplayJobKey request, ServerCallContext context) =>
+        Client.StatusAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
+    public override Task<ReplayJob> Control(ReplayControl request, ServerCallContext context) =>
+        Client.ControlAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
+    public override Task<ReplayPage> Results(ReplayPageRequest request, ServerCallContext context) =>
+        Client.ResultsAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
+    public override Task<ReplayJobList> List(ReplayListRequest request, ServerCallContext context) =>
+        Client.ListAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
+    public override Task<ReplaySpectrumReply> Spectrum(ReplayViewport request, ServerCallContext context) =>
+        NativeRpcContext.WithLeaseAsync(context, token => Client.SpectrumAsync(request,
+            deadline: NativeRpcContext.Deadline(context), cancellationToken: token).ResponseAsync);
+
+    public override Task Artifact(ReplayArtifactRequest request, IServerStreamWriter<ReplayArtifactChunk> response,
+        ServerCallContext context) => NativeRpcContext.WithLeaseAsync(context, async token =>
+        {
+            using var call = Client.Artifact(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: token);
+            while (await call.ResponseStream.MoveNext(token))
+                await response.WriteAsync(call.ResponseStream.Current, token);
+            return true;
+        });
+}
