@@ -17,7 +17,10 @@ internal sealed record TelemetryParsedField(string Name, string Value, string Fi
     public int? BitLength { get; init; }
 }
 internal sealed record TelemetryPayloadResult(string Status, TelemetryParsedField[] Fields,
-    string? ParserId = null, string? ParserVersion = null, string? PacketLayout = null, int? PacketType = null);
+    string? ParserId = null, string? ParserVersion = null, string? PacketLayout = null, int? PacketType = null)
+{
+    public string? ProtocolVersion { get; init; }
+}
 
 internal static class TelemetryFrameFields
 {
@@ -58,11 +61,21 @@ internal static class TelemetryFrameFields
                 return new("unparsed", []);
             return InterpretDefinition(explicitDefinition, frame, []);
         }
+        if (config.PayloadDefinitionJson.Length > 0)
+        {
+            var route = TelemetryPayloadRoute.Parse(config.PayloadDefinitionJson);
+            if (!route.Matches(config, frame, inner))
+                return new("route-mismatch", [], route.Definition.Id) { ProtocolVersion = route.Version };
+            return InterpretDefinition(route.Definition, frame, []) with { ProtocolVersion = route.Version };
+        }
         var (source, headers, type) = NativeFields(config, frame, inner);
         var fields = headers.Select(f => NativeField(source, f.Name, f.Value)).ToArray();
         if (inner || (frame.Framing == Framing.HADES && TelemetryModem.IsUnne(config)))
             return new(fields.Length > 0 ? "fields-available" : "unparsed", fields, source, NativeRevision, PacketType: type);
-        var def = Registry.Value.ForNorad(config.NoradId);
+        var candidates = Registry.Value.AllDefinitions.Where(definition => definition.Norad.Contains(config.NoradId) &&
+            (definition.Id != "usp" || frame.Framing == Framing.USP)).ToArray();
+        if (candidates.Length > 1) return new("ambiguous-definition", fields, source, NativeRevision, PacketType: type);
+        var def = config.PayloadProtocolVersion.Length == 0 ? candidates.SingleOrDefault() : null;
         if (def?.Id == "usp" && frame.Framing != Framing.USP) def = null;
         if (Enum.TryParse<Framing>(config.Framing, true, out var expected) && expected != frame.Framing) def = null;
         if (def is not null) return InterpretDefinition(def, frame, fields);
