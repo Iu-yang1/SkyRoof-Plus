@@ -104,7 +104,7 @@ public sealed partial class TelemetryLiveReceiver : IAsyncDisposable
             cfoHz = double.IsFinite(frame.CfoHz) ? (double?)frame.CfoHz : null,
             snrDb = double.IsFinite(frame.SnrDb) ? (double?)frame.SnrDb : null,
             frame.CorrectedBits, frame.ErasedBytes, frame.Note,
-            payloadStatus = parsed.Status, fields = parsed.Fields });
+            payloadStatus = parsed.Status, parsed.ParserId, parsed.ParserVersion, parsed.PacketLayout, parsed.PacketType, fields = parsed.Fields });
     }
 
     public async ValueTask DisposeAsync()
