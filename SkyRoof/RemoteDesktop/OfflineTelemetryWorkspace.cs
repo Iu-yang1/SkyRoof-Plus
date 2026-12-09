@@ -241,9 +241,11 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         await ScanAsync(token, preview: true);
     }
 
-    private async Task UploadAsync(string id, CancellationToken token)
+    private Task UploadAsync(string id, CancellationToken token) => UploadPathAsync(_file, id, token);
+
+    private async Task UploadPathAsync(string path, string id, CancellationToken token)
     {
-        await using var stream = File.OpenRead(_file);
+        await using var stream = File.OpenRead(path);
         byte[] buffer = new byte[1024 * 1024];
         long offset = 0;
         while (offset < stream.Length)
