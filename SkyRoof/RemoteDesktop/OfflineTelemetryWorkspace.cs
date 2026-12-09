@@ -83,7 +83,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _rate.ValueChanged += (_, _) => InvalidateInspection();
         _swap.CheckedChanged += (_, _) => InvalidateInspection();
         _bigEndian.CheckedChanged += (_, _) => InvalidateInspection();
-        _profile.TextChanged += (_, _) => { if (!_applyingProfile) RefreshProfileSummary(); };
+        _profile.TextChanged += (_, _) => { if (!_applyingProfile) { _catalog.SelectedIndex = -1; RefreshProfileSummary(); } };
         _history.SelectionChangeCommitted += (_, _) => { if (_history.SelectedItem is JobChoice item) SelectAttempt(item.Job.AttemptId); };
         _frames.SelectedIndexChanged += (_, _) => ShowSelectedFrame();
         _waterfall.MouseDown += (_, e) => TuneWaterfall(e.X);
@@ -181,8 +181,10 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private async Task ListFilesAsync()
     {
         var page = await _client.ListStationRecordingsAsync("", _lifetime.Token);
+        string previous = _stationFiles.Text;
         _stationFiles.Items.Clear();
         foreach (var file in page.Files.Where(f => f.Finalized)) _stationFiles.Items.Add(file.Name);
+        if (_stationFiles.Items.Contains(previous)) _stationFiles.SelectedItem = previous;
     }
 
     private void SelectStationRecording()
