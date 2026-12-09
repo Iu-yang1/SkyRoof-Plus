@@ -2255,6 +2255,16 @@ namespace SkyRoof
     public void ShowFloatingPanel(DockContent panel)
     {
       RegisterDockScale(panel);
+      if (panel is OfflineTelemetryPanel)
+      {
+        var area = Screen.FromControl(this).WorkingArea;
+        double dpi = DeviceDpi / 96.0;
+        int width = Math.Min(area.Width, (int)Math.Round(1440 * dpi));
+        int height = Math.Min(area.Height, (int)Math.Round(900 * dpi));
+        panel.Show(DockHost, new Rectangle(area.Left + (area.Width - width) / 2,
+          area.Top + (area.Height - height) / 2, width, height));
+        return;
+      }
       var rect = panel.Bounds;
       rect.Offset(
         Location.X + (Width - panel.Width) / 2,
