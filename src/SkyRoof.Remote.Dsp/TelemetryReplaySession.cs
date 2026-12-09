@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.ExceptionServices;
 using MathNet.Numerics;
 using SkyRoof.Remote.Foundation.Signals;
 using SkyRoof.Remote.Ipc;
@@ -55,7 +56,12 @@ internal sealed class TelemetryReplaySession
         {
             await Task.Run(() => DecodeCoreAsync(reader, options, frame, product, control.WaitAsync,
                 progress, linked.Token), linked.Token).ConfigureAwait(false);
-            linked.Token.ThrowIfCancellationRequested();
+            // A pause issued during the last Flush still needs to be honoured.
+            do
+            {
+                await control.WaitAsync(0, linked.Token).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+            } while (!control.TryBeginFinalize());
             complete?.Invoke();
             control.Finish(ReplayRunState.Completed);
         }
@@ -87,7 +93,7 @@ internal sealed class TelemetryReplaySession
     {
         int rate = reader.Format.SampleRate;
         long first = options.FirstSample, end = options.EndSample ?? reader.SampleCount;
-        if (first < 0 || end < first || end > reader.SampleCount ||
+        if (first < 0 || end <= first || end > reader.SampleCount ||
             !double.IsFinite(options.PreRollSeconds) || options.PreRollSeconds < 0 || options.BlockSamples is < 1 or > 4096)
             throw new ArgumentException("Invalid replay sample range.");
         if (!double.IsFinite(options.OffsetHz)) throw new ArgumentException("Invalid offset.");
@@ -99,23 +105,32 @@ internal sealed class TelemetryReplaySession
         reader.Seek(origin);
         long consumed = origin;
         bool publish = true;
+        ExceptionDispatchInfo? outputFailure = null;
+        // SkyTlm catches exceptions thrown by burst event handlers. Capture sink
+        // failures here and rethrow outside its processing call.
+        void Emit(Action action)
+        {
+            if (outputFailure is not null) return;
+            try { action(); }
+            catch (Exception error) { outputFailure = ExceptionDispatchInfo.Capture(error); }
+        }
         double delay = channelizer?.GroupDelaySeconds ?? 0;
         using var modem = new TelemetryModem(_profile,
             (value, inner) =>
             {
                 if (!publish) return;
-                double? position = value.TimeSeconds is double frameSeconds && double.IsFinite(frameSeconds) && frameSeconds >= 0
-                    ? origin / (double)rate + frameSeconds - delay : null;
+                double? position = double.IsFinite(value.TimeSeconds) && value.TimeSeconds >= 0
+                    ? origin / (double)rate + value.TimeSeconds - delay : null;
                 // Decoder-relative timing is not guaranteed to denote the frame start.
                 if (position is double seconds && ((first > 0 && seconds < first / (double)rate) || seconds >= end / (double)rate)) return;
                 if (position is < 0) position = null;
                 if (position is null && consumed <= first) return;
-                frame(new(_identity, value, inner, consumed, DateTimeOffset.UtcNow, position));
+                Emit(() => frame(new(_identity, value, inner, consumed, DateTimeOffset.UtcNow, position)));
             },
             value =>
             {
                 if (publish && consumed > first)
-                    product(new(_identity, value, consumed, DateTimeOffset.UtcNow));
+                    Emit(() => product(new(_identity, value, consumed, DateTimeOffset.UtcNow)));
             });
         var input = new float[options.BlockSamples * 2];
         try
@@ -131,6 +146,7 @@ internal sealed class TelemetryReplaySession
                 if (count == 0) throw new EndOfStreamException("Recording ended before selected sample range.");
                 consumed = reader.Position;
                 Push(modem, channelizer, input, count, options.Conjugate);
+                outputFailure?.Throw();
                 progress?.Invoke(Math.Max(first, consumed), end);
             }
             if (beforeBlock is not null)
@@ -146,10 +162,12 @@ internal sealed class TelemetryReplaySession
                     token.ThrowIfCancellationRequested();
                     int count = (int)Math.Min(input.Length / 2, padding);
                     Push(modem, channelizer, input, count, options.Conjugate);
+                    outputFailure?.Throw();
                     padding -= count;
                 }
             }
             modem.Flush();
+            outputFailure?.Throw();
         }
         finally { publish = false; }
     }
