@@ -134,3 +134,28 @@
 - 新增合成回归：原始整数/工程标定、截断、协议版本及频道匹配、非字节对齐有符号字段、KISS 转义、PCAP 字节与时间戳；四进程 E2E 新增 reparse/derived/paged results/export/download。上一轮原有真实 IQ 及浏览器验收不删减。
 - 本次所有实现中间提交均使用 [skip ci]；最终文档检查点提交不使用该标记，由同一 PR head 触发统一 CI。尚未执行该 head 的编译、动态测试及 aislop，提交签名未核实，不提前宣称通过。
 - 实机剩余验收：逐卫星及逐业务包型真实录制验证（公开定义不足时继续保留原始帧）、长时 GB 录制并发吞吐、桌面与 Web 高 DPI/窄屏真实操作、同时实时接收不丢帧。当前已读结果仍驻留内存，虚拟列表及派生流分页不等于活动帧列表严格有界内存；以实测决定后续磁盘索引优化。未合并 master、未发布 Release。
+
+
+## 复杂定义、原生位域及 GB 级验收（第三阶段）
+
+基线 `ef982aa` 的 19/20 项工作流已通过，aislop 剩余告警继续整改；本轮验收与基线分开，不预先填写通过结果。
+
+- 桌面 TreeView 与 Web 递归编辑器支持 JSON 对象、数组、标量类型、嵌套布局、继承、分派字典、枚举、条件和重复组，表达式使用原有协议语法；不要求手工编辑整段 JSON。桌面新增复杂定义往返等价测试。
+- 原生字段提供 `bitSpans`，坐标为已解码帧的 MSB-first 位编号。旧 `bitOffset/bitLength` 仅用于单区间字段。UNNE-1B 交错电源字段使用多区间；FUNcube、ASRTU TM/Space Packet、AX.25、Geoscan v1/v2、ARICA 图像及消息的当前输出字段关联原始位区间。常量、协议名称、未公开业务字段不伪造位位置。现有原生输出字段与完整卫星业务协议不是同一覆盖口径。
+- 桌面把完整历史帧 JSON 写入临时磁盘 spool，虚拟列表保存索引与摘要，按需读取详情；Web 按归档游标分页，保存当前页及历史索引，CRC 累计计数独立于当前页。摘要、趋势和索引仍会随帧数增长，不声称整个 UI 严格恒定内存。共享 IQ 缓存淘汰时直接复用块数组。
+
+### 可复现真实录制证据
+
+| 来源 | 卫星或包型 | 验收性质 |
+|---|---|---|
+| [satellite-recordings](https://github.com/daniestevez/satellite-recordings/tree/952ddfe53f62a150c53559249c83370630254cab) | AO-73、AO-27、AISTechSat-3、Suomi 100 | 前一轮真实接收音频通过，新增包型统计 |
+| 同一固定提交 | US01、GOMX-3、Quetzal-1、FACSAT-1 | 新增真实接收音频候选，结果以 CI 报告为准 |
+| [CAMRAS SatNOGS IQ](https://data.camras.nl/satnogs/) | ASRTU-1 10736394、Geoscan-1 12389865 | CC BY 4.0，48 kS/s CS16；记录观测 ID 与实际下载 SHA-256，不推定首样本 UTC |
+| [HADESx-Decoder](https://github.com/N6RFM/HADESx-Decoder/tree/238386904c44a60657bac0039c2edb681446d2c0/examples/iq) | UNNE-1B Type 1、14、15 | 已有真实 IQ 回归；Type 15 无 CRC，以完整子帧和音频输出判定 |
+| 原生映射夹具 | UNNE 其他已有输出包型及其他专用解析器 | 合成字段几何测试，不是新的真实录制证据 |
+
+新增专项 workflow：`Offline Replay Public Corpus and Gigabyte Benchmark`，分别运行公开音频、公开 IQ、GB 级压力测试。公开样本不可下载或没有校验通过帧时测试失败并保留证据，不以合成帧代替。SatYAML 参数参考 [gr-satellites](https://github.com/daniestevez/gr-satellites/tree/main/python/satyaml)。未公开的业务字段继续标为未知；已解码链路帧不能证明全部工程标定正确。
+
+### GB 级压力测试
+
+`scripts/test-replay-gigabyte.ps1` 流式重复固定 UNNE Type 1 真实短 IQ 片段，生成至少 1 GiB CF32，50 kS/s，分别运行单通道和双通道共享源生产解码、归档。重复拼接仅作负载，不计独立 RF 样本，不补造真实 UTC。检查 EOF 样本数、有效帧数量及单/双通道一致性；每 5 秒记录工作集、私有内存、托管堆，并输出总耗时、CPU 时间、累计分配、物理读取、缓存命中、实际实时倍速及运行环境。CI 上传 JSON 报告。此测试不涵盖实时接收并行、UI 渲染或独立长卫星过境；无实测结果前不宣称内存/吞吐达标。
