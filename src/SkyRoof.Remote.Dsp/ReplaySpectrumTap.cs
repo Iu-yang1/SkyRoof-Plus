@@ -6,7 +6,7 @@ namespace SkyRoof.Remote.Dsp;
 
 /// <summary>Display-only tap before IQ conjugation/mixing. No source reads, bounded FFT rate.
 /// Sample coordinates are original recording positions; MAX may skip display rows, never decoder samples.</summary>
-internal sealed class ReplaySpectrumTap : IDisposable
+internal sealed class ReplaySpectrumTap : IAsyncDisposable
 {
     private sealed record Snapshot(long End, float[] Iq);
     private readonly int _rate;
@@ -58,9 +58,9 @@ internal sealed class ReplaySpectrumTap : IDisposable
         _pending.Writer.TryWrite(new(_expected, (float[])_window.Clone()));
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         _pending.Writer.TryComplete();
-        _consumer.GetAwaiter().GetResult();
+        await _consumer.ConfigureAwait(false);
     }
 }
