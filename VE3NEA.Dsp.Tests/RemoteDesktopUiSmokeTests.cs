@@ -90,7 +90,7 @@ public sealed class RemoteDesktopUiSmokeTests
                 var keys = workspace.Panes.Select(pane => pane.LayoutKey).ToArray();
                 SkyRoof.UiLocalizationService.Apply(SkyRoof.UiLanguage.SimplifiedChinese);
                 Assert.Contains("自动通联", workspace.Panes.Select(pane => pane.Text));
-                Assert.Contains("离线遥测", workspace.Panes.Select(pane => pane.Text));
+                Assert.Contains("离线遥测解码", workspace.Panes.Select(pane => pane.Text));
                 Assert.Contains("新建解码任务", Descendants<Button>(replay).Select(b => b.Text));
                 Assert.Contains("启动自动通联", workspace.Panes.SelectMany(Descendants<Button>).Select(button => button.Text));
                 Assert.Equal(keys, workspace.Panes.Select(pane => pane.LayoutKey).ToArray());
