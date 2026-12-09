@@ -132,8 +132,11 @@ button:hover{background:#42617c}
 .replay-profile strong { flex:1 1 240px; }
 
 /* Offline telemetry: persistent signal region and on-demand inspector. */
-.replay-signal-region { flex:1 1 55%; min-height:340px; display:flex; flex-direction:column; }
-.replay-signal-region .replay-signal { min-height:0; flex:1; }
+.replay-signal-region { flex:0 0 auto; min-height:340px; display:flex; flex-direction:column; }
+.replay-signal-region .replay-signal { min-height:0; flex:0 0 auto; }
+.replay-signal-region .replay-plot { flex:0 0 260px; min-height:260px; }
+.replay-signal-region .replay-profile,.replay-signal-region .replay-tuning,.replay-signal-region .replay-view-mode { flex-shrink:0; }
+.replay-workbench .replay-transport { position:relative; flex-shrink:0; }
 .replay-workbench .replay-content { flex:1 1 35%; min-height:180px; }
 .replay-result-header,.replay-inspector header,.replay-inspector nav { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
 .replay-result-header select { flex:1 1 180px; min-width:100px; }
