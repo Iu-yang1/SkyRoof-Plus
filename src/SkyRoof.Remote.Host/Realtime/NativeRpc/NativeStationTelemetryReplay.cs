@@ -26,6 +26,10 @@ public sealed class NativeStationTelemetryReplay(StationDeviceBridge bridge) : S
         NativeRpcContext.WithLeaseAsync(context, token => Client.CompareAsync(request,
             deadline: NativeRpcContext.Deadline(context), cancellationToken: token).ResponseAsync);
 
+    public override Task<ReplayJob> RecoverArica(ReplayAricaRecoveryRequest request, ServerCallContext context) =>
+        NativeRpcContext.WithLeaseAsync(context, token => Client.RecoverAricaAsync(request,
+            deadline: NativeRpcContext.Deadline(context), cancellationToken: token).ResponseAsync);
+
     public override Task<ReplayJob> Status(ReplayJobKey request, ServerCallContext context) =>
         Client.StatusAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
 
