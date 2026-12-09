@@ -198,9 +198,10 @@ internal sealed partial class OfflineTelemetryWorkspace
         string state = _currentJob?.State ?? "";
         _start.Enabled = (HasSource || _segmentsList.Items.Count > 0) && !busy && CurrentProfile().NoradId > 0;
         _autoTune.Enabled = _historicalConfig is null && _frequencyKnots.Count == 0;
-        _pause.Enabled = state == "Running";
-        _resume.Enabled = state == "Paused";
-        _stop.Enabled = _attempt.Length > 0 && state is "Ready" or "Running" or "Paused";
+        var jobs = _transportJobs.Length > 0 ? _transportJobs : _currentJob is { } current ? new[] { current } : [];
+        _pause.Enabled = jobs.Any(j => j.State == "Running");
+        _resume.Enabled = jobs.Any(j => j.State == "Paused");
+        _stop.Enabled = jobs.Any(j => j.State is "Ready" or "Running" or "Paused");
         _cancel.Enabled = busy;
         _open.Enabled = _station.Enabled = _stationFiles.Enabled = !busy;
         _format.Enabled = _rate.Enabled = _swap.Enabled = _bigEndian.Enabled = !busy;
