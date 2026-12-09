@@ -24,7 +24,16 @@ public sealed class RemoteDesktopUiSmokeTests
                         "remote-ui", "https://station.example", false)
                     : new StationIpcForm("skyroof-offline-ui-" + Guid.NewGuid().ToString("N"));
                 var workspace = form.Controls.OfType<RemoteDockWorkspace>().Single();
-                Assert.Equal(11, workspace.Panes.Count);
+                Assert.Equal(12, workspace.Panes.Count);
+                var replay = Assert.Single(workspace.Panes, pane => pane.Text == "Offline Telemetry");
+                Assert.Single(Descendants<OfflineTelemetryWorkspace>(replay));
+                var replayButtons = Descendants<Button>(replay).Select(b => b.Text).ToArray();
+                Assert.Contains("Import / inspect", replayButtons);
+                Assert.Contains("New decode attempt", replayButtons);
+                Assert.Contains("Scan selected range", replayButtons);
+                Assert.Contains("Stop", replayButtons);
+                Assert.DoesNotContain("HOLD PTT", replayButtons);
+                Assert.DoesNotContain("STOP TX", replayButtons);
                 var arica = Assert.Single(workspace.Panes, pane => pane.Text == "ARICA-2");
                 Assert.Contains("Request group", Descendants<Button>(arica).Select(b => b.Text));
                 Assert.Contains("STOP TX", Descendants<Button>(arica).Select(b => b.Text));
@@ -60,7 +69,7 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("IMPORT ADIF", buttons);
                 Assert.Contains("SYNC WAVELOG", buttons);
                 Assert.Contains("IMPORT LEGACY SKYROOF LOGS", buttons);
-                Assert.Equal(11, workspace.Panes.Select(pane => pane.LayoutKey).Distinct().Count());
+                Assert.Equal(12, workspace.Panes.Select(pane => pane.LayoutKey).Distinct().Count());
                 Assert.Contains("SAVE QSO", buttons);
                 Assert.Contains("EDIT SELECTED QSO", buttons);
                 Assert.Contains("DELETE SELECTED QSO", buttons);
@@ -81,6 +90,8 @@ public sealed class RemoteDesktopUiSmokeTests
                 var keys = workspace.Panes.Select(pane => pane.LayoutKey).ToArray();
                 SkyRoof.UiLocalizationService.Apply(SkyRoof.UiLanguage.SimplifiedChinese);
                 Assert.Contains("自动通联", workspace.Panes.Select(pane => pane.Text));
+                Assert.Contains("离线遥测", workspace.Panes.Select(pane => pane.Text));
+                Assert.Contains("新建解码任务", Descendants<Button>(replay).Select(b => b.Text));
                 Assert.Contains("启动自动通联", workspace.Panes.SelectMany(Descendants<Button>).Select(button => button.Text));
                 Assert.Equal(keys, workspace.Panes.Select(pane => pane.LayoutKey).ToArray());
                 SkyRoof.UiLocalizationService.Apply(SkyRoof.UiLanguage.English);
