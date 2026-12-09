@@ -172,16 +172,19 @@ export function useReplayWorkbench() {
   const hasSource = Boolean(input.recordingId || input.stationRecording);
   const duration = info ? Number(info.sampleCount) / info.sampleRate : 0;
   const selectedJobCurrent = job && job.recordingId === info?.input?.recordingId;
-  const canJump=Boolean(job&&transport.length===1&&transport[0].attemptId===job.attemptId&&
-    selectedJobCurrent&&seekableReplay(job)&&seekRequest.current?.attemptId===job.attemptId&&!segments.length);
+  const canJump=Boolean(job&&transport.some(item=>item.attemptId===job.attemptId)&&seekableReplay(job));
   async function jump(signal:AbortSignal){
     const frozen=seekRequest.current;
-    if(!canJump||!job||!frozen||jumpTarget===undefined)return;
-    const next=await restartReplay(frozen.request,job,jumpTarget,signal);
-    seekRequest.current={attemptId:next.attemptId,request:frozen.request};
+    if(!canJump||!job||jumpTarget===undefined)return;
+    const request=frozen?.attemptId===job.attemptId?frozen.request:undefined;
+    const next=await restartReplay(request,job,jumpTarget,signal);
+    seekRequest.current=request?{attemptId:next.attemptId,request}:undefined;
     setJumpTarget(undefined);
     setHistory(old=>[next,...old.filter(j=>j.attemptId!==next.attemptId)]);
-    setAttempt(next.attemptId);setJob(next);setTransportJobs([next]);
+    setAttempt(next.attemptId);setJob(next);
+    setTransportJobs(transport.map(item=>item.attemptId===job.attemptId?next:item));
+    state.setBatchIds(old=>old.map(id=>id===job.attemptId?next.attemptId:id));
+    setAutoRecoveryJobs(old=>old.map(id=>id===job.attemptId?next.attemptId:id));
   }
   return {...recording,...state,canJump,jump,active,tr,current,progress,running,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs:transport,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
 }
