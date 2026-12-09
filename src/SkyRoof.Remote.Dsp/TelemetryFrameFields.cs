@@ -13,6 +13,8 @@ internal sealed record TelemetryParsedField(string Name, string Value, string Fi
     public string? Unit { get; init; }
     public double? NumericValue { get; init; }
     public string? RawValue { get; init; }
+    public int? BitOffset { get; init; }
+    public int? BitLength { get; init; }
 }
 internal sealed record TelemetryPayloadResult(string Status, TelemetryParsedField[] Fields,
     string? ParserId = null, string? ParserVersion = null, string? PacketLayout = null, int? PacketType = null);
@@ -30,7 +32,7 @@ internal static class TelemetryFrameFields
         try { return Interpret(config, frame, inner, explicitDefinition); }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or FormatException or
             NotSupportedException or IOException or UnauthorizedAccessException or JsonException or
-            KeyNotFoundException or IndexOutOfRangeException or ArithmeticException)
+            KeyNotFoundException or IndexOutOfRangeException or ArithmeticException or InvalidDataException)
         {
             Serilog.Log.Warning(error, "Telemetry payload interpretation failed for NORAD {Norad} ({Framing})", config.NoradId, frame.Framing);
             return new("parser-error", []);
@@ -102,12 +104,16 @@ internal static class TelemetryFrameFields
         string id = def.Id ?? "custom";
         string revision = Revisions.GetValue(def, definition =>
             new DefinitionRevision(Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(def))))).Hash;
-        var record = TelemetryParser.Parse(def, frame.Bytes);
-        if (record is null)
-            return new("unknown-packet", headers, id, revision);
-        var fields = record.Fields.Select(f => DefinitionField(id, record.Layout, f)).ToArray();
-        return new(fields.Length + headers.Length > 0 ? "fields-available" : "unparsed",
-            [.. headers, .. fields], id, revision, record.Layout, record.Type);
+        var wire = TelemetryWireTrace.Read(def, frame.Bytes);
+        if (wire.Record is not { } record)
+            return new(wire.Status, headers, id, revision);
+        var traces = wire.WireFields.GroupBy(field => field.Name).ToDictionary(group => group.Key, group => new Queue<TelemetryWireField>(group));
+        var fields = record.Fields.Select(field =>
+        {
+            TelemetryWireField? trace = traces.TryGetValue(field.Name, out var queue) && queue.Count > 0 ? queue.Dequeue() : null;
+            return DefinitionField(id, record.Layout, field, trace);
+        }).ToArray();
+        return new(wire.Status, [.. headers, .. fields], id, revision, record.Layout, record.Type);
     }
 
     private static TelemetryParsedField NativeField(string source, string name, string display)
@@ -123,14 +129,14 @@ internal static class TelemetryFrameFields
         return new(name, display, id, source) { Unit = number.HasValue ? unit : null, NumericValue = number };
     }
 
-    private static TelemetryParsedField DefinitionField(string id, string layout, TelemetryField field)
+    private static TelemetryParsedField DefinitionField(string id, string layout, TelemetryField field, TelemetryWireField? trace)
     {
-        // SkyTlm exposes calibrated display values, not the pre-calibration wire value.
-        // Only fields with an explicit unit and numeric text get a physical numeric value.
-        double? number = field.Units.Length > 0 && double.TryParse(field.Value, NumberStyles.Float,
-            CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
         string display = field.Units.Length > 0 ? field.Value + " " + field.Units : field.Value;
-        return new(field.Name, display, id + ":" + layout + ":" + field.Name, id) { Unit = field.Units, NumericValue = number };
+        return new(field.Name, display, id + ":" + layout + ":" + field.Name, id)
+        {
+            Unit = field.Units, NumericValue = trace?.NumericValue, RawValue = trace?.RawValue,
+            BitOffset = trace?.BitOffset, BitLength = trace?.BitLength
+        };
     }
 
     internal static IEnumerable<(string Name, string Value)> Describe(TelemetryRxConfiguration config, Frame frame, bool inner) =>
