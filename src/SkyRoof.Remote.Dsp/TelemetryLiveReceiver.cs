@@ -97,14 +97,14 @@ public sealed partial class TelemetryLiveReceiver : IAsyncDisposable
             _archive.Offer(frame, _config.NoradId, _config.Satellite, _config.Transmitter, inner);
         _kiss.SendToAll(frame, inner ? 1 : frame.CrcValid == false ? 2 : 0);
         if (_config.UploadSatnogs) _satnogs.Offer(frame, _config.NoradId, inner);
-        var fields = TelemetryFrameFields.Describe(_config, frame, inner);
+        var parsed = TelemetryFrameFields.Read(_config, frame, inner);
         Publish(new { state = "frame", utc = DateTimeOffset.UtcNow, generation = _generation, sourceEpoch = _epoch,
             config = _config, outputs = OutputStatus(), innerTransport = inner, hex = Convert.ToHexString(frame.Bytes),
             length = frame.Bytes.Length, crcValid = frame.CrcValid, framing = frame.Framing.ToString(),
             cfoHz = double.IsFinite(frame.CfoHz) ? (double?)frame.CfoHz : null,
             snrDb = double.IsFinite(frame.SnrDb) ? (double?)frame.SnrDb : null,
             frame.CorrectedBits, frame.ErasedBytes, frame.Note,
-            fields = fields.Select(f => new { name = f.Name, value = f.Value }).ToArray() });
+            payloadStatus = parsed.Status, fields = parsed.Fields });
     }
 
     public async ValueTask DisposeAsync()
