@@ -64,7 +64,7 @@ internal static class SatyamlReplayProfiles
             foreach (var (_, info) in group)
             {
                 var profile = Resolve(info);
-                if (profile is null || info.frequency_hz is not double frequency) continue;
+                if (profile is null || info.frequency_hz is not long frequency) continue;
                 sat.Transmitters.Add(new CatalogTransmitter
                 {
                     Id = Id(group.Key, info), Description = info.transmitter_name ?? profile.Modulation,
