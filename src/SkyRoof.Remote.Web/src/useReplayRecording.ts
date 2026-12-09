@@ -22,6 +22,7 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
   const [stationFiles, setStationFiles] = useState<StationFile[]>([]);
   const [info, setInfo] = useState<ReplayInfo>();
   const [segments, setSegments] = useState<Segment[]>([]);
+  const [pendingGroup,setPendingGroup]=useState<{recordings:File[];list:File[];append:boolean}>();
   const [first, setFirst] = useState(0);
   const [end, setEnd] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -49,9 +50,14 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
     const recordings = list.filter(f => !/\.(json|sigmf-meta)$/i.test(f.name));
     if (!append) setSegments([]);
     if (recordings.length > 1 || append) {
+      if(recordings.some(f=>!/\.(wav|rf64|sigmf-data)$/i.test(f.name))){
+        setPendingGroup({recordings,list,append});setTab('advanced');setDetail(tr('Confirm raw sample rate and IQ order, then import.','请确认 Raw IQ 采样率与 IQ 顺序，然后导入。'));return;
+      }
+      setPendingGroup(undefined);
       await run(signal => importSegments(recordings, list, signal, append));
       return;
     }
+    setPendingGroup(undefined);
     const next = recordings[0];
     if (!next) return;
     const sidecar = list.find(f => f.name === next.name + '.json' || (/\.sigmf-data$/i.test(next.name) && f.name === next.name.replace(/\.sigmf-data$/i,'.sigmf-meta')));
@@ -89,6 +95,7 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
     }
   }
   async function inspect(signal: AbortSignal) {
+    if(pendingGroup){await importSegments(pendingGroup.recordings,pendingGroup.list,signal,pendingGroup.append);setPendingGroup(undefined);return;}
     await inspectSource(input, file, signal, config.noradId <= 0);
   }
   async function importSegments(recordings:File[], list:File[], signal:AbortSignal, append:boolean) {
@@ -116,7 +123,7 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
     setConfig(catalogConfig(selection));
   }
 
-  return {config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,stationFiles,setStationFiles,info,setInfo,segments,setSegments,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum,changeInput,resetRecording,pickFiles,inspectSource,inspect,loadProfile};
+  return {pendingGroup,config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,stationFiles,setStationFiles,info,setInfo,segments,setSegments,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum,changeInput,resetRecording,pickFiles,inspectSource,inspect,loadProfile};
 }
 
 type RecordingMetadata={events?:{noradId?:number;transmitterId?:string;transmitter?:string}[]};
