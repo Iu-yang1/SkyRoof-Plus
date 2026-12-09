@@ -109,6 +109,8 @@ message ReplayJob {
   int64 first_sample = 12;
   int64 source_read_samples = 13;
   int64 shared_cache_hit_samples = 14;
+  optional double applied_offset_hz = 15;
+  string tuning_basis = 16;
 }
 message ReplayBatchRequest {
   string session_id = 1;
