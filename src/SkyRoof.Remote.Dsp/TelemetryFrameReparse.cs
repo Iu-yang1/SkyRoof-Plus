@@ -13,10 +13,16 @@ internal static class TelemetryFrameReparse
 
     internal static async Task<long> RunAsync(string archive, string destination, string? definitionPath, CancellationToken token)
     {
+        var definition = definitionPath is null ? null : TelemetryDefinition.Parse(await File.ReadAllTextAsync(definitionPath, token));
+        return await RunDefinitionAsync(archive, destination, definition, token);
+    }
+
+    internal static async Task<long> RunDefinitionAsync(string archive, string destination, TelemetryDefinition? definition, CancellationToken token)
+    {
         using var attempt = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(archive, "attempt.json"), token));
         string profileJson = attempt.RootElement.GetProperty("profile").GetString() ?? throw new InvalidDataException("Missing replay profile.");
         var profile = JsonParser.Default.Parse<TelemetryRxConfiguration>(profileJson);
-        var definition = definitionPath is null ? null : TelemetryDefinition.Parse(await File.ReadAllTextAsync(definitionPath, token));
+        if (definition is not null) TelemetryWireTrace.Validate(definition);
         if (definition is not null && !definition.Norad.Contains(profile.NoradId))
             throw new InvalidDataException("Telemetry definition does not include the archived NORAD ID.");
         string source = Path.Combine(archive, "raw-frames.jsonl");
