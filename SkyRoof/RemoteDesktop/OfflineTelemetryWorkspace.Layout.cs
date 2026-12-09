@@ -38,15 +38,16 @@ internal sealed partial class OfflineTelemetryWorkspace
         root.Controls.Add(source, 0, 0);
 
         // Persistent transport, independent of which analysis/result tab is selected.
-        var transport = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 3 };
+        var transport = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 4 };
         _start.BackColor = Color.FromArgb(22, 104, 164);
         _start.ForeColor = Color.White;
         _start.FlatStyle = FlatStyle.Flat;
         _progress.Width = 150;
-        transport.Controls.Add(Row(_start, _pause, _resume, _stop, _cancel, LabelFor("Next run speed"), _speed, _progress, _timeDisplay), 0, 0);
-        transport.Controls.Add(_seek, 0, 1);
+        transport.Controls.Add(Row(_start, _pause, _resume, _stop, _cancel, LabelFor("Next run speed"), _speed), 0, 0);
+        transport.Controls.Add(Row(_progress, _timeDisplay), 0, 1);
+        transport.Controls.Add(_seek, 0, 2);
         transport.Controls.Add(Row(LabelFor("Start (s)"), _first, LabelFor("End (s)"), _end,
-            ButtonFor("Whole recording", WholeRecordingAsync), _plotRange), 0, 2);
+            ButtonFor("Whole recording", WholeRecordingAsync)), 0, 3);
         root.Controls.Add(transport, 0, 1);
         _seek.Scroll += (_, _) => SeekSelection();
         _first.ValueChanged += (_, _) => RefreshSeek();
@@ -72,9 +73,12 @@ internal sealed partial class OfflineTelemetryWorkspace
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _catalog.Width = 270;
-        layout.Controls.Add(Row(LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync), _catalog,
-            LabelFor("PRESET"), _preset, ButtonFor("Edit decoder", EditProfileAsync)), 0, 0);
-        layout.Controls.Add(_profileSummary, 0, 1);
+        var selection = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
+        selection.Controls.Add(Row(LabelFor("PRESET"), _preset, LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync),
+            ButtonFor("Browse all / 全部遥测", BrowseCatalogAsync)), 0, 0);
+        selection.Controls.Add(Row(_catalog, ButtonFor("Edit decoder", EditProfileAsync)), 0, 1);
+        layout.Controls.Add(selection, 0, 0);
+        layout.Controls.Add(Row(_profileSummary, _followPlayback, _plotRange), 0, 1);
         var plots = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         plots.RowStyles.Add(new RowStyle(SizeType.Percent, 34));
         plots.RowStyles.Add(new RowStyle(SizeType.Percent, 66));
@@ -166,6 +170,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         _waterfall.Image = null;
         image?.Dispose();
         _displaySpectrum = null;
+        _playbackSpectrum = null;
+        _lastPreviewSample = -1;
         _plotRange.Text = "";
         _frequencyScale.Text = "";
         InvalidatePlots();
@@ -180,6 +186,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _frequencyKnots.Clear();
         _historicalConfig = null;
         RefreshCorrectionSummary();
+        _followPlayback.Checked = true;
         _resettingTune = true;
         _offset.Value = 0;
         _autoTune.Checked = true;
@@ -205,8 +212,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         _open.Enabled = _station.Enabled = _stationFiles.Enabled = !busy;
         _format.Enabled = _rate.Enabled = _swap.Enabled = _bigEndian.Enabled = !busy;
         _preset.Enabled = _catalog.Enabled = !busy;
-        _seek.Enabled = _info is not null && !busy && _segmentsList.Items.Count == 0;
-        _first.Enabled = _end.Enabled = _segmentsList.Items.Count == 0 && !busy;
+        _seek.Enabled = _info is not null && !busy && _segmentsList.Items.Count == 0 && !jobs.Any(ActiveReplay);
+        _first.Enabled = _end.Enabled = _segmentsList.Items.Count == 0 && !busy && !jobs.Any(ActiveReplay);
         RefreshSeek();
     }
 
@@ -216,6 +223,12 @@ internal sealed partial class OfflineTelemetryWorkspace
         catch (Exception error) when (error is RpcException or IOException or UnauthorizedAccessException or
             ArgumentException or FormatException or JsonException or InvalidOperationException or OperationCanceledException)
         { if (!_disposed) _status.Text = error.Message; }
+    }
+
+    private Task BrowseCatalogAsync()
+    {
+        _query.Clear();
+        return SearchAsync();
     }
 
     private Task ControlSafelyAsync(string operation) => RunUiAsync(() => ControlAsync(operation));
@@ -245,7 +258,12 @@ internal sealed partial class OfflineTelemetryWorkspace
         if (_info is null) { _seek.Value = 0; return; }
         double duration = _info.SampleCount / (double)_info.SampleRate;
         _updatingSeek = true;
-        try { _seek.Value = (int)Math.Clamp(1000 * (double)_first.Value / Math.Max(.001, duration), 0, 1000); }
+        try
+        {
+            double position = _currentJob is { } job && job.RecordingId == _info.Input.RecordingId && job.SampleRate > 0
+                && ActiveReplay(job) ? job.SamplesConsumed / (double)job.SampleRate : (double)_first.Value;
+            _seek.Value = (int)Math.Clamp(1000 * position / Math.Max(.001, duration), 0, 1000);
+        }
         finally { _updatingSeek = false; }
         if (_currentJob is null || _currentJob.RecordingId != _info.Input.RecordingId)
             _timeDisplay.Text = $"{_first.Value:F1} / {duration:F1} s";

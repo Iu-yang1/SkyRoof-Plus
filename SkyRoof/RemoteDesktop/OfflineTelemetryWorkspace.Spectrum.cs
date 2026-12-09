@@ -4,6 +4,48 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class OfflineTelemetryWorkspace
 {
+    private ReplaySpectrumReply? _playbackSpectrum;
+    private long _lastPreviewSample = -1;
+    private bool _previewing;
+    private ReplaySpectrumReply? ActiveSpectrum => _followPlayback.Checked ? _playbackSpectrum ?? _displaySpectrum : _displaySpectrum;
+
+    private void RefreshVisibleSpectrum()
+    {
+        if (ActiveSpectrum is not { } spectrum || spectrum.Rows.Count == 0) return;
+        _plotRange.Text = $"{(_followPlayback.Checked && _playbackSpectrum is not null ? "Playback" : "Overview")}: {spectrum.Rows[0].FirstSample / (double)spectrum.SampleRate:F1}–{spectrum.Rows[^1].EndSample / (double)spectrum.SampleRate:F1} s";
+        RenderWaterfall(spectrum);
+    }
+
+    private async Task RefreshPlaybackSpectrumAsync(ReplayJob job)
+    {
+        if (_disposed || _previewing || !_followPlayback.Checked || !Visible || _tabs.SelectedIndex != 0 ||
+            _info is not { } info || job.RecordingId != info.Input.RecordingId || job.SampleRate <= 0 ||
+            job.State is not ("Running" or "Paused" or "Completed")) return;
+        long end = Math.Min(info.SampleCount, job.EndSample);
+        if (end <= job.FirstSample) return;
+        long position = Math.Clamp(job.SamplesConsumed, job.FirstSample, end);
+        if (position <= job.FirstSample || position == _lastPreviewSample) return;
+        long first = Math.Max(job.FirstSample, position - 2L * info.SampleRate);
+        _previewing = true;
+        string attempt = job.AttemptId;
+        try
+        {
+            var viewport = await _client.ReplaySpectrumAsync(new ReplayViewport
+            {
+                Input = Input(), FirstSample = first, EndSample = position, FftSize = 1024, Rows = 64
+            }, _lifetime.Token);
+            if (_disposed || _info != info || _attempt != attempt || viewport.Rows.Count == 0) return;
+            _lastPreviewSample = position;
+            _playbackSpectrum = viewport;
+            if (_followPlayback.Checked) RefreshVisibleSpectrum();
+        }
+        catch (Exception error) when (error is Grpc.Core.RpcException or IOException or ArgumentException or InvalidOperationException or OperationCanceledException)
+        {
+            if (!_disposed && _followPlayback.Checked) _plotRange.Text = "Playback spectrum unavailable: " + error.Message;
+        }
+        finally { _previewing = false; }
+    }
+
     private void InvalidatePlots()
     {
         _spectrumPlot.Invalidate();
@@ -12,8 +54,8 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void TunePlot(int x, int width)
     {
-        if (_displaySpectrum is null || width <= 0) return;
-        decimal hz = (x / (decimal)width - .5m) * _displaySpectrum.SampleRate;
+        if (ActiveSpectrum is not { } spectrum || width <= 0) return;
+        decimal hz = (x / (decimal)width - .5m) * spectrum.SampleRate;
         if (_conjugate.Checked) hz = -hz;
         _autoTune.Checked = false;
         _offset.Value = Math.Clamp(hz, _offset.Minimum, _offset.Maximum);
@@ -29,7 +71,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             g.DrawLine(grid, i * size.Width / 8f, 0, i * size.Width / 8f, size.Height);
         for (int i = 1; i < 5; i++)
             g.DrawLine(grid, 0, i * size.Height / 5f, size.Width, i * size.Height / 5f);
-        var reply = _displaySpectrum;
+        var reply = ActiveSpectrum;
         if (reply is null || reply.Rows.Count == 0 || reply.FftSize < 2)
         {
             TextRenderer.DrawText(g, RemoteUi.Text("Open a recording to display spectrum"), Font,
@@ -39,9 +81,15 @@ internal sealed partial class OfflineTelemetryWorkspace
         }
         var peak = new float[reply.FftSize];
         Array.Fill(peak, -180f);
-        foreach (var row in reply.Rows)
-            for (int i = 0; i < Math.Min(peak.Length, row.Dbfs.Count); i++)
-                peak[i] = Math.Max(peak[i], row.Dbfs[i]);
+        if (_followPlayback.Checked && _playbackSpectrum is not null)
+        {
+            var row = reply.Rows[^1];
+            for (int i = 0; i < Math.Min(peak.Length, row.Dbfs.Count); i++) peak[i] = row.Dbfs[i];
+        }
+        else
+            foreach (var row in reply.Rows)
+                for (int i = 0; i < Math.Min(peak.Length, row.Dbfs.Count); i++)
+                    peak[i] = Math.Max(peak[i], row.Dbfs[i]);
         var points = new PointF[peak.Length];
         for (int i = 0; i < points.Length; i++)
             points[i] = new PointF(i * (size.Width - 1f) / (points.Length - 1),
@@ -53,7 +101,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void PaintTuning(Graphics g, Size size, bool includeProgress = true)
     {
-        var reply = _displaySpectrum;
+        var reply = ActiveSpectrum;
         if (reply is null || size.Width <= 0 || size.Height <= 0) return;
         double tuned = _autoTune.Checked && _currentJob is { HasAppliedOffsetHz: true } jobOffset && _info is not null && jobOffset.RecordingId == _info.Input.RecordingId ? jobOffset.AppliedOffsetHz : (double)_offset.Value;
         double hz = tuned * (_conjugate.Checked ? -1 : 1);

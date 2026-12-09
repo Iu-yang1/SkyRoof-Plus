@@ -28,7 +28,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     }
 
     private void UpdateFrameCount() =>
-        _frameCount.Text = $"CRC OK {_validFrames:N0} · FAIL {_invalidFrames:N0} · ? {_unverifiedFrames:N0}";
+        _frameCount.Text = $"CRC OK {_validFrames:N0} · CRC FAIL {_invalidFrames:N0} · {RemoteUi.Text("Unverified")} {_unverifiedFrames:N0}";
 
     private static string FormatNumber(JsonElement root, string name, string format) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double number)

@@ -26,6 +26,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly TextBox _query = new() { Width = 130 };
     private readonly ComboBox _catalog = new() { Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _preset = Choice("Select satellite", "AO-73", "UNNE-1B", "ARICA-2");
+    private readonly CheckBox _followPlayback = new() { Text = "Follow playback / 跟随播放", Checked = true, AutoSize = true };
     private readonly Label _profileSummary = new() { AutoSize = true, Text = "Choose a satellite or preset" };
     private readonly Label _recordingSummary = new() { AutoSize = true, Text = "Open a recording to begin" };
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
@@ -43,7 +44,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly NumericUpDown _afcConfidence = Number(1, 100, 8, 1);
     private readonly NumericUpDown _offset = Number(-1_000_000_000, 1_000_000_000, 0, 1);
     private readonly NumericUpDown _bandwidth = Number(0, 48000, 0, 1);
-    private readonly ComboBox _speed = Choice("MAX", "1", "2", "4", "8");
+    private readonly ComboBox _speed = Choice("1", "2", "4", "8", "MAX");
     private readonly TextBox _utc = new() { Width = 220 };
     private readonly TextBox _batchOffsets = new() { Width = 160, PlaceholderText = "-800,0,800" };
     private readonly PictureBox _waterfall = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 20, 34), SizeMode = PictureBoxSizeMode.StretchImage };
@@ -90,6 +91,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _cancel.Click += (_, _) => _operation?.Cancel();
         RefreshCommands();
         _timer.Tick += async (_, _) => await PollAsync();
+        _followPlayback.CheckedChanged += (_, _) => RefreshVisibleSpectrum();
         VisibleChanged += (_, _) => _timer.Enabled = IsHandleCreated && Visible && !_disposed;
         HandleCreated += (_, _) => _timer.Enabled = Visible && !_disposed;
         HandleDestroyed += (_, _) => _timer.Stop();
@@ -324,6 +326,13 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _displaySpectrum = spectrum;
         _frequencyScale.Text = $"{-spectrum.SampleRate / 2:N0} Hz     ·     0 Hz     ·     +{spectrum.SampleRate / 2:N0} Hz";
         _plotRange.Text = $"Spectrum: {range.First / (double)spectrum.SampleRate:F1}–{range.End / (double)spectrum.SampleRate:F1} s";
+        if (!preview) _followPlayback.Checked = false;
+        RefreshVisibleSpectrum();
+        _status.Text = preview && range.End < Range().End ? "Preview ready — scan selected range for full waterfall" : "Spectrum ready — click a signal to tune";
+    }
+
+    private void RenderWaterfall(ReplaySpectrumReply spectrum)
+    {
         var image = new Bitmap(spectrum.FftSize, spectrum.Rows.Count);
         int y = 0;
         foreach (var row in spectrum.Rows)
@@ -341,7 +350,6 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _waterfall.Image = image;
         previous?.Dispose();
         InvalidatePlots();
-        _status.Text = preview && range.End < Range().End ? "Preview ready — scan selected range for full waterfall" : "Spectrum ready — click a signal to tune";
     }
 
     private void TuneWaterfall(int x) => TunePlot(x, _waterfall.Width);

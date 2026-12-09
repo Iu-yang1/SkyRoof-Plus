@@ -105,7 +105,7 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
         var result = new CatalogSearchResult();
         foreach (var satellite in _context.SatnogsDb.Satellites
             .Where(s => s.norad_cat_id is > 0 && ((s.name ?? "").Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                s.norad_cat_id.ToString() == query)).Take(100))
+                s.norad_cat_id.ToString() == query)).OrderBy(s => s.name))
         {
             var entry = new CatalogSatellite { SatelliteId = satellite.sat_id, Name = satellite.name ?? "", Norad = satellite.norad_cat_id ?? 0 };
             foreach (var transmitter in satellite.Transmitters)
