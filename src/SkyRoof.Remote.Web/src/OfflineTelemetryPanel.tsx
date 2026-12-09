@@ -176,6 +176,7 @@ export function OfflineTelemetryPanel() {
   }
   async function start(signal: AbortSignal) {
     const next = await replayApi<ReplayJob>('/start', replayJson(buildRequest(), signal));
+    setHistory(old=>[next,...old.filter(j=>j.attemptId!==next.attemptId)]);
     setAttempt(next.attemptId); setJob(next);
   }
   async function startBatch(signal: AbortSignal) {
@@ -258,7 +259,7 @@ export function OfflineTelemetryPanel() {
         <button disabled={!job || terminal(job.state)} onClick={() => void control('stop')}>{tr('Stop','停止')}</button>
         {busy && <button onClick={() => operation.current?.abort()}>{tr('Cancel operation','取消操作')}</button>}
         <label>{tr('Speed','速度')} <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0,1,2,4,8].map(v => <option key={v} value={v}>{v ? v+'×' : 'MAX'}</option>)}</select></label>
-        <progress max={1} value={progress}/><span>{selectedJobCurrent && job.sampleRate ? (current/job.sampleRate).toFixed(1) : first.toFixed(1)} / {duration.toFixed(1)} s</span>
+        <progress max={1} value={progress}/><span>{selectedJobCurrent && job?.sampleRate ? (current/job.sampleRate).toFixed(1) : first.toFixed(1)} / {duration.toFixed(1)} s</span>
       </div>
       <div className="replay-range">
         <label>{tr('Decode from (s)','解码起点（秒）')} <input type="number" min="0" max={duration} step=".1" value={first} onChange={e => setFirst(Number(e.target.value))}/></label>
@@ -303,7 +304,7 @@ export function OfflineTelemetryPanel() {
         </tbody></table>
         {!frames.length && <p>{tr('Decoded frames appear here.','解码后的遥测帧将显示在这里。')}</p>}
         {selected && <div><p>{selected.capturedUtc || tr('UTC unknown','UTC 未知')} · {selected.note}</p>
-        <table><tbody>{selected.fields?.map((f,i)=><tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table><textarea readOnly rows={4} value={selected.hex??''}/></div>}
+        <table><tbody>{selected.fields?.map((f,i)=><tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table><textarea readOnly rows={4} value={selected.hex??''}/>{Boolean(selected.aricaMessage)&&<pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</div>}
     <details open><summary>{tr('Products and exports','媒体与导出')}</summary>
       {products.map((p,i) => <div key={i}>{p.label ?? tr("Recovered media","恢复媒体")} {p.received ?? ""}{p.expected ? "/"+p.expected : ""} {p.complete ? "✓" : ""}
         {[p.file,p.contiguous,p.partial].filter((name): name is string => !!name).map(name => <a key={name} href={artifactUrl(attempt,name)} target="_blank" rel="noreferrer"> {name} </a>)}</div>)}
@@ -365,7 +366,7 @@ export function OfflineTelemetryPanel() {
       </div>}
     </div>
     <footer className="replay-status" role={error?'alert':'status'}>
-      <span>{error || detail || (job ? job.state+' · '+(100*progress).toFixed(1)+'% · '+(job.detail??'') : hasSource ? info ? tr('Recording ready','录制就绪') : tr('Inspect recording','检查录制') : tr('Open a recording to begin','打开录制开始'))}</span>
+      <span>{error || (busy ? detail : "") || (job ? job.state+' · '+(100*progress).toFixed(1)+'% · '+(job.detail??'') : detail || (hasSource ? info ? tr('Recording ready','录制就绪') : tr('Inspect recording','检查录制') : tr('Open a recording to begin','打开录制开始')))}</span>
       <button onClick={()=>setTab('results')}>{tr('Latest frames','最近帧')} {frames.filter(f=>f.crcValid===true).length} OK / {frames.filter(f=>f.crcValid===false).length} FAIL / {frames.filter(f=>f.crcValid==null).length} ?</button>
     </footer>
   </section>;
