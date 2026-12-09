@@ -41,7 +41,7 @@ function useRecordingState(saved:Saved) {
 
 export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:RecordingContext) {
   const state=useRecordingState(saved);
-  const {config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,stationFiles,setStationFiles,info,setInfo,segments,setSegments,pendingGroup,setPendingGroup,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum}=state;
+  const {config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,info,setInfo,setSegments,pendingGroup,setPendingGroup,setFirst,setEnd,setOffset,setAfcSearch,setBandwidth,setConjugate,setUtc,setHistorical,setAutoTune,setTrack,spectrum,setSpectrum}=state;
   function changeInput(next: ReplayInput) {
     setInput(next); setInfo(undefined); setSpectrum(undefined);
   }
