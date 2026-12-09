@@ -20,6 +20,7 @@ internal static class TelemetryReplaySelfTest
             VerifyLongFrames();
             VerifySharedFields();
             await VerifyRawFrameArchiveAsync(root);
+            await VerifyExportAsync(root);
             await VerifySpectrumConsumerAsync();
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
@@ -360,6 +361,29 @@ internal static class TelemetryReplaySelfTest
         Check(failure.Status == "parser-error" && failure.Fields.Length == 0, "Unsupported field must not abort raw archive processing.");
         Console.WriteLine("PASS: historical reparse, definition provenance, engineering units and parser error isolation.");
         Console.WriteLine("PASS: unknown telemetry, nullable CRC and independent raw frame archive.");
+    }
+
+    private static async Task VerifyExportAsync(string root)
+    {
+        string source = Path.Combine(root, "export-fixture.jsonl");
+        await File.WriteAllLinesAsync(source, [
+            """{"framing":"AX25G3RUH","crcValid":true,"hex":"C0DB01","capturedUtc":"2026-01-01T00:00:00.123456Z"}""",
+            """{"framing":"AX25G3RUH","crcValid":false,"hex":"FF","capturedUtc":"2026-01-01T00:00:00Z"}""",
+            """{"framing":"AO40FEC","crcValid":true,"hex":"01"}"""
+        ]);
+        string kiss = Path.Combine(root, "export-fixture.kiss");
+        var count = await ReplayFrameExport.RunAsync(source, kiss, "kiss", CancellationToken.None);
+        Check(count.Written == 1 && count.Skipped == 2);
+        Check(File.ReadAllBytes(kiss).SequenceEqual(new byte[] { 0xC0, 0, 0xDB, 0xDC, 0xDB, 0xDD, 1, 0xC0 }));
+        string pcap = Path.Combine(root, "export-fixture.pcap");
+        count = await ReplayFrameExport.RunAsync(source, pcap, "pcap", CancellationToken.None);
+        byte[] capture = File.ReadAllBytes(pcap);
+        Check(count.Written == 1 && count.Skipped == 2 && capture.Length == 43);
+        Check(BinaryPrimitives.ReadUInt32LittleEndian(capture) == 0xa1b2c3d4u &&
+            BinaryPrimitives.ReadUInt32LittleEndian(capture.AsSpan(20)) == 3 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(capture.AsSpan(28)) == 123456);
+        Check(capture.AsSpan(40).SequenceEqual(new byte[] { 0xC0, 0xDB, 1 }));
+        Console.WriteLine("PASS: verified AX.25 KISS escaping and PCAP timestamps, non-AX.25 and failed CRC skipped.");
     }
 
     private static void Check(bool value, string message = "Replay regression.")
