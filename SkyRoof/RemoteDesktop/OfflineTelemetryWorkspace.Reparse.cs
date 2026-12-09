@@ -32,6 +32,8 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task ReparseAttemptAsync(string attempt, string? definition, string destination, CancellationToken token)
     {
+        var job = await _client.ReplayStatusAsync(attempt, token);
+        if (ActiveReplay(job)) throw new InvalidOperationException("Complete or stop the selected attempt before reparsing.");
         string temporary = Path.Combine(Path.GetTempPath(), "skyroof-reparse-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporary);
         try
