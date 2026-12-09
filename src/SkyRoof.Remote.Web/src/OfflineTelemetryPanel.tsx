@@ -199,7 +199,7 @@ export function OfflineTelemetryPanel() {
           <button onClick={()=>setTab('advanced')}>{tr('Edit decoder','解码器设置')}</button>
           <details><summary>{tr('Search satellite catalogue','搜索卫星目录')}</summary><SatelliteCatalogPicker available={Boolean(active)&&!busy} onSelect={loadProfile} purpose="telemetry"/></details>
         </div>
-        <div className="replay-plot">{spectrum ? <ReplayWaterfall spectrum={spectrum} offset={offset} bandwidth={bandwidth} track={track} conjugate={conjugate} samplePosition={selectedJobCurrent ? current : undefined} onTune={hz=>{setAutoTune(false);setOffset(hz);}}/> : <div className="replay-empty">{tr('Open a recording to display spectrum','打开录制后显示频谱')}</div>}</div>
+        <div className="replay-plot">{spectrum ? <ReplayWaterfall spectrum={spectrum} offset={autoTune&&selectedJobCurrent&&job?.appliedOffsetHz!==undefined?job.appliedOffsetHz:offset} bandwidth={bandwidth} track={track} conjugate={conjugate} samplePosition={selectedJobCurrent ? current : undefined} onTune={hz=>{setAutoTune(false);setOffset(hz);}}/> : <div className="replay-empty">{tr('Open a recording to display spectrum','打开录制后显示频谱')}</div>}</div>
         <div className="replay-tuning">
       <label><input type="checkbox" checked={autoTune&&!historical&&!track.length} disabled={!!historical||!!track.length} onChange={e=>setAutoTune(e.target.checked)}/>{tr('Automatic tuning','自动调谐')}</label>
       <label>{tr('Offset Hz','频移 Hz')} <input type="number" value={offset} onChange={e => {setAutoTune(false);setOffset(Number(e.target.value));}}/></label>
@@ -269,7 +269,7 @@ export function OfflineTelemetryPanel() {
       </div>}
     </div>
     <footer className="replay-status" role={error?'alert':'status'}>
-      <span>{error || (busy ? detail : "") || (job ? job.state+' · '+(100*progress).toFixed(1)+'% · '+(job.detail??'') : detail || (hasSource ? info ? tr('Recording ready','录制就绪') : tr('Inspect recording','检查录制') : tr('Open a recording to begin','打开录制开始')))}</span>
+      <span>{error || (busy ? detail : "") || (job ? job.state+' · '+(100*progress).toFixed(1)+'%'+(job.appliedOffsetHz!==undefined?' · '+job.appliedOffsetHz.toFixed(1)+' Hz ('+(job.tuningBasis??'')+')':'')+' · '+(job.detail??'') : detail || (hasSource ? info ? tr('Recording ready','录制就绪') : tr('Inspect recording','检查录制') : tr('Open a recording to begin','打开录制开始')))}</span>
       <button onClick={()=>setTab('results')}>{tr('Latest frames','最近帧')} {frames.filter(f=>f.crcValid===true).length} OK / {frames.filter(f=>f.crcValid===false).length} FAIL / {frames.filter(f=>f.crcValid==null).length} ?</button>
     </footer>
   </section>;
