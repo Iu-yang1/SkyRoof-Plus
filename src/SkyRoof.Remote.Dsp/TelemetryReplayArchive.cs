@@ -15,6 +15,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
     private readonly StreamWriter _frames;
     private readonly StreamWriter _products;
     private readonly Arica2CaptureSession? _arica;
+    private readonly StreamWriter? _aricaEvidence;
     private bool _complete;
     public string DirectoryPath { get; }
 
@@ -46,7 +47,17 @@ internal sealed class TelemetryReplayArchive : IDisposable
             catch { _products.Dispose(); throw; }
         }
         catch { _frames.Dispose(); throw; }
-        if (identity.NoradId == 68796) _arica = new();
+        if (identity.NoradId == 68796)
+        {
+            try
+            {
+                var evidence = OpenNew("arica2-evidence.log");
+                _aricaEvidence = evidence;
+                _arica = new(bytes => evidence.WriteLine(string.Join(" ",
+                    Arica2Protocol.EncodeKiss(bytes).Select(b => b.ToString("X2")))));
+            }
+            catch { _products.Dispose(); _frames.Dispose(); throw; }
+        }
     }
 
     private StreamWriter OpenNew(string name) => new(new FileStream(Path.Combine(DirectoryPath, name),
@@ -104,8 +115,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
         if (_complete) return;
         if (_arica is not null)
         {
-            using (var log = File.CreateText(Path.Combine(DirectoryPath, "arica2-evidence.log")))
-                _arica.WriteKissLog(log);
+            _aricaEvidence?.Flush();
             foreach (int command in _arica.CommandIds)
             {
                 var image = _arica.Associated(command);
@@ -143,6 +153,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
 
     public void Dispose()
     {
+        _aricaEvidence?.Dispose();
         _frames.Dispose();
         _products.Dispose();
     }
