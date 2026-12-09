@@ -29,7 +29,15 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Single(Descendants<OfflineTelemetryWorkspace>(replay));
                 var replayButtons = Descendants<Button>(replay).Select(b => b.Text).ToArray();
                 Assert.Contains("Import / inspect", replayButtons);
-                Assert.Contains("New decode attempt", replayButtons);
+                Assert.Contains("Start decoding", replayButtons);
+                var start = Assert.Single(Descendants<Button>(replay), b => b.Text == "Start decoding");
+                Assert.False(start.Enabled);
+                for (Control? parent = start.Parent; parent is not null && parent != replay; parent = parent.Parent)
+                    Assert.IsNotType<TabPage>(parent);
+                var replayTabs = Assert.Single(Descendants<TabControl>(replay));
+                Assert.Equal(new[] { "Signal and decode", "Replay results", "Advanced settings", "Analysis tools" }, replayTabs.TabPages.Cast<TabPage>().Select(t => t.Text));
+                Assert.Empty(Descendants<TextBox>(replayTabs.TabPages[0]).Where(t => t.Multiline));
+                Assert.Contains(Descendants<ListView>(replayTabs.TabPages[1]), list => list.Columns.Count == 6);
                 Assert.Contains("Scan selected range", replayButtons);
                 Assert.Contains("Stop", replayButtons);
                 Assert.DoesNotContain("HOLD PTT", replayButtons);
@@ -91,7 +99,7 @@ public sealed class RemoteDesktopUiSmokeTests
                 SkyRoof.UiLocalizationService.Apply(SkyRoof.UiLanguage.SimplifiedChinese);
                 Assert.Contains("自动通联", workspace.Panes.Select(pane => pane.Text));
                 Assert.Contains("离线遥测解码", workspace.Panes.Select(pane => pane.Text));
-                Assert.Contains("新建解码任务", Descendants<Button>(replay).Select(b => b.Text));
+                Assert.Contains("开始解码", Descendants<Button>(replay).Select(b => b.Text));
                 Assert.Contains("启动自动通联", workspace.Panes.SelectMany(Descendants<Button>).Select(button => button.Text));
                 Assert.Equal(keys, workspace.Panes.Select(pane => pane.LayoutKey).ToArray());
                 SkyRoof.UiLocalizationService.Apply(SkyRoof.UiLanguage.English);
