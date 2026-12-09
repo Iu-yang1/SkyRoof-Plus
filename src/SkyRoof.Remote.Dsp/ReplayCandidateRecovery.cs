@@ -16,20 +16,19 @@ internal static class ReplayCandidateRecovery
         internal int Score => Frames.Select(f => Convert.ToHexString(f.Frame.Bytes)).Distinct().Count();
     }
 
-    internal static ReplayDecodeOptions Select(IReplayIqSource reader, ReplayDecodeOptions options,
-        ReplayIdentity identity, TelemetryRxConfiguration profile, List<ReplayAutoTuneResult> alternatives,
-        List<ReplayFrame> supplemental, CancellationToken token, Action<string>? detail = null)
+    internal sealed record Evidence(List<ReplayAutoTuneResult> Alternatives, List<ReplayFrame> Supplemental);
+
+    internal static async Task<ReplayDecodeOptions> SelectAsync(IReplayIqSource reader, ReplayDecodeOptions options,
+        ReplayIdentity identity, TelemetryRxConfiguration profile, Evidence evidence, CancellationToken token, Action<string>? detail = null)
     {
         var primary = options.AutoTuneReport ?? throw new InvalidOperationException("Frequency acquisition has no primary candidate.");
         int rate = reader.Format.SampleRate;
         double step = Math.Max(80, profile.Baud * .5);
-        // UNNE off-air 48 kHz recordings can be the exact centered baseband used by its live modem.
-        // Other protocols must retain the measured acquisition on a CRC tie; sample rate alone
-        // does not establish that a recording is centered.
+        // UNNE 48 kHz corpus is centered live-modem baseband; other protocols retain measured acquisition on ties.
         var baseline = TelemetryModem.IsUnne(profile) && rate == 48000 && primary.Basis != "recorded-center"
             ? new ReplayAutoTuneResult(0, "recorded-baseband", null) : primary;
         var choices = new List<ReplayAutoTuneResult> { baseline };
-        foreach (var candidate in new[] { primary, new ReplayAutoTuneResult(0, "recorded-baseband", null) }.Concat(alternatives).Concat(new[]
+        foreach (var candidate in new[] { primary, new ReplayAutoTuneResult(0, "recorded-baseband", null) }.Concat(evidence.Alternatives).Concat(new[]
         {
             new ReplayAutoTuneResult(primary.OffsetHz - step, "frequency-refinement", null),
             new ReplayAutoTuneResult(primary.OffsetHz + step, "frequency-refinement", null)
@@ -49,7 +48,7 @@ internal static class ReplayCandidateRecovery
         {
             token.ThrowIfCancellationRequested();
             detail?.Invoke($"CRC frequency trial {i + 1}/{choices.Count} · {choices[i].OffsetHz:F1} Hz");
-            try { completed.Add(Probe(reader, options, identity, profile, choices[i], budget.Token)); }
+            try { completed.Add(await ProbeAsync(reader, options, identity, profile, choices[i], budget.Token).ConfigureAwait(false)); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested && budget.IsCancellationRequested) { break; }
         }
         token.ThrowIfCancellationRequested();
@@ -60,11 +59,11 @@ internal static class ReplayCandidateRecovery
         options = options with { OffsetHz = winner.Tune.OffsetHz,
             AutoTuneReport = winner.Score > trials[0].Score ? winner.Tune with { Basis = "crc-selected" } : winner.Tune };
         if (TelemetryModem.IsUnne(profile))
-            AddUnneEvidence(trials, winner, supplemental, profile, identity, rate);
+            AddUnneEvidence(trials, winner, evidence.Supplemental, profile, identity, rate);
         return options with { CandidateScores = trials.Select(t => new ReplayCandidateScore(t.Tune.OffsetHz, t.Score, t.Tune.Basis)).ToArray() };
     }
 
-    private static Trial Probe(IReplayIqSource reader, ReplayDecodeOptions options, ReplayIdentity identity,
+    private static async Task<Trial> ProbeAsync(IReplayIqSource reader, ReplayDecodeOptions options, ReplayIdentity identity,
         TelemetryRxConfiguration profile, ReplayAutoTuneResult tune, CancellationToken token)
     {
         var frames = new List<ReplayFrame>();
@@ -83,8 +82,8 @@ internal static class ReplayCandidateRecovery
             var probe = options with { OffsetHz = tune.OffsetHz, FirstSample = at, EndSample = at + span, PreRollSeconds = 0 };
             var output = new ReplayOutput(f => { if (f.Frame.CrcValid == true && !f.InnerTransport) frames.Add(f); }, _ => { },
                 SoftBurst: s => { if (soft.Count < 128) soft.Add(s); });
-            using var worker = new ReplayDecodeWorker(reader, probe, identity, decoderProfile, output);
-            worker.ProcessAsync(null, token).GetAwaiter().GetResult();
+            await using var worker = new ReplayDecodeWorker(reader, probe, identity, decoderProfile, output);
+            await worker.ProcessAsync(null, token).ConfigureAwait(false);
         }
         return new(tune, frames, soft);
     }
