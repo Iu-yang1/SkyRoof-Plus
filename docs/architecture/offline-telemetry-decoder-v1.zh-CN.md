@@ -41,4 +41,14 @@
 - 独立 telemetry_replay.proto：Station 导入、文件检查、任务/状态/控制、结果页、频谱和 artifact 流；私有 DSP 接口只接收 Station 解析的本地路径。Station 上传块为 1 MiB，按录制 ID 和 offset 续传，原文件不覆盖；任务 manifest/status 和独立 archive 持久化。
 - Web Dockview 独立 Offline Telemetry 工作台：复用目录/协议 editor、录制库和上传、区间/速度/手动频移、暂停/停止、历史/结果/媒体下载、可点击频谱调谐；与实时控制隔离。
 - ReplayFrequencyTrack/Mixer 支持样本索引线性频率轨迹及连续相位校正；ReplaySpectrum 对完整选定区间逐 FFT 扫描、峰值时间聚合；Foundation 加入扫频与短突发回归。
-- 待验证：IPC/Host/Web/Windows 编译和真实运行、两进程共享文件目录权限、SSTV/UNNE WAV、质量门禁。轨迹自动 Orekit 生成、AFC、多格式/多分段、SIMD、多信道批量比较及其余客户端仍需后续实现，不声称已完成。
+- 中间检查点 538315b：Foundation Simulation、Recorded IQ（包括 Type 15 WAV）、Recorded RF、Web build、Dockview smoke、Host authentication、Authenticated Host Station Device E2E、Named Pipe IPC 等通过；aislop 报 StationTelemetryReplayService 长度告警，已抽取共享工厂并改显式构造函数；Compile Check 编译成功但 2289 项测试中既有 CW satellite interlock 测试超时一项，未更改其测试条件。
+
+
+## 四端工作台及 RF64 检查点
+
+- Station Desktop 和 Remote Desktop 使用同一 OfflineTelemetryWorkspace，通过 StationIpcClient 的独立 replay RPC 访问 Station。Native Host 代理支持权限检查与分块产物传输。
+- Legacy Standalone 在 View 菜单添加 OfflineTelemetryPanel，直接打开操作员选择的录制，复用 ReplayAttemptFactory、ReplayRecordingStore、DspReplayJobs 和共享 DSP 代码，不启动 Station/Host。独立保存目录，卫星和协议通过本地 SatNOGS resolver 读取，不变更实时选星。
+- Web 和桌面共享既有翻译目录的新增工作台文案。桌面支持独立目录搜索、配置 JSON、区间、速度、频偏、瀑布调谐、结果与产物导出。
+- RF64 stereo IQ WAV：读取 ds64 的 64 位 RIFF/data 大小，支持 PCM16/Float32 和样本定位，增加小型合成 RF64 夹具回归。实际大于 4 GiB 文件、其他扩展 chunk 尚未验收。
+- 最终新增桌面/Standalone、RF64、共享工厂和 Native RPC 改动尚未通过 CI，不将中间检查点结果等同于最终验收。
+- 未完成：真实离线 RPC/Web/WinForms 全链路专项用例；历史 Orekit 自动轨迹、离线 AFC、SigMF、Real IF、跨分段、多信道、批量与参数对比、多录制 ARICA-2 联合恢复、SIMD 多级抽取、实录长时间性能与完整发布验收。保持原计划，不降低验收范围。
