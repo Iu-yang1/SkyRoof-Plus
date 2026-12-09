@@ -10,7 +10,7 @@ namespace SkyRoof.Remote.Dsp;
 /// <summary>Single-consumer DSP worker. Range coordinates refer to source complex samples.</summary>
 internal sealed class ReplayDecodeWorker : IDisposable
 {
-    private readonly ReplayIqReader _reader;
+    private readonly IReplayIqSource _reader;
     private readonly ReplayDecodeOptions _options;
     private readonly ReplayIdentity _identity;
     private readonly ReplayOutput _output;
@@ -24,7 +24,7 @@ internal sealed class ReplayDecodeWorker : IDisposable
     private bool _publish = true;
     private ExceptionDispatchInfo? _outputFailure;
 
-    internal ReplayDecodeWorker(ReplayIqReader reader, ReplayDecodeOptions options, ReplayIdentity identity,
+    internal ReplayDecodeWorker(IReplayIqSource reader, ReplayDecodeOptions options, ReplayIdentity identity,
         TelemetryRxConfiguration profile, ReplayOutput output)
     {
         _reader = reader;
