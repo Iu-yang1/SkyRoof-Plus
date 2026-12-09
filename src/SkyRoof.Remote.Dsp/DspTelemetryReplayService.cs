@@ -34,6 +34,22 @@ public sealed class DspTelemetryReplayService(DspReplayJobs jobs) : DspTelemetry
         { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
     }
 
+    public override async Task<ReplayDerivedResult> Reparse(DspReplayReparseRequest request, ServerCallContext context)
+    {
+        try
+        {
+            var definition = string.IsNullOrWhiteSpace(request.DefinitionJson) ? null :
+                VE3NEA.SkyTlm.Telemetry.TelemetryDefinition.Parse(request.DefinitionJson);
+            string name = $"reparsed-{Guid.NewGuid():N}.jsonl";
+            long count = await TelemetryFrameReparse.RunDefinitionAsync(request.ArchiveDirectory,
+                Path.Combine(request.ArchiveDirectory, name), definition, context.CancellationToken);
+            return new ReplayDerivedResult { Name = name, FrameCount = count };
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or
+            InvalidOperationException or FormatException or System.Text.Json.JsonException or NotSupportedException)
+        { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
+    }
+
     internal static ReplaySpectrumReply Scan(DspReplayViewport request, CancellationToken token)
     {
         var v = request.Viewport;
