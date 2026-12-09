@@ -4,6 +4,7 @@ using Google.Protobuf;
 using Grpc.Core;
 using SkyRoof.Remote.Foundation.Signals;
 using SkyRoof.Remote.Ipc;
+using SkyRoof.Remote.Replay;
 
 namespace SkyRoof.Remote.Dsp;
 
@@ -31,7 +32,7 @@ public sealed class DspTelemetryReplayService(DspReplayJobs jobs) : DspTelemetry
     internal static ReplaySpectrumReply Scan(DspReplayViewport request, CancellationToken token)
     {
         var v = request.Viewport;
-        using var reader = DspReplayJobs.Open(request.SourcePath, v.Input);
+        using var reader = ReplaySourceFactory.Open(v.Input, request.SourcePaths.Count > 0 ? request.SourcePaths.ToArray() : [request.SourcePath]);
         int fft = v.FftSize == 0 ? 1024 : v.FftSize;
         int rows = v.Rows == 0 ? 128 : v.Rows;
         if ((long)fft * rows > 512 * 1024) throw new ArgumentException("Select a smaller spectrum viewport.");
@@ -146,7 +147,7 @@ internal sealed class DspReplayJob : IDisposable
     {
         try
         {
-            using var reader = DspReplayJobs.Open(_input.SourcePath, _input.Request.Input);
+            using var reader = ReplaySourceFactory.Open(_input.Request.Input, _input.SourcePaths.Count > 0 ? _input.SourcePaths.ToArray() : [_input.SourcePath]);
             var session = new TelemetryReplaySession(_input.Request.Profile, _identity);
             await session.RunArchivedAsync(reader, _options, _control, _input.ArchiveRoot,
                 (position, _) => Interlocked.Exchange(ref _consumed, position), token);
