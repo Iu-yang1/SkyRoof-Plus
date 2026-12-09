@@ -16,10 +16,10 @@ internal static class ReplayCandidateRecovery
         internal int Score => Frames.Select(f => Convert.ToHexString(f.Frame.Bytes)).Distinct().Count();
     }
 
-    internal sealed record Evidence(List<ReplayAutoTuneResult> Alternatives, List<ReplayFrame> Supplemental);
+    internal sealed record Evidence(List<ReplayAutoTuneResult> Alternatives, List<ReplayFrame> Supplemental, Action<string>? Detail);
 
     internal static async Task<ReplayDecodeOptions> SelectAsync(IReplayIqSource reader, ReplayDecodeOptions options,
-        ReplayIdentity identity, TelemetryRxConfiguration profile, Evidence evidence, CancellationToken token, Action<string>? detail = null)
+        ReplayIdentity identity, TelemetryRxConfiguration profile, Evidence evidence, CancellationToken token)
     {
         var primary = options.AutoTuneReport ?? throw new InvalidOperationException("Frequency acquisition has no primary candidate.");
         int rate = reader.Format.SampleRate;
@@ -47,7 +47,7 @@ internal static class ReplayCandidateRecovery
         for (int i = 0; i < choices.Count; i++)
         {
             token.ThrowIfCancellationRequested();
-            detail?.Invoke($"CRC frequency trial {i + 1}/{choices.Count} · {choices[i].OffsetHz:F1} Hz");
+            evidence.Detail?.Invoke($"CRC frequency trial {i + 1}/{choices.Count} · {choices[i].OffsetHz:F1} Hz");
             try { completed.Add(await ProbeAsync(reader, options, identity, profile, choices[i], budget.Token).ConfigureAwait(false)); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested && budget.IsCancellationRequested) { break; }
         }
