@@ -5,6 +5,11 @@ using SkyRoof.Remote.SignalBus;
 
 if (!OperatingSystem.IsWindows())
     throw new PlatformNotSupportedException("DSP SignalBus uses Windows shared memory.");
+if (args is ["--telemetry-public-audio-test", var audioCorpus, var evidenceReport])
+{
+    TelemetryCommand.VerifyPublicAudio(audioCorpus, evidenceReport);
+    return;
+}
 if (args is ["--telemetry-recorded-test", var directory])
 {
     TelemetryCommand.VerifyRecordedAudio(directory);
