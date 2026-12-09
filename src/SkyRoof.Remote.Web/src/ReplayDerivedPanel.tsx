@@ -16,7 +16,9 @@ export function ReplayDerivedPanel({attempt,job,tr,busy,run}:{attempt:string;job
   const [cursors,setCursors]=useState<string[]>(['0']);
   const [next,setNext]=useState('0');
   const [status,setStatus]=useState('');
-  useEffect(()=>{setNames([]);setName('');setRows([]);setSelected(undefined);setCursors(['0']);setNext('0');setStatus('');},[attempt]);
+  const [format,setFormat]=useState('csv');
+  const [exportName,setExportName]=useState('');
+  useEffect(()=>{setNames([]);setName('');setRows([]);setSelected(undefined);setCursors(['0']);setNext('0');setStatus('');setExportName('');},[attempt]);
   const terminal=job?.attemptId===attempt&&['Completed','Cancelled','Failed','Interrupted'].includes(job.state);
   async function list(signal:AbortSignal){
     const reply=await replayApi<{names?:string[]}>('/jobs/'+encodeURIComponent(attempt)+'/derived',{signal});
@@ -35,6 +37,11 @@ export function ReplayDerivedPanel({attempt,job,tr,busy,run}:{attempt:string;job
     setStatus(tr('Reparsed frames','已重新解析帧')+': '+(result.frameCount??'0'));
     await list(signal);await open(result.name,signal);
   }
+  async function exportFrames(signal:AbortSignal){
+    const result=await replayApi<{name:string;written?:string;skipped?:string}>('/export',replayJson({attemptId:attempt,format,stream:name|| (format==='csv'?'frames':'raw-frames')},signal));
+    setExportName(result.name);
+    setStatus(tr('Exported / skipped frames','导出 / 跳过帧')+': '+(result.written??'0')+' / '+(result.skipped??'0'));
+  }
   return <section className="replay-derived" aria-label={tr('Derived telemetry results','派生遥测结果')}>
     <h3>{tr('Historical payload interpretation','历史业务重解析')}</h3>
     <label>{tr('Optional telemetry definition','可选遥测协议定义')} <input type="file" accept=".json" disabled={busy} onChange={e=>setDefinition(e.target.files?.[0])}/></label>
@@ -42,6 +49,9 @@ export function ReplayDerivedPanel({attempt,job,tr,busy,run}:{attempt:string;job
     <button disabled={busy||!attempt} onClick={()=>void run(list)}>{tr('Refresh derived results','刷新派生结果')}</button>
     <select aria-label={tr('Derived result','派生结果')} disabled={busy} value={name} onChange={e=>{const value=e.target.value;if(value)void run(signal=>open(value,signal));else{setName('');setRows([]);setSelected(undefined);}}}><option value="">{tr('Select derived result','选择派生结果')}</option>{names.map(value=><option key={value}>{value}</option>)}</select>
     {name&&<a href={artifactUrl(attempt,name)} download={name}>{tr('Download JSONL','下载 JSONL')}</a>}
+    <div><select aria-label={tr('Export format','导出格式')} value={format} onChange={e=>setFormat(e.target.value)}>{['csv','hex','kiss','pcap'].map(value=><option key={value} value={value}>{value.toUpperCase()}</option>)}</select>
+      <button disabled={busy||!terminal} onClick={()=>void run(exportFrames)}>{tr('Export frame stream','导出帧流')}</button>
+      {exportName&&<a href={artifactUrl(attempt,exportName)} download={exportName}>{tr('Download export','下载导出文件')}</a>}</div>
     {status&&<p role="status">{status}</p>}
     {name&&<><div><button disabled={busy||cursors.length<2} onClick={()=>void run(async signal=>{const prior=cursors.slice(0,-1);await read(name,prior[prior.length-1],signal);setCursors(prior);})}>{tr('Previous page','上一页')}</button>
       <span>{cursors.length}</span><button disabled={busy||next===cursors[cursors.length-1]} onClick={()=>void run(async signal=>{const page=next;await read(name,page,signal);setCursors(old=>[...old,page]);})}>{tr('Next page','下一页')}</button></div>
