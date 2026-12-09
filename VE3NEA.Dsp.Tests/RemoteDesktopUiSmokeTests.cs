@@ -50,7 +50,14 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains(Descendants<CheckBox>(signal), c => c.Text == "Automatic tuning" && c.Checked);
                 Assert.Contains(Descendants<CheckedListBox>(replayTabs.TabPages[3]), c => c.CheckOnClick);
                 Assert.Contains(Descendants<ListView>(replayTabs.TabPages[3]), c => c.CheckBoxes && c.Columns.Count == 4);
-                Assert.Contains(Descendants<ListView>(replayTabs.TabPages[0]), list => list.Columns.Count == 6);
+                var frameList = Assert.Single(Descendants<ListView>(replayTabs.TabPages[0]), list => list.Columns.Count == 6);
+                Assert.True(frameList.VirtualMode);
+                Assert.Contains(Descendants<CheckBox>(replay), c => c.Text == "Pin frame" && !c.Checked);
+                Assert.Contains(Descendants<CheckBox>(replay), c => c.Text == "Show failed frames" && !c.Checked);
+                Assert.Contains(Descendants<ComboBox>(replayTabs.TabPages[1]), c => c.Items.Contains("SNR / CFO"));
+                using var trajectory = new ReplayTrajectoryEditor(Array.Empty<SkyRoof.Remote.Ipc.ReplayFrequencyKnot>(), 48000, 120);
+                Assert.Single(Descendants<ReplayBufferedPlot>(trajectory));
+                Assert.Single(Descendants<DataGridView>(trajectory));
                 Assert.Contains("Scan selected range", replayButtons);
                 Assert.Contains("Browse all telemetry", replayButtons);
                 Assert.Contains(Descendants<CheckBox>(replayTabs.TabPages[2]), c => c.Text == "Follow playback" && c.Checked);
