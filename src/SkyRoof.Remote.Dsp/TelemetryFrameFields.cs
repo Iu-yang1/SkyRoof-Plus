@@ -83,6 +83,19 @@ internal static class TelemetryFrameFields
         return new(fields.Length == 0 ? "unparsed" : headerOnly ? "header-only" : "fields-available", fields, source, NativeRevision, PacketType: type);
     }
 
+    internal static IEnumerable<(string Parser, string Norad, string Layouts, string Evidence)> Coverage() =>
+        Registry.Value.AllDefinitions.Select(definition => (definition.Id ?? "custom", string.Join(", ", definition.Norad),
+            string.Join(", ", definition.Layouts.Keys), "Declared schema; RF validation separate"))
+        .Concat(new (string, string, string, string)[]
+        {
+            ("unne1b", "UNNE-1B", "HADES native", "Recorded IQ regression"),
+            ("funcube1", "39444", "AO40FEC", "Synthetic and recorded-frame checks"),
+            ("asrtu1-transfer", Asrtu1Header.NoradId.ToString(CultureInfo.InvariantCulture), "CCSDS / space packet", "Header and transport checks"),
+            ("arica2", "68796", "AX.25 media / message", "Recovery and protocol fixtures"),
+            ("ax25-header", "Any", "AX.25 header", "Header only"),
+            ("geoscan-header", "Any", "GEOSCAN header", "Header only")
+        });
+
     private static string? NativeRevision => typeof(TelemetryFrameFields).Assembly.GetName().Version?.ToString();
 
     private static (string Source, IEnumerable<(string Name, string Value)> Fields, int? Type) NativeFields(
