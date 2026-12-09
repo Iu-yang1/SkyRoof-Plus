@@ -22,6 +22,7 @@ service StationTelemetryReplay {
 }
 service DspTelemetryReplay {
   rpc Start(DspReplayStart) returns (ReplayJob);
+  rpc StartGroup(DspReplayGroupStart) returns (ReplayBatchReply);
   rpc Status(ReplayJobKey) returns (ReplayJob);
   rpc Control(ReplayControl) returns (ReplayJob);
   rpc Spectrum(DspReplayViewport) returns (ReplaySpectrumReply);
@@ -105,6 +106,8 @@ message ReplayJob {
   string updated_utc = 10;
   string satellite = 11;
   int64 first_sample = 12;
+  int64 source_read_samples = 13;
+  int64 shared_cache_hit_samples = 14;
 }
 message ReplayBatchRequest {
   string session_id = 1;
@@ -134,6 +137,7 @@ message ReplayCompareReply { repeated ReplayComparison comparisons = 1; }
 message ReplayAricaRecoveryRequest { repeated string attempt_ids = 1; }
 message ReplayJobKey { string attempt_id = 1; }
 message ReplayControl { string attempt_id = 1; string operation = 2; } // pause, resume, stop
+message DspReplayGroupStart { repeated DspReplayStart attempts = 1; }
 message DspReplayStart {
   ReplayStart request = 1;
   ReplayJob job = 2;
