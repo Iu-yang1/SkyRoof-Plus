@@ -164,7 +164,7 @@ internal sealed class DspReplayJob : IDisposable
         _options = new(r.OffsetHz, r.HasBandwidthHz ? r.BandwidthHz : null, r.Conjugate,
             r.FirstSample, r.HasEndSample ? r.EndSample : null, r.HasPreRollSeconds ? r.PreRollSeconds : 2,
             FrequencyTrack: r.FrequencyTrack.Select(p => new ReplayFrequencyPoint(p.SampleIndex, p.OffsetHz)).ToArray(),
-            AfcSearchHz: r.AfcSearchHz, AfcMinPeakDb: r.AfcMinPeakDb == 0 ? 8 : r.AfcMinPeakDb);
+            AfcSearchHz: r.AfcSearchHz, AfcMinPeakDb: r.AfcMinPeakDb == 0 ? 8 : r.AfcMinPeakDb, AutoTune: r.AutoTune);
         _control = new ReplayRunControl(r.Speed);
         _consumed = job.FirstSample;
     }
@@ -183,7 +183,7 @@ internal sealed class DspReplayJob : IDisposable
             result.SharedCacheHitSamples = metrics.CacheHitSamples;
         }
         result.Detail = Volatile.Read(ref _detail);
-        if (state == ReplayRunState.Ready && _options.AfcSearchHz > 0) result.Detail = "Offline spectral AFC acquisition";
+        if (state == ReplayRunState.Ready && (_options.AfcSearchHz > 0 || _options.AutoTune)) result.Detail = "Offline spectral AFC acquisition";
         result.UpdatedUtc = DateTimeOffset.UtcNow.ToString("O");
         return result;
     }
