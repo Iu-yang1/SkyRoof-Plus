@@ -245,7 +245,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             ButtonFor("Whole recording", WholeRecordingAsync), _progress));
         flow.Controls.Add(Row(LabelFor("Bandwidth Hz (0 auto)"), _bandwidth,
             LabelFor("Spectral AFC search ±Hz (0 off)"), _afcSearch, LabelFor("AFC peak/noise threshold dB"), _afcConfidence));
-        flow.Controls.Add(Row(ButtonFor("Edit decoder", EditProfileAsync), ButtonFor("Import decoder profile", ImportProfileAsync), ButtonFor("Export decoder profile", ExportProfileAsync)));
+        flow.Controls.Add(Row(ButtonFor("Edit decoder", EditProfileAsync), ButtonFor("Import decoder profile", ImportProfileAsync), ButtonFor("Export decoder profile", ExportProfileAsync), ButtonFor("Select payload definition", SelectPayloadDefinitionAsync)));
         flow.Controls.Add(Row(ButtonFor("Frequency trajectory", EditTrajectoryAsync), ButtonFor("Historical Doppler", EditHistoricalAsync), _correctionSummary));
         return page;
     }
@@ -329,7 +329,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _open.Enabled = _station.Enabled = _stationFiles.Enabled = !busy;
         _format.Enabled = _rate.Enabled = _swap.Enabled = _bigEndian.Enabled = !busy;
         _preset.Enabled = _catalog.Enabled = !busy;
-        _seek.Enabled = _info is not null && !busy && _segmentsList.Items.Count == 0 && (!jobs.Any(ActiveReplay) || SeekableJob() is not null);
+        _seek.Enabled = !busy && (SeekableJob() is not null || (_info is not null && _segmentsList.Items.Count == 0 && !jobs.Any(ActiveReplay)));
         _jumpPlayback.Enabled = !busy && _pendingSeekSeconds.HasValue && SeekableJob() is not null;
         _first.Enabled = _end.Enabled = _segmentsList.Items.Count == 0 && !busy && !jobs.Any(ActiveReplay);
         RefreshSeek();
@@ -366,26 +366,25 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void SeekSelection()
     {
-        if (_updatingSeek || _info is null) return;
-        SetSeekTarget(_info.SampleCount / (double)_info.SampleRate * _seek.Value / 1000);
+        if (_updatingSeek || SeekDuration <= 0) return;
+        SetSeekTarget(SeekDuration * _seek.Value / 1000);
     }
 
     private void RefreshSeek()
     {
         _eventTrack.Invalidate();
-        if (_info is null) { _seek.Value = 0; return; }
-        double duration = _info.SampleCount / (double)_info.SampleRate;
+        double duration = SeekDuration;
+        if (duration <= 0) { _seek.Value = 0; return; }
         _updatingSeek = true;
         try
         {
-            double position = _pendingSeekSeconds is double target && SeekableJob() is not null ? target : _currentJob is { } job && job.RecordingId == _info.Input.RecordingId && job.SampleRate > 0
-                && ActiveReplay(job) ? job.SamplesConsumed / (double)job.SampleRate : (double)_first.Value;
+            double position = _pendingSeekSeconds is double target && SeekableJob() is not null ? target : SeekableJob() is { } job ? job.SamplesConsumed / (double)job.SampleRate : (double)_first.Value;
             _seek.Value = (int)Math.Clamp(1000 * position / Math.Max(.001, duration), 0, 1000);
         }
         finally { _updatingSeek = false; }
         if (_pendingSeekSeconds is double targetSeconds && SeekableJob() is not null)
             _timeDisplay.Text = $"{RemoteUi.Text("Jump target")}: {targetSeconds:F3} s";
-        else if (_currentJob is null || _currentJob.RecordingId != _info.Input.RecordingId)
+        else if (_currentJob is null || (_info is not null && _currentJob.RecordingId != _info.Input.RecordingId && SeekableJob() is null))
             _timeDisplay.Text = $"{_first.Value:F1} / {duration:F1} s";
     }
 }
