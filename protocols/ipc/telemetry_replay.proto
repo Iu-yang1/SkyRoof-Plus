@@ -65,6 +65,8 @@ message ReplayStart {
   double speed = 11; // 0 = unpaced
   repeated ReplayFrequencyKnot frequency_track = 12;
   ReplayHistoricalDoppler historical_doppler = 13;
+  double afc_search_hz = 14; // 0 disables offline spectral AFC
+  double afc_min_peak_db = 15; // default 8 dB above estimated noise floor
 }
 // An explicitly recorded orbit/site/center model. Never use today's orbit for historical IQ.
 message ReplayCenterKnot { int64 sample_index = 1; double center_hz = 2; }
