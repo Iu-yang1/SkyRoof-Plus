@@ -86,7 +86,7 @@ internal sealed class TelemetryReplaySession
         if (options.AfcSearchHz > 0 || options.AutoTune)
         {
             using var acquisition = CancellationTokenSource.CreateLinkedTokenSource(control.Token, cancellationToken);
-            options = await Task.Run(() => Acquire(reader, options, supplemental, acquisition.Token, acquisitionDetail), acquisition.Token).ConfigureAwait(false);
+            options = await Task.Run(() => AcquireAsync(reader, options, supplemental, acquisition.Token, acquisitionDetail), acquisition.Token).ConfigureAwait(false);
         }
         control.Token.ThrowIfCancellationRequested();
         cancellationToken.ThrowIfCancellationRequested();
@@ -98,7 +98,7 @@ internal sealed class TelemetryReplaySession
         return archive.DirectoryPath;
     }
 
-    private ReplayDecodeOptions Acquire(IReplayIqSource reader, ReplayDecodeOptions options, List<ReplayFrame> supplemental, CancellationToken token, Action<string>? detail)
+    private async Task<ReplayDecodeOptions> AcquireAsync(IReplayIqSource reader, ReplayDecodeOptions options, List<ReplayFrame> supplemental, CancellationToken token, Action<string>? detail)
     {
         var prediction = options.FrequencyTrack is { Count: > 0 } knots ? new ReplayFrequencyTrack(knots) : null;
         long origin = options.FirstSample - (long)Math.Min(options.FirstSample, options.PreRollSeconds * reader.Format.SampleRate);
@@ -111,7 +111,8 @@ internal sealed class TelemetryReplaySession
                 options.OffsetHz, _profile.DownlinkHz, occupied, options.Conjugate, fskDeviation), token, candidates, (done, total) => detail?.Invoke($"Spectral acquisition {done}/{total}"));
             options = options with { OffsetHz = tune.OffsetHz, AutoTuneReport = tune };
             if (!_profile.SstvOnly && options.AfcSearchHz <= 0)
-                options = ReplayCandidateRecovery.Select(reader, options, ResolveIdentity(reader), _profile, candidates, supplemental, token, detail);
+                options = await ReplayCandidateRecovery.SelectAsync(reader, options, ResolveIdentity(reader), _profile,
+                    new(candidates, supplemental), token, detail).ConfigureAwait(false);
         }
         if (options.AfcSearchHz <= 0) return options;
         var report = ReplayAfcEstimator.Estimate(reader, new(origin, options.EndSample ?? reader.SampleCount,
@@ -127,7 +128,7 @@ internal sealed class TelemetryReplaySession
     private async Task DecodeCoreAsync(IReplayIqSource reader, ReplayDecodeOptions options,
         ReplayOutput output, Func<double, CancellationToken, Task>? beforeBlock, CancellationToken token)
     {
-        using var decoder = new ReplayDecodeWorker(reader, options, ResolveIdentity(reader), _profile, output);
+        await using var decoder = new ReplayDecodeWorker(reader, options, ResolveIdentity(reader), _profile, output);
         await decoder.ProcessAsync(beforeBlock, token).ConfigureAwait(false);
     }
 }
