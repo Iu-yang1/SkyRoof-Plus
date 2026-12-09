@@ -115,17 +115,22 @@ export function OfflineTelemetryPanel() {
     setOffset(0); setBandwidth(0); setAfcSearch(0); setConjugate(false);
     setFirst(0); setEnd(0); setDetail('');
   }
-  function pickFile(next?: File) {
-    if (!next || busy) return;
+  async function pickFiles(files: FileList | null) {
+    if (!files || busy) return;
+    const list = Array.from(files);
+    const next = list.find(f => !/\.(json|sigmf-meta)$/i.test(f.name));
+    if (!next) return;
+    const sidecar = list.find(f => /\.(json|sigmf-meta)$/i.test(f.name));
+    const metadataJson = sidecar ? await sidecar.text() : '';
     setFile(next); resetRecording();
     const fp = [next.name, next.size, next.lastModified].join(':');
     const id = fp === fingerprint && input.recordingId ? input.recordingId : newRecordingId();
     setFingerprint(fp);
     const format = /\.if\.wav$/i.test(next.name) ? 'real-if' : /\.sigmf-data$/i.test(next.name) ? 'sigmf' :
       /\.(wav|rf64)$/i.test(next.name) ? 'wave' : /\.cs16$/i.test(next.name) ? 'cs16' : /\.cu8$/i.test(next.name) ? 'cu8' : 'cf32';
-    const chosen = { ...initialInput, recordingId: id, format };
+    const chosen = { ...initialInput, recordingId: id, format, metadataJson };
     changeInput(chosen);
-    if (format === 'wave' || format === 'real-if') void run(signal => inspectSource(chosen, next, signal, true));
+    if (format === 'wave' || format === 'real-if' || (format === 'sigmf' && metadataJson)) void run(signal => inspectSource(chosen, next, signal, true));
     else { setTab('advanced'); setDetail(tr('Confirm format and sample rate, then import.','确认录制格式和采样率后导入。')); }
   }
   async function inspectSource(source: ReplayInput, selectedFile: File | undefined, signal: AbortSignal, infer: boolean) {
@@ -140,10 +145,30 @@ export function OfflineTelemetryPanel() {
     if (infer) {
       const ids = [...new Set((metadata.events ?? []).map(e => e.noradId).filter(id => id && id > 0))];
       const filename = selectedFile?.name ?? source.stationRecording;
-      const p = Object.values(presets).find(preset => ids.length === 1 ? preset.noradId === ids[0] :
-        ids.length === 0 && filename.toLowerCase().includes(preset.satellite.toLowerCase()));
-      if (p) setConfig({...p, decodeMedia: true, input: 'iq-cf32'});
-      else if (ids.length > 1) setDetail(tr('Multiple satellites recorded; select a decoder.','录制包含多个卫星，请选择解码器。'));
+      let selected = false, ambiguous = false;
+      if (ids.length === 1) {
+        const txIds = [...new Set((metadata.events ?? []).map(e=>e.transmitterId).filter(Boolean))];
+        const txNames = [...new Set((metadata.events ?? []).map(e=>e.transmitter).filter(Boolean))];
+        try {
+          const response = await fetch('/api/v1/catalog/satellites?q='+ids[0], {credentials:'include',signal});
+          if (response.ok) {
+            const satellites = await response.json() as CatalogSelection['satellite'][];
+            const candidates = satellites.filter(s=>s.norad===ids[0]).flatMap(satellite=>satellite.transmitters
+              .filter(t=>t.telemetry).map(transmitter=>({satellite,transmitter})));
+            const exact = candidates.filter(c=>txIds.length===1 ? c.transmitter.id===txIds[0] :
+              txNames.length===1 && c.transmitter.description===txNames[0]);
+            const match = exact.length===1 ? exact[0] : !txIds.length&&!txNames.length&&candidates.length===1 ? candidates[0] : undefined;
+            if(match) {loadProfile(match);selected=true;}
+            else if(candidates.length>0) {ambiguous=true;setDetail(tr('Select the recorded transmitter.','请选择录制对应的转发器。'));}
+          }
+        } catch(error) { if(signal.aborted)throw error; }
+      }
+      if (!selected&&!ambiguous) {
+        const p = Object.values(presets).find(preset => ids.length === 1 ? preset.noradId === ids[0] :
+          ids.length === 0 && filename.toLowerCase().includes(preset.satellite.toLowerCase()));
+        if (p) {setConfig({...p, decodeMedia: true, input: 'iq-cf32'});setDetail(tr('Preset suggested; verify the transmitter and frequency.','已推荐预设，请确认转发器及频率。'));}
+        else if (ids.length > 1) setDetail(tr('Multiple satellites recorded; select a decoder.','录制包含多个卫星，请选择解码器。'));
+      }
     }
     setTab('signal');
     const previewEnd = Math.min(Number(next.sampleCount), 2000000);
@@ -240,7 +265,7 @@ export function OfflineTelemetryPanel() {
   const selectedJobCurrent = job && job.recordingId === info?.input?.recordingId;
   return <section className="replay-workbench" aria-label={tr('Offline telemetry decoder','离线遥测解码')}>
     <div className="replay-source">
-      <input disabled={busy} aria-label={tr("Open IQ recording","打开 IQ 录制")} type="file" accept=".wav,.rf64,.sigmf-data,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => pickFile(e.target.files?.[0])}/>
+      <input disabled={busy} aria-label={tr("Open IQ recording","打开 IQ 录制")} type="file" multiple accept=".wav,.rf64,.sigmf-data,.sigmf-meta,.json,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => void pickFiles(e.target.files).catch(error=>setError(String(error)))}/>
       <button disabled={busy} onClick={() => void run(async () => {
         const result = await stationApi<{ files?: StationFile[] }>('recording/list', { limit: 100, beforeName: '' });
         setStationFiles((result.files ?? []).filter(f => f.finalized));
@@ -258,7 +283,7 @@ export function OfflineTelemetryPanel() {
         <button disabled={job?.state !== 'Paused'} onClick={() => void control('resume')}>{tr('Resume','恢复')}</button>
         <button disabled={!job || terminal(job.state)} onClick={() => void control('stop')}>{tr('Stop','停止')}</button>
         {busy && <button onClick={() => operation.current?.abort()}>{tr('Cancel operation','取消操作')}</button>}
-        <label>{tr('Speed','速度')} <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0,1,2,4,8].map(v => <option key={v} value={v}>{v ? v+'×' : 'MAX'}</option>)}</select></label>
+        <label>{tr('Next run speed','下次解码速度')} <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0,1,2,4,8].map(v => <option key={v} value={v}>{v ? v+'×' : 'MAX'}</option>)}</select></label>
         <progress max={1} value={progress}/><span>{selectedJobCurrent && job?.sampleRate ? (current/job.sampleRate).toFixed(1) : first.toFixed(1)} / {duration.toFixed(1)} s</span>
       </div>
       <div className="replay-range">
@@ -274,11 +299,11 @@ export function OfflineTelemetryPanel() {
     <div className="replay-content">
       {tab === 'signal' && <div className="replay-signal">
         <div className="replay-profile">
-          <label>{tr('Preset','卫星预设')} <select value={Object.values(presets).find(p=>p.noradId===config.noradId&&p.modulation===config.modulation&&p.framing===config.framing&&p.baud===config.baud&&p.decoderProtocol===config.decoderProtocol)?.satellite ?? ''} onChange={e=>{ const preset=Object.values(presets).find(p=>p.satellite===e.target.value); if(preset)setConfig({...preset,input:'iq-cf32',decodeMedia:true}); }}>
+          <label>{tr('Preset','卫星预设')} <select disabled={busy} value={Object.values(presets).find(p=>p.noradId===config.noradId&&p.modulation===config.modulation&&p.framing===config.framing&&p.baud===config.baud&&p.decoderProtocol===config.decoderProtocol)?.satellite ?? ''} onChange={e=>{ const preset=Object.values(presets).find(p=>p.satellite===e.target.value); if(preset)setConfig({...preset,input:'iq-cf32',decodeMedia:true}); }}>
             <option value="">{tr('Choose satellite / custom','选择卫星／自定义')}</option>{Object.keys(presets).map(name=><option key={name}>{name}</option>)}</select></label>
           <strong>{config.noradId ? config.satellite+' · '+config.noradId+' · '+config.modulation+' / '+config.framing+' · '+config.baud+' Bd' : tr('Choose a satellite or preset','请选择卫星或预设')}</strong>
           <button onClick={()=>setTab('advanced')}>{tr('Edit decoder','解码器设置')}</button>
-          <details><summary>{tr('Search satellite catalogue','搜索卫星目录')}</summary><SatelliteCatalogPicker available={Boolean(active)} onSelect={loadProfile} purpose="telemetry"/></details>
+          <details><summary>{tr('Search satellite catalogue','搜索卫星目录')}</summary><SatelliteCatalogPicker available={Boolean(active)&&!busy} onSelect={loadProfile} purpose="telemetry"/></details>
         </div>
         <div className="replay-plot">{spectrum ? <ReplayWaterfall spectrum={spectrum} offset={offset} bandwidth={bandwidth} track={track} conjugate={conjugate} samplePosition={selectedJobCurrent ? current : undefined} onTune={setOffset}/> : <div className="replay-empty">{tr('Open a recording to display spectrum','打开录制后显示频谱')}</div>}</div>
         <div className="replay-tuning">
