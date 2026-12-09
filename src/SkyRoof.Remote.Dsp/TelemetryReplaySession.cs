@@ -41,14 +41,14 @@ internal sealed class TelemetryReplaySession
         _identity = identity;
     }
 
-    public Task DecodeAsync(ReplayIqReader reader, double offsetHz,
+    public Task DecodeAsync(IReplayIqSource reader, double offsetHz,
         Action<ReplayFrame> frame, Action<ReplayProduct> product,
         Func<CancellationToken, Task>? beforeBlock = null, Action<long, long>? progress = null,
         CancellationToken cancellationToken = default) =>
         DecodeCoreAsync(reader, new(offsetHz, FirstSample: reader.Position), new(frame, product, progress),
             beforeBlock is null ? null : (_, token) => beforeBlock(token), cancellationToken);
 
-    public async Task RunAsync(ReplayIqReader reader, ReplayDecodeOptions options, ReplayRunControl control,
+    public async Task RunAsync(IReplayIqSource reader, ReplayDecodeOptions options, ReplayRunControl control,
         ReplayOutput output, CancellationToken cancellationToken = default)
     {
         control.Start();
@@ -77,7 +77,7 @@ internal sealed class TelemetryReplaySession
         }
     }
 
-    public async Task<string> RunArchivedAsync(ReplayIqReader reader, ReplayDecodeOptions options,
+    public async Task<string> RunArchivedAsync(IReplayIqSource reader, ReplayDecodeOptions options,
         ReplayRunControl control, string archiveRoot, Action<long, long>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -93,7 +93,7 @@ internal sealed class TelemetryReplaySession
         return archive.DirectoryPath;
     }
 
-    private ReplayDecodeOptions Acquire(ReplayIqReader reader, ReplayDecodeOptions options, CancellationToken token)
+    private ReplayDecodeOptions Acquire(IReplayIqSource reader, ReplayDecodeOptions options, CancellationToken token)
     {
         var prediction = options.FrequencyTrack is { Count: > 0 } knots ? new ReplayFrequencyTrack(knots) : null;
         long origin = options.FirstSample - (long)Math.Min(options.FirstSample, options.PreRollSeconds * reader.Format.SampleRate);
@@ -104,11 +104,11 @@ internal sealed class TelemetryReplaySession
         return options with { FrequencyTrack = report.LockedRows > 0 ? report.Points : options.FrequencyTrack, AfcReport = report };
     }
 
-    private ReplayIdentity ResolveIdentity(ReplayIqReader reader) =>
+    private ReplayIdentity ResolveIdentity(IReplayIqSource reader) =>
         _identity.RecordingStartUtc.HasValue ? _identity :
         _identity with { RecordingStartUtc = reader.Metadata.StartUtc };
 
-    private async Task DecodeCoreAsync(ReplayIqReader reader, ReplayDecodeOptions options,
+    private async Task DecodeCoreAsync(IReplayIqSource reader, ReplayDecodeOptions options,
         ReplayOutput output, Func<double, CancellationToken, Task>? beforeBlock, CancellationToken token)
     {
         using var decoder = new ReplayDecodeWorker(reader, options, ResolveIdentity(reader), _profile, output);
