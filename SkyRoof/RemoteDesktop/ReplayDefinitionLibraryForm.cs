@@ -55,8 +55,8 @@ internal sealed class ReplayDefinitionLibraryForm : RemoteLocalizedForm
     private static TelemetryDefinition ReadDefinition(string path)
     {
         var definition = TelemetryDefinition.Parse(File.ReadAllText(path));
-        if (string.IsNullOrWhiteSpace(definition.Id) || definition.Norad.Count == 0 ||
-            definition.Norad.Any(n => n <= 0) || definition.Layouts.Count == 0)
+        if (string.IsNullOrWhiteSpace(definition.Id) || definition.Norad is not { Count: > 0 } ||
+            definition.Norad.Any(n => n <= 0) || definition.Layouts is not { Count: > 0 })
             throw new InvalidDataException("A definition requires an ID, valid NORAD IDs and packet layouts.");
         if (definition.Default is { } defaultLayout && !definition.Layouts.ContainsKey(defaultLayout))
             throw new InvalidDataException("Default packet layout is missing.");
@@ -64,11 +64,12 @@ internal sealed class ReplayDefinitionLibraryForm : RemoteLocalizedForm
             throw new InvalidDataException("Dispatch references a missing layout.");
         foreach (var layout in definition.Layouts)
         {
+            if (layout.Value is null) throw new InvalidDataException("Invalid layout inheritance.");
             var chain = new HashSet<string>(StringComparer.Ordinal) { layout.Key };
             string? parent = layout.Value.Extends;
             while (parent is not null)
             {
-                if (!chain.Add(parent) || !definition.Layouts.TryGetValue(parent, out var inherited))
+                if (!chain.Add(parent) || !definition.Layouts.TryGetValue(parent, out var inherited) || inherited is null)
                     throw new InvalidDataException("Invalid layout inheritance.");
                 parent = inherited.Extends;
             }
