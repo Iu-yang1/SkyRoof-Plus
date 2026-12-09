@@ -7,7 +7,7 @@ using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
 
-internal sealed class ReplayRecordingStore
+public sealed class ReplayRecordingStore
 {
     private readonly SemaphoreSlim _uploadGate = new(1, 1);
     internal string Root { get; } = Path.GetFullPath(Environment.GetEnvironmentVariable("SKYROOF_REPLAY_DIRECTORY") ??
