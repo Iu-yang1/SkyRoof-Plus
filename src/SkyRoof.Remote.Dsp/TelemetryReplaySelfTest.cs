@@ -304,7 +304,13 @@ internal static class TelemetryReplaySelfTest
             archive.AcceptFrame(new(id, frame, false, 48000, DateTimeOffset.UtcNow, 1));
         }
         string rawPath = Path.Combine(archive.DirectoryPath, "raw-frames.jsonl");
-        Check(File.ReadLines(rawPath).Count() == 3, "Raw frames must be readable before finalization.");
+        using (var stream = new FileStream(rawPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream))
+        {
+            int count = 0;
+            while (reader.ReadLine() is not null) count++;
+            Check(count == 3, "Raw frames must be readable before finalization.");
+        }
         archive.Complete();
         var raw = File.ReadAllLines(rawPath);
         var results = File.ReadAllLines(Path.Combine(archive.DirectoryPath, "frames.jsonl"));
