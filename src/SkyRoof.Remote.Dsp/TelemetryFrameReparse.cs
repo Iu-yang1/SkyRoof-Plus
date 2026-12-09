@@ -21,10 +21,26 @@ internal static class TelemetryFrameReparse
             throw new InvalidDataException("Telemetry definition does not include the archived NORAD ID.");
         string source = Path.Combine(archive, "raw-frames.jsonl");
         if (!File.Exists(source)) source = Path.Combine(archive, "frames.jsonl");
-        // CreateNew prevents overwriting any previous archive or derived file.
+        string staging = destination + ".partial-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            long count = await WriteFramesAsync(source, staging, profile, definition, token);
+            token.ThrowIfCancellationRequested();
+            File.Move(staging, destination, overwrite: false);
+            return count;
+        }
+        finally
+        {
+            if (File.Exists(staging)) File.Delete(staging);
+        }
+    }
+
+    private static async Task<long> WriteFramesAsync(string source, string staging, TelemetryRxConfiguration profile,
+        TelemetryDefinition? definition, CancellationToken token)
+    {
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(input);
-        await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        await using var output = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
         await using var writer = new StreamWriter(output);
         long index = 0;
         while (await reader.ReadLineAsync(token) is string line)
