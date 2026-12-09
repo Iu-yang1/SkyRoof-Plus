@@ -8,7 +8,7 @@ using VE3NEA.SkyTlm.Core;
 namespace SkyRoof.Remote.Dsp;
 
 /// <summary>Single-consumer DSP worker. Range coordinates refer to source complex samples.</summary>
-internal sealed class ReplayDecodeWorker : IDisposable
+internal sealed class ReplayDecodeWorker : IAsyncDisposable
 {
     private readonly IReplayIqSource _reader;
     private readonly ReplayDecodeOptions _options;
@@ -144,10 +144,10 @@ internal sealed class ReplayDecodeWorker : IDisposable
         _outputFailure?.Throw();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         _publish = false;
         try { _modem.Dispose(); }
-        finally { _spectrum?.Dispose(); }
+        finally { if (_spectrum is not null) await _spectrum.DisposeAsync().ConfigureAwait(false); }
     }
 }
