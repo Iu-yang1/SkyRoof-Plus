@@ -44,6 +44,7 @@ Test("IC-9700 radio parameters and scope readback", RadioParameterTests.Run);
 Test("SDR rational complex channelizer anti-aliasing", IqChannelizerProbe.Run);
 Test("Offline IQ recording reader", ReplayIqReaderProbe.Run);
 Test("Replay rational resampling", IqChannelizerProbe.RunReplay);
+Test("Replay multistage SIMD channelizer", IqChannelizerProbe.RunMultistage);
 Test("Replay task lifecycle", ReplayRunControlProbe.Run);
 Test("Replay frequency track and full-range spectrum", ReplayAnalysisProbe.Run);
 
