@@ -18,7 +18,8 @@ internal sealed record ReplayProduct(ReplayIdentity Identity, TelemetryMediaProd
     bool MayIncludePreRoll = false);
 
 internal sealed record ReplayDecodeOptions(double OffsetHz = 0, double? BandwidthHz = null,
-    bool Conjugate = false, long FirstSample = 0, long? EndSample = null, double PreRollSeconds = 2, int BlockSamples = 4096);
+    bool Conjugate = false, long FirstSample = 0, long? EndSample = null, double PreRollSeconds = 2, int BlockSamples = 4096,
+    IReadOnlyList<ReplayFrequencyPoint>? FrequencyTrack = null);
 
 internal sealed record ReplayOutput(Action<ReplayFrame> Frame, Action<ReplayProduct> Product,
     Action<long, long>? Progress = null, Action? Complete = null);
