@@ -17,7 +17,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     private CancellationTokenSource? _operation;
     private readonly Label _status = new() { AutoSize = true };
     private readonly TextBox _source = new() { Width = 380, ReadOnly = true };
-    private readonly ComboBox _format = Choice("wave", "cf32", "cs16", "cu8");
+    private readonly ComboBox _format = Choice("wave", "sigmf", "cf32", "cs16", "cu8");
     private readonly NumericUpDown _rate = Number(1, int.MaxValue, 48000);
     private readonly CheckBox _swap = new() { Text = "Swap IQ", AutoSize = true };
     private readonly CheckBox _bigEndian = new() { Text = "Big endian", AutoSize = true };
@@ -41,7 +41,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     private readonly TextBox _frameDetails = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both };
     private readonly ComboBox _products = new() { Width = 400, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ProgressBar _progress = new() { Width = 300, Maximum = 1000 };
-    private string _file = "", _recordingId = "", _attempt = "";
+    private string _file = "", _recordingId = "", _attempt = "", _metadataJson = "";
     private long _frameCursor, _productCursor;
     private ReplayRecordingInfo? _info;
     private bool _polling, _disposed;
@@ -78,7 +78,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     {
         var page = new TabPage("Recording and decode");
         var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        flow.Controls.Add(Row(ButtonFor("Open IQ recording", ChooseFileAsync), _source));
+        flow.Controls.Add(Row(ButtonFor("Open IQ recording", ChooseFileAsync), _source, ButtonFor("Import metadata", ChooseMetadataAsync)));
         if (!_localFiles) flow.Controls.Add(Row(ButtonFor("Station recordings", ListFilesAsync), _stationFiles));
         flow.Controls.Add(Row(LabelFor("Format"), _format, LabelFor("Sample rate"), _rate, _bigEndian, _swap,
             ButtonFor("Import / inspect", () => RunOperationAsync(InspectAsync))));
@@ -158,14 +158,28 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
 
     private Task ChooseFileAsync()
     {
-        using var dialog = new OpenFileDialog { Filter = "IQ recordings|*.wav;*.rf64;*.iq;*.cf32;*.cs16;*.cu8;*.raw;*.bin|All files|*.*" };
+        using var dialog = new OpenFileDialog { Filter = "IQ recordings|*.wav;*.rf64;*.sigmf-data;*.iq;*.cf32;*.cs16;*.cu8;*.raw;*.bin|All files|*.*" };
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
             if (_file != dialog.FileName) _recordingId = Guid.NewGuid().ToString("N");
             _file = dialog.FileName;
             _stationFiles.SelectedIndex = -1;
             _source.Text = _file;
-            _format.SelectedItem = Path.GetExtension(_file).ToLowerInvariant() is ".wav" or ".rf64" ? "wave" : "cf32";
+            string extension = Path.GetExtension(_file).ToLowerInvariant();
+            _format.SelectedItem = extension == ".sigmf-data" ? "sigmf" : extension is ".wav" or ".rf64" ? "wave" : "cf32";
+            string sidecar = extension == ".sigmf-data" ? Path.ChangeExtension(_file, ".sigmf-meta") : _file + ".json";
+            _metadataJson = File.Exists(sidecar) ? File.ReadAllText(sidecar) : "";
+            _info = null;
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task ChooseMetadataAsync()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Recording metadata|*.json;*.sigmf-meta|All files|*.*" };
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            _metadataJson = File.ReadAllText(dialog.FileName);
             _info = null;
         }
         return Task.CompletedTask;
@@ -180,7 +194,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
 
     private void SelectStationRecording()
     {
-        _file = ""; _recordingId = ""; _info = null;
+        _file = ""; _recordingId = ""; _metadataJson = ""; _info = null;
         _source.Text = _stationFiles.Text;
         _format.SelectedItem = "wave";
     }
@@ -188,7 +202,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     private ReplayInput Input() => new()
     {
         RecordingId = _recordingId, StationRecording = _localFiles ? _file : _file.Length == 0 ? _stationFiles.Text : "",
-        Format = _format.Text, SampleRate = (int)_rate.Value, SwapIq = _swap.Checked, BigEndian = _bigEndian.Checked
+        Format = _format.Text, SampleRate = (int)_rate.Value, SwapIq = _swap.Checked, BigEndian = _bigEndian.Checked, MetadataJson = _metadataJson
     };
 
     private async Task InspectAsync(CancellationToken token)
@@ -196,6 +210,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
         var input = Input();
         if (!_localFiles && _file.Length > 0) await UploadAsync(input.RecordingId, token);
         _info = await _client.InspectReplayAsync(input, token);
+        _recordingId = _info.Input.RecordingId;
         _first.Value = 0;
         _end.Value = Math.Min(_end.Maximum, (decimal)_info.SampleCount / _info.SampleRate);
         using (var metadata = JsonDocument.Parse(_info.MetadataJson))
