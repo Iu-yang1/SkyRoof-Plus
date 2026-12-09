@@ -10,6 +10,7 @@ service StationTelemetryReplay {
   rpc Inspect(ReplayInput) returns (ReplayRecordingInfo);
   rpc Start(ReplayStart) returns (ReplayJob);
   rpc StartBatch(ReplayBatchRequest) returns (ReplayBatchReply);
+  rpc StartSegments(ReplayStart) returns (ReplayBatchReply);
   rpc Compare(ReplayCompareRequest) returns (ReplayCompareReply);
   rpc RecoverArica(ReplayAricaRecoveryRequest) returns (ReplayJob);
   rpc Status(ReplayJobKey) returns (ReplayJob);
@@ -44,6 +45,14 @@ message ReplayInput {
   bool big_endian = 5;
   bool swap_iq = 6;
   string metadata_json = 7; // imported SkyRoof sidecar or SigMF metadata
+  repeated ReplaySegmentInput segments = 8; // contiguous chain only; explicit boundaries
+}
+message ReplaySegmentInput {
+  ReplayInput input = 1;
+  bool continuous_with_previous = 2;
+  string start_utc = 3;
+  optional double center_hz = 4;
+  optional double offset_hz = 5;
 }
 message ReplayRecordingInfo {
   ReplayInput input = 1;
@@ -130,6 +139,7 @@ message DspReplayStart {
   ReplayJob job = 2;
   string source_path = 3;
   string archive_root = 4;
+  repeated string source_paths = 5;
 }
 message ReplayPageRequest {
   string attempt_id = 1;
@@ -147,7 +157,7 @@ message ReplayViewport {
   int32 fft_size = 4;
   int32 rows = 5;
 }
-message DspReplayViewport { ReplayViewport viewport = 1; string source_path = 2; }
+message DspReplayViewport { ReplayViewport viewport = 1; string source_path = 2; repeated string source_paths = 3; }
 message ReplaySpectrumLine {
   int64 first_sample = 1;
   int64 end_sample = 2;
