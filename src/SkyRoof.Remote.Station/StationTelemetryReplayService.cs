@@ -1,4 +1,5 @@
 using Google.Protobuf;
+using SkyRoof.Orbit.Contracts;
 using Grpc.Core;
 using SkyRoof.Remote.Ipc;
 
@@ -8,11 +9,13 @@ public sealed class StationTelemetryReplayService : StationTelemetryReplay.Stati
 {
     private readonly ReplayRecordingStore store;
     private readonly DspControlForwarder forwarder;
+    private readonly IOrbitBackend orbit;
 
-    public StationTelemetryReplayService(ReplayRecordingStore store, DspControlForwarder forwarder)
+    public StationTelemetryReplayService(ReplayRecordingStore store, DspControlForwarder forwarder, IOrbitBackend orbit)
     {
         this.store = store;
         this.forwarder = forwarder;
+        this.orbit = orbit;
     }
 
     private DspTelemetryReplay.DspTelemetryReplayClient Dsp => forwarder.ReplayClient;
@@ -27,7 +30,7 @@ public sealed class StationTelemetryReplayService : StationTelemetryReplay.Stati
         TranslateAsync(() => StartAsync(request, context.CancellationToken));
 
     private async Task<ReplayJob> StartAsync(ReplayStart request, CancellationToken token) =>
-        await Dsp.StartAsync(ReplayAttemptFactory.Prepare(store, request), cancellationToken: token);
+        await Dsp.StartAsync(ReplayAttemptFactory.Prepare(store, request, orbit), cancellationToken: token);
 
     public override Task<ReplayJob> Status(ReplayJobKey request, ServerCallContext context) =>
         TranslateAsync(() => StatusAsync(request, context.CancellationToken));
