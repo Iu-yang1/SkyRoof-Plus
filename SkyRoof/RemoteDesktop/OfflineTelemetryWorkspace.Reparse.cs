@@ -48,6 +48,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             }
             long count = await Task.Run(() => TelemetryFrameReparse.RunAsync(temporary, destination, definition, token), token);
             _status.Text = $"{RemoteUi.Text("Reparsed frames")}: {count:N0}";
+            await ShowDerivedResultsAsync(destination, token);
         }
         finally { Directory.Delete(temporary, true); }
     }
@@ -57,4 +58,33 @@ internal sealed partial class OfflineTelemetryWorkspace
         await using var stream = new FileStream(Path.Combine(folder, name), FileMode.CreateNew, FileAccess.Write);
         await _client.CopyReplayArtifactAsync(new ReplayArtifactRequest { AttemptId = attempt, Name = name }, stream, token);
     }
+    private async Task OpenDerivedResultsAsync()
+    {
+        using var dialog = new OpenFileDialog { Filter = "JSON Lines|*.jsonl" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        await RunOperationAsync(token => ShowDerivedResultsAsync(dialog.FileName, token));
+    }
+
+    private async Task ShowDerivedResultsAsync(string path, CancellationToken token)
+    {
+        var lines = await File.ReadAllLinesAsync(path, token);
+        await Task.Run(() =>
+        {
+            foreach (string line in lines)
+            {
+                token.ThrowIfCancellationRequested();
+                using var document = System.Text.Json.JsonDocument.Parse(line);
+                var root = document.RootElement;
+                if (root.ValueKind != System.Text.Json.JsonValueKind.Object ||
+                    !root.TryGetProperty("hex", out var hex) || hex.ValueKind != System.Text.Json.JsonValueKind.String ||
+                    !root.TryGetProperty("payloadStatus", out _))
+                    throw new InvalidDataException("Expected derived telemetry JSONL.");
+                _ = Convert.FromHexString(hex.GetString() ?? "");
+            }
+        }, token);
+        if (_disposed) return;
+        using var viewer = new ReplayDerivedResultsForm(path, lines);
+        viewer.ShowDialog(this);
+    }
+
 }
