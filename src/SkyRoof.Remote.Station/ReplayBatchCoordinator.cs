@@ -7,24 +7,35 @@ namespace SkyRoof.Remote.Station;
 
 internal static class ReplayBatchCoordinator
 {
-    internal static async Task<ReplayBatchReply> StartAsync(ReplayBatchRequest request,
-        Func<ReplayStart, CancellationToken, Task<ReplayJob>> start, CancellationToken token)
+    internal static async Task<ReplayBatchReply> StartPreparedAsync(ReplayBatchRequest request,
+        Func<ReplayStart, DspReplayStart> prepare,
+        Func<DspReplayGroupStart, CancellationToken, Task<ReplayBatchReply>> start, CancellationToken token)
     {
         if (request.Attempts.Count == 0) throw new ArgumentException("Batch is empty.");
         string session = request.SessionId.Length == 0 ? Guid.NewGuid().ToString("N") :
             ReplayRecordingStore.Id(request.SessionId);
         var result = new ReplayBatchReply { SessionId = session };
+        var group = new DspReplayGroupStart();
+        var mapping = new List<int>();
         for (int i = 0; i < request.Attempts.Count; i++)
         {
             token.ThrowIfCancellationRequested();
             var entry = new ReplayBatchEntry { Index = i };
             var attempt = request.Attempts[i].Clone();
             attempt.SessionId = session;
-            try { entry.Job = await start(attempt, token); }
+            try { group.Attempts.Add(prepare(attempt)); mapping.Add(i); }
             catch (Exception error) when (!token.IsCancellationRequested &&
                 error is RpcException or IOException or ArgumentException or InvalidOperationException)
             { entry.Error = error.Message; }
             result.Entries.Add(entry);
+        }
+        if (group.Attempts.Count == 0) return result;
+        var started = await start(group, token);
+        foreach (var entry in started.Entries)
+        {
+            var target = result.Entries[mapping[entry.Index]];
+            target.Job = entry.Job;
+            target.Error = entry.Error;
         }
         return result;
     }
