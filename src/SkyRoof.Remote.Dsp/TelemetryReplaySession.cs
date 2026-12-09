@@ -19,7 +19,7 @@ internal sealed record ReplayProduct(ReplayIdentity Identity, TelemetryMediaProd
     long SamplesConsumed, DateTimeOffset DecodedUtc);
 
 internal sealed record ReplayDecodeOptions(double OffsetHz = 0, double? BandwidthHz = null,
-    bool Conjugate = false, long FirstSample = 0, long? EndSample = null, double PreRollSeconds = 2);
+    bool Conjugate = false, long FirstSample = 0, long? EndSample = null, double PreRollSeconds = 2, int BlockSamples = 4096);
 
 /// <summary>Single attempt; caller owns reader, scheduling, and result persistence.
 /// No live receiver, KISS server, radio, or live result bus is used.</summary>
@@ -88,7 +88,7 @@ internal sealed class TelemetryReplaySession
         int rate = reader.Format.SampleRate;
         long first = options.FirstSample, end = options.EndSample ?? reader.SampleCount;
         if (first < 0 || end < first || end > reader.SampleCount ||
-            !double.IsFinite(options.PreRollSeconds) || options.PreRollSeconds < 0)
+            !double.IsFinite(options.PreRollSeconds) || options.PreRollSeconds < 0 || options.BlockSamples is < 1 or > 4096)
             throw new ArgumentException("Invalid replay sample range.");
         if (!double.IsFinite(options.OffsetHz)) throw new ArgumentException("Invalid offset.");
         double bandwidth = options.BandwidthHz ?? Math.Min(36000,
@@ -107,7 +107,8 @@ internal sealed class TelemetryReplaySession
                 double? position = value.TimeSeconds is double frameSeconds && double.IsFinite(frameSeconds) && frameSeconds >= 0
                     ? origin / (double)rate + frameSeconds - delay : null;
                 // Decoder-relative timing is not guaranteed to denote the frame start.
-                if (position is double seconds && (seconds < first / (double)rate || seconds >= end / (double)rate)) return;
+                if (position is double seconds && ((first > 0 && seconds < first / (double)rate) || seconds >= end / (double)rate)) return;
+                if (position is < 0) position = null;
                 if (position is null && consumed <= first) return;
                 frame(new(_identity, value, inner, consumed, DateTimeOffset.UtcNow, position));
             },
@@ -116,7 +117,7 @@ internal sealed class TelemetryReplaySession
                 if (publish && consumed > first)
                     product(new(_identity, value, consumed, DateTimeOffset.UtcNow));
             });
-        var input = new float[8192];
+        var input = new float[options.BlockSamples * 2];
         try
         {
             while (reader.Position < end)
