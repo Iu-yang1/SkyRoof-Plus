@@ -19,7 +19,7 @@ internal static class TelemetryReplaySelfTest
             VerifySoftCombination();
             VerifyLongFrames();
             VerifySharedFields();
-            VerifyRawFrameArchive(root);
+            await VerifyRawFrameArchiveAsync(root);
             await VerifySpectrumConsumerAsync();
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
@@ -291,7 +291,7 @@ internal static class TelemetryReplaySelfTest
         Console.WriteLine("PASS: historical ARICA-2 evidence, CRC gate, conflicts and message archive.");
     }
 
-    private static void VerifyRawFrameArchive(string root)
+    private static async Task VerifyRawFrameArchiveAsync(string root)
     {
         const int norad = 999999;
         var profile = new TelemetryRxConfiguration { NoradId = norad, Satellite = "Unregistered fixture" };
@@ -327,6 +327,29 @@ internal static class TelemetryReplaySelfTest
             Check(e.GetProperty("crcValid").ValueKind == p.GetProperty("crcValid").ValueKind);
             Check(p.GetProperty("payloadStatus").GetString() == (i == 1 ? "crc-failed" : "unparsed"));
         }
+        string definitionPath = Path.Combine(archive.DirectoryPath, "fixture-definition.json");
+        await File.WriteAllTextAsync(definitionPath, """
+            {"id":"fixture-voltage","norad":[999999],"endian":"le","default":"housekeeping",
+             "layouts":{"housekeeping":{"fields":[{"name":"Voltage","type":"uint","bits":16,"scale":0.01,"units":"V"}]}}}
+            """);
+        string derived = Path.Combine(archive.DirectoryPath, "reparsed.jsonl");
+        long count = await TelemetryFrameReparse.RunAsync(archive.DirectoryPath, derived, definitionPath, CancellationToken.None);
+        Check(count == 3 && File.ReadAllLines(rawPath).SequenceEqual(raw), "Reparse changed original raw evidence.");
+        using var parsed = JsonDocument.Parse(File.ReadLines(derived).First());
+        var p0 = parsed.RootElement;
+        Check(p0.GetProperty("parserId").GetString() == "fixture-voltage" &&
+            p0.GetProperty("packetLayout").GetString() == "housekeeping");
+        var voltage = p0.GetProperty("fields")[0];
+        Check(voltage.GetProperty("unit").GetString() == "V" &&
+            Math.Abs(voltage.GetProperty("numericValue").GetDouble() - 5.13) < .00001 &&
+            voltage.GetProperty("rawValue").ValueKind == JsonValueKind.Null);
+        var invalid = VE3NEA.SkyTlm.Telemetry.TelemetryDefinition.Parse("""
+            {"id":"invalid-fixture","norad":[999999],"default":"bad",
+             "layouts":{"bad":{"fields":[{"name":"Bad","type":"unsupported","bits":8}]}}}
+            """);
+        var failure = TelemetryFrameFields.Read(profile, new Frame { Bytes = bytes, CrcValid = true, Framing = Framing.AO40FEC }, false, invalid);
+        Check(failure.Status == "parser-error" && failure.Fields.Length == 0, "Unsupported field must not abort raw archive processing.");
+        Console.WriteLine("PASS: historical reparse, definition provenance, engineering units and parser error isolation.");
         Console.WriteLine("PASS: unknown telemetry, nullable CRC and independent raw frame archive.");
     }
 
