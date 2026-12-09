@@ -1,5 +1,10 @@
 {
   "zh": {
+    "Data trends": "数据趋势",
+    "Frame details": "遥测帧详情",
+    "Locate frame": "定位遥测帧",
+    "Parsed fields": "解析字段",
+    "Raw frame": "原始帧",
     "VIEW": "视图",
     "LAYOUT": "布局",
     "SAVE LAYOUT": "保存布局",
@@ -1176,6 +1181,11 @@
     "Select transmitter": "选择转发器"
   },
   "en": {
+    "Data trends": "Data trends",
+    "Frame details": "Frame details",
+    "Locate frame": "Locate frame",
+    "Parsed fields": "Parsed fields",
+    "Raw frame": "Raw frame",
     "PLAY RX 使用无损 PCM；PLAY VOICE 使用 Opus，失败时回退 PCM WSS。公网 ICE/FRP 仍需验收。": "PLAY RX uses lossless PCM; PLAY VOICE uses Opus with PCM WSS fallback. Public-network ICE/FRP requires field acceptance.",
     "TX MIC 使用原生 LAN TX grant，PTT 未确认时不会发送音频。其他 CAT 后端仍可使用独立 PTT/CAT。": "TX MIC requires a native LAN TX grant. Audio is not sent before PTT confirmation. Other CAT backends retain independent PTT/CAT.",
     "实际位置取自已配置的 rotctld p 或原生 C2 命令。PARK 按顺序到达各路径点，每段等待真实位置反馈；STOP 可抢占 PARK。STOP 回执不代表机械制动确认。": "Position is read using configured rotctld p or native C2. PARK follows waypoints in order with real position feedback at each step; STOP can preempt PARK. A STOP acknowledgement is not mechanical-stop confirmation.",
