@@ -105,7 +105,7 @@ export function OfflineTelemetryPanel() {
     const id = fp === fingerprint && input.recordingId ? input.recordingId : newRecordingId();
     setFingerprint(fp);
     changeInput({ ...input, recordingId: id, stationRecording: '',
-      metadataJson: '', format: /\.sigmf-data$/i.test(next.name) ? 'sigmf' : /\.(wav|rf64)$/i.test(next.name) ? 'wave' : 'cf32' });
+      metadataJson: '', format: /\.if\.wav$/i.test(next.name) ? 'real-if' : /\.sigmf-data$/i.test(next.name) ? 'sigmf' : /\.(wav|rf64)$/i.test(next.name) ? 'wave' : 'cf32' });
   }
   async function inspect(signal: AbortSignal) {
     if (file && !input.stationRecording) await uploadReplay(file, input.recordingId, bytes => setDetail(bytes + ' / ' + file.size + ' bytes'), signal);
@@ -165,8 +165,8 @@ export function OfflineTelemetryPanel() {
         <option value="">{tr('Uploaded file', '上传文件')}</option>{stationFiles.map(f => <option key={f.name}>{f.name}</option>)}
       </select>
       <label>{tr('Format', '格式')} <select value={input.format} onChange={e => changeInput({ ...input, format: e.target.value })}>
-        {['wave','sigmf','cf32','cs16','cu8'].map(v => <option key={v}>{v}</option>)}</select></label>
-      {!['wave','sigmf'].includes(input.format) && <><label>Fs <input type="number" value={input.sampleRate} onChange={e => changeInput({ ...input, sampleRate: Number(e.target.value) })}/></label>
+        {['wave','real-if','sigmf','cf32','cs16','cu8'].map(v => <option key={v}>{v}</option>)}</select></label>
+      {!['wave','real-if','sigmf'].includes(input.format) && <><label>Fs <input type="number" value={input.sampleRate} onChange={e => changeInput({ ...input, sampleRate: Number(e.target.value) })}/></label>
       <label><input type="checkbox" checked={input.bigEndian} onChange={e => changeInput({ ...input, bigEndian: e.target.checked })}/> Big endian</label></>}
       <label>{tr('Recording metadata (.json / .sigmf-meta)', '录制元数据（.json / .sigmf-meta）')} <input type="file" accept=".json,.sigmf-meta" onChange={e => {
         const sidecar = e.target.files?.[0];
