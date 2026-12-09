@@ -8,6 +8,7 @@ import { artifactUrl, newRecordingId, replayApi, replayJson,
   type ReplayJob, type ReplayResult, type ReplaySpectrum } from './offlineReplayApi';
 import { useReplayRecording,load,presets,initialInput } from './useReplayRecording';
 import { ReplayWaterfall } from './ReplayWaterfall';
+import { useReplayAutoRecovery } from './useReplayAutoRecovery';
 import { ReplayCorrections, ReplaySegmentList, ReplayRecoveryList, newSegment } from './ReplayAdvancedControls';
 
 const key = 'skyroof.offline-telemetry.v2';
@@ -28,6 +29,8 @@ export function OfflineTelemetryPanel() {
   const [batchOffsets, setBatchOffsets] = useState('');
   const [batchIds, setBatchIds] = useState<string[]>([]);
   const [aricaIds, setAricaIds] = useState<string[]>([]);
+  const [autoRecover,setAutoRecover]=useState(true);
+  const [autoRecoveryJobs,setAutoRecoveryJobs]=useState<string[]>([]);
   const [comparison, setComparison] = useState<ReplayComparison[]>([]);
   const [frames, setFrames] = useState<ReplayResult[]>([]);
   const [products, setProducts] = useState<ReplayResult[]>([]);
@@ -73,6 +76,8 @@ export function OfflineTelemetryPanel() {
     const timer = window.setInterval(() => void poll(), 900);
     return () => { abort.abort(); window.clearInterval(timer); };
   }, [attempt, active]);
+
+  useReplayAutoRecovery({ids:autoRecoveryJobs,enabled:autoRecover&&Boolean(active),onComplete:job=>{setHistory(old=>[job,...old]);setAttempt(job.attemptId);setJob(job);setTab('results');},onFinished:()=>setAutoRecoveryJobs([]),onError:setError});
 
   async function run(action: (signal: AbortSignal) => Promise<void>) {
     if (operation.current) return;
@@ -138,6 +143,7 @@ export function OfflineTelemetryPanel() {
     const entries = result.entries ?? [];
     const jobs = entries.flatMap(entry => entry.job ? [entry.job] : []);
     setBatchIds(jobs.map(j => j.attemptId)); setHistory(old => [...jobs, ...old]);
+    setAutoRecoveryJobs(autoRecover&&config.noradId===68796&&jobs.length>1?jobs.map(j=>j.attemptId):[]);
     if (jobs.length) {setAttempt(jobs[0].attemptId);setJob(jobs[0]);}
     setDetail(entries.filter(e => e.error).map(e => e.error).join('\n'));
   }
@@ -264,6 +270,7 @@ export function OfflineTelemetryPanel() {
           <td>{c.offsetHz ?? 0}</td><td>{c.verifiedCount ?? 0}</td><td>{c.failedCrcCount ?? 0}</td><td>{c.unverifiedCount ?? 0}</td><td>{c.meanVerifiedSnrDb?.toFixed(2) ?? '—'}</td><td>{c.productCount ?? 0}</td></tr>)}</tbody></table>
     </details>
         <ReplaySegmentList segments={segments} onChange={setSegments} addCurrent={addSegment} start={()=>void run(startSegments)} busy={busy} canAdd={!!info} chooseFiles={files=>void pickFiles(files,true).catch(error=>setError(String(error)))}/>
+        <label><input type="checkbox" checked={autoRecover} onChange={e=>setAutoRecover(e.target.checked)}/>{tr('Automatically recover ARICA-2 images after file session','分段解码后自动联合恢复 ARICA-2 图像')}</label>
         <ReplayRecoveryList selected={aricaIds} onChange={setAricaIds} attempt={attempt} busy={busy} recover={()=>void run(recoverArica)}/>
 
       </div>}
