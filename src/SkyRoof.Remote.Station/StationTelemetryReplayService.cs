@@ -47,6 +47,9 @@ public sealed class StationTelemetryReplayService : StationTelemetryReplay.Stati
             return result;
         });
 
+    public override Task<ReplayJob> RecoverArica(ReplayAricaRecoveryRequest request, ServerCallContext context) =>
+        TranslateAsync(() => Task.Run(() => ReplayAricaRecovery.Recover(store, request, context.CancellationToken), context.CancellationToken));
+
     public override Task<ReplayJob> Status(ReplayJobKey request, ServerCallContext context) =>
         TranslateAsync(() => StatusAsync(request, context.CancellationToken));
 
