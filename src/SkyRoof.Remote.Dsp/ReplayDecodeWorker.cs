@@ -20,6 +20,7 @@ internal sealed class ReplayDecodeWorker : IDisposable
     private readonly ReplayFrequencyMixer? _mixer;
     private readonly TelemetryModem _modem;
     private readonly float[] _input;
+    private readonly ReplaySpectrumTap? _spectrum;
     private long _consumed;
     private bool _publish = true;
     private ExceptionDispatchInfo? _outputFailure;
@@ -51,6 +52,7 @@ internal sealed class ReplayDecodeWorker : IDisposable
         _reader.Seek(_origin);
         _consumed = _origin;
         _input = new float[options.BlockSamples * 2];
+        if (output.Spectrum is { } publish) _spectrum = new ReplaySpectrumTap(_rate, publish);
         _modem = new TelemetryModem(profile, OnFrame, OnProduct, offlineReplay: true);
     }
 
@@ -95,6 +97,7 @@ internal sealed class ReplayDecodeWorker : IDisposable
             int count = Read(length);
             if (count == 0) throw new EndOfStreamException("Recording ended before selected sample range.");
             _consumed = _reader.Position;
+            if (_consumed > _first) _spectrum?.Push(_input.AsSpan(0, count * 2), _consumed - count);
             Push(count);
             _output.Progress?.Invoke(Math.Max(_first, _consumed), _end);
         }

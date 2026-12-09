@@ -22,6 +22,26 @@ public static class ReplaySpectrum
         finally { reader.Seek(previous); }
     }
 
+    // One FFT over the exact samples already consumed by the replay worker.
+    public static float[] Instantaneous(ReadOnlySpan<float> iq)
+    {
+        int n = iq.Length / 2;
+        if (iq.Length != n * 2 || n is < 64 or > 16384 || (n & (n - 1)) != 0)
+            throw new ArgumentException("FFT requires interleaved IQ with a power-of-two length.");
+        var data = new Complex[n];
+        for (int i = 0; i < n; i++)
+        {
+            double window = .5 - .5 * Math.Cos(2 * Math.PI * i / n);
+            if (float.IsFinite(iq[2 * i]) && float.IsFinite(iq[2 * i + 1]))
+                data[i] = new Complex(iq[2 * i], iq[2 * i + 1]) * window;
+        }
+        Fft(data);
+        var dbfs = new float[n];
+        for (int i = 0; i < n; i++)
+            dbfs[i] = (float)(20 * Math.Log10(Math.Max(1e-9, data[(i + n / 2) % n].Magnitude / (n / 2.0))));
+        return dbfs;
+    }
+
     private static void Validate(IReplayIqSource reader, ReplaySpectrumRequest r)
     {
         if (r.FirstSample < 0 || r.EndSample <= r.FirstSample || r.EndSample > reader.SampleCount ||

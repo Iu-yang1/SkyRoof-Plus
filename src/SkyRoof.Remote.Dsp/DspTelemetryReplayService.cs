@@ -164,6 +164,7 @@ internal sealed class DspReplayJob : IDisposable
             r.Profile.NoradId, utc);
         _options = new(r.OffsetHz, r.HasBandwidthHz ? r.BandwidthHz : null, r.Conjugate,
             r.FirstSample, r.HasEndSample ? r.EndSample : null, r.HasPreRollSeconds ? r.PreRollSeconds : 2,
+            BlockSamples: r.Speed > 0 ? Math.Clamp(reader.Format.SampleRate / 40, 256, 4096) : 4096,
             FrequencyTrack: r.FrequencyTrack.Select(p => new ReplayFrequencyPoint(p.SampleIndex, p.OffsetHz)).ToArray(),
             AfcSearchHz: r.AfcSearchHz, AfcMinPeakDb: r.AfcMinPeakDb == 0 ? 8 : r.AfcMinPeakDb, AutoTune: r.AutoTune);
         _control = new ReplayRunControl(r.Speed);

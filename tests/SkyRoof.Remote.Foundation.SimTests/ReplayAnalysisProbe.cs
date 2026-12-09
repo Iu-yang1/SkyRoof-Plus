@@ -7,6 +7,7 @@ internal static class ReplayAnalysisProbe
     {
         VerifyTrack();
         VerifySpectrum();
+        VerifyInstantaneous();
         VerifyAfc();
         VerifyFskPair();
         VerifyCrossCapture();
@@ -34,6 +35,21 @@ internal static class ReplayAnalysisProbe
         Check(whole.SequenceEqual(data));
         for (int n = 0; n < count; n++)
             Check(Math.Abs(data[2 * n] - 1) < 1e-4 && Math.Abs(data[2 * n + 1]) < 1e-4);
+    }
+
+    private static void VerifyInstantaneous()
+    {
+        const int n = 1024;
+        var iq = new float[n * 2];
+        for (int i = 0; i < n; i++)
+        {
+            var (sin, cos) = Math.SinCos(2 * Math.PI * 128 * i / n);
+            iq[2 * i] = .5f * (float)cos;
+            iq[2 * i + 1] = .5f * (float)sin;
+        }
+        var bins = ReplaySpectrum.Instantaneous(iq);
+        Check(bins.Length == n && Array.IndexOf(bins, bins.Max()) == n / 2 + 128);
+        Check(Math.Abs(bins[n / 2 + 128] + 6.0206) < .02);
     }
 
     private static void VerifySpectrum()

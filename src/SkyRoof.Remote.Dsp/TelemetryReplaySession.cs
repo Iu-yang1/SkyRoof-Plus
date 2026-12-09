@@ -24,7 +24,7 @@ internal sealed record ReplayDecodeOptions(double OffsetHz = 0, double? Bandwidt
     ReplayAutoTuneResult? AutoTuneReport = null);
 
 internal sealed record ReplayOutput(Action<ReplayFrame> Frame, Action<ReplayProduct> Product,
-    Action<long, long>? Progress = null, Action? Complete = null);
+    Action<long, long>? Progress = null, Action? Complete = null, Action<ReplaySpectrumRow>? Spectrum = null);
 
 /// <summary>Frozen replay configuration; no live receiver or radio is used.</summary>
 internal sealed class TelemetryReplaySession
@@ -90,7 +90,7 @@ internal sealed class TelemetryReplaySession
         resolved?.Invoke(options);
         using var archive = new TelemetryReplayArchive(archiveRoot, ResolveIdentity(reader), _profile, options,
             reader.Format.SampleRate, reader.Metadata);
-        await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, progress, archive.Complete),
+        await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, progress, archive.Complete, archive.AcceptSpectrum),
             cancellationToken).ConfigureAwait(false);
         return archive.DirectoryPath;
     }

@@ -172,6 +172,7 @@ public sealed class ReplayRecordingStore
         {
             "frames" => "frames.jsonl",
             "products" => "products.jsonl",
+            "spectrum" => "spectrum.jsonl",
             _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "Unknown result stream."))
         };
         string path = Path.Combine(ArchivePath(request.AttemptId), filename);

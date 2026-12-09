@@ -14,6 +14,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
     private readonly TelemetryRxConfiguration _profile;
     private readonly StreamWriter _frames;
     private readonly StreamWriter _products;
+    private StreamWriter? _spectrum;
     private readonly Arica2CaptureSession? _arica;
     private readonly StreamWriter? _aricaEvidence;
     private bool _complete;
@@ -62,6 +63,19 @@ internal sealed class TelemetryReplayArchive : IDisposable
 
     private StreamWriter OpenNew(string name) => new(new FileStream(Path.Combine(DirectoryPath, name),
         FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+
+    // Quantize to one dB for the display only. Original IQ and decoded results remain intact.
+    public void AcceptSpectrum(ReplaySpectrumRow row)
+    {
+        _spectrum ??= OpenNew("spectrum.jsonl");
+        byte[] bins = new byte[row.Dbfs.Length];
+        for (int i = 0; i < bins.Length; i++)
+            bins[i] = (byte)Math.Clamp((int)Math.Round(row.Dbfs[i] + 180), 0, 255);
+        _spectrum.WriteLine(JsonSerializer.Serialize(new
+        {
+            row.FirstSample, row.EndSample, bins
+        }, Json));
+    }
 
     public void AcceptFrame(ReplayFrame result)
     {
@@ -154,6 +168,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
 
     public void Dispose()
     {
+        _spectrum?.Dispose();
         _aricaEvidence?.Dispose();
         _frames.Dispose();
         _products.Dispose();
