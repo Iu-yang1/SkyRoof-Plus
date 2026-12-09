@@ -1,0 +1,144 @@
+using System.Text.Json;
+using SkyRoof.Remote.Foundation.Signals;
+using SkyRoof.Remote.Ipc;
+using SkyRoof.Telemetry;
+
+namespace SkyRoof.Remote.Dsp;
+
+/// <summary>One attempt's local durable output. Never use the live telemetry archive or signal bus.
+/// Caller supplies a dedicated replay archive root, not a live telemetry directory.</summary>
+internal sealed class TelemetryReplayArchive : IDisposable
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private readonly ReplayIdentity _identity;
+    private readonly TelemetryRxConfiguration _profile;
+    private readonly StreamWriter _frames;
+    private readonly StreamWriter _products;
+    private readonly Arica2CaptureSession? _arica;
+    private bool _complete;
+    public string DirectoryPath { get; }
+
+    public TelemetryReplayArchive(string root, ReplayIdentity identity, TelemetryRxConfiguration profile,
+        ReplayDecodeOptions options, int sampleRate)
+    {
+        _identity = identity;
+        _profile = profile.Clone();
+        if (identity.SessionId == Guid.Empty || identity.RecordingId == Guid.Empty ||
+            identity.AttemptId == Guid.Empty || identity.NoradId != profile.NoradId || sampleRate <= 0)
+            throw new ArgumentException("Invalid replay archive identity.");
+        DirectoryPath = Path.Combine(root, "OfflineReplay", identity.SessionId.ToString("N"),
+            identity.RecordingId.ToString("N"), identity.AttemptId.ToString("N"));
+        Directory.CreateDirectory(DirectoryPath);
+        _frames = OpenNew("frames.jsonl");
+        try
+        {
+            _products = OpenNew("products.jsonl");
+            try
+            {
+                File.WriteAllText(Path.Combine(DirectoryPath, "attempt.json"), JsonSerializer.Serialize(new
+                {
+                    identity, options, sampleRate,
+                    profile = Google.Protobuf.JsonFormatter.Default.Format(_profile)
+                }, Json));
+            }
+            catch { _products.Dispose(); throw; }
+        }
+        catch { _frames.Dispose(); throw; }
+        if (identity.NoradId == 68796) _arica = new();
+    }
+
+    private StreamWriter OpenNew(string name) => new(new FileStream(Path.Combine(DirectoryPath, name),
+        FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+
+    public void AcceptFrame(ReplayFrame result)
+    {
+        if (result.Identity != _identity || _complete) throw new InvalidOperationException("Replay archive identity mismatch or already complete.");
+        var frame = result.Frame;
+        var fields = TelemetryFrameFields.Describe(_profile, frame, result.InnerTransport)
+            .Select(x => new { name = x.Name, value = x.Value }).ToArray();
+        Arica2MessageResponse? message = null;
+        Arica2PacketResult? packet = null;
+        if (_arica is not null && frame.CrcValid == true && !result.InnerTransport)
+        {
+            packet = _arica.Accept(frame.Bytes);
+            if (packet == Arica2PacketResult.NotImage) message = Arica2MessageDecoder.Decode(frame.Bytes);
+        }
+        DateTimeOffset? capturedUtc = result.RecordingSeconds is double seconds &&
+            _identity.RecordingStartUtc is DateTimeOffset start ? start.AddSeconds(seconds) : null;
+        _frames.WriteLine(JsonSerializer.Serialize(new
+        {
+            sourceKind = _identity.SourceKind, _identity.SessionId, _identity.RecordingId, _identity.AttemptId,
+            _identity.NoradId, result.SamplesConsumed, result.RecordingSeconds, capturedUtc, result.DecodedUtc,
+            timestampBasis = "decoder-relative estimate; not a verified RF frame start",
+            result.InnerTransport, hex = Convert.ToHexString(frame.Bytes), frame.CrcValid,
+            framing = frame.Framing.ToString(),
+            cfoHz = double.IsFinite(frame.CfoHz) ? (double?)frame.CfoHz : null,
+            snrDb = double.IsFinite(frame.SnrDb) ? (double?)frame.SnrDb : null,
+            frame.CorrectedBits, frame.ErasedBytes, frame.Note, fields, aricaPacket = packet?.ToString(), aricaMessage = message
+        }, Json));
+    }
+
+    public void AcceptProduct(ReplayProduct result)
+    {
+        if (result.Identity != _identity || _complete) throw new InvalidOperationException("Replay archive identity mismatch or already complete.");
+        var p = result.Product;
+        if (!TelemetryProductStore.ValidFormat(p.Extension)) throw new InvalidDataException("Unknown media format.");
+        // Persist only final native products; incomplete final products retain their completeness flag.
+        if (!p.Final) return;
+        string name = Guid.NewGuid().ToString("N") + "." + p.Extension;
+        File.WriteAllBytes(Path.Combine(DirectoryPath, name), p.Bytes);
+        _products.WriteLine(JsonSerializer.Serialize(new
+        {
+            identity = _identity, file = name, p.Label, p.Received, p.Expected, p.Complete,
+            p.Final, p.StreamKey, bytes = p.Bytes.Length, result.SamplesConsumed, result.DecodedUtc
+        }, Json));
+    }
+
+    public void Complete()
+    {
+        if (_complete) return;
+        if (_arica is not null)
+        {
+            using (var log = File.CreateText(Path.Combine(DirectoryPath, "arica2-evidence.log")))
+                _arica.WriteKissLog(log);
+            foreach (int command in _arica.CommandIds)
+            {
+                var image = _arica.Associated(command);
+                if (image is null) continue;
+                string? contiguous = null, partial = null;
+                if (image.ContiguousJpeg is byte[] jpeg)
+                {
+                    contiguous = $"arica2-{command:X2}-contiguous.jpg";
+                    File.WriteAllBytes(Path.Combine(DirectoryPath, contiguous), jpeg);
+                }
+                if (image.Partial is { } recovered)
+                {
+                    partial = $"arica2-{command:X2}-partial.jpg";
+                    File.WriteAllBytes(Path.Combine(DirectoryPath, partial), recovered.Jpeg);
+                }
+                _products.WriteLine(JsonSerializer.Serialize(new
+                {
+                    identity = _identity, kind = "arica2-image-candidate", command,
+                    image.Progress, image.SourceCommands, contiguous, partial,
+                    recoveredIntervals = image.Partial?.RecoveredIntervals,
+                    headerFromTemplate = image.Partial?.HeaderFromTemplate,
+                    endObserved = image.Partial?.EndObserved,
+                    allIntervalsObserved = image.Partial?.AllIntervalsObserved,
+                    // Contiguous SOI/EOI is not an independent JPEG validation.
+                    validatedJpeg = false, decodedUtc = DateTimeOffset.UtcNow
+                }, Json));
+            }
+        }
+        _frames.Flush();
+        _products.Flush();
+        File.WriteAllText(Path.Combine(DirectoryPath, "completed.json"),
+            JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }, Json));
+        _complete = true;
+    }
+
+    public void Dispose()
+    {
+        _frames.Dispose();
+        _products.Dispose();
+    }
+}
