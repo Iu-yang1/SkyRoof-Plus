@@ -1,0 +1,211 @@
+import { useContext, useEffect, useRef, useState } from 'react';
+import { WorkspaceActiveContext } from './host';
+import { SatelliteCatalogPicker, type CatalogSelection } from './SatelliteCatalogPicker';
+import { TelemetryProfileEditor } from './TelemetryProfileEditor';
+import { telemetryProfiles, type TelemetryConfig } from './TelemetryProfiles';
+import { useUiLanguage } from './ui-language';
+import { stationApi } from './stationApi';
+import { artifactUrl, newRecordingId, replayApi, replayJson, uploadReplay,
+  type ReplayInfo, type ReplayInput, type ReplayJob, type ReplayKnot, type ReplayResult, type ReplaySpectrum } from './offlineReplayApi';
+import { ReplayWaterfall } from './ReplayWaterfall';
+
+const key = 'skyroof.offline-telemetry.v1';
+const initialInput: ReplayInput = { recordingId: '', stationRecording: '', format: 'wave', sampleRate: 48000, bigEndian: false, swapIq: false };
+type Saved = { config?: TelemetryConfig; input?: ReplayInput; attempt?: string; fingerprint?: string };
+function load(): Saved {
+  try { return JSON.parse(localStorage.getItem(key) ?? '{}') as Saved; }
+  catch { return {}; }
+}
+const terminal = (s: string) => ['Completed', 'Failed', 'Cancelled', 'Interrupted'].includes(s);
+type Page = { lines?: string[]; nextCursor?: string };
+type StationFile = { name: string; finalized?: boolean };
+
+export function OfflineTelemetryPanel() {
+  const active = useContext(WorkspaceActiveContext);
+  const zh = useUiLanguage() === 'zh-CN';
+  const tr = (en: string, cn: string) => zh ? cn : en;
+  const [saved] = useState(load);
+  const [config, setConfig] = useState<TelemetryConfig>(saved.config ?? telemetryProfiles['AO-73']);
+  const [input, setInput] = useState<ReplayInput>(saved.input ?? initialInput);
+  const [fingerprint, setFingerprint] = useState(saved.fingerprint ?? '');
+  const [file, setFile] = useState<File>();
+  const [stationFiles, setStationFiles] = useState<StationFile[]>([]);
+  const [info, setInfo] = useState<ReplayInfo>();
+  const [job, setJob] = useState<ReplayJob>();
+  const [attempt, setAttempt] = useState(saved.attempt ?? '');
+  const [history, setHistory] = useState<ReplayJob[]>([]);
+  const [first, setFirst] = useState(0);
+  const [end, setEnd] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [bandwidth, setBandwidth] = useState(0);
+  const [conjugate, setConjugate] = useState(false);
+  const [speed, setSpeed] = useState(0);
+  const [utc, setUtc] = useState('');
+  const [trackText, setTrackText] = useState('');
+  const [track, setTrack] = useState<ReplayKnot[]>([]);
+  const [spectrum, setSpectrum] = useState<ReplaySpectrum>();
+  const [frames, setFrames] = useState<ReplayResult[]>([]);
+  const [products, setProducts] = useState<ReplayResult[]>([]);
+  const [selected, setSelected] = useState<ReplayResult>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [detail, setDetail] = useState('');
+  const operation = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    localStorage.setItem(key, JSON.stringify({ config, input, attempt, fingerprint }));
+  }, [config, input, attempt, fingerprint]);
+  useEffect(() => () => operation.current?.abort(), []);
+  useEffect(() => {
+    if (!attempt || !active) return;
+    const abort = new AbortController();
+    let pending = false, frameCursor = '0', productCursor = '0';
+    setFrames([]); setProducts([]); setSelected(undefined); setJob(undefined);
+    async function page(stream: string, cursor: string) {
+      return replayApi<Page>('/jobs/' + attempt + '/results?stream=' + stream + '&cursor=' + cursor, { signal: abort.signal });
+    }
+    async function poll() {
+      if (pending || abort.signal.aborted) return;
+      pending = true;
+      try {
+        const [next, f, p] = await Promise.all([
+          replayApi<ReplayJob>('/jobs/' + attempt, { signal: abort.signal }),
+          page('frames', frameCursor), page('products', productCursor)]);
+        if (abort.signal.aborted) return;
+        setJob(next);
+        frameCursor = f.nextCursor ?? '0'; productCursor = p.nextCursor ?? '0';
+        if (f.lines?.length) setFrames(old => [...old, ...f.lines!.map(s => JSON.parse(s) as ReplayResult)].slice(-500));
+        if (p.lines?.length) setProducts(old => [...old, ...p.lines!.map(s => JSON.parse(s) as ReplayResult)].slice(-200));
+      } catch (e) { if (!abort.signal.aborted) setError(String(e)); }
+      finally { pending = false; }
+    }
+    void poll();
+    const timer = window.setInterval(() => void poll(), 900);
+    return () => { abort.abort(); window.clearInterval(timer); };
+  }, [attempt, active]);
+
+  async function run(action: (signal: AbortSignal) => Promise<void>) {
+    if (operation.current) return;
+    const controller = new AbortController();
+    operation.current = controller; setBusy(true); setError('');
+    try { await action(controller.signal); }
+    catch (e) { if (!controller.signal.aborted) setError(String(e)); }
+    finally { operation.current = null; setBusy(false); }
+  }
+  function changeInput(next: ReplayInput) {
+    setInput(next); setInfo(undefined); setSpectrum(undefined);
+  }
+  function pickFile(next?: File) {
+    setFile(next);
+    if (!next) return;
+    const fp = [next.name, next.size, next.lastModified].join(':');
+    const id = fp === fingerprint && input.recordingId ? input.recordingId : newRecordingId();
+    setFingerprint(fp);
+    changeInput({ ...input, recordingId: id, stationRecording: '',
+      format: next.name.toLowerCase().endsWith('.wav') ? 'wave' : 'cf32' });
+  }
+  async function inspect(signal: AbortSignal) {
+    if (file && !input.stationRecording) await uploadReplay(file, input.recordingId, bytes => setDetail(bytes + ' / ' + file.size + ' bytes'), signal);
+    const next = await replayApi<ReplayInfo>('/inspect', replayJson(input, signal));
+    setInfo(next); setFirst(0); setEnd(Number(next.sampleCount) / next.sampleRate);
+    setDetail(''); setSpectrum(undefined);
+  }
+  function range() {
+    if (!info) throw new Error('Inspect recording first.');
+    return { firstSample: Math.round(first * info.sampleRate),
+      endSample: Math.min(Number(info.sampleCount), Math.round(end * info.sampleRate)) };
+  }
+  function parseTrack() {
+    const points = trackText.trim() ? JSON.parse(trackText) as ReplayKnot[] : [];
+    if (!Array.isArray(points) || points.some(p => !Number.isSafeInteger(p.sampleIndex) || !Number.isFinite(p.offsetHz)))
+      throw new Error('Expected [{sampleIndex,offsetHz},…].');
+    setTrack(points); return points;
+  }
+  async function start(signal: AbortSignal) {
+    const next = await replayApi<ReplayJob>('/start', replayJson({
+      input, profile: { ...config, enabled: true, input: 'iq-cf32', kissPort: 0, uploadSatnogs: false },
+      ...range(), offsetHz: offset, ...(bandwidth > 0 ? { bandwidthHz: bandwidth } : {}),
+      conjugate, speed, recordingStartUtc: utc, frequencyTrack: parseTrack()
+    }, signal));
+    setAttempt(next.attemptId); setJob(next);
+  }
+  async function control(operationName: string) {
+    try { setJob(await replayApi<ReplayJob>('/jobs/' + attempt + '/control/' + operationName, { method: 'POST' })); }
+    catch (e) { setError(String(e)); }
+  }
+  function loadProfile(selection: CatalogSelection) {
+    const profile = selection.transmitter.telemetry;
+    if (!profile) return;
+    const { source, ...settings } = profile;
+    setDetail(source);
+    setConfig(old => ({ ...old, ...settings, noradId: selection.satellite.norad,
+      satellite: selection.satellite.name, transmitter: selection.transmitter.description,
+      downlinkHz: selection.transmitter.link.downlinkLowHz, differential: profile.differentialMode === 'differential' }));
+  }
+  const current = Number(job?.samplesConsumed ?? 0), jobFirst = Number(job?.firstSample ?? 0);
+  const progress = job ? Math.max(0, Math.min(1, (current - jobFirst) / Math.max(1, Number(job.endSample) - jobFirst))) : 0;
+  return <section className="panel">
+    <header>{tr('OFFLINE TELEMETRY DECODER', '离线遥测解码')}</header>
+    <small>{tr('Independent recording / attempt; no live radio or KISS control.', '独立录制与解码尝试；不控制实时电台或 KISS。')}</small>
+    <details open><summary>{tr('Recording', '录制文件')}</summary>
+      <input type="file" accept=".wav,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => pickFile(e.target.files?.[0])}/>
+      <button disabled={busy} onClick={() => void run(async () => {
+        const result = await stationApi<{ files?: StationFile[] }>('recording/list', { limit: 100, beforeName: '' });
+        setStationFiles((result.files ?? []).filter(f => f.finalized));
+      })}>{tr('Station recordings', '台站录制库')}</button>
+      <select value={input.stationRecording} onChange={e => { setFile(undefined); changeInput({ ...input, stationRecording: e.target.value, recordingId: '', format: 'wave' }); }}>
+        <option value="">{tr('Uploaded file', '上传文件')}</option>{stationFiles.map(f => <option key={f.name}>{f.name}</option>)}
+      </select>
+      <label>{tr('Format', '格式')} <select value={input.format} onChange={e => changeInput({ ...input, format: e.target.value })}>
+        {['wave','cf32','cs16','cu8'].map(v => <option key={v}>{v}</option>)}</select></label>
+      {input.format !== 'wave' && <><label>Fs <input type="number" value={input.sampleRate} onChange={e => changeInput({ ...input, sampleRate: Number(e.target.value) })}/></label>
+      <label><input type="checkbox" checked={input.bigEndian} onChange={e => changeInput({ ...input, bigEndian: e.target.checked })}/> Big endian</label></>}
+      <label><input type="checkbox" checked={input.swapIq} onChange={e => changeInput({ ...input, swapIq: e.target.checked })}/> {tr('Swap IQ','交换 IQ')}</label>
+      <button disabled={busy || (!input.recordingId && !input.stationRecording)} onClick={() => void run(inspect)}>{tr('Import / inspect', '导入／检查')}</button>
+      {busy && <button onClick={() => operation.current?.abort()}>{tr('Cancel operation','取消操作')}</button>}
+      {info && <small>{info.sampleRate} S/s · {info.sampleCount} complex samples</small>}
+      <label>UTC <input placeholder="2026-12-09T00:00:00Z" value={utc} onChange={e => setUtc(e.target.value)}/></label>
+    </details>
+    <SatelliteCatalogPicker available={Boolean(active)} onSelect={loadProfile} purpose="telemetry"/>
+    <TelemetryProfileEditor config={config} onChange={setConfig} offline/>
+    <details open><summary>{tr('Spectrum and tuning','频谱与调谐')}</summary>
+      <label>{tr('Start (s)','起点 (s)')} <input type="number" min="0" step=".1" value={first} onChange={e => setFirst(Number(e.target.value))}/></label>
+      <label>{tr('End (s)','终点 (s)')} <input type="number" min="0" step=".1" value={end} onChange={e => setEnd(Number(e.target.value))}/></label>
+      <label>{tr('Offset Hz','频移 Hz')} <input type="number" value={offset} onChange={e => setOffset(Number(e.target.value))}/></label>
+      <label>{tr('Bandwidth Hz (0 auto)','带宽 Hz（0 自动）')} <input type="number" min="0" value={bandwidth} onChange={e => setBandwidth(Number(e.target.value))}/></label>
+      <label><input type="checkbox" checked={conjugate} onChange={e => setConjugate(e.target.checked)}/> {tr('Conjugate IQ','复共轭 IQ')}</label>
+      <button disabled={!info || busy} onClick={() => void run(async signal => {
+        parseTrack();
+        setSpectrum(await replayApi<ReplaySpectrum>('/spectrum', replayJson({ input, ...range(), fftSize: 1024, rows: 128 }, signal)));
+      })}>{tr('Scan selected range','扫描选定区间')}</button>
+      {spectrum && <ReplayWaterfall spectrum={spectrum} offset={offset} track={track} onTune={setOffset}/>}
+      <details><summary>{tr('Frequency trajectory (recording sample coordinates)','频率轨迹（录制样本坐标）')}</summary>
+        <textarea rows={3} value={trackText} onChange={e => setTrackText(e.target.value)} placeholder='[{"sampleIndex":0,"offsetHz":-1000}]'/>
+      </details>
+    </details>
+    <label>{tr('Speed','速度')} <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0,1,2,4,8].map(v => <option key={v} value={v}>{v ? v+'×' : 'MAX'}</option>)}</select></label>
+    <button disabled={!info || busy || Boolean(job && !terminal(job.state))} onClick={() => void run(start)}>{tr('New decode attempt','新建解码尝试')}</button>
+    <button disabled={!job || job.state !== 'Running'} onClick={() => void control('pause')}>{tr('Pause','暂停')}</button>
+    <button disabled={!job || job.state !== 'Paused'} onClick={() => void control('resume')}>{tr('Resume','恢复')}</button>
+    <button disabled={!job || terminal(job.state)} onClick={() => void control('stop')}>{tr('Stop','停止')}</button>
+    <button disabled={busy} onClick={() => void run(async signal => setHistory((await replayApi<{jobs?: ReplayJob[]}>('/jobs', {signal})).jobs ?? []))}>{tr('History','历史任务')}</button>
+    <select value={attempt} onChange={e => setAttempt(e.target.value)}><option value="">{tr('Select attempt','选择解码尝试')}</option>
+      {job && !history.some(j => j.attemptId === job.attemptId) && <option value={job.attemptId}>{job.satellite} · {job.attemptId.slice(0,8)}</option>}
+      {history.map(j => <option key={j.attemptId} value={j.attemptId}>{j.satellite} · {j.state} · {j.attemptId.slice(0,8)}</option>)}</select>
+    {job && <p role="status">{job.state} · {(100*progress).toFixed(1)}% · {job.detail}<progress max={1} value={progress}/></p>}
+    {(error || detail) && <p role={error ? 'alert' : 'status'}>{error || detail}</p>}
+    <details open><summary>{tr('Frames (latest 500; complete archive retained)','遥测帧（最近 500 条；完整归档保留）')}</summary>
+      <div className="digital-messages">{frames.map((f,i) => <button key={i} onClick={() => setSelected(f)}>
+        {f.recordingSeconds?.toFixed(2)} s · {f.framing} · {f.crcValid === true ? 'CRC OK' : f.crcValid === false ? 'CRC FAIL' : 'UNVERIFIED'} · {f.snrDb?.toFixed(1)} dB
+      </button>)}</div>
+      {selected && <><p>{selected.capturedUtc || tr('UTC unknown','UTC 未知')} · CFO {selected.cfoHz?.toFixed(1)} Hz · {selected.note}</p>
+        <table><tbody>{selected.fields?.map((f,i) => <tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table>
+        <textarea readOnly rows={4} value={selected.hex ?? ''}/>{selected.aricaMessage && <pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</>}
+    </details>
+    <details open><summary>{tr('Products and exports','媒体与导出')}</summary>
+      {products.map((p,i) => <div key={i}>{p.label} {p.received}/{p.expected} {p.complete ? '✓' : ''}
+        {[p.file,p.contiguous,p.partial].filter((name): name is string => !!name).map(name => <a key={name} href={artifactUrl(attempt,name)} target="_blank" rel="noreferrer"> {name} </a>)}</div>)}
+      {attempt && <><a href={artifactUrl(attempt,'frames.jsonl')}> frames.jsonl </a><a href={artifactUrl(attempt,'products.jsonl')}> products.jsonl </a></>}
+    </details>
+  </section>;
+}
