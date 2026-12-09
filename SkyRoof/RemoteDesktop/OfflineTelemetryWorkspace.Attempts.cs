@@ -157,7 +157,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         UpdateFrameCount();
         RefreshCommands();
         _frameCursor = _productCursor = 0;
-        _frames.Items.Clear(); _products.Items.Clear(); _frameDetails.Clear(); _fieldGrid.Items.Clear();
+        ClearFrameIndex(); _products.Items.Clear();
         _overviewFields.Items.Clear(); _frameSignalDetails.Clear(); _qualityPlot.Invalidate(); _eventTrack.Invalidate();
     }
 
@@ -191,7 +191,11 @@ internal sealed partial class OfflineTelemetryWorkspace
         if (_disposed || id != _attempt) return;
         _frameCursor = frames.NextCursor; _productCursor = products.NextCursor;
         _frames.BeginUpdate();
-        try { foreach (string line in frames.Lines) AddFrame(line); }
+        try
+        {
+            foreach (string line in frames.Lines) AddFrame(line);
+            _frames.VirtualListSize = _frameRows.Count;
+        }
         finally { _frames.EndUpdate(); }
         UpdateFrameCount();
         foreach (string line in products.Lines) AddProduct(line);
