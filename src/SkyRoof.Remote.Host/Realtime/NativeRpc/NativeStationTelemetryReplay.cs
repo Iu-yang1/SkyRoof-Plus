@@ -18,6 +18,10 @@ public sealed class NativeStationTelemetryReplay(StationDeviceBridge bridge) : S
     public override Task<ReplayJob> Start(ReplayStart request, ServerCallContext context) =>
         Client.StartAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
 
+    public override Task<ReplayBatchReply> StartSegments(ReplayStart request, ServerCallContext context) =>
+        NativeRpcContext.WithLeaseAsync(context, token => Client.StartSegmentsAsync(request,
+            deadline: NativeRpcContext.Deadline(context), cancellationToken: token).ResponseAsync);
+
     public override Task<ReplayBatchReply> StartBatch(ReplayBatchRequest request, ServerCallContext context) =>
         NativeRpcContext.WithLeaseAsync(context, token => Client.StartBatchAsync(request,
             deadline: NativeRpcContext.Deadline(context), cancellationToken: token).ResponseAsync);
