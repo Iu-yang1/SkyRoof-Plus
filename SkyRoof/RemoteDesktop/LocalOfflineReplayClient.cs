@@ -26,7 +26,7 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
         Task.Run(() => _store.Inspect(request), token);
 
     public Task<ReplayJob> StartReplayAsync(ReplayStart request, CancellationToken token) =>
-        Task.Run(() => _jobs.Start(ReplayAttemptFactory.Prepare(_store, request)), token);
+        Task.Run(() => _jobs.Start(ReplayAttemptFactory.Prepare(_store, request, OrbitBackendRegistry.Capture().Backend)), token);
 
     public Task<ReplayJob> ReplayStatusAsync(string attempt, CancellationToken token)
     {
