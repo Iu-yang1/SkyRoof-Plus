@@ -15,6 +15,9 @@ export function framePayloadStatus(frame:ReplayResult,tr:Translate){
     default:return frame.fields?.length?tr('Fields available','存在已解析字段'):tr('Unparsed — raw frame retained','业务未解析 — 已保留原始帧');
   }
 }
+function spans(field:NonNullable<ReplayResult['fields']>[number]) {
+  return field.bitSpans?.length ? field.bitSpans : field.bitOffset!=null&&field.bitLength!=null&&field.bitLength>0 ? [{bitOffset:field.bitOffset,bitLength:field.bitLength}] : [];
+}
 function bytes(hex:string){
   if(!/^(?:[0-9a-f]{2})*$/i.test(hex))throw new Error('Invalid frame HEX.');
   return Uint8Array.from(hex.match(/../g)??[],v=>Number.parseInt(v,16));
@@ -46,10 +49,8 @@ export function ReplayFrameInspector({frame,tr,pinned,setPinned,close}:{frame:Re
       raw.current.focus();raw.current.setSelectionRange(start,end);
     }
   },[tab,range]);
-  function locateField(index:number){
-    const field=frame.fields?.[index];
-    if(field?.bitOffset==null||field.bitLength==null||field.bitLength<=0)return;
-    const first=positions[Math.floor(field.bitOffset/8)],last=positions[Math.floor((field.bitOffset+field.bitLength-1)/8)];
+  function locateField(index:number,span:{bitOffset:number;bitLength:number}){
+    const first=positions[Math.floor(span.bitOffset/8)],last=positions[Math.floor((span.bitOffset+span.bitLength-1)/8)];
     if(first===undefined||last===undefined)return;
     setFieldIndex(index);setRange([first,last+2]);setTab('raw');
   }
@@ -57,7 +58,7 @@ export function ReplayFrameInspector({frame,tr,pinned,setPinned,close}:{frame:Re
     const pos=raw.current?.selectionStart??-1;
     const byte=positions.findIndex(p=>pos>=p&&pos<p+2);
     if(byte<0)return;
-    const index=frame.fields?.findIndex(f=>f.bitOffset!=null&&f.bitLength!=null&&f.bitOffset<(byte+1)*8&&f.bitOffset+f.bitLength>byte*8)??-1;
+    const index=frame.fields?.findIndex(f=>spans(f).some(s=>s.bitOffset<(byte+1)*8&&s.bitOffset+s.bitLength>byte*8))??-1;
     if(index>=0){setFieldIndex(index);setTab('fields');}
   }
   return <aside className="replay-inspector" aria-label={tr('Frame details','遥测帧详情')}>
@@ -65,7 +66,7 @@ export function ReplayFrameInspector({frame,tr,pinned,setPinned,close}:{frame:Re
     <small>{frame.capturedUtc??tr('UTC unknown','UTC 未知')} · {framePayloadStatus(frame,tr)}</small>
     <small>{frame.parserId??''} {frame.packetLayout??''}</small>
     <nav>{[['fields',tr('Parsed fields','解析字段')],['raw',tr('Raw frame','原始帧')],['signal',tr('Signal quality','信号质量')]].map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
-    {tab==='fields'&&<table><tbody>{frame.fields?.map((f,i)=><tr key={f.fieldId??i} aria-selected={i===fieldIndex} style={i===fieldIndex?{background:'#284b63'}:undefined}><th>{f.name}</th><td>{f.value}{f.rawValue!=null&&<small> · {String(f.rawValue)}</small>}{f.bitOffset!=null&&f.bitLength!=null&&<button onClick={()=>locateField(i)}>{tr('Locate bytes','定位字节')} {f.bitOffset}:{f.bitLength}</button>}</td></tr>)}</tbody></table>}
+    {tab==='fields'&&<table><tbody>{frame.fields?.map((f,i)=><tr key={f.fieldId??i} aria-selected={i===fieldIndex} style={i===fieldIndex?{background:'#284b63'}:undefined}><th>{f.name}</th><td>{f.value}{f.rawValue!=null&&<small> · {String(f.rawValue)}</small>}{spans(f).map((span,k)=><button key={k} onClick={()=>locateField(i,span)}>{tr('Locate bytes','定位字节')} {span.bitOffset}:{span.bitLength}</button>)}</td></tr>)}</tbody></table>}
     {tab==='raw'&&<><textarea ref={raw} aria-label="HEX / ASCII" readOnly rows={8} value={dump(hex)}/><div><button onClick={locateBytes}>{tr("Locate field","定位字段")}</button><button disabled={!hex} onClick={()=>void navigator.clipboard.writeText(hex).then(()=>setMessage(tr('Copied','已复制')),e=>setMessage(String(e)))}>{tr('Copy HEX','复制 HEX')}</button><button disabled={!hex} onClick={()=>saveBytes(hex)}>{tr('Save frame BIN','保存数据帧 BIN')}</button></div>{message&&<small role="status">{message}</small>}</>}
     {tab==='signal'&&<dl><dt>CRC</dt><dd>{frame.crcValid===true?'OK':frame.crcValid===false?'FAIL':'—'}</dd><dt>SNR (dB)</dt><dd>{frame.snrDb??'—'}</dd><dt>CFO (Hz)</dt><dd>{frame.cfoHz??'—'}</dd><dt>IQ (s)</dt><dd>{frame.recordingSeconds??'—'}</dd></dl>}
     {frame.note&&<small>{frame.note}</small>}
