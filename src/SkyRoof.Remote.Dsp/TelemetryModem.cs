@@ -29,7 +29,7 @@ internal sealed class TelemetryModem : IDisposable
         var signal = CreateSignal(config);
         _unne = IsUnne(config) && signal.Framing == Framing.HADES;
         if (config.DecodeMedia && product is not null)
-            _media = new TelemetryMediaAssembler(signal, config.NoradId, product, _unne);
+            _media = new TelemetryMediaAssembler(signal, config.NoradId, product, _unne, offlineReplay);
         if (config.NoradId == 61781 && signal.Framing == Framing.CCSDS && config.DownlinkHz == 435400000)
             _asrtu = new AsrtuTmShortKissTransport();
         if (config.Input == "iq-cf32") _convert = null;
