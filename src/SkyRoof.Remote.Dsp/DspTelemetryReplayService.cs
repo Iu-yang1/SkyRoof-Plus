@@ -38,11 +38,9 @@ public sealed class DspTelemetryReplayService(DspReplayJobs jobs) : DspTelemetry
     {
         try
         {
-            var definition = string.IsNullOrWhiteSpace(request.DefinitionJson) ? null :
-                VE3NEA.SkyTlm.Telemetry.TelemetryDefinition.Parse(request.DefinitionJson);
             string name = $"reparsed-{Guid.NewGuid():N}.jsonl";
-            long count = await TelemetryFrameReparse.RunDefinitionAsync(request.ArchiveDirectory,
-                Path.Combine(request.ArchiveDirectory, name), definition, context.CancellationToken);
+            long count = await TelemetryFrameReparse.RunJsonAsync(request.ArchiveDirectory,
+                Path.Combine(request.ArchiveDirectory, name), request.DefinitionJson, context.CancellationToken);
             return new ReplayDerivedResult { Name = name, FrameCount = count };
         }
         catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or
