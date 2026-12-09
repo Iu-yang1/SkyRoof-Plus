@@ -30,7 +30,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task StartAsync(CancellationToken token)
     {
-        if (_segmentsList.Items.Count > 1) { await StartSegmentsAsync(token); return; }
+        if (_segmentsList.Items.Count > 0) { await StartSegmentsAsync(token); return; }
         if (_info is null) await InspectAsync(token);
         var job = await _client.StartReplayAsync(BuildRequest(), token);
         _history.Items.Add(new JobChoice(job));
@@ -140,7 +140,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         _currentJob = job;
         string state = RemoteUi.Text(job.State);
-        _status.Text = $"{job.Satellite} · {state}" + (job.Detail.Length > 0 ? " · " + job.Detail : "");
+        _status.Text = $"{job.Satellite} · {state}" + (job.HasAppliedOffsetHz ? $" · {job.AppliedOffsetHz:F1} Hz ({RemoteUi.Text(job.TuningBasis)})" : "") + (job.Detail.Length > 0 ? " · " + job.Detail : "");
         if (job.SampleRate > 0) _timeDisplay.Text = $"{job.SamplesConsumed / (double)job.SampleRate:F1} / {job.EndSample / (double)job.SampleRate:F1} s";
         RefreshCommands();
         InvalidatePlots();
@@ -179,6 +179,6 @@ internal sealed partial class OfflineTelemetryWorkspace
     }
     private sealed record JobChoice(ReplayJob Job)
     {
-        public override string ToString() => $"{Job.Satellite} · {Job.State} · {Job.AttemptId[..8]}";
+        public override string ToString() => $"{Job.Satellite} · {RemoteUi.Text(Job.State)} · {Job.StartedUtc}";
     }
 }
