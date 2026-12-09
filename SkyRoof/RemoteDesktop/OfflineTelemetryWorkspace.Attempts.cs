@@ -16,6 +16,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         var request = new ReplayStart
         {
             Input = Input(), Profile = profile, FirstSample = range.First, EndSample = range.End,
+            AfcSearchHz = (double)_afcSearch.Value, AfcMinPeakDb = (double)_afcConfidence.Value,
             OffsetHz = (double)_offset.Value, Conjugate = _conjugate.Checked, RecordingStartUtc = _utc.Text.Trim(),
             Speed = _speed.Text == "MAX" ? 0 : double.Parse(_speed.Text, CultureInfo.InvariantCulture)
         };
