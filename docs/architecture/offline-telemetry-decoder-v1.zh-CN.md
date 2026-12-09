@@ -178,3 +178,11 @@
 - 公开音频：AO-73 1、AO-27 2、AISTechSat-3 5、Suomi 100 2、GOMX-3 8、FACSAT-1 8 verified frames；US01、Quetzal-1 为零。参考 gr-satellites SatYAML（40ecbe75b642bab3e9d38fa74cc87285158753f7）保留指定 FSK/AX.25 G3RUH/baud，未知频偏与脉冲成形追加有限候选，记录实际成功的参数，失败仍报告零帧。
 - CAMRAS ASRTU-1 10736394、Geoscan-1 12389865 下载与全文件回放成功，均零帧。原样本不更换，补充无自动捕获的居中基带、IQ 共轭及 GEOSCAN GFSK 假设；每个尝试独立归档、保留同一真实 IQ 的来源，未通过 CRC 仍使专项 job 失败。观测的具体 transmitter 元数据尚未独立取得，不能认定调制/FEC 本身是唯一失败原因。
 - 本次最终提交触发新 CI，尚未确认修复后的通过结果。未合并、未发布、未放宽质量门禁。
+
+
+### ecdb607 复验及公开录制故障定位
+
+- 21 项 workflow 全部结束，20 通过，仅 48343059488 失败。完整集成打包 48343059510、aislop 48343059198、GB job、Recorded IQ/RF 及 UNNE 均通过。US01 在 FSK deviation=4800 Hz 候选恢复 1 帧；Quetzal-1 各原候选仍为零。ASRTU-1 与 Geoscan-1 原 IQ 的 4/6 个尝试均为零。
+- 直接读取固定提交 952ddfe53f62a150c53559249c83370630254cab 的 quetzal1.wav 原始 PCM16：48 kHz mono、40728 samples、RMS 0.09517。独立 nominal 10 samples/symbol 抽样、G3RUH 解扰、NRZI、HDLC 去填充和 CRC-16/X25 解码得到 159 字节（含 2 字节 FCS）真实帧，FCS=0x2A8D，多组抽样相位重复得到同一 payload。无需重新合成 FM IQ 或调整 CRC。已提交 Ax25DiscriminatorRecovery 及显式 fm-discriminator-direct 音频输入路径，保留原模式；回归要求完整 157 字节载荷与独立结果一致，禁用 Chase 修正。它是短 FSK AX.25 音频的补充 nominal-clock 相位搜索，并非通用自适应时钟恢复；尚未接入各客户端输入选择器或证明 IQ 回放性能。
+- IQ 仍需定位：新增独立 public-iq-reference job，使用 GNU Radio gr-satellites 5.9.0、固定 SatYAML 40ecbe75b642bab3e9d38fa74cc87285158753f7 对相同 CAMRAS 观测做原始 CS16 IQ 解码，保存源 SHA-256、KISS、日志、抽样 RMS/DC/频谱峰、可取得的观测元数据。参考输出可能为解封后的业务包，不与外层 TM 数量直接等同。参考零帧不视作 SkyRoof 通过；原 public-iq 仍严格失败，未取消原观测或降低门禁。
+- 新 C# 实现及参考 workflow 尚未完成远端执行，不能声明三颗卫星均已修复。未合并、未发布。
