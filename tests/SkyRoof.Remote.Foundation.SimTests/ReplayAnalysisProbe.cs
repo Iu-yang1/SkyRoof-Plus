@@ -90,6 +90,12 @@ internal static class ReplayAnalysisProbe
             Check(Math.Abs(track.At(rate + rate / 2) - 500) < 15);
             var mirrored = ReplayAfcEstimator.Estimate(reader, new(0, reader.SampleCount, -1000, null, true, 800, 300, 8));
             Check(mirrored.LockedRows == 2 && Math.Abs(mirrored.Points[1].OffsetHz + 300) < 15);
+            var acquired = ReplayAutoTune.Estimate(reader, new(0, rate, 0, 0, 300, false));
+            Check(acquired.Basis == "spectral-candidate" && Math.Abs(acquired.OffsetHz - 1300) < 20);
+            var inverted = ReplayAutoTune.Estimate(reader, new(0, rate, 0, 0, 300, true));
+            Check(Math.Abs(inverted.OffsetHz + 1300) < 20);
+            var silent = ReplayAutoTune.Estimate(reader, new(rate * 2, reader.SampleCount, 125, 0, 300, false));
+            Check(silent.Basis == "no-confident-candidate" && silent.OffsetHz == 125);
             var quiet = ReplayAfcEstimator.Estimate(reader, new(rate * 2, reader.SampleCount, 1000, null, false, 800, 300, 8));
             Check(quiet.LockedRows == 0 && quiet.Points.All(p => p.OffsetHz == 0));
         }
