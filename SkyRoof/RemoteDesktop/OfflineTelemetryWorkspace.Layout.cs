@@ -43,7 +43,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _start.ForeColor = Color.White;
         _start.FlatStyle = FlatStyle.Flat;
         _progress.Width = 150;
-        transport.Controls.Add(Row(_start, _pause, _resume, _stop, _cancel, LabelFor("Speed"), _speed, _progress, _timeDisplay), 0, 0);
+        transport.Controls.Add(Row(_start, _pause, _resume, _stop, _cancel, LabelFor("Next run speed"), _speed, _progress, _timeDisplay), 0, 0);
         transport.Controls.Add(_seek, 0, 1);
         transport.Controls.Add(Row(LabelFor("Start (s)"), _first, LabelFor("End (s)"), _end,
             ButtonFor("Whole recording", WholeRecordingAsync), _plotRange), 0, 2);
