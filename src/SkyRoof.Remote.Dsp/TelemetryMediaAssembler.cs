@@ -11,12 +11,14 @@ internal sealed class TelemetryMediaAssembler : IDisposable
 {
     private readonly IImageAssembler? _image;
     private IAudioAssembler? _voice;
+    private readonly bool _unne;
 
-    internal TelemetryMediaAssembler(SignalParams signal, int norad, Action<TelemetryMediaProduct> publish)
+    internal TelemetryMediaAssembler(SignalParams signal, int norad, Action<TelemetryMediaProduct> publish, bool unne = false)
     {
-        // The current HADES media factories implement HADES-SA, not UNNE or other GENESIS variants.
-        if (signal.Framing == Framing.HADES && norad != 68446) return;
-        _image = ImageAssemblerFactory.Create(signal, norad);
+        _unne = unne && signal.Framing == Framing.HADES;
+        // UNNE Type 15 uses the same CODEC2 700C payload, but not the HADES-SA image protocol.
+        if (signal.Framing == Framing.HADES && norad != 68446 && !_unne) return;
+        _image = _unne ? null : ImageAssemblerFactory.Create(signal, norad);
         if (_image is not null)
         {
             _image.ImageCompleted += product => PublishImage(product, true, publish);
@@ -27,7 +29,7 @@ internal sealed class TelemetryMediaAssembler : IDisposable
             _voice = AudioAssemblerFactory.Create(signal, norad);
             if (_voice is not null)
                 _voice.VoiceCompleted += product => publish(new("wav", product.Wav,
-                    $"Codec2 · {product.DurationSeconds:F1}s (received span, no per-fragment CRC)",
+                    $"{(_unne ? "UNNE-1B CODEC2 700C" : "Codec2")} · {product.DurationSeconds:F1}s (received span, no per-fragment CRC)",
                     product.SubFramesReceived, product.SubFramesExpected, product.Complete));
         }
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or
@@ -51,7 +53,18 @@ internal sealed class TelemetryMediaAssembler : IDisposable
     internal void Push(Frame frame)
     {
         _image?.Push(frame);
-        _voice?.Push(frame);
+        if (_unne)
+        {
+            // N6RFM/HADESx-Decoder docs/voice.md at 2383869 confirms the same 35-byte
+            // mask and ten 28-bit frames. Adapt only the private assembler input header.
+            // Never change the archived frame or claim CRC validity.
+            if (frame.Framing != Framing.HADES || frame.Bytes.Length != 37 ||
+                frame.Bytes[0] != 0xFC || frame.CrcValid is not null) return;
+            byte[] adapted = (byte[])frame.Bytes.Clone();
+            adapted[0] = 0xB3;
+            _voice?.Push(frame with { Bytes = adapted });
+        }
+        else _voice?.Push(frame);
     }
 
     internal void Flush()
