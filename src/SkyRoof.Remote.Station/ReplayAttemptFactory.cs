@@ -1,4 +1,5 @@
 using System.Globalization;
+using SkyRoof.Orbit.Contracts;
 using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
@@ -6,13 +7,14 @@ namespace SkyRoof.Remote.Station;
 /// <summary>Prepare an immutable, isolated attempt for either a station or a local DSP.</summary>
 internal static class ReplayAttemptFactory
 {
-    internal static DspReplayStart Prepare(ReplayRecordingStore store, ReplayStart request)
+    internal static DspReplayStart Prepare(ReplayRecordingStore store, ReplayStart request, IOrbitBackend? backend = null)
     {
         var r = request.Clone();
         if (r.Input is null || r.Profile is null) throw new ArgumentException("Recording and protocol profile are required.");
         var info = store.Inspect(r.Input);
         r.Input = info.Input;
         Validate(r, info.SampleCount);
+        ReplayHistoricalTrack.Resolve(r, info, backend);
         string now = DateTimeOffset.UtcNow.ToString("O");
         var job = new ReplayJob
         {
