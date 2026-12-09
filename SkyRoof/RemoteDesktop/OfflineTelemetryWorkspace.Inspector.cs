@@ -109,10 +109,12 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void LocateSelectedFrame()
     {
-        if (!_seek.Enabled || _inspectedFrame is not string raw) return;
+        if (!_seek.Enabled || _inspectedFrame is not string raw || _info is null) return;
         using var doc = JsonDocument.Parse(raw);
         if (!doc.RootElement.TryGetProperty("recordingSeconds", out var t) || !t.TryGetDouble(out double seconds) || !double.IsFinite(seconds)) return;
-        _first.Value = Math.Clamp((decimal)seconds, _first.Minimum, Math.Max(_first.Minimum, Math.Min(_first.Maximum, _end.Value - .001m)));
+        if (!doc.RootElement.TryGetProperty("recordingId", out var recording) || recording.GetString() is not { } id ||
+            !Guid.TryParse(id, out var frameId) || !Guid.TryParse(_info.Input.RecordingId, out var currentId) || frameId != currentId) return;
+        SetSeekTarget(seconds);
     }
 
 }
