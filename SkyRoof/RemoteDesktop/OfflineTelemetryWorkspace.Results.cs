@@ -170,7 +170,10 @@ internal sealed partial class OfflineTelemetryWorkspace
             {
                 string name = ReadText(field, "name") ?? "";
                 string value = ReadText(field, "value") ?? (field.TryGetProperty("value", out var v) ? v.ToString() : "");
-                _fieldGrid.Items.Add(new ListViewItem([name, value]));
+                var item = new ListViewItem([name, value, ReadText(field, "rawValue") ?? "", FormatNumber(field, "bitOffset", "F0"), FormatNumber(field, "bitLength", "F0")]);
+                if (FrameNumber(field, "bitOffset") is double start && FrameNumber(field, "bitLength") is double length && start >= 0 && length > 0)
+                    item.Tag = ((int)start, (int)length);
+                _fieldGrid.Items.Add(item);
             }
         if (root.TryGetProperty("aricaMessage", out var message) && message.ValueKind == JsonValueKind.Object)
             text.AppendLine(message.ToString());
