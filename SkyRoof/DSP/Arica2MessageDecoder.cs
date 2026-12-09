@@ -31,6 +31,45 @@ public static class Arica2MessageDecoder
         return Classify(destination, text);
     }
 
+    // The original ASCII groups, not a substring search, identify exact byte ranges.
+    internal static IEnumerable<(string Name, string Value, int Offset, int Length)> DescribeWire(byte[] bytes)
+    {
+        if (Decode(bytes) is not { } response) yield break;
+        yield return ("Destination", response.Destination, 0, 6);
+        if (response.Text.Length > 0) yield return ("Message text", response.Text, 16, response.Text.Length);
+        if (response.Kind is Arica2ResponseKind.Saved or Arica2ResponseKind.Renewed)
+        {
+            var match = (response.Kind == Arica2ResponseKind.Saved ? Saved : Renewed).Match(response.Text);
+            yield return ("Sender", response.Destination, 0, 6);
+            foreach (var field in Groups(match, 16, ("Slot", "id"), ("Message", "msg"))) yield return field;
+        }
+        else if (response.Kind == Arica2ResponseKind.Downloaded)
+        {
+            foreach (var field in Groups(Downloaded.Match(response.Text), 16, ("Sender", "call"), ("Message", "msg"))) yield return field;
+        }
+        else if (response.Kind == Arica2ResponseKind.SlotList)
+        {
+            int offset = 16;
+            foreach (string item in response.Text[..^1].Split('|'))
+            {
+                var match = Owner.Match(item);
+                string slot = match.Groups["id"].Value;
+                foreach (var field in Groups(match, offset, ("Slot " + slot + " owner", "call"), ("Slot " + slot + " index", "id"))) yield return field;
+                offset += item.Length + 1;
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, string Value, int Offset, int Length)> Groups(Match match, int offset,
+        params (string Name, string Key)[] fields)
+    {
+        foreach (var field in fields)
+        {
+            var group = match.Groups[field.Key];
+            if (group.Success && group.Length > 0) yield return (field.Name, group.Value, offset + group.Index, group.Length);
+        }
+    }
+
     private static string? ReadCall(ReadOnlySpan<byte> address)
     {
         Span<char> call = stackalloc char[6];
