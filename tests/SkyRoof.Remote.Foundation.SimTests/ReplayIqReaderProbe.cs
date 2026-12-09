@@ -50,6 +50,8 @@ internal static class ReplayIqReaderProbe
                 Check(wave.Read(samples) == 0);
             }
             VerifyRf64(path);
+            VerifySigMf(path);
+            VerifyRealIf(path);
             File.WriteAllText(path + ".json", """{"StartUtc":"2026-10-04T12:00:00","Events":[]}""");
             Check(ReplayRecordingMetadata.Read(path).StartUtc is null);
             File.WriteAllText(path + ".json", "{");
@@ -87,6 +89,48 @@ internal static class ReplayIqReaderProbe
         float[] samples = new float[2];
         Check(reader.Read(samples) == 1 && samples[0] == -0.75f && samples[1] == 1f);
         Check(reader.Read(samples) == 0);
+    }
+
+    private static void VerifySigMf(string path)
+    {
+        File.WriteAllBytes(path, [0, 128, 255, 127, 0, 0, 0, 64]);
+        const string metadata = """
+            {"global":{"core:datatype":"ci16_le","core:sample_rate":48000,"core:version":"1.2.0"},
+            "captures":[{"core:sample_start":0,"core:frequency":145935000,"core:datetime":"2026-10-04T12:00:00Z"}],"annotations":[]}
+            """;
+        using var reader = ReplayIqReader.Open(path, "sigmf", 0, metadataJson: metadata);
+        Check(reader.SampleCount == 2 && reader.Format.SampleRate == 48000);
+        Check(reader.Metadata.StartUtc == new DateTimeOffset(2026, 10, 4, 12, 0, 0, TimeSpan.Zero));
+        Check(reader.Metadata.Captures?.Single().CenterHz == 145935000);
+        var iq = new float[4];
+        Check(reader.Read(iq) == 2 && iq[0] == -1 && iq[3] == .5f);
+    }
+
+    private static void VerifyRealIf(string path)
+    {
+        const int count = 4096, rate = 48000;
+        using (var writer = new BinaryWriter(File.Create(path)))
+        {
+            writer.Write("RIFF"u8); writer.Write(36 + count * 4);
+            writer.Write("WAVE"u8); writer.Write("fmt "u8); writer.Write(16);
+            writer.Write((short)3); writer.Write((short)1);
+            writer.Write(rate); writer.Write(rate * 4); writer.Write((short)4); writer.Write((short)32);
+            writer.Write("data"u8); writer.Write(count * 4);
+            for (int n = 0; n < count; n++)
+                writer.Write((float)(.5 * Math.Cos(2 * Math.PI * (12000 + 1500) * n / rate)));
+        }
+        using var reader = ReplayIqReader.Open(path, "real-if", 0);
+        Check(reader.Format.IsRealIf && reader.SampleCount == count);
+        var iq = new float[count * 2];
+        Check(reader.Read(iq) == count);
+        for (int n = 64; n < count - 64; n++)
+        {
+            var (sin, cos) = Math.SinCos(2 * Math.PI * 1500 * n / rate);
+            Check(Math.Abs(iq[2 * n] - .5 * cos) < .005 && Math.Abs(iq[2 * n + 1] - .5 * sin) < .005);
+        }
+        reader.Seek(131);
+        var part = new float[514];
+        Check(reader.Read(part) == 257 && part.SequenceEqual(iq.AsSpan(262, 514).ToArray()));
     }
 
     private static void Check(bool condition)
