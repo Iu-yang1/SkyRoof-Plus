@@ -63,9 +63,14 @@ internal sealed partial class OfflineTelemetryWorkspace
         request.AttemptIds.AddRange(_batchIds.Length > 0 ? _batchIds : _attempt.Length > 0 ? new[] { _attempt } : []);
         var result = await _client.CompareReplayAsync(request, token);
         using var dialog = new Form { Text = RemoteUi.Text("Compare attempts"), Width = 900, Height = 450 };
-        var text = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both,
-            Text = JsonFormatter.Default.Format(result) };
-        dialog.Controls.Add(text);
+        var table = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true };
+        foreach (string column in new[] { "Satellite", "Offset Hz", "CRC OK", "CRC FAIL", "Unverified", "SNR (dB)", "Media products", "State" })
+            table.Columns.Add(RemoteUi.Text(column), 100);
+        foreach (var item in result.Comparisons)
+            table.Items.Add(new ListViewItem([item.Job.Satellite, item.OffsetHz.ToString("F1"), item.VerifiedCount.ToString(),
+                item.FailedCrcCount.ToString(), item.UnverifiedCount.ToString(), item.HasMeanVerifiedSnrDb ? item.MeanVerifiedSnrDb.ToString("F1") : "—",
+                item.ProductCount.ToString(), RemoteUi.Text(item.Job.State)]));
+        dialog.Controls.Add(table);
         dialog.ShowDialog(this);
     }
 
