@@ -39,9 +39,8 @@ function useRecordingState(saved:Saved) {
   return {config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,stationFiles,setStationFiles,info,setInfo,segments,setSegments,pendingGroup,setPendingGroup,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum};
 }
 
-export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:RecordingContext) {
-  const state=useRecordingState(saved);
-  const {config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,info,setInfo,setSegments,pendingGroup,setPendingGroup,setFirst,setEnd,setOffset,setAfcSearch,setBandwidth,setConjugate,setUtc,setHistorical,setAutoTune,setTrack,setSpectrum}=state;
+function recordingActions(state:ReturnType<typeof useRecordingState>,setDetail:RecordingContext['setDetail']) {
+  const {setInput,setInfo,setSpectrum,setConfig,setUtc,setTrack,setHistorical,setAutoTune,setOffset,setBandwidth,setAfcSearch,setConjugate,setFirst,setEnd}=state;
   function changeInput(next: ReplayInput) {
     setInput(next); setInfo(undefined); setSpectrum(undefined);
   }
@@ -50,6 +49,20 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
     setOffset(0); setBandwidth(0); setAfcSearch(0); setConjugate(false);
     setFirst(0); setEnd(0); setDetail('');
   }
+  function loadProfile(selection: CatalogSelection) {
+    const profile = selection.transmitter.telemetry;
+    if (!profile) return;
+    setDetail(profile.source);
+    setConfig(catalogConfig(selection));
+  }
+
+  return {changeInput,resetRecording,loadProfile};
+}
+
+export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:RecordingContext) {
+  const state=useRecordingState(saved);
+  const {config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,info,setInfo,setSegments,pendingGroup,setPendingGroup,setFirst,setEnd,setUtc,setSpectrum}=state;
+  const {changeInput,resetRecording,loadProfile}=recordingActions(state,setDetail);
   async function pickFiles(files: FileList | null, append = false) {
     if (!files || busy) return;
     const list = Array.from(files);
@@ -122,13 +135,6 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
     }
     setDetail(imported.length+' '+tr('recordings ready','份录制就绪'));
   }
-  function loadProfile(selection: CatalogSelection) {
-    const profile = selection.transmitter.telemetry;
-    if (!profile) return;
-    setDetail(profile.source);
-    setConfig(catalogConfig(selection));
-  }
-
   return {...state,changeInput,resetRecording,pickFiles,inspectSource,inspect,loadProfile};
 }
 
