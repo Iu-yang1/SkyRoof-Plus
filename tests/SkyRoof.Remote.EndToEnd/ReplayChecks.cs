@@ -38,6 +38,10 @@ internal static class ReplayChecks
         var job = await PostAsync<ReplayJob>(admin, "/start", request, ct);
         await VerifyControlAsync(local, remote, job, ct);
         request.Speed = 0;
+        request.OffsetHz = 0;
+        request.RecordingStartUtc = "2026-10-04T12:00:00Z";
+        request.HistoricalDoppler = new ReplayHistoricalDoppler { CarrierHz = 145935000, CenterHz = 145929000,
+            AlreadyDopplerCorrected = true };
         request.SessionId = job.SessionId;
         var next = await remote.StartReplayAsync(request, ct);
         Require(next.AttemptId != job.AttemptId && next.SessionId == job.SessionId &&
@@ -45,9 +49,35 @@ internal static class ReplayChecks
         var completed = await WaitAsync(local, next.AttemptId, "Completed", ct);
         Require(completed.SamplesConsumed == info.SampleCount, "Decode ended before EOF.");
         await VerifyArchiveAsync(local, admin, completed, ct);
+        await VerifyHistoricalAsync(local, request, ct);
         Require(txBefore == radio.Count("T 1") && rxBefore == radio.Count("T 0"),
             "Offline replay changed the real radio PTT.");
         Console.WriteLine("PASS: actual Host HTTP / Native WAN / Station pipe / DSP replay, upload resume, spectrum, pause/stop, attempt isolation and archive.");
+    }
+
+    private static async Task VerifyHistoricalAsync(StationIpcClient local, ReplayStart request, CancellationToken ct)
+    {
+        var fixture = TrackingChecks.Request();
+        request.Profile.NoradId = 5;
+        request.Profile.Satellite = "Historical TLE fixture";
+        request.RecordingStartUtc = DateTimeOffset.FromUnixTimeMilliseconds(fixture.UtcUnixMilliseconds).ToString("O");
+        request.HistoricalDoppler = new ReplayHistoricalDoppler
+        {
+            TleLine1 = fixture.TleLine1, TleLine2 = fixture.TleLine2,
+            LatitudeDegrees = fixture.LatitudeDegrees, LongitudeDegrees = fixture.LongitudeDegrees,
+            HeightMetres = fixture.HeightMetres, CarrierHz = 145900000, CenterHz = 145900000
+        };
+        var job = await local.StartReplayAsync(request, ct);
+        await WaitAsync(local, job.AttemptId, "Completed", ct);
+        using var output = new MemoryStream();
+        await local.CopyReplayArtifactAsync(new ReplayArtifactRequest { AttemptId = job.AttemptId, Name = "attempt.json" }, output, ct);
+        using var doc = System.Text.Json.JsonDocument.Parse(output.ToArray());
+        var knots = doc.RootElement.GetProperty("options").GetProperty("frequencyTrack");
+        Require(knots.GetArrayLength() == 9, "Historical trajectory knot count differs.");
+        var first = knots[0].GetProperty("offsetHz").GetDouble();
+        var last = knots[8].GetProperty("offsetHz").GetDouble();
+        Require(double.IsFinite(first) && Math.Abs(first) > 1 && Math.Abs(first - last) > .01,
+            "Historical orbit did not generate a changing frequency trajectory.");
     }
 
     private static byte[] Tone()
