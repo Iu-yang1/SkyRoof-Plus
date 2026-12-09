@@ -17,6 +17,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         _correctionSummary.Text = _historicalConfig is not null ? "Historical Doppler enabled" :
             _frequencyKnots.Count > 0 ? $"{_frequencyKnots.Count} trajectory points" : "No historical correction";
+        RefreshCommands();
     }
 
     private Task ImportProfileAsync()
