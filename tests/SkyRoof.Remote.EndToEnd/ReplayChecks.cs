@@ -53,6 +53,7 @@ internal static class ReplayChecks
         await VerifyBatchAsync(local, remote, request, ct);
         await VerifySegmentsAsync(local, remote, request, ct);
         await VerifyAfcAsync(local, request, ct);
+        await VerifyAutoTuneAsync(local, request, ct);
         Require(txBefore == radio.Count("T 1") && rxBefore == radio.Count("T 0"),
             "Offline replay changed the real radio PTT.");
         Console.WriteLine("PASS: actual Host HTTP / Native WAN / Station pipe / DSP replay, upload resume, spectrum, pause/stop, attempt isolation and archive.");
@@ -149,6 +150,26 @@ internal static class ReplayChecks
         Require(options.GetProperty("afcReport").GetProperty("lockedRows").GetInt32() == 8 &&
             Math.Abs(options.GetProperty("frequencyTrack")[1].GetProperty("offsetHz").GetDouble() - 400) < 20,
             "AFC did not apply measured 400 Hz residual.");
+    }
+
+    private static async Task VerifyAutoTuneAsync(StationIpcClient local, ReplayStart template, CancellationToken ct)
+    {
+        var request = template.Clone();
+        request.HistoricalDoppler = null;
+        request.FrequencyTrack.Clear();
+        request.OffsetHz = 0;
+        request.AfcSearchHz = 0;
+        request.AutoTune = true;
+        request.BandwidthHz = 300;
+        var next = await local.StartReplayAsync(request, ct);
+        var job = await WaitAsync(local, next.AttemptId, "Completed", ct);
+        Require(job.HasAppliedOffsetHz && Math.Abs(job.AppliedOffsetHz - 6000) < 20 &&
+            job.TuningBasis == "spectral-candidate", "Automatic acquisition did not expose actual measured offset.");
+        using var output = new MemoryStream();
+        await local.CopyReplayArtifactAsync(new ReplayArtifactRequest { AttemptId = next.AttemptId, Name = "attempt.json" }, output, ct);
+        using var doc = System.Text.Json.JsonDocument.Parse(output.ToArray());
+        Require(doc.RootElement.GetProperty("options").GetProperty("autoTuneReport").GetProperty("basis").GetString() ==
+            "spectral-candidate", "Automatic acquisition evidence missing from archive.");
     }
 
     private static byte[] Tone()
