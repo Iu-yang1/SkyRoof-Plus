@@ -18,7 +18,7 @@ export function mergeVerifiedReplayFrames(input:{attempt:string;frame:Frame}[]):
 }
 export async function exportMergedReplayFrames(ids:string[],signal:AbortSignal){
   const input:{attempt:string;frame:Frame}[]=[];
-  for(const id of [...new Set(ids.filter(Boolean))]){
+  for(const id of new Set(ids.filter(Boolean))){
     const job=await replayApi<ReplayJob>('/jobs/'+encodeURIComponent(id),{signal});
     if(!['Completed','Cancelled','Failed','Interrupted'].includes(job.state))throw new Error('Complete or stop grouped attempts before exporting.');
     let cursor='0';
