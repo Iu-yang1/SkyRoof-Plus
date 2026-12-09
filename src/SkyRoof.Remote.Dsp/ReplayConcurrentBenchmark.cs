@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Google.Protobuf;
 using SkyRoof.Remote.Foundation.Signals;
@@ -12,7 +14,7 @@ namespace SkyRoof.Remote.Dsp;
 internal static class ReplayConcurrentBenchmark
 {
     private sealed record ChannelResult(string Archive, long Samples, int Rate, long Physical, long Cached, double Seconds,
-        long Frames, long Verified, Dictionary<string, long> PacketTypes);
+        long Frames, long Verified, string VerifiedSha256, Dictionary<string, long> PacketTypes);
     private sealed record MemoryPoint(double Seconds, long WorkingSetBytes, long PrivateBytes, long ManagedHeapBytes);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -108,23 +110,28 @@ internal static class ReplayConcurrentBenchmark
         var counts = CountFrames(archive);
         var metrics = (IReplayReadMetrics)reader;
         return new(archive, expected - options.FirstSample, reader.Format.SampleRate, metrics.SourceReadSamples, metrics.CacheHitSamples,
-            watch.Elapsed.TotalSeconds, counts.Frames, counts.Verified, counts.Types);
+            watch.Elapsed.TotalSeconds, counts.Frames, counts.Verified, counts.Digest, counts.Types);
     }
 
-    private static (long Frames, long Verified, Dictionary<string, long> Types) CountFrames(string archive)
+    private static (long Frames, long Verified, string Digest, Dictionary<string, long> Types) CountFrames(string archive)
     {
         long frames = 0, verified = 0;
+        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var types = new Dictionary<string, long>(StringComparer.Ordinal);
         foreach (string line in File.ReadLines(Path.Combine(archive, "frames.jsonl")))
         {
             using var doc = JsonDocument.Parse(line);
             var row = doc.RootElement;
             frames++;
-            if (row.GetProperty("crcValid").ValueKind == JsonValueKind.True) verified++;
+            if (row.GetProperty("crcValid").ValueKind == JsonValueKind.True)
+            {
+                verified++;
+                digest.AppendData(Encoding.ASCII.GetBytes(row.GetProperty("hex").GetString() + "\n"));
+            }
             string key = string.Join("/", new[] { "framing", "parserId", "packetLayout", "packetType", "payloadStatus", "crcValid" }
                 .Select(name => row.TryGetProperty(name, out var value) ? value.ToString() : ""));
             types[key] = types.GetValueOrDefault(key) + 1;
         }
-        return (frames, verified, types);
+        return (frames, verified, Convert.ToHexString(digest.GetHashAndReset()), types);
     }
 }
