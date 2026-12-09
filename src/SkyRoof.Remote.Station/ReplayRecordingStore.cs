@@ -209,6 +209,13 @@ public sealed class ReplayRecordingStore
     internal string ArtifactPath(ReplayArtifactRequest request)
     {
         string name = request.Name;
+        if (name == "request.json")
+        {
+            _ = Status(request.AttemptId);
+            string frozen = Path.Combine(Root, "jobs", Id(request.AttemptId) + ".request.json");
+            if (!File.Exists(frozen)) throw new RpcException(new Status(StatusCode.NotFound, "Frozen replay request not found."));
+            return frozen;
+        }
         if (Path.GetFileName(name) != name || Path.GetExtension(name).ToLowerInvariant() is not
             (".jpg" or ".png" or ".wav" or ".txt" or ".jsonl" or ".log" or ".json"))
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid replay artifact name."));
