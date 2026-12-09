@@ -5,7 +5,7 @@ namespace SkyRoof.Remote.Device;
 public sealed partial class StationDeviceService
 {
     private async Task<(string Description, bool Changed)> BeginAsync(
-        DeviceCommand command, bool digital, CancellationToken token)
+        DeviceCommand command, bool digital, CancellationToken token, Func<CancellationToken, Task>? beforeAssert = null)
     {
         RequireTransaction(command);
         if (_cwActive is not null)
@@ -71,6 +71,7 @@ public sealed partial class StationDeviceService
             requestedSource.Equals("LAN", StringComparison.OrdinalIgnoreCase))
             await native.PrepareLanModulationAsync(token);
         await ReassertCtcssAsync(requestedMode, token);
+        if (beforeAssert is not null) await beforeAssert(token);
         journal.Save(command.TransactionId, command.SessionId);
         await cat.SetPttAsync(true, token);
         if (!await cat.ReadPttAsync(token))
