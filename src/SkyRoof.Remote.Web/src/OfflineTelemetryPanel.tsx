@@ -39,6 +39,7 @@ export function OfflineTelemetryPanel() {
   const [batchOffsets, setBatchOffsets] = useState('');
   const [batchIds, setBatchIds] = useState<string[]>([]);
   const [aricaIds, setAricaIds] = useState('');
+  const [segmentManifest, setSegmentManifest] = useState('[]');
   const [comparison, setComparison] = useState<ReplayComparison[]>([]);
   const [first, setFirst] = useState(0);
   const [end, setEnd] = useState(0);
@@ -136,10 +137,10 @@ export function OfflineTelemetryPanel() {
       throw new Error('Expected [{sampleIndex,offsetHz},…].');
     setTrack(points); return points;
   }
-  function buildRequest() {
+  function buildRequest(segments = false) {
     return {
       input, profile: { ...config, enabled: true, input: 'iq-cf32', kissPort: 0, uploadSatnogs: false },
-      ...range(), offsetHz: offset, ...(bandwidth > 0 ? { bandwidthHz: bandwidth } : {}),
+      ...(segments ? {} : range()), offsetHz: offset, ...(bandwidth > 0 ? { bandwidthHz: bandwidth } : {}),
       conjugate, speed, recordingStartUtc: utc, frequencyTrack: parseTrack(), afcSearchHz: afcSearch, afcMinPeakDb: afcConfidence,
       ...(historical.trim() ? { historicalDoppler: JSON.parse(historical) as unknown } : {})
     };
@@ -166,6 +167,23 @@ export function OfflineTelemetryPanel() {
     if (attempt && !ids.includes(attempt)) ids.push(attempt);
     const reply = await replayApi<{ comparisons?: ReplayComparison[] }>('/compare', replayJson({ attemptIds: ids }, signal));
     setComparison(reply.comparisons ?? []);
+  }
+  async function startSegments(signal: AbortSignal) {
+    const segments = JSON.parse(segmentManifest) as unknown[];
+    if (!Array.isArray(segments) || !segments.length) throw new Error('Add recordings to the segment manifest.');
+    const result = await replayApi<{entries?: {job?: ReplayJob; error?: string}[]}>('/segments',
+      replayJson({...buildRequest(true), input: {format: 'segments', segments}}, signal));
+    const entries = result.entries ?? [];
+    const jobs = entries.flatMap(entry => entry.job ? [entry.job] : []);
+    setBatchIds(jobs.map(j => j.attemptId)); setHistory(old => [...jobs, ...old]);
+    if (jobs.length) setAttempt(jobs[0].attemptId);
+    setDetail(entries.filter(e => e.error).map(e => e.error).join('\n'));
+  }
+  function addSegment() {
+    try {
+      const items = JSON.parse(segmentManifest) as unknown[];
+      setSegmentManifest(JSON.stringify([...items, {input, continuousWithPrevious: false, startUtc: utc}], null, 2));
+    } catch (error) { setError(String(error)); }
   }
   async function recoverArica(signal: AbortSignal) {
     const attemptIds = aricaIds.split(',').map(s => s.trim()).filter(Boolean);
@@ -263,6 +281,12 @@ export function OfflineTelemetryPanel() {
       {selected && <><p>{selected.capturedUtc || tr('UTC unknown','UTC 未知')} · CFO {selected.cfoHz?.toFixed(1)} Hz · {selected.note}</p>
         <table><tbody>{selected.fields?.map((f,i) => <tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table>
         <textarea readOnly rows={4} value={selected.hex ?? ''}/>{Boolean(selected.aricaMessage) && <pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</>}
+    </details>
+    <details><summary>{tr('Segmented recording session','多分段录制会话')}</summary>
+      <button disabled={!info} onClick={addSegment}>{tr('Add inspected recording','添加已检查录制')}</button>
+      <textarea rows={6} value={segmentManifest} onChange={e => setSegmentManifest(e.target.value)}/>
+      <small>{tr('Set continuousWithPrevious only for phase-continuous files. Gaps, retunes and sample-rate changes start independent attempts.','仅在相位连续时设置 continuousWithPrevious；缺口、重调谐与采样率变化会创建独立尝试。')}</small>
+      <button disabled={busy} onClick={() => void run(startSegments)}>{tr('Start segment session','启动分段会话')}</button>
     </details>
     <details><summary>{tr('ARICA-2 joint recovery','ARICA-2 联合恢复')}</summary>
       <label>{tr('Completed source attempt IDs (comma-separated)','已完成的源 Attempt ID（逗号分隔）')} <input value={aricaIds} onChange={e => setAricaIds(e.target.value)}/></label>
