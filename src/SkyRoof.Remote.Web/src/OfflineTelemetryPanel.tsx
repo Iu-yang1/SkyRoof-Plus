@@ -38,6 +38,7 @@ export function OfflineTelemetryPanel() {
   const [history, setHistory] = useState<ReplayJob[]>([]);
   const [batchOffsets, setBatchOffsets] = useState('');
   const [batchIds, setBatchIds] = useState<string[]>([]);
+  const [aricaIds, setAricaIds] = useState('');
   const [comparison, setComparison] = useState<ReplayComparison[]>([]);
   const [first, setFirst] = useState(0);
   const [end, setEnd] = useState(0);
@@ -166,6 +167,11 @@ export function OfflineTelemetryPanel() {
     const reply = await replayApi<{ comparisons?: ReplayComparison[] }>('/compare', replayJson({ attemptIds: ids }, signal));
     setComparison(reply.comparisons ?? []);
   }
+  async function recoverArica(signal: AbortSignal) {
+    const attemptIds = aricaIds.split(',').map(s => s.trim()).filter(Boolean);
+    const next = await replayApi<ReplayJob>('/recover-arica', replayJson({attemptIds}, signal));
+    setHistory(old => [next, ...old]); setAttempt(next.attemptId);
+  }
   async function control(operationName: string) {
     try { setJob(await replayApi<ReplayJob>('/jobs/' + attempt + '/control/' + operationName, { method: 'POST' })); }
     catch (e) { setError(String(e)); }
@@ -257,6 +263,12 @@ export function OfflineTelemetryPanel() {
       {selected && <><p>{selected.capturedUtc || tr('UTC unknown','UTC 未知')} · CFO {selected.cfoHz?.toFixed(1)} Hz · {selected.note}</p>
         <table><tbody>{selected.fields?.map((f,i) => <tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table>
         <textarea readOnly rows={4} value={selected.hex ?? ''}/>{Boolean(selected.aricaMessage) && <pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</>}
+    </details>
+    <details><summary>{tr('ARICA-2 joint recovery','ARICA-2 联合恢复')}</summary>
+      <label>{tr('Completed source attempt IDs (comma-separated)','已完成的源 Attempt ID（逗号分隔）')} <input value={aricaIds} onChange={e => setAricaIds(e.target.value)}/></label>
+      <button disabled={!attempt} onClick={() => setAricaIds(old => [...new Set([...old.split(',').map(s => s.trim()).filter(Boolean), attempt])].join(','))}>{tr('Add selected attempt','添加当前尝试')}</button>
+      <button disabled={busy || !aricaIds.trim()} onClick={() => void run(recoverArica)}>{tr('Recover images','联合恢复图像')}</button>
+      <small>{tr('Only CRC-valid overlapping evidence is associated. Source archives remain unchanged.','仅关联 CRC 有效且重叠证据一致的分包；原始归档不变。')}</small>
     </details>
     <details open><summary>{tr('Products and exports','媒体与导出')}</summary>
       {products.map((p,i) => <div key={i}>{p.label} {p.received}/{p.expected} {p.complete ? '✓' : ''}
