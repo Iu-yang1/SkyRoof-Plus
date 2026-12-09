@@ -61,7 +61,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void PresentSpectrum()
     {
-        if (_disposed || !_followPlayback.Checked || !Visible || _tabs.SelectedIndex != 0 ||
+        if (_disposed || !_followPlayback.Checked || !Visible ||
             _pendingSpectrum.Count == 0 || _playbackSpectrum is not { } viewport) return;
         long now = Environment.TickCount64;
         if (now < _nextPresentation) return;
@@ -101,7 +101,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task PollSpectrumAsync()
     {
-        if (_disposed || _previewing || _spectrumDrained || !_followPlayback.Checked || !Visible || _tabs.SelectedIndex != 0 ||
+        if (_disposed || _previewing || _spectrumDrained || !_followPlayback.Checked || !Visible ||
             _info is not { } info || _currentJob is not { } job || job.RecordingId != info.Input.RecordingId ||
             job.SampleRate <= 0 || job.State == "Ready") return;
         _previewing = true;
