@@ -39,8 +39,11 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.True(inspector.Panel2Collapsed);
                 var signal = Assert.Single(Descendants<TableLayoutPanel>(replay), p => p.Name == "ReplaySignalMonitor");
                 Assert.Single(Descendants<ReplayWaterfallView>(signal));
-                Assert.Single(Descendants<TabControl>(replay), t => t.Name == "ReplayInspectorTabs");
-                Assert.Equal(new[] { "Replay results", "Data trends", "Advanced settings", "Analysis tools", "Media products" }, replayTabs.TabPages.Cast<TabPage>().Select(t => t.Text));
+                var inspectorTabs = Assert.Single(Descendants<TabControl>(replay), t => t.Name == "ReplayInspectorTabs");
+                Assert.Equal(new[] { "Parsed fields", "Raw frame", "Signal quality" }, inspectorTabs.TabPages.Cast<TabPage>().Select(t => t.Text));
+                Assert.Single(Descendants<Control>(replay), c => c.Name == "ReplayEventTrack");
+                Assert.Single(Descendants<ListView>(replayTabs.TabPages[5]), c => c.Columns.Count == 2);
+                Assert.Equal(new[] { "Replay results", "Data trends", "Advanced settings", "Analysis tools", "Media products", "Telemetry overview" }, replayTabs.TabPages.Cast<TabPage>().Select(t => t.Text));
                 Assert.Empty(Descendants<TextBox>(signal).Where(t => t.Multiline));
                 Assert.Empty(Descendants<TextBox>(replayTabs.TabPages[2]).Where(t => t.Multiline));
                 Assert.Empty(Descendants<TextBox>(replayTabs.TabPages[3]).Where(t => t.Multiline));
