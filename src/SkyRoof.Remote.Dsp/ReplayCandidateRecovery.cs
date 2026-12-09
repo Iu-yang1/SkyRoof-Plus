@@ -23,10 +23,10 @@ internal static class ReplayCandidateRecovery
         var primary = options.AutoTuneReport ?? throw new InvalidOperationException("Frequency acquisition has no primary candidate.");
         int rate = reader.Format.SampleRate;
         double step = Math.Max(80, profile.Baud * .5);
-        // A 48 kHz recording may already be the exact baseband that the live decoder received.
-        // When there is no authoritative center, keep zero-offset replay as the baseline;
-        // spectral alternatives must prove more CRC-valid frames before retuning it.
-        var baseline = rate == 48000 && primary.Basis != "recorded-center"
+        // UNNE off-air 48 kHz recordings can be the exact centered baseband used by its live modem.
+        // Other protocols must retain the measured acquisition on a CRC tie; sample rate alone
+        // does not establish that a recording is centered.
+        var baseline = TelemetryModem.IsUnne(profile) && rate == 48000 && primary.Basis != "recorded-center"
             ? new ReplayAutoTuneResult(0, "recorded-baseband", null) : primary;
         var choices = new List<ReplayAutoTuneResult> { baseline };
         foreach (var candidate in new[] { primary, new ReplayAutoTuneResult(0, "recorded-baseband", null) }.Concat(alternatives).Concat(new[]
