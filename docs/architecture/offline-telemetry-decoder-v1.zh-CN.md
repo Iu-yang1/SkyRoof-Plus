@@ -159,3 +159,12 @@
 ### GB 级压力测试
 
 `scripts/test-replay-gigabyte.ps1` 流式重复固定 UNNE Type 1 真实短 IQ 片段，生成至少 1 GiB CF32，50 kS/s，分别运行单通道和双通道共享源生产解码、归档。重复拼接仅作负载，不计独立 RF 样本，不补造真实 UTC。检查 EOF 样本数、有效帧数量及单/双通道一致性；每 5 秒记录工作集、私有内存、托管堆，并输出总耗时、CPU 时间、累计分配、物理读取、缓存命中、实际实时倍速及运行环境。CI 上传 JSON 报告。此测试不涵盖实时接收并行、UI 渲染或独立长卫星过境；无实测结果前不宣称内存/吞吐达标。
+
+
+### 第三阶段 CI 整改及长录制补充优化
+
+- `c18999d` 的 21 个 workflow 全部结束，14 通过、7 失败，aislop 已通过。逐个失败 job 的共同根因是 `TelemetryReplaySelfTest.cs:254` 的 CS9035（新增 CCSDS 内层测试漏填 required `Frame.CrcValid`），包括专项 workflow 的全部三个 job，均未进入实际测量。修正为 `CrcValid = null`，保留无独立 CRC 的真实语义，不修改原有测试判据。
+- 生产归档原先对所有 CRC-valid 帧累计保存 payload key 和时间，造成随录制帧数增长的内存占用。新增 `ReplaySupplementalIndex`，只索引实际预扫描恢复候选，在主解码过程中标记同 payload 且时间差不超过 0.25 s 的候选；最终按时间补入未匹配候选。无候选时不构造 payload key。不删除任何不同 RF 时间的主解码帧；新增同一 payload 不同时刻及不同 payload 同时刻的回归夹具。桌面共享源显式链接新增模块。
+- GB 级压力验收在原有 EOF、CRC 数量一致性之外，增加有效帧按归档顺序的 HEX + LF SHA-256 摘要，单路和双路各自的帧序列摘要必须一致；使用流式 hash，不把全部 payload 留在内存。
+- 公开 CAMRAS 索引再次核实两份观测及 48 kS/s CS16 格式。观测的独立 transmitter 元数据尚无法访问，测试仍采用已声明的 SatYAML 链路配置并以实际解码证据判断；不把公开目录中 good 标记视为 SkyRoof 已验证。
+- 本轮重新触发统一 CI。尚无新 head 的编译、真实公开录制及 GB 性能结果；不宣称验收通过。未合并 master、未发布 release、未修改 aislop 基线。
