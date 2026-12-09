@@ -29,12 +29,13 @@ public sealed class ReplaySegmentedSource : IReplayIqSource
         _starts = new long[sources.Count];
         int rate = sources[0].Format.SampleRate;
         long samples = 0;
-        for (int i = 0; i < sources.Count; i++)
+        int i = 0;
+        foreach (var source in sources)
         {
-            if (sources[i].Format.SampleRate != rate || sources[i].SampleCount <= 0)
+            if (source.Format.SampleRate != rate || source.SampleCount <= 0)
                 throw new ArgumentException("A continuous recording chain requires equal sample rates and nonempty segments.");
-            _starts[i] = samples;
-            samples = checked(samples + sources[i].SampleCount);
+            _starts[i++] = samples;
+            samples = checked(samples + source.SampleCount);
         }
         SampleCount = samples;
         Format = new(rate, ReplayIqEncoding.Cf32);
