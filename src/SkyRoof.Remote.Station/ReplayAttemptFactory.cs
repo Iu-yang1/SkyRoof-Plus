@@ -30,10 +30,10 @@ internal static class ReplayAttemptFactory
         r.Profile.KissPort = 0;
         r.Profile.UploadSatnogs = false;
         store.CreateAttempt(job, r);
-        return new DspReplayStart
-        {
-            Request = r, Job = job, SourcePath = store.Resolve(r.Input), ArchiveRoot = store.Root
-        };
+        var paths = store.ResolveSources(r.Input);
+        var start = new DspReplayStart { Request = r, Job = job, SourcePath = paths[0], ArchiveRoot = store.Root };
+        start.SourcePaths.AddRange(paths);
+        return start;
     }
 
     private static void Validate(ReplayStart r, long samples)
