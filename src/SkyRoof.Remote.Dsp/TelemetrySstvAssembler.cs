@@ -21,6 +21,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     private TelemetryRxConfiguration _config;
     private readonly Action<object>? _status;
     private string _rasterKey = "";
+    private double? _rasterStartSeconds;
     private readonly string _observationSession = Guid.NewGuid().ToString("N");
     private long _samplesReceived;
     private long _observedIndex = -1;
@@ -43,6 +44,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
         {
             _recording.Mark(anchor);
             _rasterKey = "sstv-raster:" + Guid.NewGuid().ToString("N");
+            _rasterStartSeconds = anchor.StartSample / 48000.0;
         };
         _raster.ImageReady += (image, mode, final, offset) => PublishRaster(image, mode, final, offset, publish);
         _raster.ReceiveStateChanged += state => _status?.Invoke(new { state = "sstv-state", detail = state, config = _config });
@@ -93,7 +95,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
         {
             image.Save(output, ImageFormat.Png);
             publish(new("png", output.ToArray(), $"SSTV {mode} · {image.Width}×{image.Height}",
-                _raster.ReceivedRows, image.Height, final && _raster.ReceivedRows == image.Height, _rasterKey, final));
+                _raster.ReceivedRows, image.Height, final && _raster.ReceivedRows == image.Height, _rasterKey, final, _rasterStartSeconds));
             if (final && _config.SstvSaveAudio) PublishRecording(mode, publish);
         }
     }
@@ -103,7 +105,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
         var capture = _recording.Snapshot();
         if (capture.Anchor == null || capture.Pcm.Length == 0) return;
         publish(new("wav", capture.ToWav(), $"SSTV raw AF · {mode} · {capture.Pcm.Length / 48000.0:F1}s",
-            capture.Pcm.Length, capture.Pcm.Length, true, _rasterKey + ":audio"));
+            capture.Pcm.Length, capture.Pcm.Length, true, _rasterKey + ":audio", StartSeconds: capture.FirstSample / 48000.0));
     }
 
     private void PublishImage(SstvImageEvent image, Action<TelemetryMediaProduct> publish)
@@ -123,7 +125,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
             int received = image.Planes?.RowRendered.Count(row => row) ?? image.ValidRows;
             publish(new("png", output.ToArray(), $"SSTV {image.Mode} · {image.Image.Width}×{image.Image.Height}",
                 received, image.Image.Height, image.Final && received == image.Image.Height,
-                "sstv:" + image.ImageId, image.Final));
+                "sstv:" + image.ImageId, image.Final, image.StartSeconds));
     }
 
     internal void PushAudio(ReadOnlySpan<float> samples, DateTime sampleEndUtc = default)
