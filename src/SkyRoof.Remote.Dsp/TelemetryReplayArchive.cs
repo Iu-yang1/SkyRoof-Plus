@@ -80,9 +80,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
     public void AcceptSpectrum(ReplaySpectrumRow row)
     {
         _spectrum ??= OpenNew("spectrum.jsonl");
-        byte[] bins = new byte[row.Dbfs.Length];
-        for (int i = 0; i < bins.Length; i++)
-            bins[i] = (byte)Math.Clamp((int)Math.Round(row.Dbfs[i] + 180), 0, 255);
+        byte[] bins = Array.ConvertAll(row.Dbfs, value => (byte)Math.Clamp((int)Math.Round(value + 180), 0, 255));
         _spectrum.WriteLine(JsonSerializer.Serialize(new
         {
             row.FirstSample, row.EndSample, bins
