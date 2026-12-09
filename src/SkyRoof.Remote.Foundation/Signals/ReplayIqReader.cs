@@ -27,36 +27,43 @@ public sealed class ReplayIqReader : IDisposable
     public long SampleCount { get; }
     public long Position { get; private set; }
 
-    private ReplayIqReader(FileStream stream, ReplayIqFormat format, long offset, long bytes)
+    private ReplayIqReader(FileStream stream, ReplayIqFormat format, long offset, long bytes, ReplayRecordingMetadata? metadata = null)
     {
         if (format.SampleRate <= 0 || bytes < 0 || bytes % format.BytesPerSample != 0)
             throw new InvalidDataException("Invalid IQ recording geometry.");
         _stream = stream;
         Format = format;
-        Metadata = ReplayRecordingMetadata.Read(stream.Name);
+        Metadata = metadata ?? ReplayRecordingMetadata.Read(stream.Name);
         _dataOffset = offset;
         SampleCount = bytes / format.BytesPerSample;
         stream.Position = offset;
     }
 
-    public static ReplayIqReader Open(string path, string format, int sampleRate, bool bigEndian = false, bool swapIq = false) =>
+    public static ReplayIqReader Open(string path, string format, int sampleRate, bool bigEndian = false, bool swapIq = false, string? metadataJson = null) =>
         format.ToLowerInvariant() switch
         {
-            "wave" => OpenWave(path, swapIq),
-            "cf32" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cf32, bigEndian, swapIq)),
-            "cs16" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cs16, bigEndian, swapIq)),
-            "cu8" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cu8, bigEndian, swapIq)),
+            "wave" => OpenWave(path, swapIq, metadataJson),
+            "sigmf" => OpenSigMf(path, metadataJson, swapIq),
+            "cf32" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cf32, bigEndian, swapIq), ReplayRecordingMetadata.Read(path, metadataJson)),
+            "cs16" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cs16, bigEndian, swapIq), ReplayRecordingMetadata.Read(path, metadataJson)),
+            "cu8" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cu8, bigEndian, swapIq), ReplayRecordingMetadata.Read(path, metadataJson)),
             _ => throw new ArgumentException("Unknown replay recording format.")
         };
 
-    public static ReplayIqReader OpenRaw(string path, ReplayIqFormat format)
+    public static ReplayIqReader OpenSigMf(string path, string? metadataJson = null, bool swapIq = false)
+    {
+        var (format, metadata) = ReplaySigMf.Parse(path, metadataJson, swapIq);
+        return OpenRaw(path, format, metadata);
+    }
+
+    public static ReplayIqReader OpenRaw(string path, ReplayIqFormat format, ReplayRecordingMetadata? metadata = null)
     {
         var stream = File.OpenRead(path);
-        try { return new ReplayIqReader(stream, format, 0, stream.Length); }
+        try { return new ReplayIqReader(stream, format, 0, stream.Length, metadata); }
         catch { stream.Dispose(); throw; }
     }
 
-    public static ReplayIqReader OpenWave(string path, bool swapIq = false)
+    public static ReplayIqReader OpenWave(string path, bool swapIq = false, string? metadataJson = null)
     {
         var stream = File.OpenRead(path);
         try
@@ -107,7 +114,7 @@ public sealed class ReplayIqReader : IDisposable
                     dataBytes = size;
                 }
                 if (format is not null && dataOffset >= 0)
-                    return new ReplayIqReader(stream, format, dataOffset, dataBytes);
+                    return new ReplayIqReader(stream, format, dataOffset, dataBytes, ReplayRecordingMetadata.Read(path, metadataJson));
                 stream.Position = next;
             }
             throw new InvalidDataException("WAV format or data chunk is missing.");
