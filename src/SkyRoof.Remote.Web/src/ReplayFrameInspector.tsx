@@ -25,7 +25,7 @@ function dump(hex:string){
   return rows.join('\n');
 }
 function saveBytes(hex:string){
-  const url=URL.createObjectURL(new Blob([bytes(hex)],{type:'application/octet-stream'}));
+  const url=URL.createObjectURL(new Blob([new Uint8Array(bytes(hex)).buffer],{type:'application/octet-stream'}));
   const a=document.createElement('a');a.href=url;a.download='frame.bin';a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
