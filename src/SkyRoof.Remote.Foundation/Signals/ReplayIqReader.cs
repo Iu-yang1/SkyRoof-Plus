@@ -19,7 +19,7 @@ public sealed record ReplayIqFormat(int SampleRate, ReplayIqEncoding Encoding,
 }
 
 /// <summary>Reads complex samples from a seekable recording without buffering its contents.</summary>
-public sealed class ReplayIqReader : IDisposable
+public sealed class ReplayIqReader : IReplayIqSource
 {
     private readonly FileStream _stream;
     private readonly long _dataOffset;
