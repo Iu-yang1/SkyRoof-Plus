@@ -65,12 +65,11 @@ internal sealed partial class OfflineTelemetryWorkspace
         g.Clear(_qualityPlot.BackColor);
         var rows = _frameRows.Where(row => row.Time.HasValue).Select(row =>
             (Time: row.Time.GetValueOrDefault(), row.Snr, row.Cfo)).ToArray();
-        bool engineering = _trendField.SelectedIndex > 0 && _trendField.SelectedItem is string key && _fieldTrends.ContainsKey(key);
-        int width = engineering ? _qualityPlot.Width : _qualityPlot.Width / 2;
-        if (engineering)
+        int width = _qualityPlot.Width / 2;
+        if (_trendField.SelectedIndex > 0 && _trendField.SelectedItem is string field && _fieldTrends.TryGetValue(field, out var points))
         {
-            string field = (string)_trendField.SelectedItem!;
-            Draw(field, _fieldTrends[field].ToArray(), 0, Color.Turquoise);
+            width = _qualityPlot.Width;
+            Draw(field, points.ToArray(), 0, Color.Turquoise);
             return;
         }
         Draw("SNR (dB)", rows.Where(r => r.Snr.HasValue).Select(r => (r.Time, r.Snr.GetValueOrDefault())).ToArray(), 0, Color.Turquoise);
