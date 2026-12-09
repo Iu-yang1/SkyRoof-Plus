@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace SkyRoof.Remote.Foundation.Signals;
 
-public enum ReplayRunState { Ready, Running, Paused, Cancelling, Completed, Cancelled, Failed }
+public enum ReplayRunState { Ready, Running, Paused, Cancelling, Finalizing, Completed, Cancelled, Failed }
 
 /// <summary>Cooperative block-boundary control. Pausing preserves the modem and sample position.</summary>
 public sealed class ReplayRunControl : IDisposable
@@ -92,12 +92,25 @@ public sealed class ReplayRunControl : IDisposable
         }
     }
 
+    // Completion is a commit point: cancellation before it wins, after it the
+    // archive must finish consistently rather than reporting a cancelled completed attempt.
+    public bool TryBeginFinalize()
+    {
+        lock (_sync)
+        {
+            if (_state != ReplayRunState.Running) return false;
+            _state = ReplayRunState.Finalizing;
+            return true;
+        }
+    }
+
     public void Finish(ReplayRunState state)
     {
         if (state is not (ReplayRunState.Completed or ReplayRunState.Cancelled or ReplayRunState.Failed))
             throw new ArgumentOutOfRangeException(nameof(state));
         lock (_sync)
         {
+            if (_state is ReplayRunState.Completed or ReplayRunState.Cancelled or ReplayRunState.Failed) return;
             _state = _state == ReplayRunState.Cancelling ? ReplayRunState.Cancelled : state;
             _resume?.TrySetResult();
         }
