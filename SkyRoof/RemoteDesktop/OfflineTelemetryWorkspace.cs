@@ -83,7 +83,6 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _bigEndian.CheckedChanged += (_, _) => InvalidateInspection();
         _history.SelectionChangeCommitted += (_, _) => { if (_history.SelectedItem is JobChoice item) SelectAttempt(item.Job.AttemptId); };
         _frames.SelectedIndexChanged += (_, _) => ShowSelectedFrame();
-        _waterfall.MouseDown += (_, e) => TuneWaterfall(e.X);
         _offset.ValueChanged += (_, _) => { if (!_resettingTune) _autoTune.Checked = false; };
         _start.Click += async (_, _) => await RunOperationAsync(StartAsync);
         _pause.Click += async (_, _) => await ControlSafelyAsync("pause");
@@ -335,7 +334,8 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
 
     private void RenderWaterfall(ReplaySpectrumReply spectrum)
     {
-        var image = new Bitmap(spectrum.FftSize, spectrum.Rows.Count, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var (first, count) = ViewBins(spectrum);
+        var image = new Bitmap(count, spectrum.Rows.Count, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         var data = image.LockBits(new Rectangle(0, 0, image.Width, image.Height),
             System.Drawing.Imaging.ImageLockMode.WriteOnly, image.PixelFormat);
         try
@@ -346,7 +346,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
                 var row = spectrum.Rows[y];
                 for (int x = 0; x < pixels.Length; x++)
                 {
-                    double v = Math.Clamp(((x < row.Dbfs.Count ? row.Dbfs[x] : -180) + 110) / 100, 0, 1);
+                    double v = Math.Clamp(((first + x < row.Dbfs.Count ? row.Dbfs[first + x] : -180) + 110) / 100, 0, 1);
                     pixels[x] = Color.FromArgb((int)(255 * Math.Max(0, (v - .55) / .45)),
                         (int)(255 * Math.Max(0, (v - .25) / .75)), (int)(255 * Math.Min(1, v * 2))).ToArgb();
                 }
@@ -360,6 +360,5 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         InvalidatePlots();
     }
 
-    private void TuneWaterfall(int x) => TunePlot(x, _waterfall.Width);
 
 }

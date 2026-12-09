@@ -6,6 +6,7 @@ import { TelemetryProfileEditor } from './TelemetryProfileEditor';
 import { stationApi } from './stationApi';
 import { artifactUrl,replayApi,replayJson,type ReplayJob,type ReplaySpectrum } from './offlineReplayApi';
 import { presets,initialInput } from './useReplayRecording';
+import { ReplayResultPlots } from './ReplayResultPlots';
 import { ReplayWaterfall } from './ReplayWaterfall';
 import { ReplayCorrections,ReplaySegmentList,ReplayRecoveryList } from './ReplayAdvancedControls';
 type ReplayWorkbench=ReturnType<typeof useReplayWorkbench>;
@@ -83,6 +84,7 @@ export function ReplayResults({tr,job,attempt,setAttempt,history,setHistory,fram
       {job && !history.some(j => j.attemptId === job.attemptId) && <option value={job.attemptId}>{job.satellite} · {job.attemptId.slice(0,8)}</option>}
       {history.map(j => <option key={j.attemptId} value={j.attemptId}>{j.satellite} · {j.state} · {j.attemptId.slice(0,8)}</option>)}</select>
 
+        <ReplayResultPlots frames={frames} tr={tr}/>
         <table className="replay-frame-table"><thead><tr><th>{tr('Time (s)','时间（秒）')}</th><th>{tr('Framing','帧协议')}</th><th>CRC</th><th>SNR (dB)</th><th>CFO (Hz)</th><th>{tr('Bytes','字节')}</th></tr></thead><tbody>
         {frames.map((f,i)=><tr key={i} onClick={()=>setSelected(f)}><td><button onClick={()=>setSelected(f)}>{f.recordingSeconds?.toFixed(2) ?? '—'}</button></td><td>{f.framing}</td><td>{f.crcValid===true?'OK':f.crcValid===false?'FAIL':'?'}</td><td>{f.snrDb?.toFixed(1)??'—'}</td><td>{f.cfoHz?.toFixed(1)??'—'}</td><td>{(f.hex?.length??0)/2}</td></tr>)}
         </tbody></table>
@@ -91,7 +93,7 @@ export function ReplayResults({tr,job,attempt,setAttempt,history,setHistory,fram
         <table><tbody>{selected.fields?.map((f,i)=><tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table><textarea readOnly rows={4} value={selected.hex??''}/>{Boolean(selected.aricaMessage)&&<pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</div>}
     <details open><summary>{tr('Products and exports','媒体与导出')}</summary>
       {products.map((p,i) => <div key={i}>{p.label ?? tr("Recovered media","恢复媒体")} {p.received ?? ""}{p.expected ? "/"+p.expected : ""} {p.complete ? "✓" : ""}
-        {[p.file,p.contiguous,p.partial].filter((name): name is string => !!name).map(name => <a key={name} href={artifactUrl(attempt,name)} target="_blank" rel="noreferrer"> {name} </a>)}</div>)}
+        {[p.file,p.contiguous,p.partial].filter((name): name is string => !!name).map(name => <div key={name}><a href={artifactUrl(attempt,name)} target="_blank" rel="noreferrer">{name}</a>{/\.(png|jpe?g)$/i.test(name)&&<img src={artifactUrl(attempt,name)} alt={name} loading="lazy" style={{display:'block',maxWidth:'100%',maxHeight:360,objectFit:'contain'}}/>}{/\.wav$/i.test(name)&&<audio controls preload="none" src={artifactUrl(attempt,name)}/>}</div>)}</div>)}
       {attempt && <><a href={artifactUrl(attempt,"attempt.json")}> attempt.json </a><a href={artifactUrl(attempt,'frames.jsonl')}> frames.jsonl </a><a href={artifactUrl(attempt,'products.jsonl')}> products.jsonl </a></>}
     </details>
 

@@ -75,7 +75,9 @@ internal sealed partial class OfflineTelemetryWorkspace
             ButtonFor("Browse all telemetry", BrowseCatalogAsync)), 0, 0);
         selection.Controls.Add(Row(_catalog, _frameCount, ButtonFor("View results", () => { _tabs.SelectedIndex = 1; return Task.CompletedTask; })), 0, 1);
         layout.Controls.Add(selection, 0, 0);
-        layout.Controls.Add(Row(_profileSummary, _followPlayback, _plotRange), 0, 1);
+        layout.Controls.Add(Row(_profileSummary, _followPlayback, _plotRange, LabelFor("Zoom"), _zoom,
+            ButtonFor("Reset view", () => { ResetSpectrumView(); return Task.CompletedTask; }), LabelFor("Right drag to pan")), 0, 1);
+        _zoom.SelectedIndexChanged += (_, _) => RefreshVisibleSpectrum();
         var plots = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         plots.RowStyles.Add(new RowStyle(SizeType.Percent, 34));
         plots.RowStyles.Add(new RowStyle(SizeType.Percent, 66));
@@ -88,7 +90,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         layout.Controls.Add(Row(_autoTune, LabelFor("Offset Hz"), _offset,
             ButtonFor("Scan selected range", () => RunOperationAsync(ScanReadyAsync))), 0, 4);
         _spectrumPlot.Paint += (_, e) => PaintSpectrum(e.Graphics);
-        _spectrumPlot.MouseDown += (_, e) => TunePlot(e.X, _spectrumPlot.Width);
+        BindSpectrumNavigation(_spectrumPlot);
+        BindSpectrumNavigation(_waterfall);
         _waterfall.Paint += (_, e) => PaintTuning(e.Graphics, _waterfall.ClientSize);
         _offset.ValueChanged += (_, _) => InvalidatePlots();
         _bandwidth.ValueChanged += (_, _) => InvalidatePlots();
@@ -108,12 +111,19 @@ internal sealed partial class OfflineTelemetryWorkspace
         _frames.Columns.Add("Bytes", 70);
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Size = new Size(800, 400), SplitterDistance = 200 };
         split.Panel1.Controls.Add(_frames);
-        split.Panel2.Controls.Add(_frameDetails);
+        split.Panel1.Controls.Add(_qualityPlot);
+        _qualityPlot.Paint += (_, e) => PaintQuality(e.Graphics);
+        _fieldGrid.Columns.Add("Field", 170);
+        _fieldGrid.Columns.Add("Value", 220);
+        var detail = new SplitContainer { Dock = DockStyle.Fill, Size = new Size(800, 200), SplitterDistance = 400 };
+        detail.Panel1.Controls.Add(_fieldGrid);
+        detail.Panel2.Controls.Add(_frameDetails);
+        split.Panel2.Controls.Add(detail);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(Row(ButtonFor("History", ListJobsAsync), _history), 0, 0);
+        layout.Controls.Add(Row(ButtonFor("History", ListJobsAsync), _history, _resultSummary), 0, 0);
         layout.Controls.Add(split, 0, 1);
         layout.Controls.Add(Row(LabelFor("Media products"), _products, ButtonFor("Save artifact", SaveArtifactAsync),
             ButtonFor("Export frames", () => SaveAsync("frames.jsonl")), ButtonFor("Export attempt details", () => SaveAsync("attempt.json"))), 0, 2);
@@ -195,6 +205,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _swap.Checked = _bigEndian.Checked = _conjugate.Checked = false;
         SetProfile(new TelemetryRxConfiguration { Input = "iq-cf32", DecodeMedia = true }, clearCatalog: true);
         InvalidateInspection();
+        ResetSpectrumView();
         _tabs.SelectedIndex = 0;
     }
 

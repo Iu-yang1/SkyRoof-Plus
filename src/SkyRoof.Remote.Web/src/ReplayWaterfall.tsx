@@ -1,4 +1,4 @@
-import { useEffect, useRef, useMemo, type MouseEvent } from 'react';
+import { useEffect, useRef, useMemo, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { ReplaySpectrum, ReplayKnot } from './offlineReplayApi';
 
 export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjugate = false, samplePosition, playback = false, onTune }: {
@@ -7,10 +7,15 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const peakCanvas = useRef<HTMLCanvasElement>(null);
-  const rows = spectrum.rows;
-  const width = spectrum.fftSize;
+  const [zoom,setZoom]=useState(1);
+  const [center,setCenter]=useState(.5);
+  const drag=useRef<{x:number;center:number}|null>(null);
+  const full=spectrum.fftSize;
+  const width=Math.max(2,Math.floor(full/zoom));
+  const firstBin=Math.max(0,Math.min(full-width,Math.round(center*full-width/2)));
+  const rows=useMemo(()=>spectrum.rows.map(row=>({...row,dbfs:row.dbfs.slice(firstBin,firstBin+width)})),[spectrum.rows,firstBin,width]);
   const sign = conjugate ? -1 : 1;
-  const xAt = (hz: number) => width * (.5 + sign * hz / spectrum.sampleRate);
+  const xAt = (hz: number) => full * (.5 + sign * hz / spectrum.sampleRate) - firstBin;
   const raster = useMemo(() => {
     if (!rows?.length) return undefined;
     const image = new ImageData(width, rows.length);
@@ -33,7 +38,7 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
     context.putImageData(raster, 0, 0);
     if (bandwidth > 0) {
       context.fillStyle = '#ffce5429';
-      const bw = bandwidth / spectrum.sampleRate * width;
+      const bw = bandwidth / spectrum.sampleRate * full;
       context.fillRect(xAt(offset)-bw/2,0,bw,height);
     }
     context.strokeStyle = '#ffce54'; context.lineWidth = Math.max(1,width/800);
@@ -57,7 +62,7 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
       const y=(samplePosition-first)/(last-first)*height;
       context.strokeStyle='#ffffff'; context.beginPath(); context.moveTo(0,y);context.lineTo(width,y);context.stroke();
     }
-  }, [raster, rows, offset, bandwidth, track, conjugate, samplePosition, spectrum.sampleRate, width]);
+  }, [raster, rows, offset, bandwidth, track, conjugate, samplePosition, spectrum.sampleRate, width, full, firstBin]);
   useEffect(() => {
     const context=peakCanvas.current?.getContext('2d');
     if(!context||!rows?.length)return;
@@ -72,18 +77,31 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
     peak.forEach((db,x)=>{const y=(1-Math.max(0,Math.min(1,(db+110)/100)))*(height-1);if(x===0)context.moveTo(x,y);else context.lineTo(x,y);});
     context.stroke();
     const x=xAt(offset);
-    if(bandwidth>0){const bw=bandwidth/spectrum.sampleRate*width;context.fillStyle='#ffce5429';context.fillRect(x-bw/2,0,bw,height);}
+    if(bandwidth>0){const bw=bandwidth/spectrum.sampleRate*full;context.fillStyle='#ffce5429';context.fillRect(x-bw/2,0,bw,height);}
     context.strokeStyle='#ffce54';context.beginPath();context.moveTo(x,0);context.lineTo(x,height);context.stroke();
-  },[rows,width,spectrum.sampleRate,offset,bandwidth,conjugate,playback]);
+  },[rows,width,spectrum.sampleRate,offset,bandwidth,conjugate,playback,full,firstBin]);
   if (!rows?.length) return null;
   const tune = (event: MouseEvent<HTMLCanvasElement>) => {
     const bounds=event.currentTarget.getBoundingClientRect();
-    onTune(Math.round(sign*((event.clientX-bounds.left)/bounds.width-.5)*spectrum.sampleRate));
+    onTune(Math.round(sign*((firstBin+(event.clientX-bounds.left)/bounds.width*width)/full-.5)*spectrum.sampleRate));
   };
+  const beginPan=(event:PointerEvent<HTMLCanvasElement>)=>{
+    if(event.button!==2)return;
+    drag.current={x:event.clientX,center:(firstBin+width/2)/full};
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const pan=(event:PointerEvent<HTMLCanvasElement>)=>{
+    if(!drag.current)return;
+    const half=width/(2*full);
+    setCenter(Math.max(half,Math.min(1-half,drag.current.center-(event.clientX-drag.current.x)/event.currentTarget.getBoundingClientRect().width*2*half)));
+  };
+  const navigation={onPointerDown:beginPan,onPointerMove:pan,onPointerUp:()=>{drag.current=null;},onLostPointerCapture:()=>{drag.current=null;},onContextMenu:(e:MouseEvent<HTMLCanvasElement>)=>e.preventDefault()};
+  const hz=(bin:number)=>Math.round((bin/full-.5)*spectrum.sampleRate);
   return <div className="replay-plots">
-    <canvas ref={peakCanvas} width={width} height={160} aria-label={playback ? "Playback spectrum" : "Recording peak spectrum"} onClick={tune}/>
-    <canvas ref={canvas} width={width} height={rows.length} aria-label="Recording waterfall" onClick={tune}/>
-    <div className="replay-axis"><span>−{spectrum.sampleRate/2} Hz</span><span>0 Hz · dBFS −110…−10</span><span>+{spectrum.sampleRate/2} Hz</span></div>
+    <div className="replay-view-mode"><label>Zoom <select aria-label="Spectrum zoom" value={zoom} onChange={e=>setZoom(Number(e.target.value))}>{[1,2,4,8,16].map(z=><option key={z} value={z}>{z}×</option>)}</select></label><button onClick={()=>{setZoom(1);setCenter(.5);}}>Reset view</button><small>Right drag to pan</small></div>
+    <canvas ref={peakCanvas} width={width} height={160} aria-label={playback ? "Playback spectrum" : "Recording peak spectrum"} onClick={tune} {...navigation}/>
+    <canvas ref={canvas} width={width} height={rows.length} aria-label="Recording waterfall" onClick={tune} {...navigation}/>
+    <div className="replay-axis"><span>{hz(firstBin)} Hz</span><span>{hz(firstBin+width/2)} Hz · dBFS −110…−10</span><span>{hz(firstBin+width)} Hz</span></div>
     <small>{(Number(rows[0].firstSample??0)/spectrum.sampleRate).toFixed(1)}–{(Number(rows[rows.length-1].endSample)/spectrum.sampleRate).toFixed(1)} s · {playback ? "Playback spectrum / rolling waterfall" : "Peak spectrum / overview"}</small>
   </div>;
 }

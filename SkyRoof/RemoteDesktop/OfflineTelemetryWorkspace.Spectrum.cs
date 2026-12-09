@@ -4,7 +4,48 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class OfflineTelemetryWorkspace
 {
+    private readonly ComboBox _zoom = Choice("1×", "2×", "4×", "8×", "16×");
+    private double _viewCenter = .5;
     private ReplaySpectrumReply? _playbackSpectrum;
+
+    private (int First, int Count) ViewBins(ReplaySpectrumReply spectrum)
+    {
+        int count = Math.Clamp(spectrum.FftSize / (1 << Math.Max(0, _zoom.SelectedIndex)), 2, spectrum.FftSize);
+        return (Math.Clamp((int)Math.Round(_viewCenter * spectrum.FftSize - count / 2.0), 0, spectrum.FftSize - count), count);
+    }
+
+    private void ResetSpectrumView()
+    {
+        _viewCenter = .5;
+        _zoom.SelectedIndex = 0;
+        RefreshVisibleSpectrum();
+    }
+
+    private void BindSpectrumNavigation(Control plot)
+    {
+        int dragX = 0;
+        double dragCenter = .5;
+        plot.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) TunePlot(e.X, plot.Width);
+            if (e.Button == MouseButtons.Right)
+            {
+                dragX = e.X;
+                dragCenter = _viewCenter;
+                plot.Capture = true;
+            }
+        };
+        plot.MouseMove += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right || !plot.Capture || plot.Width <= 0 || ActiveSpectrum is not { } spectrum) return;
+            var (_, count) = ViewBins(spectrum);
+            double half = count / (2.0 * spectrum.FftSize);
+            _viewCenter = Math.Clamp(dragCenter - (e.X - dragX) / (double)plot.Width * 2 * half, half, 1 - half);
+            RefreshVisibleSpectrum();
+        };
+        plot.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) plot.Capture = false; };
+    }
+
     private long _spectrumCursor;
     private bool _spectrumDrained;
     private bool _previewing;
@@ -14,6 +55,10 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         if (ActiveSpectrum is not { } spectrum || spectrum.Rows.Count == 0) return;
         _plotRange.Text = $"{RemoteUi.Text(_followPlayback.Checked && _playbackSpectrum is not null ? "Playback" : "Overview")}: {spectrum.Rows[0].FirstSample / (double)spectrum.SampleRate:F1}–{spectrum.Rows[^1].EndSample / (double)spectrum.SampleRate:F1} s";
+        var (first, count) = ViewBins(spectrum);
+        double lo = (first / (double)spectrum.FftSize - .5) * spectrum.SampleRate;
+        double hi = ((first + count) / (double)spectrum.FftSize - .5) * spectrum.SampleRate;
+        _frequencyScale.Text = $"{lo:F0} Hz    ·    {(lo + hi) / 2:F0} Hz    ·    {hi:F0} Hz";
         RenderWaterfall(spectrum);
     }
 
@@ -67,7 +112,8 @@ internal sealed partial class OfflineTelemetryWorkspace
     private void TunePlot(int x, int width)
     {
         if (ActiveSpectrum is not { } spectrum || width <= 0) return;
-        decimal hz = (x / (decimal)width - .5m) * spectrum.SampleRate;
+        var (first, count) = ViewBins(spectrum);
+        decimal hz = ((first + x / (decimal)width * count) / spectrum.FftSize - .5m) * spectrum.SampleRate;
         if (_conjugate.Checked) hz = -hz;
         _autoTune.Checked = false;
         _offset.Value = Math.Clamp(hz, _offset.Minimum, _offset.Maximum);
@@ -102,10 +148,11 @@ internal sealed partial class OfflineTelemetryWorkspace
             foreach (var row in reply.Rows)
                 for (int i = 0; i < Math.Min(peak.Length, row.Dbfs.Count); i++)
                     peak[i] = Math.Max(peak[i], row.Dbfs[i]);
-        var points = new PointF[peak.Length];
+        var (first, count) = ViewBins(reply);
+        var points = new PointF[count];
         for (int i = 0; i < points.Length; i++)
             points[i] = new PointF(i * (size.Width - 1f) / (points.Length - 1),
-                (float)((1 - Math.Clamp((peak[i] + 110) / 100, 0, 1)) * (size.Height - 1)));
+                (float)((1 - Math.Clamp((peak[first + i] + 110) / 100, 0, 1)) * (size.Height - 1)));
         using var line = new Pen(Color.FromArgb(83, 217, 232), 1.2f);
         g.DrawLines(line, points);
         PaintTuning(g, size, includeProgress: false);
@@ -117,8 +164,9 @@ internal sealed partial class OfflineTelemetryWorkspace
         if (reply is null || size.Width <= 0 || size.Height <= 0) return;
         double tuned = _autoTune.Checked && _currentJob is { HasAppliedOffsetHz: true } jobOffset && _info is not null && jobOffset.RecordingId == _info.Input.RecordingId ? jobOffset.AppliedOffsetHz : (double)_offset.Value;
         double hz = tuned * (_conjugate.Checked ? -1 : 1);
-        float x = (float)(size.Width * (.5 + hz / reply.SampleRate));
-        float bandwidth = (float)_bandwidth.Value / reply.SampleRate * size.Width;
+        var (firstBin, count) = ViewBins(reply);
+        float x = (float)(size.Width * ((.5 + hz / reply.SampleRate) * reply.FftSize - firstBin) / count);
+        float bandwidth = (float)_bandwidth.Value / reply.SampleRate * reply.FftSize / count * size.Width;
         if (bandwidth > 0)
         {
             using var fill = new SolidBrush(Color.FromArgb(48, 255, 206, 84));
