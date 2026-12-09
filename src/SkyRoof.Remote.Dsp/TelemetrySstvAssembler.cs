@@ -186,9 +186,9 @@ internal sealed class TelemetrySstvAssembler : IDisposable
         // Phase-difference FM discriminator, continuous across blocks.
         // 3300 Hz matches the existing AF -> FM bridge's normalization.
         var af = new float[samples.Length];
-        for (int n = 0; n < samples.Length; n++)
+        int n = 0;
+        foreach (var x in samples)
         {
-            var x = samples[n];
             if (_hasPriorIq)
             {
                 double re = x.Real * _priorIq.Real + x.Imaginary * _priorIq.Imaginary;
@@ -198,6 +198,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
             }
             _priorIq = x;
             _hasPriorIq = true;
+            n++;
         }
         PushAudio(af);
     }
