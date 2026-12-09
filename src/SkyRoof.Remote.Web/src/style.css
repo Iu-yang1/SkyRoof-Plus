@@ -130,3 +130,23 @@ button:hover{background:#42617c}
 .replay-view-mode { display:flex; justify-content:space-between; align-items:center; font-size:12px; }
 .replay-plot { flex-basis:320px; min-height:260px; }
 .replay-profile strong { flex:1 1 240px; }
+
+/* Offline telemetry: persistent signal region and on-demand inspector. */
+.replay-signal-region { flex:1 1 55%; min-height:340px; display:flex; flex-direction:column; }
+.replay-signal-region .replay-signal { min-height:0; flex:1; }
+.replay-workbench .replay-content { flex:1 1 35%; min-height:180px; }
+.replay-result-header,.replay-inspector header,.replay-inspector nav { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.replay-result-header select { flex:1 1 180px; min-width:100px; }
+.replay-result-split { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:8px; }
+.replay-result-split.has-inspector { grid-template-columns:minmax(0,1fr) minmax(280px,36%); }
+.replay-frame-browser { min-width:0; overflow:auto; }
+.replay-frame-table tr[aria-selected=true] { background:#1878b933; }
+.replay-inspector { min-width:0; display:flex; flex-direction:column; gap:8px; padding:8px; border-left:1px solid #43526880; overflow:auto; }
+.replay-inspector header strong { flex:1; }
+.replay-inspector nav button[aria-pressed=true] { background:#1878b9; color:white; }
+.replay-inspector textarea { width:100%; box-sizing:border-box; font-family:Consolas,monospace; white-space:pre; }
+.replay-inspector table { width:100%; table-layout:fixed; }
+.replay-inspector th,.replay-inspector td { text-align:left; overflow-wrap:anywhere; }
+.replay-inspector dl { display:grid; grid-template-columns:auto 1fr; gap:6px; }
+.replay-inspector dd { margin:0; }
+@media(max-width:760px){ .replay-result-split.has-inspector { grid-template-columns:minmax(0,1fr); } .replay-inspector { border-left:0; border-top:1px solid #43526880; } }
