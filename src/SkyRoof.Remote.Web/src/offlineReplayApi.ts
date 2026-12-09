@@ -14,7 +14,7 @@ export type ReplaySpectrum = {
 export type ReplayResult = {
   hex?: string; crcValid?: boolean | null; recordingSeconds?: number; capturedUtc?: string;
   frameIndex?: number; payloadStatus?: string; parserId?: string; parserVersion?: string; protocolVersion?: string; packetLayout?: string; packetType?: number | null;
-  framing?: string; snrDb?: number; cfoHz?: number; note?: string; fields?: {name: string; value: string; fieldId?: string; source?: string; unit?: string | null; numericValue?: number | null; rawValue?: string | null; bitOffset?: number | null; bitLength?: number | null}[];
+  framing?: string; snrDb?: number; cfoHz?: number; note?: string; fields?: {name: string; value: string; fieldId?: string; source?: string; unit?: string | null; numericValue?: number | null; rawValue?: string | null; bitOffset?: number | null; bitLength?: number | null; bitSpans?: {bitOffset:number;bitLength:number}[]}[];
   file?: string; label?: string; contiguous?: string; partial?: string; received?: number; expected?: number;
   complete?: boolean; aricaMessage?: unknown;
 };
