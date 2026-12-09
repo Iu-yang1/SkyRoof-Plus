@@ -6,17 +6,19 @@ namespace SkyRoof.Remote.Foundation.Signals;
 public sealed record ReplayRecordingEvent(DateTimeOffset? Utc, string EventType, string? Satellite,
     int? NoradId, string? Transmitter, string? TransmitterId, string? Mode);
 
+public sealed record ReplayCapture(long SampleStart, double? CenterHz, DateTimeOffset? Utc);
+
 public sealed record ReplayRecordingMetadata(DateTimeOffset? StartUtc, string? TimeSource,
-    IReadOnlyList<ReplayRecordingEvent> Events, string? Warning = null)
+    IReadOnlyList<ReplayRecordingEvent> Events, string? Warning = null,
+    IReadOnlyList<ReplayCapture>? Captures = null)
 {
-    public static ReplayRecordingMetadata Read(string recordingPath)
+    public static ReplayRecordingMetadata Read(string recordingPath, string? metadataJson = null)
     {
         string sidecar = recordingPath + ".json";
-        if (!File.Exists(sidecar)) return new(null, null, []);
+        if (string.IsNullOrWhiteSpace(metadataJson) && !File.Exists(sidecar)) return new(null, null, []);
         try
         {
-            using var stream = File.OpenRead(sidecar);
-            using var doc = JsonDocument.Parse(stream);
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(metadataJson) ? File.ReadAllText(sidecar) : metadataJson);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) throw new JsonException("Expected recording object.");
             var start = ReadUtc(root, "StartUtc");
@@ -46,7 +48,7 @@ public sealed record ReplayRecordingMetadata(DateTimeOffset? StartUtc, string? T
     private static string? Text(JsonElement element, string key) =>
         element.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    private static DateTimeOffset? ReadUtc(JsonElement element, string key)
+    internal static DateTimeOffset? ReadUtc(JsonElement element, string key)
     {
         string? s = Text(element, key);
         if (string.IsNullOrWhiteSpace(s)) return null;
