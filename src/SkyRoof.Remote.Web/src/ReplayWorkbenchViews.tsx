@@ -1,8 +1,9 @@
+import { useEffect, useState } from 'react';
 import type { useReplayWorkbench } from './useReplayWorkbench';
 import { SatelliteCatalogPicker } from './SatelliteCatalogPicker';
 import { TelemetryProfileEditor } from './TelemetryProfileEditor';
 import { stationApi } from './stationApi';
-import { artifactUrl,replayApi,replayJson,type ReplayJob,type ReplaySpectrum } from './offlineReplayApi';
+import { artifactUrl,replayApi,replayJson,type ReplayJob,type ReplaySpectrum,type ReplayInput } from './offlineReplayApi';
 import { presets,initialInput } from './useReplayRecording';
 import { ReplayWaterfall } from './ReplayWaterfall';
 import { ReplayCorrections,ReplaySegmentList,ReplayRecoveryList } from './ReplayAdvancedControls';
@@ -36,23 +37,47 @@ export function ReplayTransport({config,info,segments,running,first,setFirst,end
       </div>
       {!segments.length ? <div className="replay-range">
         <label>{tr('Decode from (s)','解码起点（秒）')} <input type="number" min="0" max={duration} step=".1" value={first} onChange={e => setFirst(Number(e.target.value))}/></label>
-        <input aria-label={tr('Decode start position','解码起点位置')} type="range" min={0} max={Math.max(.001,duration)} step={.01} value={first} disabled={!info || busy} onChange={e => {const value=Math.min(Number(e.target.value), Math.max(0,duration-1/(info?.sampleRate??48000))); setFirst(value); if(value>=end)setEnd(duration);}}/>
+        <input aria-label={tr('Decode start position','解码起点位置')} type="range" min={0} max={Math.max(.001,duration)} step={.01} value={running && selectedJobCurrent && job?.sampleRate ? current/job.sampleRate : first} disabled={!info || busy || running} onChange={e => {const value=Math.min(Number(e.target.value), Math.max(0,duration-1/(info?.sampleRate??48000))); setFirst(value); if(value>=end)setEnd(duration);}}/>
         <label>{tr('End (s)','终点（秒）')} <input type="number" min="0" step=".1" value={end} onChange={e => setEnd(Number(e.target.value))}/></label>
         <button disabled={!info} onClick={() => {setFirst(0);setEnd(duration);}}>{tr('Whole recording','整段录制')}</button>
       </div> : <small>{tr('Playback uses the whole selected file queue.','播放整个已选文件队列。')} · {segments.length} {tr('recordings','份录制')}</small>}
     </div>;
 }
 
+function usePlaybackSpectrum(input:ReplayInput, info: {sampleRate:number;sampleCount:string}|undefined,
+  job:ReplayJob|undefined, current:number, enabled:boolean) {
+  const [preview,setPreview] = useState<{attempt:string;spectrum:ReplaySpectrum}>();
+  const [previewError,setPreviewError] = useState('');
+  const attempt=job?.attemptId;
+  const rate=info?.sampleRate??0;
+  const end=Math.min(Number(info?.sampleCount??0),Number(job?.endSample??0),current);
+  const first=Math.max(Number(job?.firstSample??0),end-2*rate);
+  const eligible=enabled&&rate>0&&end>first&&!!attempt&&['Running','Paused','Completed'].includes(job?.state??'');
+  useEffect(()=>{
+    if(!eligible)return;
+    const controller=new AbortController();
+    void replayApi<ReplaySpectrum>('/spectrum',replayJson({input,firstSample:first,endSample:end,fftSize:1024,rows:64},controller.signal))
+      .then(spectrum=>{if(!controller.signal.aborted){setPreview({attempt:attempt!,spectrum});setPreviewError('');}})
+      .catch(error=>{if(!controller.signal.aborted)setPreviewError(String(error));});
+    return()=>controller.abort();
+  },[input,attempt,first,end,eligible]);
+  return {preview:eligible&&preview?.attempt===attempt?preview?.spectrum:undefined,previewError:eligible?previewError:''};
+}
+
 export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSearch,setAfcSearch,bandwidth,setBandwidth,conjugate,historical,autoTune,setAutoTune,track,spectrum,setSpectrum,loadProfile,active,tr,setTab,job,busy,current,selectedJobCurrent,run,range,parseTrack}: Pick<ReplayWorkbench, 'config'|'setConfig'|'input'|'info'|'offset'|'setOffset'|'afcSearch'|'setAfcSearch'|'bandwidth'|'setBandwidth'|'conjugate'|'historical'|'autoTune'|'setAutoTune'|'track'|'spectrum'|'setSpectrum'|'loadProfile'|'active'|'tr'|'setTab'|'job'|'busy'|'current'|'selectedJobCurrent'|'run'|'range'|'parseTrack'>) {
+  const [follow,setFollow]=useState(true);
+  const {preview,previewError}=usePlaybackSpectrum(input,info,job,current,follow&&Boolean(active)&&selectedJobCurrent);
+  const displayed=preview??spectrum;
   return <div className="replay-signal">
         <div className="replay-profile">
           <label>{tr('Preset','卫星预设')} <select disabled={busy} value={Object.values(presets).find(p=>p.noradId===config.noradId&&p.modulation===config.modulation&&p.framing===config.framing&&p.baud===config.baud&&p.decoderProtocol===config.decoderProtocol)?.satellite ?? ''} onChange={e=>{ const preset=Object.values(presets).find(p=>p.satellite===e.target.value); if(preset)setConfig({...preset,input:'iq-cf32',decodeMedia:true}); }}>
             <option value="">{tr('Choose satellite / custom','选择卫星／自定义')}</option>{Object.keys(presets).map(name=><option key={name}>{name}</option>)}</select></label>
           <strong>{config.noradId ? config.satellite+' · '+config.noradId+' · '+config.modulation+' / '+config.framing+' · '+config.baud+' Bd' : tr('Choose a satellite or preset','请选择卫星或预设')}</strong>
           <button onClick={()=>setTab('advanced')}>{tr('Edit decoder','解码器设置')}</button>
-          <details><summary>{tr('Search satellite catalogue','搜索卫星目录')}</summary><SatelliteCatalogPicker available={Boolean(active)&&!busy} onSelect={loadProfile} purpose="telemetry"/></details>
+          <details><summary>{tr('Browse satellite telemetry presets','浏览卫星遥测预设')}</summary><SatelliteCatalogPicker available={Boolean(active)&&!busy} onSelect={loadProfile} purpose="telemetry"/></details>
         </div>
-        <div className="replay-plot">{spectrum ? <ReplayWaterfall spectrum={spectrum} offset={autoTune&&selectedJobCurrent&&job?.appliedOffsetHz!==undefined?job.appliedOffsetHz:offset} bandwidth={bandwidth} track={track} conjugate={conjugate} samplePosition={selectedJobCurrent ? current : undefined} onTune={hz=>{setAutoTune(false);setOffset(hz);}}/> : <div className="replay-empty">{tr('Open a recording to display spectrum','打开录制后显示频谱')}</div>}</div>
+        <div className="replay-view-mode"><label><input type="checkbox" checked={follow} onChange={e=>setFollow(e.target.checked)}/>{tr('Follow playback','跟随播放')}</label>{previewError&&<small role="status">{tr('Playback spectrum unavailable','播放频谱暂不可用')}</small>}</div>
+        <div className="replay-plot">{displayed ? <ReplayWaterfall spectrum={displayed} playback={!!preview} offset={autoTune&&selectedJobCurrent&&job?.appliedOffsetHz!==undefined?job.appliedOffsetHz:offset} bandwidth={bandwidth} track={track} conjugate={conjugate} samplePosition={selectedJobCurrent ? current : undefined} onTune={hz=>{setAutoTune(false);setOffset(hz);}}/> : <div className="replay-empty">{tr('Open a recording to display spectrum','打开录制后显示频谱')}</div>}</div>
         <div className="replay-tuning">
       <label><input type="checkbox" checked={autoTune&&!historical&&!track.length} disabled={!!historical||!!track.length} onChange={e=>setAutoTune(e.target.checked)}/>{tr('Automatic tuning','自动调谐')}</label>
       <label>{tr('Offset Hz','频移 Hz')} <input type="number" value={offset} onChange={e => {setAutoTune(false);setOffset(Number(e.target.value));}}/></label>
@@ -61,6 +86,7 @@ export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSe
       <button disabled={!info || busy} onClick={() => void run(async signal => {
         parseTrack();
         setSpectrum(await replayApi<ReplaySpectrum>('/spectrum', replayJson({ input, ...range(), fftSize: 1024, rows: 128 }, signal)));
+        setFollow(false);
       })}>{tr('Scan selected range','扫描选定区间')}</button>
 
 

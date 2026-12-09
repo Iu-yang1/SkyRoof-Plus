@@ -18,11 +18,21 @@ public sealed class StationCatalogCache
         {
             Reload();
             var utc = DateTimeOffset.UtcNow;
+            if (query.Trim().Equals("@telemetry", StringComparison.OrdinalIgnoreCase))
+                return _entries.Where(s => s.Norad is > 0).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(s => Map(s, utc)).Select(TelemetryOnly).Where(s => s.Transmitters.Count > 0).ToArray();
             return _entries.Where(s => Matches(s, query.Trim()))
                 .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
                 .Take(Math.Clamp(limit <= 0 ? 50 : limit, 1, 200))
                 .Select(s => Map(s, utc)).ToArray();
         }
+    }
+
+    private static CatalogSatellite TelemetryOnly(CatalogSatellite satellite)
+    {
+        for (int i = satellite.Transmitters.Count - 1; i >= 0; i--)
+            if (satellite.Transmitters[i].Telemetry is null) satellite.Transmitters.RemoveAt(i);
+        return satellite;
     }
 
     internal CatalogCacheTle ResolveOrbit(string satelliteId, DateTimeOffset utc)

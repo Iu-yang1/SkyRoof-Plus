@@ -18,7 +18,7 @@ export function OfflineTelemetryPanel() {
     </div>
     <footer className="replay-status" role={error?'alert':'status'}>
       <span>{error || (busy ? detail : "") || (job ? job.state+' · '+(100*progress).toFixed(1)+'%'+(job.appliedOffsetHz!==undefined?' · '+job.appliedOffsetHz.toFixed(1)+' Hz ('+(job.tuningBasis??'')+')':'')+' · '+(job.detail??'') : detail || (hasSource ? info ? tr('Recording ready','录制就绪') : tr('Inspect recording','检查录制') : tr('Open a recording to begin','打开录制开始')))}</span>
-      <button onClick={()=>setTab('results')}>{tr('Latest frames','最近帧')} {frames.filter(f=>f.crcValid===true).length} OK / {frames.filter(f=>f.crcValid===false).length} FAIL / {frames.filter(f=>f.crcValid==null).length} ?</button>
+      <button onClick={()=>setTab('results')}>{tr('Latest frames','最近帧')} {frames.filter(f=>f.crcValid===true).length} OK / {frames.filter(f=>f.crcValid===false).length} FAIL / {frames.filter(f=>f.crcValid==null).length} {tr("unverified","未验证")}</button>
     </footer>
   </section>;
 }

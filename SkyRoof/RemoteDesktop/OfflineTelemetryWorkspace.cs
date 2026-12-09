@@ -268,7 +268,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
 
     private async Task SearchAsync()
     {
-        var matches = await _client.SearchCatalogAsync(_query.Text, _lifetime.Token);
+        var matches = await _client.SearchCatalogAsync(string.IsNullOrWhiteSpace(_query.Text) ? "@telemetry" : _query.Text.Trim(), _lifetime.Token);
         _catalog.Items.Clear();
         foreach (var sat in matches.Satellites)
             foreach (var tx in sat.Transmitters.Where(t => t.Telemetry is not null))

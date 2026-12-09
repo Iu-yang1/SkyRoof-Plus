@@ -30,7 +30,7 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
   const [afcConfidence, setAfcConfidence] = useState(8);
   const [bandwidth, setBandwidth] = useState(0);
   const [conjugate, setConjugate] = useState(false);
-  const [speed, setSpeed] = useState(0);
+  const [speed, setSpeed] = useState(1);
   const [utc, setUtc] = useState('');
   const [historical, setHistorical] = useState<HistoricalDoppler>();
   const [autoTune, setAutoTune] = useState(true);

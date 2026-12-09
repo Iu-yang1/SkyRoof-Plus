@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('offline telemetry uses recording-first SDR transport, actual tuning and persistent controls', async ({page})=>{
   test.setTimeout(60000);
   let recordingId='', state='Running', startRequest: Record<string, unknown> | undefined;
-  let starts=0;
+  let starts=0, playbackScans=0;
   const attemptId='45c2beacb26844488714d093126d78be';
   await page.route('**/api/v1/telemetry-replay/**',async route=>{
     const url=new URL(route.request().url());
@@ -13,9 +13,12 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
       return route.fulfill({json:{receivedBytes:url.searchParams.get('total'),complete:true}});
     }
     if(path==='/inspect') return route.fulfill({json:{input:route.request().postDataJSON(),sampleCount:'48000',sampleRate:48000,metadataJson:'{}'}});
-    if(path==='/spectrum') return route.fulfill({json:{sampleRate:48000,fftSize:64,rows:Array.from({length:8},(_,i)=>({
+    if(path==='/spectrum') {
+      if(route.request().postDataJSON().rows===64) playbackScans++;
+      return route.fulfill({json:{sampleRate:48000,fftSize:64,rows:Array.from({length:8},(_,i)=>({
       firstSample:String(i*6000),endSample:String((i+1)*6000),dbfs:Array.from({length:64},(_,x)=>x===24?-35:-95)
     }))}});
+    }
     const job=()=>({attemptId,sessionId:'session',recordingId,state,sampleRate:48000,firstSample:'0',endSample:'48000',samplesConsumed:'24000',satellite:'UNNE-1B'});
     if(path==='/start'){starts++;state='Running';startRequest=route.request().postDataJSON();return route.fulfill({json:job()});}
     if(path.endsWith('/control/pause')){state='Paused';return route.fulfill({json:job()});}
@@ -45,6 +48,9 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
     await start.click();
     await expect.poll(()=>starts).toBe(1);
     expect(startRequest?.autoTune).toBe(true);
+    expect(startRequest?.speed).toBe(1);
+    await expect.poll(()=>playbackScans).toBeGreaterThan(0);
+    await expect(replay.getByLabel('Playback spectrum')).toBeVisible();
     expect(startRequest?.profile).toMatchObject({noradId:101101,framing:'HADES',baud:200});
     await expect(replay.getByRole('button',{name:'Stop',exact:true})).toBeEnabled();
     await replay.getByRole('button',{name:'Stop',exact:true}).click();

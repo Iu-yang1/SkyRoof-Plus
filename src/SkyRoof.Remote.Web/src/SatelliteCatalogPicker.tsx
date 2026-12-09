@@ -23,14 +23,15 @@ export function SatelliteCatalogPicker({ available, onSelect, purpose = 'trackin
   const satellite = results.find(item => item.satelliteId === satId);
   const transmitter = satellite?.transmitters.find(item => item.id === txId);
 
-  async function search() {
+  async function search(term = query) {
     if (!available || busy) return;
     setBusy(true);
     try {
-      const response = await fetch('/api/v1/catalog/satellites?q=' + encodeURIComponent(query),
+      const response = await fetch('/api/v1/catalog/satellites?q=' + encodeURIComponent(term),
         { credentials: 'include' });
       if (!response.ok) throw new Error('Catalog HTTP ' + response.status);
-      const entries = await response.json() as CatalogSatellite[];
+      const all = await response.json() as CatalogSatellite[];
+      const entries = purpose === "telemetry" ? all.map(s=>({...s,transmitters:s.transmitters.filter(t=>t.telemetry)})).filter(s=>s.transmitters.length>0) : all;
       setResults(entries);
       setSatId(entries[0]?.satelliteId ?? '');
       setTxId(entries[0]?.transmitters[0]?.id ?? '');
@@ -47,6 +48,7 @@ export function SatelliteCatalogPicker({ available, onSelect, purpose = 'trackin
         value={query} onChange={e => setQuery(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') void search(); }} />
       <button type="button" disabled={!available || busy} onClick={() => void search()}>SEARCH</button>
+      {purpose === 'telemetry' && <button type="button" disabled={!available || busy} onClick={()=>{setQuery('');void search('@telemetry');}}>ALL TELEMETRY / 全部遥测</button>}
     </div>
     <small>{status}</small>
     {results.length > 0 && <>

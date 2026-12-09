@@ -102,6 +102,7 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
 
     public Task<CatalogSearchResult> SearchCatalogAsync(string query, CancellationToken token)
     {
+        if (query.Equals("@telemetry", StringComparison.OrdinalIgnoreCase)) query = "";
         var result = new CatalogSearchResult();
         foreach (var satellite in _context.SatnogsDb.Satellites
             .Where(s => s.norad_cat_id is > 0 && ((s.name ?? "").Contains(query, StringComparison.OrdinalIgnoreCase) ||
