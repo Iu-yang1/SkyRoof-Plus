@@ -85,13 +85,22 @@ function Workbench({ station }: { station: string }) {
         const dock = api.current;
         if (item && dock) {
           const existing = dock.getPanel(item.id);
-          if (existing) existing.api.setActive();
-          else dock.addPanel({ ...item, title: uiText(item.title) });
+          if (dock.hasMaximizedGroup()) dock.exitMaximizedGroup();
+          const panel = existing ?? dock.addPanel({ ...item, title: uiText(item.title) });
+          panel.api.setActive();
+          if (item.id === 'offline-telemetry') panel.api.maximize();
         }
       }}>
         <option value="">Open panel…</option>
         {workspacePanels.map(item => <option key={item.id} value={item.id}>{uiText(item.title)}</option>)}
       </select></label>
+      <button onClick={() => {
+        const dock=api.current;
+        if(!dock)return;
+        const panel=dock.getPanel('offline-telemetry')??dock.addPanel({id:'offline-telemetry',title:uiText('Offline Telemetry'),component:'offlineTelemetry'});
+        panel.api.setActive();panel.api.maximize();
+      }}>OFFLINE TELEMETRY</button>
+      <button onClick={()=>api.current?.exitMaximizedGroup()}>RESTORE LAYOUT</button>
       <button onClick={() => {
         if (api.current) localStorage.setItem(key, JSON.stringify(api.current.toJSON()));
       }}>SAVE LAYOUT</button>
