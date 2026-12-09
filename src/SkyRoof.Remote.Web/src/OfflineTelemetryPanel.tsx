@@ -17,7 +17,7 @@ type Page = { lines?: string[]; nextCursor?: string };
 type ReplayComparison = { job: ReplayJob; offsetHz?: number; bandwidthHz?: number; verifiedCount?: string;
   failedCrcCount?: string; unverifiedCount?: string; productCount?: string; meanVerifiedSnrDb?: number; };
 
-export function OfflineTelemetryPanel() {
+function useReplayWorkbench() {
   const active = useContext(WorkspaceActiveContext);
   const zh = useUiLanguage() === 'zh-CN';
   const tr = (en: string, cn: string) => zh ? cn : en;
@@ -41,7 +41,7 @@ export function OfflineTelemetryPanel() {
   const operation = useRef<AbortController | null>(null);
 
   const recording=useReplayRecording({saved,run,busy,setTab,setDetail,tr});
-  const {config,setConfig,input,fingerprint,file,stationFiles,setStationFiles,info,segments,setSegments,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum,changeInput,resetRecording,pickFiles,inspectSource,inspect,loadProfile,setFile}=recording;
+  const {config,input,fingerprint,file,info,segments,setSegments,first,end,offset,afcSearch,afcConfidence,bandwidth,conjugate,speed,utc,historical,autoTune,track}=recording;
 
   useEffect(() => {
     localStorage.setItem(key, JSON.stringify({ config, input, attempt, fingerprint }));
@@ -163,6 +163,11 @@ export function OfflineTelemetryPanel() {
   const hasSource = Boolean(input.recordingId || input.stationRecording);
   const duration = info ? Number(info.sampleCount) / info.sampleRate : 0;
   const selectedJobCurrent = job && job.recordingId === info?.input?.recordingId;
+  return {...recording,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
+}
+
+export function OfflineTelemetryPanel() {
+  const {config,setConfig,input,file,stationFiles,setStationFiles,info,segments,setSegments,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum,changeInput,resetRecording,pickFiles,inspectSource,inspect,loadProfile,setFile,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control}=useReplayWorkbench();
   return <section className="replay-workbench" aria-label={tr('Offline telemetry decoder','离线遥测解码')}>
     <div className="replay-source">
       <input disabled={busy} aria-label={tr("Open IQ recording","打开 IQ 录制")} type="file" multiple accept=".wav,.rf64,.sigmf-data,.sigmf-meta,.json,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => void pickFiles(e.target.files).catch(error=>setError(String(error)))}/>
