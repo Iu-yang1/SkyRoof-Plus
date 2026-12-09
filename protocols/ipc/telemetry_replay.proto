@@ -61,6 +61,21 @@ message ReplayStart {
   optional double pre_roll_seconds = 10;
   double speed = 11; // 0 = unpaced
   repeated ReplayFrequencyKnot frequency_track = 12;
+  ReplayHistoricalDoppler historical_doppler = 13;
+}
+// An explicitly recorded orbit/site/center model. Never use today's orbit for historical IQ.
+message ReplayCenterKnot { int64 sample_index = 1; double center_hz = 2; }
+message ReplayHistoricalDoppler {
+  string tle_line1 = 1;
+  string tle_line2 = 2;
+  double latitude_degrees = 3;
+  double longitude_degrees = 4;
+  double height_metres = 5;
+  double carrier_hz = 6;
+  double center_hz = 7;
+  repeated ReplayCenterKnot center_track = 8;
+  bool already_doppler_corrected = 9;
+  double step_seconds = 10; // default 1 second
 }
 message ReplayJob {
   string attempt_id = 1;
