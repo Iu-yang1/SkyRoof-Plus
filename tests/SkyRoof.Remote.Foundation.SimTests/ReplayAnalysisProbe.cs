@@ -1,0 +1,68 @@
+using SkyRoof.Remote.Foundation.Signals;
+
+internal static class ReplayAnalysisProbe
+{
+    internal static void Run()
+    {
+        VerifyTrack();
+        VerifySpectrum();
+    }
+
+    private static void VerifyTrack()
+    {
+        const int rate = 48000, count = 24000;
+        var track = new ReplayFrequencyTrack([new(0, -2000), new(count, 4000)]);
+        Check(Math.Abs(track.At(count / 2) - 1000) < 1e-9);
+        float[] data = new float[count * 2];
+        double phase = 0;
+        for (int n = 0; n < count; n++)
+        {
+            var (sin, cos) = Math.SinCos(phase);
+            data[2 * n] = (float)cos;
+            data[2 * n + 1] = (float)sin;
+            phase += 2 * Math.PI * (track.At(n) + track.At(n + 1)) / (2 * rate);
+        }
+        float[] whole = (float[])data.Clone();
+        new ReplayFrequencyMixer(track, rate, 0).Process(whole);
+        var mixer = new ReplayFrequencyMixer(track, rate, 0);
+        for (int at = 0; at < data.Length; at += 514)
+            mixer.Process(data.AsSpan(at, Math.Min(514, data.Length - at)));
+        Check(whole.SequenceEqual(data));
+        for (int n = 0; n < count; n++)
+            Check(Math.Abs(data[2 * n] - 1) < 1e-4 && Math.Abs(data[2 * n + 1]) < 1e-4);
+    }
+
+    private static void VerifySpectrum()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            const int rate = 48000, fft = 1024, count = fft * 8;
+            using (var output = new BinaryWriter(File.Create(path)))
+            {
+                for (int n = 0; n < count; n++)
+                {
+                    var (sin, cos) = Math.SinCos(2 * Math.PI * 128 * n / fft);
+                    // A short burst only in the third FFT. Peak aggregation must retain it.
+                    float amplitude = n >= 2 * fft && n < 3 * fft ? 0.5f : 0;
+                    output.Write(amplitude * (float)cos);
+                    output.Write(amplitude * (float)sin);
+                }
+            }
+            using var reader = ReplayIqReader.OpenRaw(path, new(rate, ReplayIqEncoding.Cf32));
+            reader.Seek(17);
+            var rows = new List<ReplaySpectrumRow>();
+            ReplaySpectrum.Scan(reader, new(0, count, fft, 2), rows.Add);
+            Check(reader.Position == 17 && rows.Count == 2);
+            Check(rows[0].FirstSample == 0 && rows[1].EndSample == count);
+            Check(Math.Abs(rows[0].Dbfs[fft / 2 + 128] + 6.0206) < 0.02);
+            Check(rows[1].Dbfs.Max() < -100);
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void Check(bool ok)
+    {
+        if (!ok) throw new InvalidDataException("Replay frequency / FFT regression.");
+    }
+}
