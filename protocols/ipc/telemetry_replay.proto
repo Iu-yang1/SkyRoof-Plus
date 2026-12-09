@@ -9,6 +9,8 @@ service StationTelemetryReplay {
   rpc Upload(ReplayUpload) returns (ReplayUploadReceipt);
   rpc Inspect(ReplayInput) returns (ReplayRecordingInfo);
   rpc Start(ReplayStart) returns (ReplayJob);
+  rpc StartBatch(ReplayBatchRequest) returns (ReplayBatchReply);
+  rpc Compare(ReplayCompareRequest) returns (ReplayCompareReply);
   rpc Status(ReplayJobKey) returns (ReplayJob);
   rpc Control(ReplayControl) returns (ReplayJob);
   rpc Results(ReplayPageRequest) returns (ReplayPage);
@@ -92,6 +94,31 @@ message ReplayJob {
   string satellite = 11;
   int64 first_sample = 12;
 }
+message ReplayBatchRequest {
+  string session_id = 1;
+  repeated ReplayStart attempts = 2;
+}
+message ReplayBatchEntry { int32 index = 1; ReplayJob job = 2; string error = 3; }
+message ReplayBatchReply { string session_id = 1; repeated ReplayBatchEntry entries = 2; }
+message ReplayCompareRequest { repeated string attempt_ids = 1; }
+message ReplayComparison {
+  ReplayJob job = 1;
+  double offset_hz = 2;
+  optional double bandwidth_hz = 3;
+  double speed = 4;
+  int64 frame_count = 5;
+  int64 verified_count = 6;
+  int64 failed_crc_count = 7;
+  int64 unverified_count = 8;
+  optional double mean_verified_snr_db = 9;
+  int64 product_count = 10;
+  string modulation = 11;
+  string framing = 12;
+  double baud = 13;
+  int32 trajectory_knots = 14;
+  bool conjugate = 15;
+}
+message ReplayCompareReply { repeated ReplayComparison comparisons = 1; }
 message ReplayJobKey { string attempt_id = 1; }
 message ReplayControl { string attempt_id = 1; string operation = 2; } // pause, resume, stop
 message DspReplayStart {
