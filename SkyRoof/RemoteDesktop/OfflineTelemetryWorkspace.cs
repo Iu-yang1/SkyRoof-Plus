@@ -17,7 +17,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     private CancellationTokenSource? _operation;
     private readonly Label _status = new() { AutoSize = true };
     private readonly TextBox _source = new() { Width = 380, ReadOnly = true };
-    private readonly ComboBox _format = Choice("wave", "sigmf", "cf32", "cs16", "cu8");
+    private readonly ComboBox _format = Choice("wave", "real-if", "sigmf", "cf32", "cs16", "cu8");
     private readonly NumericUpDown _rate = Number(1, int.MaxValue, 48000);
     private readonly CheckBox _swap = new() { Text = "Swap IQ", AutoSize = true };
     private readonly CheckBox _bigEndian = new() { Text = "Big endian", AutoSize = true };
@@ -166,7 +166,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
             _stationFiles.SelectedIndex = -1;
             _source.Text = _file;
             string extension = Path.GetExtension(_file).ToLowerInvariant();
-            _format.SelectedItem = extension == ".sigmf-data" ? "sigmf" : extension is ".wav" or ".rf64" ? "wave" : "cf32";
+            _format.SelectedItem = _file.EndsWith(".if.wav", StringComparison.OrdinalIgnoreCase) ? "real-if" : extension == ".sigmf-data" ? "sigmf" : extension is ".wav" or ".rf64" ? "wave" : "cf32";
             string sidecar = extension == ".sigmf-data" ? Path.ChangeExtension(_file, ".sigmf-meta") : _file + ".json";
             _metadataJson = File.Exists(sidecar) ? File.ReadAllText(sidecar) : "";
             _info = null;
