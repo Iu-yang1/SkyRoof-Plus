@@ -233,6 +233,10 @@ internal static class ReplayChecks
         Require(history.Jobs.Any(x => x.AttemptId == job.AttemptId && x.State == "Completed"), "Terminal status not durable.");
         var page = await local.ReplayResultsAsync(new ReplayPageRequest { AttemptId = job.AttemptId, Stream = "frames" }, ct);
         Require(page.NextCursor >= 0, "Invalid archive page.");
+        var rawPage = await local.ReplayResultsAsync(new ReplayPageRequest { AttemptId = job.AttemptId, Stream = "raw-frames" }, ct);
+        Require(rawPage.NextCursor >= 0, "Invalid raw archive page.");
+        using var rawResponse = await admin.GetAsync(Root + "/jobs/" + job.AttemptId + "/artifact/raw-frames.jsonl", ct);
+        rawResponse.EnsureSuccessStatusCode();
         using var file = new MemoryStream();
         await local.CopyReplayArtifactAsync(new ReplayArtifactRequest { AttemptId = job.AttemptId, Name = "attempt.json" }, file, ct);
         var content = Encoding.UTF8.GetString(file.ToArray());
