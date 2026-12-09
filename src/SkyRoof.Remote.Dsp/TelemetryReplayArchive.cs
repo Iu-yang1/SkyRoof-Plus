@@ -92,7 +92,10 @@ internal sealed class TelemetryReplayArchive : IDisposable
         _products.WriteLine(JsonSerializer.Serialize(new
         {
             identity = _identity, file = name, p.Label, p.Received, p.Expected, p.Complete,
-            p.Final, p.StreamKey, bytes = p.Bytes.Length, result.SamplesConsumed, result.DecodedUtc
+            p.Final, p.StreamKey, bytes = p.Bytes.Length, result.SamplesConsumed, result.DecodedUtc,
+            result.RecordingStartSeconds, result.MayIncludePreRoll,
+            capturedStartUtc = result.RecordingStartSeconds is double startSeconds &&
+                _identity.RecordingStartUtc is DateTimeOffset start ? (DateTimeOffset?)start.AddSeconds(startSeconds) : null
         }, Json));
     }
 
