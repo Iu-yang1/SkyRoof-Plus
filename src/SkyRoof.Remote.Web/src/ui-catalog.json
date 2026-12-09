@@ -1,5 +1,13 @@
 {
   "zh": {
+    "Copy HEX": "复制 HEX",
+    "Save frame BIN": "保存数据帧 BIN",
+    "Export raw frames": "导出原始帧",
+    "Payload status": "业务解析状态",
+    "fields-available": "存在已解析字段",
+    "unparsed": "业务未解析",
+    "parser-error": "解析异常",
+    "crc-failed": "CRC 失败",
     "Pin frame": "固定当前帧",
     "Show failed frames": "显示失败及未验证帧",
     "Time span (s)": "时间范围 (s)",
@@ -1188,6 +1196,14 @@
     "Select transmitter": "选择转发器"
   },
   "en": {
+    "Copy HEX": "Copy HEX",
+    "Save frame BIN": "Save frame BIN",
+    "Export raw frames": "Export raw frames",
+    "Payload status": "Payload status",
+    "fields-available": "fields-available",
+    "unparsed": "unparsed",
+    "parser-error": "parser-error",
+    "crc-failed": "crc-failed",
     "Pin frame": "Pin frame",
     "Show failed frames": "Show failed frames",
     "Time span (s)": "Time span (s)",
