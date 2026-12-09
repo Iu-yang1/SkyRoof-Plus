@@ -80,6 +80,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _fieldGrid.Items.Clear();
         if (_frames.SelectedItems.Count == 0 || _frames.SelectedItems[0].Tag is not string raw)
         { _frameDetails.Clear(); return; }
+        ShowInspector(true);
         using var doc = JsonDocument.Parse(raw);
         var root = doc.RootElement;
         var text = new StringBuilder();
