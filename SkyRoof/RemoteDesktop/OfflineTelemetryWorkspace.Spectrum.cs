@@ -15,6 +15,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         if (_displaySpectrum is null || width <= 0) return;
         decimal hz = (x / (decimal)width - .5m) * _displaySpectrum.SampleRate;
         if (_conjugate.Checked) hz = -hz;
+        _autoTune.Checked = false;
         _offset.Value = Math.Clamp(hz, _offset.Minimum, _offset.Maximum);
     }
 
