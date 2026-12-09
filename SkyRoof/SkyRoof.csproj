@@ -368,6 +368,7 @@
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplaySigMf.cs" Link="RemoteDesktop/ReplayShared/ReplaySigMf.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayRealIf.cs" Link="RemoteDesktop/ReplayShared/ReplayRealIf.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayAfcEstimator.cs" Link="RemoteDesktop/ReplayShared/ReplayAfcEstimator.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayAutoTune.cs" Link="RemoteDesktop/ReplayShared/ReplayAutoTune.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayChannelizer.cs" Link="RemoteDesktop/ReplayShared/ReplayChannelizer.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayRunControl.cs" Link="RemoteDesktop/ReplayShared/ReplayRunControl.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayFrequencyTrack.cs" Link="RemoteDesktop/ReplayShared/ReplayFrequencyTrack.cs" />
