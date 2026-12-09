@@ -307,9 +307,9 @@ internal static class TelemetryReplaySelfTest
         using (var stream = new FileStream(rawPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var reader = new StreamReader(stream))
         {
-            int count = 0;
-            while (reader.ReadLine() is not null) count++;
-            Check(count == 3, "Raw frames must be readable before finalization.");
+            int rawCount = 0;
+            while (reader.ReadLine() is not null) rawCount++;
+            Check(rawCount == 3, "Raw frames must be readable before finalization.");
         }
         archive.Complete();
         var raw = File.ReadAllLines(rawPath);
