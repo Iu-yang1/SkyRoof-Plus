@@ -15,6 +15,7 @@ internal sealed record TelemetryParsedField(string Name, string Value, string Fi
     public string? RawValue { get; init; }
     public int? BitOffset { get; init; }
     public int? BitLength { get; init; }
+    public TelemetryBitSpan[] BitSpans { get; init; } = [];
 }
 internal sealed record TelemetryPayloadResult(string Status, TelemetryParsedField[] Fields,
     string? ParserId = null, string? ParserVersion = null, string? PacketLayout = null, int? PacketType = null)
@@ -69,7 +70,7 @@ internal static class TelemetryFrameFields
             return InterpretDefinition(route.Definition, frame, []) with { ProtocolVersion = route.Version };
         }
         var (source, headers, type) = NativeFields(config, frame, inner);
-        var fields = headers.Select(f => NativeField(source, f.Name, f.Value)).ToArray();
+        var fields = headers.Select(f => NativeField(source, f.Name, f.Value, frame.Bytes)).ToArray();
         if (inner || (frame.Framing == Framing.HADES && TelemetryModem.IsUnne(config)))
             return new(fields.Length > 0 ? "fields-available" : "unparsed", fields, source, NativeRevision, PacketType: type);
         var candidates = Registry.Value.AllDefinitions.Where(definition => definition.Norad.Contains(config.NoradId) &&
@@ -106,6 +107,11 @@ internal static class TelemetryFrameFields
                 ? ("asrtu1-space-packet", AsrtuTmShortKissTransport.DescribeSpacePacket(frame.Bytes), null)
                 : ("unknown-inner", [], null);
         var bytes = frame.Bytes;
+        if (config.NoradId == 68796 && frame.Framing == Framing.AX25G3RUH)
+        {
+            var arica = NativeTelemetryWireMap.DescribeArica(bytes).ToArray();
+            if (arica.Length > 0) return ("arica2", arica, null);
+        }
         return frame.Framing switch
         {
             Framing.HADES when TelemetryModem.IsUnne(config) =>
@@ -142,7 +148,7 @@ internal static class TelemetryFrameFields
         return new(wire.Status, [.. headers, .. fields], id, revision, record.Layout, record.Type);
     }
 
-    private static TelemetryParsedField NativeField(string source, string name, string display)
+    private static TelemetryParsedField NativeField(string source, string name, string display, byte[] bytes)
     {
         string id = source + ":" + name;
         int separator = display.IndexOf(' ');
@@ -152,7 +158,13 @@ internal static class TelemetryFrameFields
             "s" or "ms" or "Hz" or "kHz" or "MHz" or "dB" or "%" or "counts" or "raw";
         double? number = scalarUnit && double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out double value) &&
             double.IsFinite(value) ? value : null;
-        return new(name, display, id, source) { Unit = number.HasValue ? unit : null, NumericValue = number };
+        var spans = NativeTelemetryWireMap.Locate(source, name, bytes);
+        return new(name, display, id, source)
+        {
+            Unit = number.HasValue ? unit : null, NumericValue = number, BitSpans = spans,
+            BitOffset = spans.Length == 1 ? spans[0].BitOffset : null,
+            BitLength = spans.Length == 1 ? spans[0].BitLength : null
+        };
     }
 
     private static TelemetryParsedField DefinitionField(string id, string layout, TelemetryField field, TelemetryWireField? trace)
@@ -161,7 +173,8 @@ internal static class TelemetryFrameFields
         return new(field.Name, display, id + ":" + layout + ":" + field.Name, id)
         {
             Unit = field.Units, NumericValue = trace?.NumericValue, RawValue = trace?.RawValue,
-            BitOffset = trace?.BitOffset, BitLength = trace?.BitLength
+            BitOffset = trace?.BitOffset, BitLength = trace?.BitLength,
+            BitSpans = trace is { BitOffset: int start, BitLength: int length } ? [new(start, length)] : []
         };
     }
 
