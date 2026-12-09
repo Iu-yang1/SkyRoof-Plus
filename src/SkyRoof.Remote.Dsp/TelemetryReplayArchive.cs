@@ -21,14 +21,15 @@ internal sealed class TelemetryReplayArchive : IDisposable
     private readonly Arica2CaptureSession? _arica;
     private readonly StreamWriter? _aricaEvidence;
     private bool _complete;
-    private readonly Dictionary<string, List<double>> _verifiedPositions = new(StringComparer.Ordinal);
+    private readonly ReplaySupplementalIndex _supplemental;
     public string DirectoryPath { get; }
 
     public TelemetryReplayArchive(string root, ReplayIdentity identity, TelemetryRxConfiguration profile,
-        ReplayDecodeOptions options, int sampleRate, ReplayRecordingMetadata? metadata = null)
+        ReplayDecodeOptions options, int sampleRate, ReplayRecordingMetadata? metadata = null, IEnumerable<ReplayFrame>? supplemental = null)
     {
         _identity = identity;
         _profile = profile.Clone();
+        _supplemental = new(supplemental ?? []);
         if (identity.SessionId == Guid.Empty || identity.RecordingId == Guid.Empty ||
             identity.AttemptId == Guid.Empty || identity.NoradId != profile.NoradId || sampleRate <= 0)
             throw new ArgumentException("Invalid replay archive identity.");
@@ -95,7 +96,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
         // Persist link-layer evidence before any business parser or media handler.
         _rawFrames.WriteLine(raw.ToJsonString(Json));
         _frameIndex++;
-        if (frame.CrcValid == true && result.RecordingSeconds is double at) RememberVerified(result, at);
+        if (frame.CrcValid == true && result.RecordingSeconds is double at) _supplemental.Observe(result, at);
         var parsed = TelemetryFrameFields.Read(_profile, frame, result.InnerTransport);
         Arica2MessageResponse? message = null;
         Arica2PacketResult? packet = null;
@@ -144,27 +145,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
         }, Json) as JsonObject ?? throw new InvalidOperationException("Frame record must be a JSON object.");
     }
 
-    private static string FrameKey(ReplayFrame frame) =>
-        frame.InnerTransport + ":" + frame.Frame.Framing + ":" + Convert.ToHexString(frame.Frame.Bytes);
-
-    private void RememberVerified(ReplayFrame frame, double at)
-    {
-        string key = FrameKey(frame);
-        if (!_verifiedPositions.TryGetValue(key, out var times)) _verifiedPositions[key] = times = [];
-        times.Add(at);
-    }
-
-    public void AcceptSupplemental(IEnumerable<ReplayFrame> frames)
-    {
-        foreach (var frame in frames.OrderBy(f => f.RecordingSeconds))
-        {
-            if (frame.Frame.CrcValid != true || frame.RecordingSeconds is not double at) continue;
-            // Never deduplicate identical payloads at distinct RF times.
-            if (_verifiedPositions.TryGetValue(FrameKey(frame), out var times) &&
-                times.Any(t => Math.Abs(t - at) <= .25)) continue;
-            AcceptFrame(frame);
-        }
-    }
+    public void AcceptSupplemental() => _supplemental.Drain(AcceptFrame);
 
     public void AcceptProduct(ReplayProduct result)
     {
