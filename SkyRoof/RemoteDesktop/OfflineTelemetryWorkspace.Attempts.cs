@@ -8,6 +8,9 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class OfflineTelemetryWorkspace
 {
+    private ReplayJob[] TransportTargets => _transportJobs.Any(ActiveReplay) || _transportJobs.Any(j => j.AttemptId == _attempt)
+        ? _transportJobs : _currentJob is { } current ? [current] : [];
+
     private string[] _transportIds = [];
     private ReplayJob[] _transportJobs = [];
     private static bool ActiveReplay(ReplayJob job) => job.State is "Ready" or "Running" or "Paused" or "Cancelling" or "Finalizing";
@@ -41,6 +44,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task StartAsync(CancellationToken token)
     {
+        _autoRecoveryJobs = [];
         if (_segmentsList.Items.Count > 0) { await StartSegmentsAsync(token); return; }
         if (_info is null) await InspectAsync(token);
         var job = await _client.StartReplayAsync(BuildRequest(), token);
@@ -52,6 +56,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task StartBatchAsync(CancellationToken token)
     {
+        _autoRecoveryJobs = [];
         var request = new ReplayBatchRequest { SessionId = Guid.NewGuid().ToString("N") };
         var template = BuildRequest();
         foreach (string item in _batchOffsets.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -89,14 +94,13 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task ControlAsync(string operation)
     {
-        var targets = _transportJobs.Where(j => operation switch
+        var targets = TransportTargets.Where(j => operation switch
         {
             "pause" => j.State == "Running",
             "resume" => j.State == "Paused",
             "stop" => j.State is "Ready" or "Running" or "Paused",
             _ => false
         }).Select(j => j.AttemptId).ToArray();
-        if (targets.Length == 0 && _transportIds.Length == 0 && _attempt.Length > 0) targets = [_attempt];
         var jobs = await Task.WhenAll(targets.Select(id => _client.ControlReplayAsync(
             new ReplayControl { AttemptId = id, Operation = operation }, _lifetime.Token)));
         _transportJobs = _transportJobs.Select(j => jobs.FirstOrDefault(v => v.AttemptId == j.AttemptId) ?? j).ToArray();
@@ -178,12 +182,13 @@ internal sealed partial class OfflineTelemetryWorkspace
         if (job.SampleRate > 0) _timeDisplay.Text = $"{job.SamplesConsumed / (double)job.SampleRate:F1} / {job.EndSample / (double)job.SampleRate:F1} s";
         RefreshCommands();
         InvalidatePlots();
-        if (_transportJobs.Length > 1)
+        var transport = TransportTargets;
+        if (transport.Length > 1)
         {
-            double total = _transportJobs.Sum(j => (double)Math.Max(0, j.EndSample - j.FirstSample) / Math.Max(1, j.SampleRate));
-            double consumed = _transportJobs.Sum(j => (double)Math.Clamp(j.SamplesConsumed - j.FirstSample, 0, Math.Max(0, j.EndSample - j.FirstSample)) / Math.Max(1, j.SampleRate));
+            double total = transport.Sum(j => (double)Math.Max(0, j.EndSample - j.FirstSample) / Math.Max(1, j.SampleRate));
+            double consumed = transport.Sum(j => (double)Math.Clamp(j.SamplesConsumed - j.FirstSample, 0, Math.Max(0, j.EndSample - j.FirstSample)) / Math.Max(1, j.SampleRate));
             _progress.Value = (int)(1000 * Math.Clamp(consumed / Math.Max(.001, total), 0, 1));
-            _timeDisplay.Text = $"{consumed:F1} / {total:F1} s · {_transportJobs.Count(ActiveReplay)} active / {_transportJobs.Length}";
+            _timeDisplay.Text = $"{consumed:F1} / {total:F1} s · {transport.Count(ActiveReplay)} active / {transport.Length}";
             return;
         }
         _progress.Value = (int)(1000 * Math.Clamp((job.SamplesConsumed - job.FirstSample) /
