@@ -62,6 +62,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         int[] ids = [];
         string? transmitterId = null;
         string? transmitterName = null;
+        bool ambiguousTransmitter = false;
         if (!string.IsNullOrWhiteSpace(info.MetadataJson))
         {
             using var metadata = JsonDocument.Parse(info.MetadataJson);
@@ -74,8 +75,10 @@ internal sealed partial class OfflineTelemetryWorkspace
                 var names = selections.Select(e => ReadText(e, "transmitter")).OfType<string>().Where(x => x.Length > 0).Distinct().ToArray();
                 if (txIds.Length == 1) transmitterId = txIds[0];
                 if (names.Length == 1) transmitterName = names[0];
+                ambiguousTransmitter = txIds.Length > 1 || (txIds.Length == 0 && names.Length > 1);
             }
         }
+        if (ambiguousTransmitter) { _status.Text = "Select a matching transmitter"; return; }
         if (ids.Length > 1) { _status.Text = "Multiple satellites in recording; choose a decoder"; return; }
         string? presetName = _preset.Items.Cast<string>().Skip(1).FirstOrDefault(p =>
             ids.Length == 1 ? Preset(p).NoradId == ids[0] : name.Contains(p, StringComparison.OrdinalIgnoreCase));
