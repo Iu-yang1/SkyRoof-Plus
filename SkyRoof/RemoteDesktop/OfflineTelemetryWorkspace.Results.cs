@@ -165,7 +165,47 @@ internal sealed partial class OfflineTelemetryWorkspace
             text.AppendLine(message.ToString());
         var note = ReadText(root, "note");
         if (!string.IsNullOrWhiteSpace(note)) text.AppendLine(note);
-        text.AppendLine().AppendLine("HEX").AppendLine(ReadText(root, "hex"));
+        string payloadStatus = ReadText(root, "payloadStatus") ?? (_fieldGrid.Items.Count > 0 ? "fields-available" : "unparsed");
+        text.AppendLine(RemoteUi.Text("Payload status") + ": " + RemoteUi.Text(payloadStatus));
+        text.AppendLine().AppendLine("HEX / ASCII").AppendLine(FormatHexDump(ReadText(root, "hex")));
         _frameDetails.Text = text.ToString();
+        if (_fieldGrid.Items.Count == 0 || payloadStatus is "crc-failed" or "parser-error" or "unparsed") _inspectorTabs.SelectedIndex = 1;
+        else _inspectorTabs.SelectedIndex = 0;
     }
+    private static string FormatHexDump(string? hex)
+    {
+        if (string.IsNullOrEmpty(hex)) return "";
+        byte[] bytes = Convert.FromHexString(hex);
+        var text = new StringBuilder();
+        for (int offset = 0; offset < bytes.Length; offset += 8)
+        {
+            var row = bytes.AsSpan(offset, Math.Min(8, bytes.Length - offset)).ToArray();
+            string digits = string.Join(" ", row.Select(b => b.ToString("X2", CultureInfo.InvariantCulture)));
+            string ascii = new(row.Select(b => b >= 32 && b < 127 ? (char)b : '.').ToArray());
+            text.AppendLine($"{offset:X4}  {digits,-23}  {ascii}");
+        }
+        return text.ToString();
+    }
+
+    private string? InspectedHex()
+    {
+        if (_inspectedFrame is not string raw) return null;
+        using var doc = JsonDocument.Parse(raw);
+        return ReadText(doc.RootElement, "hex");
+    }
+
+    private Task CopyInspectedHexAsync()
+    {
+        if (InspectedHex() is { Length: > 0 } hex) Clipboard.SetText(hex);
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveInspectedBinAsync()
+    {
+        if (InspectedHex() is not { Length: > 0 } hex) return;
+        using var dialog = new SaveFileDialog { FileName = "frame.bin", Filter = "Binary frame|*.bin|All files|*.*" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        await File.WriteAllBytesAsync(dialog.FileName, Convert.FromHexString(hex), _lifetime.Token);
+    }
+
 }
