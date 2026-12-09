@@ -33,6 +33,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     private readonly NumericUpDown _bandwidth = Number(0, 48000, 0, 1);
     private readonly ComboBox _speed = Choice("MAX", "1", "2", "4", "8");
     private readonly TextBox _utc = new() { Width = 220 };
+    private readonly TextBox _historical = new() { Width = 700, Height = 64, Multiline = true, PlaceholderText = "{\"tleLine1\":\"\",\"tleLine2\":\"\",\"carrierHz\":145935000,\"centerHz\":145935000,\"latitudeDegrees\":0,\"longitudeDegrees\":0}" };
     private readonly TextBox _track = new() { Width = 700, Height = 48, Multiline = true };
     private readonly PictureBox _waterfall = new() { Width = 700, Height = 180, SizeMode = PictureBoxSizeMode.StretchImage };
     private readonly ComboBox _history = new() { Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -87,6 +88,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
         flow.Controls.Add(Row(LabelFor("Start (s)"), _first, LabelFor("End (s)"), _end, LabelFor("Offset Hz"), _offset));
         flow.Controls.Add(Row(LabelFor("Bandwidth Hz (0 auto)"), _bandwidth, _conjugate, LabelFor("UTC"), _utc));
         flow.Controls.Add(Row(LabelFor("Frequency track JSON"), _track));
+        flow.Controls.Add(Row(LabelFor("Historical orbit Doppler JSON"), _historical));
         flow.Controls.Add(Row(ButtonFor("Scan selected range", () => RunOperationAsync(ScanAsync)),
             ButtonFor("Cancel operation", () => { _operation?.Cancel(); return Task.CompletedTask; })));
         flow.Controls.Add(_waterfall);
@@ -196,6 +198,9 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
         _info = await _client.InspectReplayAsync(input, token);
         _first.Value = 0;
         _end.Value = Math.Min(_end.Maximum, (decimal)_info.SampleCount / _info.SampleRate);
+        using (var metadata = JsonDocument.Parse(_info.MetadataJson))
+            if (metadata.RootElement.TryGetProperty("startUtc", out var start) && start.ValueKind == JsonValueKind.String)
+                _utc.Text = start.GetString() ?? "";
         _status.Text = $"{_info.SampleCount:N0} IQ samples · {_info.SampleRate:N0} S/s";
     }
 
@@ -315,6 +320,8 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
             var knots = JsonParser.Default.Parse<ReplayStart>("{\"frequencyTrack\":" + _track.Text + "}");
             request.FrequencyTrack.AddRange(knots.FrequencyTrack);
         }
+        if (_historical.Text.Trim().Length > 0)
+            request.HistoricalDoppler = JsonParser.Default.Parse<ReplayHistoricalDoppler>(_historical.Text);
         var job = await _client.StartReplayAsync(request, token);
         SelectAttempt(job.AttemptId);
         ShowJob(job);
