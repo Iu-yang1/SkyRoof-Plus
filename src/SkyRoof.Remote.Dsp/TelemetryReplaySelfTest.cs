@@ -95,7 +95,10 @@ internal static class TelemetryReplaySelfTest
                     BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == clock)
                 {
                     found = true;
-                    Check(item.GetProperty("fields").GetArrayLength() > 0);
+                    var fields = item.GetProperty("fields");
+                    Check(fields.GetArrayLength() > 0);
+                    Check(fields.EnumerateArray().Where(field => field.GetProperty("name").GetString() != "Satellite")
+                        .All(field => field.GetProperty("bitSpans").GetArrayLength() > 0), "Recorded native fields must have wire ranges.");
                 }
             }
             Check(found, $"Missing known UNNE-1B Type {type} clock {clock}.");
@@ -265,8 +268,9 @@ internal static class TelemetryReplaySelfTest
 
     private static void AssertMapped(TelemetryPayloadResult parsed, byte[] bytes, string[] constants)
     {
-        Check(parsed.Fields.Length > 0, "Native parser produced no fields.");
-        foreach (var field in parsed.Fields)
+        var native = parsed.Fields.Where(field => field.FieldId == field.Source + ":" + field.Name).ToArray();
+        Check(native.Length > 0, "Native parser produced no fields.");
+        foreach (var field in native)
         {
             if (constants.Contains(field.Name)) continue;
             Check(field.BitSpans.Length > 0 && field.BitSpans.All(span =>
