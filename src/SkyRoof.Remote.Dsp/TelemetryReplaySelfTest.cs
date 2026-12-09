@@ -17,6 +17,7 @@ internal static class TelemetryReplaySelfTest
             VerifyAricaArchive(root);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
+            await VerifyVoice(root, Path.Combine(corpus, "pass_t122s_voice.iq"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -63,6 +64,48 @@ internal static class TelemetryReplaySelfTest
             else Check(reference.SequenceEqual(verified), "Different valid frames at different block sizes.");
         }
         Console.WriteLine($"PASS: replay recorded Type {type}, CRC, fields, archive, block invariance.");
+    }
+
+    private static async Task VerifyVoice(string root, string path)
+    {
+        var profile = new TelemetryRxConfiguration
+        {
+            Enabled = true, NoradId = 101101, Satellite = "UNNE-1B",
+            DecoderProtocol = "unne1b", Modulation = "FSK", Framing = "HADES",
+            Baud = 200, DeviationHz = 820, Input = "iq-cf32", DecodeMedia = true
+        };
+        var identity = new ReplayIdentity(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), profile.NoradId, null);
+        using var reader = ReplayIqReader.OpenRaw(path, new(50000, ReplayIqEncoding.Cf32));
+        using var control = new ReplayRunControl();
+        string folder = await new TelemetryReplaySession(profile, identity).RunArchivedAsync(reader,
+            new(OffsetHz: -8437), control, root);
+        var numbers = new HashSet<int>();
+        foreach (string line in File.ReadLines(Path.Combine(folder, "frames.jsonl")))
+        {
+            using var doc = JsonDocument.Parse(line);
+            byte[] bytes = Convert.FromHexString(doc.RootElement.GetProperty("hex").GetString()!);
+            if (bytes.Length == 37 && bytes[0] == 0xFC)
+            {
+                Check(doc.RootElement.GetProperty("crcValid").ValueKind == JsonValueKind.Null);
+                numbers.Add(bytes[1]);
+            }
+        }
+        Check(Enumerable.Range(0, 6).All(numbers.Contains), "Missing real UNNE voice subframes.");
+        bool wav = false;
+        foreach (string line in File.ReadLines(Path.Combine(folder, "products.jsonl")))
+        {
+            using var doc = JsonDocument.Parse(line);
+            var product = doc.RootElement;
+            string file = product.GetProperty("file").GetString()!;
+            if (!file.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) continue;
+            byte[] data = File.ReadAllBytes(Path.Combine(folder, file));
+            if (product.GetProperty("received").GetInt32() >= 6 && data.Length >= 44 + 6 * 3200 * 2 &&
+                data.AsSpan(0, 4).SequenceEqual("RIFF"u8) &&
+                BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(24, 4)) == 8000)
+                wav = true;
+        }
+        Check(wav, "No archived 8 kHz CODEC2 voice for six real subframes.");
+        Console.WriteLine("PASS: real UNNE type 15, no-CRC identity and CODEC2 WAV.");
     }
 
     private static void VerifyAricaArchive(string root)
