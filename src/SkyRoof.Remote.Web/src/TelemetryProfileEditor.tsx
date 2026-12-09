@@ -23,6 +23,9 @@ export function TelemetryProfileEditor({ config, onChange, offline = false }: { 
       <option value="auto">AUTO</option><option value="coherent">NONE / COHERENT</option><option value="differential">DIFFERENTIAL / NRZI</option></select></label>
     <label>DECODER <select value={config.decoderProtocol} onChange={e => onChange({ ...config, decoderProtocol: e.target.value })}>
       <option value="">STANDARD</option><option value="unne1b">UNNE-1B</option></select></label>
+    {offline && <div><label>PAYLOAD DEFINITION <input type="file" accept=".json" onChange={e=>{
+      const file=e.target.files?.[0];if(file)void file.text().then(payloadDefinitionJson=>onChange({...config,payloadDefinitionJson,payloadProtocolVersion:''}));
+    }}/></label>{config.payloadDefinitionJson&&<button onClick={()=>onChange({...config,payloadDefinitionJson:'',payloadProtocolVersion:''})}>USE CURRENT PARSER</button>}</div>}
     {config.framing === 'CCSDS' && <details><summary>CCSDS</summary>
       <label>FRAME SIZE <input type="number" min="0" value={config.frameSize} onChange={e => onChange({ ...config, frameSize: Number(e.target.value) })} /></label>
       <label>RS INTERLEAVING <input type="number" min="0" value={config.rsInterleaving} onChange={e => onChange({ ...config, rsInterleaving: Number(e.target.value) })} /></label>
