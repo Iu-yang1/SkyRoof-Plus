@@ -4,6 +4,7 @@ using SkyRoof.Remote.Foundation.Signals;
 using SkyRoof.Remote.Ipc;
 using SkyRoof.Telemetry;
 using VE3NEA.SkyTlm.Core;
+using VE3NEA.SkyTlm.Deframing;
 
 namespace SkyRoof.Remote.Dsp;
 
@@ -15,6 +16,7 @@ internal static class TelemetryReplaySelfTest
         try
         {
             VerifyAricaArchive(root);
+            VerifySoftCombination();
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
             await VerifyAutomaticRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"));
@@ -173,6 +175,30 @@ internal static class TelemetryReplaySelfTest
         }
         Check(wav, "No archived 8 kHz CODEC2 voice for six real subframes.");
         Console.WriteLine("PASS: real UNNE type 15, no-CRC identity and CODEC2 WAV.");
+    }
+
+    private static void VerifySoftCombination()
+    {
+        byte[] wire = new byte[31];
+        wire[0] = 0x1C;
+        for (int i = 1; i < 29; i++) wire[i] = (byte)(i * 17);
+        ushort crc = Crc16CcittFalse.Compute(wire.AsSpan(0, 29));
+        wire[29] = (byte)(crc >> 8); wire[30] = (byte)crc;
+        float[] ToSoft(byte[] bytes) => bytes.SelectMany(v => Enumerable.Range(0, 8)
+            .Select(i => ((v >> (7 - i)) & 1) != 0 ? 1f : -1f)).ToArray();
+        var a = (byte[])wire.Clone(); var b = (byte[])wire.Clone();
+        a[3] ^= 0x80; b[4] ^= 0x80;
+        var sa = ToSoft(a); var sb = ToSoft(b);
+        sa[24] *= .1f; sb[32] *= .1f;
+        // Use the actual SkyTlm hard-decision sign convention.
+        if (SoftBits.Hard(1f) == 0)
+        {
+            for (int i = 0; i < sa.Length; i++) { sa[i] = -sa[i]; sb[i] = -sb[i]; }
+        }
+        var frame = Unne1bDeframer.Combine(new(0, sa, a), new(0, sb, b));
+        Check(frame?.CrcValid == true && frame.Bytes.SequenceEqual(Unne1bDeframer.TryParsePacket(wire)!.Bytes));
+        Check(Unne1bDeframer.Combine(new(0, sa, a), new(0, sa, a)) is null);
+        Console.WriteLine("PASS: two CRC-invalid aligned soft hypotheses recover one CRC-valid UNNE frame.");
     }
 
     private static void VerifyAricaArchive(string root)

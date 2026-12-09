@@ -1,0 +1,101 @@
+using SkyRoof.Remote.Foundation.Signals;
+using SkyRoof.Remote.Ipc;
+using VE3NEA.SkyTlm.Core;
+
+namespace SkyRoof.Remote.Dsp;
+
+internal sealed record ReplaySoftBurst(double RecordingSeconds, float[] Soft);
+internal sealed record ReplayCandidateScore(double OffsetHz, int VerifiedPayloads, string Basis);
+
+/// <summary>Short independent modem trials from the same recording; only CRC evidence can displace
+/// the initial spectral choice. Never combines unrelated recordings or no-FCS voice frames.</summary>
+internal static class ReplayCandidateRecovery
+{
+    private sealed record Trial(ReplayAutoTuneResult Tune, List<ReplayFrame> Frames, List<ReplaySoftBurst> Soft)
+    {
+        internal int Score => Frames.Select(f => Convert.ToHexString(f.Frame.Bytes)).Distinct().Count();
+    }
+
+    internal static ReplayDecodeOptions Select(IReplayIqSource reader, ReplayDecodeOptions options,
+        ReplayIdentity identity, TelemetryRxConfiguration profile, List<ReplayAutoTuneResult> alternatives,
+        List<ReplayFrame> supplemental, CancellationToken token)
+    {
+        var primary = options.AutoTuneReport!;
+        int rate = reader.Format.SampleRate;
+        double step = Math.Max(80, profile.Baud * .5);
+        var choices = new List<ReplayAutoTuneResult> { primary };
+        foreach (var candidate in alternatives.Concat(new[]
+        {
+            new ReplayAutoTuneResult(primary.OffsetHz - step, "frequency-refinement", null),
+            new ReplayAutoTuneResult(primary.OffsetHz + step, "frequency-refinement", null)
+        }))
+        {
+            if (choices.Count == 4) break;
+            if (Math.Abs(candidate.OffsetHz) + (options.BandwidthHz ?? 0) / 2 >= rate / 2.0 ||
+                choices.Any(c => Math.Abs(c.OffsetHz - candidate.OffsetHz) < 30)) continue;
+            choices.Add(candidate);
+        }
+        var trials = choices.Select(c => Probe(reader, options, identity, profile, c, token)).ToArray();
+        var winner = trials.OrderByDescending(t => t.Score).First();
+        // Preserve the trusted/initial result on a tie or lack of any valid frame.
+        if (winner.Score > trials[0].Score)
+            options = options with { OffsetHz = winner.Tune.OffsetHz,
+                AutoTuneReport = winner.Tune with { Basis = "crc-selected" } };
+        if (TelemetryModem.IsUnne(profile))
+            AddUnneEvidence(trials, winner, supplemental, profile, identity, rate);
+        return options with { CandidateScores = trials.Select(t => new ReplayCandidateScore(t.Tune.OffsetHz, t.Score, t.Tune.Basis)).ToArray() };
+    }
+
+    private static Trial Probe(IReplayIqSource reader, ReplayDecodeOptions options, ReplayIdentity identity,
+        TelemetryRxConfiguration profile, ReplayAutoTuneResult tune, CancellationToken token)
+    {
+        var frames = new List<ReplayFrame>();
+        var soft = new List<ReplaySoftBurst>();
+        var decoderProfile = profile.Clone();
+        decoderProfile.DecodeMedia = decoderProfile.DecodeSstv = false;
+        int rate = reader.Format.SampleRate;
+        long first = options.FirstSample, end = options.EndSample ?? reader.SampleCount;
+        long span = Math.Min(end - first, 12L * rate);
+        int windows = (int)Math.Min(3, Math.Max(1, (end - first) / Math.Max(1, span)));
+        for (int i = 0; i < windows; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            long at = first + (long)((Int128)(end - first - span) * i / Math.Max(1, windows - 1));
+            var probe = options with { OffsetHz = tune.OffsetHz, FirstSample = at, EndSample = at + span, PreRollSeconds = 0 };
+            var output = new ReplayOutput(f => { if (f.Frame.CrcValid == true && !f.InnerTransport) frames.Add(f); }, _ => { },
+                SoftBurst: s => { if (soft.Count < 128) soft.Add(s); });
+            using var worker = new ReplayDecodeWorker(reader, probe, identity, decoderProfile, output);
+            worker.ProcessAsync(null, token).GetAwaiter().GetResult();
+        }
+        return new(tune, frames, soft);
+    }
+
+    private static void AddUnneEvidence(Trial[] trials, Trial winner, List<ReplayFrame> supplemental,
+        TelemetryRxConfiguration profile, ReplayIdentity identity, int rate)
+    {
+        // Alternate estimates within the same occupied channel only.
+        var nearby = trials.Where(t => Math.Abs(t.Tune.OffsetHz - winner.Tune.OffsetHz) <= Math.Max(profile.Baud, profile.DeviationHz / 2)).ToArray();
+        foreach (var trial in nearby)
+            supplemental.AddRange(trial.Frames.Where(f => f.RecordingSeconds is not null));
+        for (int i = 0; i < nearby.Length; i++)
+            for (int j = i + 1; j < nearby.Length; j++)
+                CombinePair(nearby[i], nearby[j], supplemental, profile.Baud, identity, rate);
+    }
+
+    private static void CombinePair(Trial a, Trial b, List<ReplayFrame> output, double baud, ReplayIdentity identity, int rate)
+    {
+        foreach (var left in a.Soft)
+        foreach (var right in b.Soft.Where(s => Math.Abs(s.RecordingSeconds - left.RecordingSeconds) < .25))
+        foreach (var p in Unne1bDeframer.SoftPackets(left.Soft))
+        foreach (var q in Unne1bDeframer.SoftPackets(right.Soft))
+        {
+            double x = left.RecordingSeconds + p.BitOffset / baud;
+            double y = right.RecordingSeconds + q.BitOffset / baud;
+            if (Math.Abs(x - y) > 3 / baud || x < 0 || y < 0) continue;
+            if (Unne1bDeframer.Combine(p, q) is not { } frame) continue;
+            double at = (x + y) / 2;
+            output.Add(new(identity, frame with { CfoHz = double.NaN, SnrDb = double.NaN },
+                false, (long)Math.Round(at * rate), DateTimeOffset.UtcNow, at));
+        }
+    }
+}

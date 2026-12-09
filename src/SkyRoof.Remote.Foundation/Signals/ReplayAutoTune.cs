@@ -10,16 +10,21 @@ public sealed record ReplayAutoTuneResult(double OffsetHz, string Basis, double?
 public static class ReplayAutoTune
 {
     public static ReplayAutoTuneResult Estimate(IReplayIqSource reader, ReplayAutoTuneOptions options,
-        CancellationToken token = default)
+        CancellationToken token = default, ICollection<ReplayAutoTuneResult>? alternatives = null)
     {
         int rate = reader.Format.SampleRate;
         double sign = options.Conjugate ? -1 : 1;
         double limit = Math.Max(0, rate / 2.0 - options.OccupiedHz / 2 - rate / 1024.0);
+        ReplayAutoTuneResult? nominalResult = null;
         var centers = reader.Metadata.Captures?.Select(c => c.CenterHz).Distinct().ToArray();
         if (centers is { Length: 1 } && centers[0] is double center && options.CarrierHz > 0)
         {
             double nominal = sign * (options.CarrierHz - center);
-            if (Math.Abs(nominal) <= limit) return new(nominal, "recorded-center", null);
+            if (Math.Abs(nominal) <= limit)
+            {
+                nominalResult = new(nominal, "recorded-center", null);
+                if (alternatives is null) return nominalResult;
+            }
         }
         int fft = 4096;
         var peak = new float[fft];
@@ -37,7 +42,21 @@ public static class ReplayAutoTune
                 for (int k = 0; k < fft; k++) peak[k] = Math.Max(peak[k], row.Dbfs[k]);
             }, token);
         }
-        return Select(peak, rate, limit, options);
+        var spectral = Select(peak, rate, limit, options);
+        if (alternatives is not null)
+        {
+            var candidate = spectral;
+            for (int i = 0; i < 3 && candidate.Basis != "no-confident-candidate"; i++)
+            {
+                alternatives.Add(candidate);
+                double raw = candidate.OffsetHz * sign;
+                for (int k = 0; k < peak.Length; k++)
+                    if (Math.Abs((k - peak.Length / 2) * rate / (double)peak.Length - raw) <= options.OccupiedHz)
+                        peak[k] = -180;
+                candidate = Select(peak, rate, limit, options);
+            }
+        }
+        return nominalResult ?? spectral;
     }
 
     // Require two local maxima at the expected tone spacing; score by the weaker tone.

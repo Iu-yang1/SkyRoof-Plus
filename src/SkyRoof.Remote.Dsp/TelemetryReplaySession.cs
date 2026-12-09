@@ -21,10 +21,10 @@ internal sealed record ReplayDecodeOptions(double OffsetHz = 0, double? Bandwidt
     bool Conjugate = false, long FirstSample = 0, long? EndSample = null, double PreRollSeconds = 2, int BlockSamples = 4096,
     IReadOnlyList<ReplayFrequencyPoint>? FrequencyTrack = null, double AfcSearchHz = 0,
     double AfcMinPeakDb = 8, ReplayAfcResult? AfcReport = null, bool AutoTune = false,
-    ReplayAutoTuneResult? AutoTuneReport = null);
+    ReplayAutoTuneResult? AutoTuneReport = null, IReadOnlyList<ReplayCandidateScore>? CandidateScores = null);
 
 internal sealed record ReplayOutput(Action<ReplayFrame> Frame, Action<ReplayProduct> Product,
-    Action<long, long>? Progress = null, Action? Complete = null, Action<ReplaySpectrumRow>? Spectrum = null);
+    Action<long, long>? Progress = null, Action? Complete = null, Action<ReplaySpectrumRow>? Spectrum = null, Action<ReplaySoftBurst>? SoftBurst = null);
 
 /// <summary>Frozen replay configuration; no live receiver or radio is used.</summary>
 internal sealed class TelemetryReplaySession
@@ -82,20 +82,21 @@ internal sealed class TelemetryReplaySession
         ReplayRunControl control, string archiveRoot, Action<long, long>? progress = null,
         CancellationToken cancellationToken = default, Action<ReplayDecodeOptions>? resolved = null)
     {
+        var supplemental = new List<ReplayFrame>();
         if (options.AfcSearchHz > 0 || options.AutoTune)
         {
             using var acquisition = CancellationTokenSource.CreateLinkedTokenSource(control.Token, cancellationToken);
-            options = await Task.Run(() => Acquire(reader, options, acquisition.Token), acquisition.Token).ConfigureAwait(false);
+            options = await Task.Run(() => Acquire(reader, options, supplemental, acquisition.Token), acquisition.Token).ConfigureAwait(false);
         }
         resolved?.Invoke(options);
         using var archive = new TelemetryReplayArchive(archiveRoot, ResolveIdentity(reader), _profile, options,
             reader.Format.SampleRate, reader.Metadata);
-        await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, progress, archive.Complete, archive.AcceptSpectrum),
+        await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, progress, () => { archive.AcceptSupplemental(supplemental); archive.Complete(); }, archive.AcceptSpectrum),
             cancellationToken).ConfigureAwait(false);
         return archive.DirectoryPath;
     }
 
-    private ReplayDecodeOptions Acquire(IReplayIqSource reader, ReplayDecodeOptions options, CancellationToken token)
+    private ReplayDecodeOptions Acquire(IReplayIqSource reader, ReplayDecodeOptions options, List<ReplayFrame> supplemental, CancellationToken token)
     {
         var prediction = options.FrequencyTrack is { Count: > 0 } knots ? new ReplayFrequencyTrack(knots) : null;
         long origin = options.FirstSample - (long)Math.Min(options.FirstSample, options.PreRollSeconds * reader.Format.SampleRate);
@@ -103,9 +104,12 @@ internal sealed class TelemetryReplaySession
         double fskDeviation = _profile.Modulation.Equals("FSK", StringComparison.OrdinalIgnoreCase) ? _profile.DeviationHz : 0;
         if (options.AutoTune && prediction is null)
         {
+            var candidates = new List<ReplayAutoTuneResult>();
             var tune = ReplayAutoTune.Estimate(reader, new(origin, options.EndSample ?? reader.SampleCount,
-                options.OffsetHz, _profile.DownlinkHz, occupied, options.Conjugate, fskDeviation), token);
+                options.OffsetHz, _profile.DownlinkHz, occupied, options.Conjugate, fskDeviation), token, candidates);
             options = options with { OffsetHz = tune.OffsetHz, AutoTuneReport = tune };
+            if (!_profile.SstvOnly && options.AfcSearchHz <= 0)
+                options = ReplayCandidateRecovery.Select(reader, options, ResolveIdentity(reader), _profile, candidates, supplemental, token);
         }
         if (options.AfcSearchHz <= 0) return options;
         var report = ReplayAfcEstimator.Estimate(reader, new(origin, options.EndSample ?? reader.SampleCount,

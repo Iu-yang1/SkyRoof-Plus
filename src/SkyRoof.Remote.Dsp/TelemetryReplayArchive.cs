@@ -18,6 +18,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
     private readonly Arica2CaptureSession? _arica;
     private readonly StreamWriter? _aricaEvidence;
     private bool _complete;
+    private readonly Dictionary<string, List<double>> _verifiedPositions = new(StringComparer.Ordinal);
     public string DirectoryPath { get; }
 
     public TelemetryReplayArchive(string root, ReplayIdentity identity, TelemetryRxConfiguration profile,
@@ -81,6 +82,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
     {
         if (result.Identity != _identity || _complete) throw new InvalidOperationException("Replay archive identity mismatch or already complete.");
         var frame = result.Frame;
+        if (frame.CrcValid == true && result.RecordingSeconds is double at) RememberVerified(result, at);
         var fields = TelemetryFrameFields.Describe(_profile, frame, result.InnerTransport)
             .Select(x => new { name = x.Name, value = x.Value }).ToArray();
         Arica2MessageResponse? message = null;
@@ -103,6 +105,28 @@ internal sealed class TelemetryReplayArchive : IDisposable
             snrDb = double.IsFinite(frame.SnrDb) ? (double?)frame.SnrDb : null,
             frame.CorrectedBits, frame.ErasedBytes, frame.Note, fields, aricaPacket = packet?.ToString(), aricaMessage = message
         }, Json));
+    }
+
+    private static string FrameKey(ReplayFrame frame) =>
+        frame.InnerTransport + ":" + frame.Frame.Framing + ":" + Convert.ToHexString(frame.Frame.Bytes);
+
+    private void RememberVerified(ReplayFrame frame, double at)
+    {
+        string key = FrameKey(frame);
+        if (!_verifiedPositions.TryGetValue(key, out var times)) _verifiedPositions[key] = times = [];
+        times.Add(at);
+    }
+
+    public void AcceptSupplemental(IEnumerable<ReplayFrame> frames)
+    {
+        foreach (var frame in frames.OrderBy(f => f.RecordingSeconds))
+        {
+            if (frame.Frame.CrcValid != true || frame.RecordingSeconds is not double at) continue;
+            // Never deduplicate identical payloads at distinct RF times.
+            if (_verifiedPositions.TryGetValue(FrameKey(frame), out var times) &&
+                times.Any(t => Math.Abs(t - at) <= .25)) continue;
+            AcceptFrame(frame);
+        }
     }
 
     public void AcceptProduct(ReplayProduct result)

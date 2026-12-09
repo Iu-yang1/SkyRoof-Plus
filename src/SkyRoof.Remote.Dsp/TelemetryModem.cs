@@ -16,7 +16,8 @@ internal sealed class TelemetryModem : IDisposable
     private readonly bool _unne;
 
     public TelemetryModem(TelemetryRxConfiguration config, Action<Frame, bool> frame,
-        Action<TelemetryMediaProduct>? product = null, Action<object>? sstvStatus = null, bool offlineReplay = false)
+        Action<TelemetryMediaProduct>? product = null, Action<object>? sstvStatus = null, bool offlineReplay = false,
+        Action<double, float[]>? softBurst = null)
     {
         _frame = frame;
         if (config.DecodeSstv || config.SstvOnly)
@@ -48,6 +49,7 @@ internal sealed class TelemetryModem : IDisposable
         if (_unne)
             _pipeline.BurstDecoded += report =>
             {
+                softBurst?.Invoke(report.TimeSeconds, report.Soft.Soft);
                 foreach (var packet in nativeUnne ? report.Frames : Unne1bDeframer.Decode(report.Soft))
                 {
                     // Native frames already have per-frame coordinates from the pipeline.
