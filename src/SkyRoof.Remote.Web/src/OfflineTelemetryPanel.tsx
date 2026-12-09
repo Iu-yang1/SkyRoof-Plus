@@ -149,6 +149,9 @@ export function OfflineTelemetryPanel() {
       if (ids.length === 1) {
         const txIds = [...new Set((metadata.events ?? []).map(e=>e.transmitterId).filter(Boolean))];
         const txNames = [...new Set((metadata.events ?? []).map(e=>e.transmitter).filter(Boolean))];
+        if(txIds.length>1 || (!txIds.length&&txNames.length>1)) {
+          ambiguous=true;setDetail(tr('Select the recorded transmitter.','请选择录制对应的转发器。'));
+        }
         try {
           const response = await fetch('/api/v1/catalog/satellites?q='+ids[0], {credentials:'include',signal});
           if (response.ok) {
@@ -158,7 +161,7 @@ export function OfflineTelemetryPanel() {
             const exact = candidates.filter(c=>txIds.length===1 ? c.transmitter.id===txIds[0] :
               txNames.length===1 && c.transmitter.description===txNames[0]);
             const match = exact.length===1 ? exact[0] : !txIds.length&&!txNames.length&&candidates.length===1 ? candidates[0] : undefined;
-            if(match) {loadProfile(match);selected=true;}
+            if(match&&!ambiguous) {loadProfile(match);selected=true;}
             else if(candidates.length>0) {ambiguous=true;setDetail(tr('Select the recorded transmitter.','请选择录制对应的转发器。'));}
           }
         } catch(error) { if(signal.aborted)throw error; }
