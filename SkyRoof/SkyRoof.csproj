@@ -378,6 +378,7 @@
     <Compile Include="../src/SkyRoof.Remote.Dsp/DspTelemetryReplayService.cs" Link="RemoteDesktop/ReplayShared/DspTelemetryReplayService.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/ReplayRecordingStore.cs" Link="RemoteDesktop/ReplayShared/ReplayRecordingStore.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/ReplayAttemptFactory.cs" Link="RemoteDesktop/ReplayShared/ReplayAttemptFactory.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Station/ReplayHistoricalTrack.cs" Link="RemoteDesktop/ReplayShared/ReplayHistoricalTrack.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/IcomLan/IcomLanRfScopeFrame.cs" Link="RemoteDesktop/IcomLanRfScopeFrame.cs" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
     <Content Include="../SkyRoof.Orbit.Orekit.Smoke/TestData/tai-utc.dat"
