@@ -5,6 +5,7 @@ using Google.Protobuf;
 using Grpc.Core;
 using SkyRoof.Remote.Foundation.Signals;
 using SkyRoof.Remote.Ipc;
+using SkyRoof.Remote.Replay;
 
 namespace SkyRoof.Remote.Station;
 
@@ -90,18 +91,21 @@ public sealed class ReplayRecordingStore
         return uploaded;
     }
 
+    internal IReadOnlyList<string> ResolveSources(ReplayInput input) => input.Segments.Count == 0 ? [Resolve(input)] :
+        input.Segments.Select(segment => segment.Input is not null && segment.Input.Segments.Count == 0
+            ? Resolve(segment.Input) : throw new ArgumentException("Nested segment chains are unsupported.")).ToArray();
+
     internal ReplayRecordingInfo Inspect(ReplayInput input)
     {
-        string source = Resolve(input);
+        var paths = ResolveSources(input);
         var resolved = input.Clone();
-        if (resolved.StationRecording.Length > 0)
+        if (resolved.StationRecording.Length > 0 || resolved.Segments.Count > 0)
         {
-            var info = new FileInfo(source);
-            string key = $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+            string key = string.Join("|", paths.Select(path => { var info = new FileInfo(path); return $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}"; }));
             resolved.RecordingId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16)).ToString("N");
         }
         else resolved.RecordingId = Id(resolved.RecordingId);
-        using var reader = ReplayIqReader.Open(source, input.Format, input.SampleRate, input.BigEndian, input.SwapIq, input.MetadataJson);
+        using var reader = ReplaySourceFactory.Open(resolved, paths);
         return new()
         {
             Input = resolved, SampleCount = reader.SampleCount, SampleRate = reader.Format.SampleRate,
