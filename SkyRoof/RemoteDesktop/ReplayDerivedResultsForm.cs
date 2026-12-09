@@ -46,7 +46,7 @@ internal sealed class ReplayDerivedResultsForm : RemoteLocalizedForm
     }
 
     private static string Value(JsonElement row, string key) =>
-        row.TryGetProperty(key, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : "—";
+        row.ValueKind == JsonValueKind.Object && row.TryGetProperty(key, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : "—";
 
     private ListViewItem FrameRow(int index)
     {
