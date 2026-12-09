@@ -18,77 +18,136 @@ internal sealed partial class OfflineTelemetryWorkspace
     private ReplaySpectrumReply? _displaySpectrum;
     private bool _updatingSeek;
 
+    private SplitContainer _inspectorSplit = null!;
+    private readonly Button _primaryPlayback = new() { Text = "Start decoding", AutoSize = true, MinimumSize = new Size(120, 32) };
+    private readonly Button _details = new() { Text = "Frame details", AutoSize = true };
+
     private void BuildWorkbench()
     {
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8) };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        SuspendLayout();
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         _open.Click += async (_, _) => await RunUiAsync(ChooseFileAsync);
         _station.Click += async (_, _) => await RunUiAsync(ListFilesAsync);
-        var source = Row(_open);
-        if (!_localFiles)
-        {
-            _stationFiles.Width = 220;
-            source.Controls.AddRange([_station, _stationFiles]);
-        }
-        source.Controls.Add(_recordingSummary);
-        root.Controls.Add(source, 0, 0);
+        var header = new TableLayoutPanel { Name = "ReplaySessionHeader", Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 1 };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
+        var source = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 3 };
+        source.Controls.Add(Row(_open, ButtonFor("Import metadata", ChooseMetadataAsync)), 0, 0);
+        _recordingSummary.AutoSize = false;
+        _recordingSummary.AutoEllipsis = true;
+        _recordingSummary.Dock = DockStyle.Fill;
+        _recordingSummary.Height = 27;
+        source.Controls.Add(_recordingSummary, 0, 1);
+        if (!_localFiles) { _stationFiles.Width = 190; source.Controls.Add(Row(_station, _stationFiles), 0, 2); }
+        else source.Controls.Add(Row(_presetCount), 0, 2);
+        var selection = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 3 };
+        selection.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        selection.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _preset.Dock = _catalog.Dock = DockStyle.Fill;
+        selection.Controls.Add(LabelFor("Satellite"), 0, 0);
+        selection.Controls.Add(_preset, 1, 0);
+        selection.Controls.Add(LabelFor("Telemetry transmitter"), 0, 1);
+        selection.Controls.Add(_catalog, 1, 1);
+        var search = Row(_query, ButtonFor("SEARCH", SearchAsync), ButtonFor("Browse all telemetry", BrowseCatalogAsync));
+        selection.Controls.Add(search, 0, 2);
+        selection.SetColumnSpan(search, 2);
+        header.Controls.Add(source, 0, 0);
+        header.Controls.Add(selection, 1, 0);
+        root.Controls.Add(header, 0, 0);
 
-        // Persistent transport, independent of which analysis/result tab is selected.
-        var transport = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
-        _start.BackColor = Color.FromArgb(22, 104, 164);
-        _start.ForeColor = Color.White;
-        _start.FlatStyle = FlatStyle.Flat;
-        _progress.Width = 150;
-        transport.Controls.Add(Row(_start, _pause, _resume, _stop, _cancel, LabelFor("Next run speed"), _speed, _timeDisplay), 0, 0);
+        _inspectorSplit = new SplitContainer { Name = "ReplayInspectorSplit", Dock = DockStyle.Fill, Size = new Size(1200, 640),
+            SplitterWidth = 6, FixedPanel = FixedPanel.Panel2, SplitterDistance = 834, Panel2Collapsed = true };
+        var main = new SplitContainer { Name = "ReplayMainSplit", Dock = DockStyle.Fill, Orientation = Orientation.Horizontal,
+            Size = new Size(1000, 640), SplitterWidth = 6, SplitterDistance = 400 };
+        var signal = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        signal.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        signal.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        signal.Controls.Add(BuildSignal(), 0, 0);
+
+        var transport = new TableLayoutPanel { Name = "ReplayTransport", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
+        _primaryPlayback.BackColor = Color.FromArgb(22, 104, 164);
+        _primaryPlayback.ForeColor = Color.White;
+        _primaryPlayback.FlatStyle = FlatStyle.Flat;
+        _primaryPlayback.Click += async (_, _) =>
+        {
+            if (_pause.Enabled) await ControlSafelyAsync("pause");
+            else if (_resume.Enabled) await ControlSafelyAsync("resume");
+            else if (_start.Enabled) await RunOperationAsync(StartAsync);
+        };
+        transport.Controls.Add(Row(_primaryPlayback, _stop, _cancel, LabelFor("Next run speed"), _speed, _timeDisplay), 0, 0);
         transport.Controls.Add(_seek, 0, 1);
-        root.Controls.Add(transport, 0, 1);
         _seek.Scroll += (_, _) => SeekSelection();
         _first.ValueChanged += (_, _) => RefreshSeek();
         _end.ValueChanged += (_, _) => RefreshSeek();
+        signal.Controls.Add(transport, 0, 1);
+        main.Panel1.Controls.Add(signal);
 
-        _tabs.TabPages.Add(BuildSignal());
+        _tabs.Name = "ReplayResultTabs";
         _tabs.TabPages.Add(BuildResults());
+        var trends = new TabPage("Data trends");
+        _qualityPlot.Dock = DockStyle.Fill;
+        _qualityPlot.Paint += (_, args) => PaintQuality(args.Graphics);
+        trends.Controls.Add(_qualityPlot);
+        _tabs.TabPages.Add(trends);
         _tabs.TabPages.Add(BuildAdvanced());
         _tabs.TabPages.Add(BuildTools());
-        root.Controls.Add(_tabs, 0, 2);
-        _status.Height = 26;
-        root.Controls.Add(_status, 0, 3);
+        var media = new TabPage("Media products");
+        var mediaFlow = ScrollPage(media);
+        mediaFlow.Controls.Add(Row(_products, ButtonFor("Save artifact", SaveArtifactAsync)));
+        mediaFlow.Controls.Add(Row(ButtonFor("Export attempt details", () => SaveAsync("attempt.json"))));
+        _tabs.TabPages.Add(media);
+        main.Panel2.Controls.Add(_tabs);
+        bool initialized = false;
+        main.SizeChanged += (_, _) =>
+        {
+            if (initialized || main.Height < 360) return;
+            main.SplitterDistance = (int)(main.Height * .64);
+            initialized = true;
+        };
+        _inspectorSplit.Panel1.Controls.Add(main);
+        _inspectorSplit.Panel2.Controls.Add(BuildInspector());
+        root.Controls.Add(_inspectorSplit, 0, 1);
+        root.Controls.Add(_status, 0, 2);
         Controls.Add(root);
+        ResumeLayout(true);
     }
 
-    private TabPage BuildSignal()
+    private Control BuildSignal()
     {
-        var page = new TabPage("Signal and decode");
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(4) };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _catalog.Width = 380;
-        var selection = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-        selection.Controls.Add(Row(LabelFor("Satellite"), _preset, LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync),
-            ButtonFor("Browse all telemetry", BrowseCatalogAsync), _presetCount), 0, 0);
-        selection.Controls.Add(Row(LabelFor("Telemetry transmitter"), _catalog, _frameCount, ButtonFor("View results", () => { _tabs.SelectedIndex = 1; return Task.CompletedTask; })), 0, 1);
-        layout.Controls.Add(selection, 0, 0);
-        layout.Controls.Add(Row(_profileSummary, _followPlayback, _plotRange, LabelFor("Zoom"), _zoom,
-            ButtonFor("Reset view", () => { ResetSpectrumView(); return Task.CompletedTask; }), LabelFor("Right drag to pan")), 0, 1);
+        layout.RowStyles.Clear();
+        layout.RowCount = 4;
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _profileSummary.AutoSize = false;
+        _profileSummary.AutoEllipsis = true;
+        _profileSummary.Height = 26;
+        _profileSummary.Dock = DockStyle.Fill;
+        layout.Controls.Add(_profileSummary, 0, 0);
+        _zoom.Width = 65;
         _zoom.SelectedIndexChanged += (_, _) => RefreshVisibleSpectrum();
         var plots = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
-        plots.RowStyles.Add(new RowStyle(SizeType.Percent, 34));
-        plots.RowStyles.Add(new RowStyle(SizeType.Percent, 66));
+        plots.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+        plots.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
         plots.Controls.Add(_spectrumPlot, 0, 0);
         plots.Controls.Add(_waterfall, 0, 1);
-        layout.Controls.Add(plots, 0, 2);
+        layout.Controls.Add(plots, 0, 1);
         _frequencyScale.Dock = DockStyle.Fill;
         _frequencyScale.TextAlign = ContentAlignment.MiddleCenter;
-        layout.Controls.Add(_frequencyScale, 0, 3);
+        layout.Controls.Add(_frequencyScale, 0, 2);
         layout.Controls.Add(Row(_autoTune, LabelFor("Offset Hz"), _offset,
-            ButtonFor("Scan selected range", () => RunOperationAsync(ScanReadyAsync))), 0, 4);
+            LabelFor("Zoom"), _zoom, ButtonFor("Reset view", () => { ResetSpectrumView(); return Task.CompletedTask; }),
+            ButtonFor("Scan selected range", () => RunOperationAsync(ScanReadyAsync))), 0, 3);
         _spectrumPlot.Paint += (_, e) => PaintSpectrum(e.Graphics);
         BindSpectrumNavigation(_spectrumPlot);
         BindSpectrumNavigation(_waterfall);
@@ -96,8 +155,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _offset.ValueChanged += (_, _) => InvalidatePlots();
         _bandwidth.ValueChanged += (_, _) => InvalidatePlots();
         _conjugate.CheckedChanged += (_, _) => InvalidatePlots();
-        page.Controls.Add(layout);
-        return page;
+        return layout;
     }
 
     private TabPage BuildResults()
@@ -109,26 +167,58 @@ internal sealed partial class OfflineTelemetryWorkspace
         _frames.Columns.Add("SNR (dB)", 90);
         _frames.Columns.Add("CFO (Hz)", 90);
         _frames.Columns.Add("Bytes", 70);
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Size = new Size(800, 400), SplitterDistance = 200 };
-        split.Panel1.Controls.Add(_frames);
-        split.Panel1.Controls.Add(_qualityPlot);
-        _qualityPlot.Paint += (_, e) => PaintQuality(e.Graphics);
-        _fieldGrid.Columns.Add("Field", 170);
-        _fieldGrid.Columns.Add("Value", 220);
-        var detail = new SplitContainer { Dock = DockStyle.Fill, Size = new Size(800, 200), SplitterDistance = 400 };
-        detail.Panel1.Controls.Add(_fieldGrid);
-        detail.Panel2.Controls.Add(_frameDetails);
-        split.Panel2.Controls.Add(detail);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        _frames.Name = "ReplayFrameList";
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(Row(ButtonFor("History", ListJobsAsync), _history, _resultSummary), 0, 0);
-        layout.Controls.Add(split, 0, 1);
-        layout.Controls.Add(Row(LabelFor("Media products"), _products, ButtonFor("Save artifact", SaveArtifactAsync),
-            ButtonFor("Export frames", () => SaveAsync("frames.jsonl")), ButtonFor("Export attempt details", () => SaveAsync("attempt.json"))), 0, 2);
+        _history.Width = 165;
+        _details.Click += (_, _) => ShowInspector(_inspectorSplit.Panel2Collapsed);
+        layout.Controls.Add(Row(ButtonFor("History", ListJobsAsync), _history, _frameCount, _details,
+            ButtonFor("Export frames", () => SaveAsync("frames.jsonl"))), 0, 0);
+        layout.Controls.Add(_frames, 0, 1);
         page.Controls.Add(layout);
         return page;
+    }
+
+    private Control BuildInspector()
+    {
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(5) };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(Row(LabelFor("Frame details"), ButtonFor("Close", () => { ShowInspector(false); return Task.CompletedTask; }),
+            ButtonFor("Locate frame", () => { LocateSelectedFrame(); return Task.CompletedTask; })), 0, 0);
+        var tabs = new TabControl { Name = "ReplayInspectorTabs", Dock = DockStyle.Fill };
+        var parsed = new TabPage("Parsed fields");
+        _fieldGrid.Columns.Add("Field", 150);
+        _fieldGrid.Columns.Add("Value", 170);
+        parsed.Controls.Add(_fieldGrid);
+        var raw = new TabPage("Raw frame");
+        raw.Controls.Add(_frameDetails);
+        tabs.TabPages.Add(parsed);
+        tabs.TabPages.Add(raw);
+        layout.Controls.Add(tabs, 0, 1);
+        return layout;
+    }
+
+    private void ShowInspector(bool visible)
+    {
+        if (!visible) { _inspectorSplit.Panel2Collapsed = true; return; }
+        if (!_inspectorSplit.Panel2Collapsed) return;
+        _inspectorSplit.Panel2Collapsed = false;
+        int width = _inspectorSplit.ClientSize.Width - _inspectorSplit.SplitterWidth;
+        if (width >= _inspectorSplit.Panel1MinSize + _inspectorSplit.Panel2MinSize)
+        {
+            int preferred = (int)Math.Round(360 * DeviceDpi / 96.0);
+            _inspectorSplit.SplitterDistance = Math.Clamp(width - preferred, _inspectorSplit.Panel1MinSize, width - _inspectorSplit.Panel2MinSize);
+        }
+    }
+
+    private void LocateSelectedFrame()
+    {
+        if (!_seek.Enabled || _frames.SelectedItems.Count == 0 || _frames.SelectedItems[0].Tag is not string raw) return;
+        using var doc = JsonDocument.Parse(raw);
+        if (!doc.RootElement.TryGetProperty("recordingSeconds", out var t) || !t.TryGetDouble(out double seconds) || !double.IsFinite(seconds)) return;
+        _first.Value = Math.Clamp((decimal)seconds, _first.Minimum, Math.Max(_first.Minimum, Math.Min(_first.Maximum, _end.Value - .001m)));
     }
 
     private TabPage BuildAdvanced()
@@ -137,7 +227,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         var flow = ScrollPage(page);
         flow.Controls.Add(Row(LabelFor("Format"), _format, LabelFor("Sample rate"), _rate, _bigEndian, _swap,
             ButtonFor("Import / inspect", () => RunOperationAsync(InspectAsync))));
-        flow.Controls.Add(Row(ButtonFor("Import metadata", ChooseMetadataAsync), LabelFor("UTC"), _utc, _conjugate));
+        flow.Controls.Add(Row(LabelFor("UTC"), _utc, _conjugate));
+        flow.Controls.Add(Row(_followPlayback, _plotRange, _resultSummary));
         flow.Controls.Add(Row(LabelFor("Start (s)"), _first, LabelFor("End (s)"), _end,
             ButtonFor("Whole recording", WholeRecordingAsync), _progress));
         flow.Controls.Add(Row(LabelFor("Bandwidth Hz (0 auto)"), _bandwidth,
@@ -217,6 +308,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         var jobs = TransportTargets;
         _pause.Enabled = jobs.Any(j => j.State == "Running");
         _resume.Enabled = jobs.Any(j => j.State == "Paused");
+        _primaryPlayback.Enabled = _pause.Enabled || _resume.Enabled || _start.Enabled;
+        _primaryPlayback.Text = RemoteUi.Text(_pause.Enabled ? "Pause" : _resume.Enabled ? "Resume" : "Start decoding");
         _stop.Enabled = jobs.Any(j => j.State is "Ready" or "Running" or "Paused");
         _cancel.Enabled = busy;
         _open.Enabled = _station.Enabled = _stationFiles.Enabled = !busy;
