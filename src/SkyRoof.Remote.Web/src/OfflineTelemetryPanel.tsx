@@ -104,7 +104,7 @@ export function OfflineTelemetryPanel() {
     const id = fp === fingerprint && input.recordingId ? input.recordingId : newRecordingId();
     setFingerprint(fp);
     changeInput({ ...input, recordingId: id, stationRecording: '',
-      format: next.name.toLowerCase().endsWith('.wav') ? 'wave' : 'cf32' });
+      format: /\.(wav|rf64)$/i.test(next.name) ? 'wave' : 'cf32' });
   }
   async function inspect(signal: AbortSignal) {
     if (file && !input.stationRecording) await uploadReplay(file, input.recordingId, bytes => setDetail(bytes + ' / ' + file.size + ' bytes'), signal);
@@ -150,7 +150,7 @@ export function OfflineTelemetryPanel() {
     <header>{tr('OFFLINE TELEMETRY DECODER', '离线遥测解码')}</header>
     <small>{tr('Independent recording / attempt; no live radio or KISS control.', '独立录制与解码尝试；不控制实时电台或 KISS。')}</small>
     <details open><summary>{tr('Recording', '录制文件')}</summary>
-      <input type="file" accept=".wav,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => pickFile(e.target.files?.[0])}/>
+      <input type="file" accept=".wav,.rf64,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => pickFile(e.target.files?.[0])}/>
       <button disabled={busy} onClick={() => void run(async () => {
         const result = await stationApi<{ files?: StationFile[] }>('recording/list', { limit: 100, beforeName: '' });
         setStationFiles((result.files ?? []).filter(f => f.finalized));
