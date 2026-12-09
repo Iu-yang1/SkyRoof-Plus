@@ -17,6 +17,7 @@ internal sealed class ReplayDecodeWorker : IDisposable
     private readonly int _rate;
     private readonly long _first, _end, _origin;
     private readonly IqChannelizer? _channelizer;
+    private readonly ReplayFrequencyMixer? _mixer;
     private readonly TelemetryModem _modem;
     private readonly float[] _input;
     private long _consumed;
@@ -37,10 +38,16 @@ internal sealed class ReplayDecodeWorker : IDisposable
             !double.IsFinite(options.PreRollSeconds) || options.PreRollSeconds < 0 ||
             options.BlockSamples is < 1 or > 4096 || !double.IsFinite(options.OffsetHz))
             throw new ArgumentException("Invalid replay range or tuning.");
-        double bandwidth = options.BandwidthHz ?? Math.Min(36000, 0.8 * (_rate - 2 * Math.Abs(options.OffsetHz)));
-        _channelizer = _rate == IqChannelizer.OutputRate && options.OffsetHz == 0 && options.BandwidthHz is null
-            ? null : new IqChannelizer(_rate, options.OffsetHz, bandwidth);
         _origin = _first - (long)Math.Min(_first, options.PreRollSeconds * _rate);
+        var track = options.FrequencyTrack is { Count: > 0 } points ? new ReplayFrequencyTrack(points) : null;
+        double maximumOffset = Math.Abs(options.OffsetHz) + (track?.MaximumAbsoluteOffsetHz ?? 0);
+        double bandwidth = options.BandwidthHz ?? Math.Min(36000, 0.8 * (_rate - 2 * maximumOffset));
+        if (maximumOffset + bandwidth / 2 >= _rate / 2.0)
+            throw new ArgumentException("Frequency trajectory leaves the recorded passband.");
+        if (track is not null) _mixer = new(track, _rate, _origin, options.OffsetHz);
+        double staticOffset = track is null ? options.OffsetHz : 0;
+        _channelizer = _rate == IqChannelizer.OutputRate && staticOffset == 0 && options.BandwidthHz is null && track is null
+            ? null : new IqChannelizer(_rate, staticOffset, bandwidth);
         _reader.Seek(_origin);
         _consumed = _origin;
         _input = new float[options.BlockSamples * 2];
@@ -126,6 +133,7 @@ internal sealed class ReplayDecodeWorker : IDisposable
         var samples = _input.AsSpan(0, count * 2);
         if (_options.Conjugate)
             for (int i = 1; i < samples.Length; i += 2) samples[i] = -samples[i];
+        _mixer?.Process(samples);
         ReadOnlySpan<float> output = _channelizer is null ? samples : _channelizer.Process(samples);
         _modem.PushIq(MemoryMarshal.Cast<float, Complex32>(output));
         _outputFailure?.Throw();
