@@ -8,6 +8,17 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class OfflineTelemetryWorkspace
 {
+    private string[] _transportIds = [];
+    private ReplayJob[] _transportJobs = [];
+    private static bool ActiveReplay(ReplayJob job) => job.State is "Ready" or "Running" or "Paused" or "Cancelling" or "Finalizing";
+
+    private void SetTransport(IEnumerable<ReplayJob> jobs)
+    {
+        _transportJobs = jobs.ToArray();
+        _transportIds = _transportJobs.Select(j => j.AttemptId).ToArray();
+        RefreshCommands();
+    }
+
     private ReplayStart BuildRequest(bool segments = false)
     {
         var range = segments ? (First: 0L, End: 0L) : Range();
@@ -35,6 +46,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         var job = await _client.StartReplayAsync(BuildRequest(), token);
         _history.Items.Add(new JobChoice(job));
         SelectAttempt(job.AttemptId);
+        SetTransport([job]);
         ShowJob(job);
     }
 
@@ -52,6 +64,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         var reply = await _client.StartReplayBatchAsync(request, token);
         var jobs = reply.Entries.Where(e => e.Job is not null).Select(e => e.Job).ToArray();
         _batchIds = jobs.Select(j => j.AttemptId).ToArray();
+        SetTransport(jobs);
         foreach (var job in jobs) _history.Items.Add(new JobChoice(job));
         if (_batchIds.Length > 0) SelectAttempt(_batchIds[0]);
         _status.Text = string.Join("; ", reply.Entries.Where(e => e.Error.Length > 0).Select(e => e.Error));
@@ -76,8 +89,20 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task ControlAsync(string operation)
     {
-        if (_attempt.Length == 0) return;
-        ShowJob(await _client.ControlReplayAsync(new ReplayControl { AttemptId = _attempt, Operation = operation }, _lifetime.Token));
+        var targets = _transportJobs.Where(j => operation switch
+        {
+            "pause" => j.State == "Running",
+            "resume" => j.State == "Paused",
+            "stop" => j.State is "Ready" or "Running" or "Paused",
+            _ => false
+        }).Select(j => j.AttemptId).ToArray();
+        if (targets.Length == 0 && _transportIds.Length == 0 && _attempt.Length > 0) targets = [_attempt];
+        var jobs = await Task.WhenAll(targets.Select(id => _client.ControlReplayAsync(
+            new ReplayControl { AttemptId = id, Operation = operation }, _lifetime.Token)));
+        _transportJobs = _transportJobs.Select(j => jobs.FirstOrDefault(v => v.AttemptId == j.AttemptId) ?? j).ToArray();
+        var selected = jobs.FirstOrDefault(j => j.AttemptId == _attempt);
+        if (selected is not null) ShowJob(selected);
+        RefreshCommands();
     }
 
     private async Task ListJobsAsync()
@@ -108,6 +133,9 @@ internal sealed partial class OfflineTelemetryWorkspace
         try
         {
             var job = await _client.ReplayStatusAsync(id, _lifetime.Token);
+            if (id != _attempt || _disposed) return;
+            if (_transportIds.Length > 0)
+                _transportJobs = await Task.WhenAll(_transportIds.Select(key => key == id ? Task.FromResult(job) : _client.ReplayStatusAsync(key, _lifetime.Token)));
             if (id != _attempt || _disposed) return;
             ShowJob(job);
             await PollResultsAsync(id);
@@ -150,6 +178,14 @@ internal sealed partial class OfflineTelemetryWorkspace
         if (job.SampleRate > 0) _timeDisplay.Text = $"{job.SamplesConsumed / (double)job.SampleRate:F1} / {job.EndSample / (double)job.SampleRate:F1} s";
         RefreshCommands();
         InvalidatePlots();
+        if (_transportJobs.Length > 1)
+        {
+            double total = _transportJobs.Sum(j => (double)Math.Max(0, j.EndSample - j.FirstSample) / Math.Max(1, j.SampleRate));
+            double consumed = _transportJobs.Sum(j => (double)Math.Clamp(j.SamplesConsumed - j.FirstSample, 0, Math.Max(0, j.EndSample - j.FirstSample)) / Math.Max(1, j.SampleRate));
+            _progress.Value = (int)(1000 * Math.Clamp(consumed / Math.Max(.001, total), 0, 1));
+            _timeDisplay.Text = $"{consumed:F1} / {total:F1} s · {_transportJobs.Count(ActiveReplay)} active / {_transportJobs.Length}";
+            return;
+        }
         _progress.Value = (int)(1000 * Math.Clamp((job.SamplesConsumed - job.FirstSample) /
             (double)Math.Max(1, job.EndSample - job.FirstSample), 0, 1));
     }
