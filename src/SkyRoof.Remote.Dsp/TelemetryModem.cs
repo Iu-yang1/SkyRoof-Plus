@@ -27,9 +27,9 @@ internal sealed class TelemetryModem : IDisposable
         }
         if (config.SstvOnly) return;
         var signal = CreateSignal(config);
-        if (config.DecodeMedia && product is not null && !IsUnne(config))
-            _media = new TelemetryMediaAssembler(signal, config.NoradId, product);
         _unne = IsUnne(config) && signal.Framing == Framing.HADES;
+        if (config.DecodeMedia && product is not null)
+            _media = new TelemetryMediaAssembler(signal, config.NoradId, product, _unne);
         if (config.NoradId == 61781 && signal.Framing == Framing.CCSDS && config.DownlinkHz == 435400000)
             _asrtu = new AsrtuTmShortKissTransport();
         if (config.Input == "iq-cf32") _convert = null;
@@ -49,8 +49,12 @@ internal sealed class TelemetryModem : IDisposable
             _pipeline.BurstDecoded += report =>
             {
                 foreach (var packet in nativeUnne ? report.Frames : Unne1bDeframer.Decode(report.Soft))
-                    _frame(packet with { BurstIndex = report.Index, TimeSeconds = report.TimeSeconds,
-                        CfoHz = report.Burst.CfoHz, SnrDb = report.Burst.SnrDb }, false);
+                    {
+                    var decoded = packet with { BurstIndex = report.Index, TimeSeconds = report.TimeSeconds,
+                        CfoHz = report.Burst.CfoHz, SnrDb = report.Burst.SnrDb };
+                    _frame(decoded, false);
+                    _media?.Push(decoded);
+                }
             };
         else _pipeline.FrameDecoded += OnFrame;
     }
