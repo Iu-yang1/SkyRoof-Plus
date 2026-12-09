@@ -120,6 +120,7 @@ app.MapNativeDigital();
 app.MapOfflineDigital();
 app.MapAutoQ65();
 app.MapTelemetry();
+app.MapTelemetryReplay();
 app.MapArica2();
 app.MapRuntimeIdentity();
 app.MapStationData();
