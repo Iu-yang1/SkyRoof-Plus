@@ -332,6 +332,21 @@ namespace SkyRoof.SSTV
       return accepted;
     }
 
+    /// <summary>Finalize a recorded stream without fabricating missing raster lines.</summary>
+    public void FinishReplay()
+    {
+      if (profile is { } mode && picture is { } image && ReceivedRows > 0)
+      {
+        Bitmap frame = new Bitmap(image);
+        try { ImageReady?.Invoke(frame, mode.Name, true, -offsetHz); }
+        catch { frame.Dispose(); throw; }
+        if (ImageReady == null) frame.Dispose();
+        lastSyncClock = SyncClock;
+        ReceiveStateChanged?.Invoke("end-of-recording");
+      }
+      Reset();
+    }
+
     public void Reset()
     {
       picture?.Dispose();
