@@ -64,12 +64,12 @@ internal static class SatyamlReplayProfiles
             foreach (var (_, info) in group)
             {
                 var profile = Resolve(info);
-                if (profile is null) continue;
+                if (profile is null || info.frequency_hz is not double frequency) continue;
                 sat.Transmitters.Add(new CatalogTransmitter
                 {
                     Id = Id(group.Key, info), Description = info.transmitter_name ?? profile.Modulation,
                     Mode = profile.Modulation, Status = "SatYAML / activity not verified", Telemetry = profile,
-                    Link = new RadioLinkProfile { DownlinkLowHz = info.frequency_hz!.Value }
+                    Link = new RadioLinkProfile { DownlinkLowHz = frequency }
                 });
             }
             if (sat.Transmitters.Count > 0) yield return sat;
