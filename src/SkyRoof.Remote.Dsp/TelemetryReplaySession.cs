@@ -94,9 +94,10 @@ internal sealed class TelemetryReplaySession
         control.Token.ThrowIfCancellationRequested();
         cancellationToken.ThrowIfCancellationRequested();
         callbacks?.Resolved?.Invoke(options);
+        var eligible = supplemental.Where(f => f.RecordingSeconds is double t && t >= options.FirstSample / (double)reader.Format.SampleRate && t < (options.EndSample ?? reader.SampleCount) / (double)reader.Format.SampleRate);
         using var archive = new TelemetryReplayArchive(archiveRoot, ResolveIdentity(reader), _profile, options,
-            reader.Format.SampleRate, reader.Metadata);
-        await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, callbacks?.Progress, () => { archive.AcceptSupplemental(supplemental.Where(f => f.RecordingSeconds is double t && t >= options.FirstSample / (double)reader.Format.SampleRate && t < (options.EndSample ?? reader.SampleCount) / (double)reader.Format.SampleRate)); archive.Complete(); }, archive.AcceptSpectrum),
+            reader.Format.SampleRate, reader.Metadata, eligible);
+        await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, callbacks?.Progress, () => { archive.AcceptSupplemental(); archive.Complete(); }, archive.AcceptSpectrum),
             cancellationToken).ConfigureAwait(false);
         return archive.DirectoryPath;
     }
