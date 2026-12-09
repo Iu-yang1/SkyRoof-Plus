@@ -25,7 +25,7 @@ internal static class TelemetryFrameFields
         if (frame.CrcValid == false) return new("crc-failed", []);
         try { return Interpret(config, frame, inner, explicitDefinition); }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or FormatException or
-            NotSupportedException or OverflowException or IOException or UnauthorizedAccessException or JsonException or
+            NotSupportedException or IOException or UnauthorizedAccessException or JsonException or
             KeyNotFoundException or IndexOutOfRangeException or ArithmeticException)
         {
             Serilog.Log.Warning(error, "Telemetry payload interpretation failed for NORAD {Norad} ({Framing})", config.NoradId, frame.Framing);
