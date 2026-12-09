@@ -15,6 +15,12 @@ if (args is ["--telemetry-replay-benchmark", var benchmarkRequest, var benchmark
     await TelemetryReplayBenchmark.RunAsync(benchmarkRequest, benchmarkSource, benchmarkArchive);
     return;
 }
+if (args is ["--telemetry-reparse", var archive, var destination, .. var definitionArgs] && definitionArgs.Length <= 1)
+{
+    long count = await TelemetryFrameReparse.RunAsync(archive, destination, definitionArgs.SingleOrDefault(), CancellationToken.None);
+    Console.WriteLine($"Reparsed {count} frames.");
+    return;
+}
 if (args is ["--telemetry-replay-test", var replayCorpus])
 {
     await TelemetryReplaySelfTest.RunAsync(replayCorpus);
