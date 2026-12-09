@@ -227,6 +227,8 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         finally { _inspecting = false; }
         if (infer) await InferProfileAsync(info, token);
         RefreshCommands();
+        _tabs.SelectedIndex = 0;
+        await ScanAsync(token, preview: true);
     }
 
     private async Task UploadAsync(string id, CancellationToken token)
@@ -281,7 +283,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private static TelemetryRxConfiguration Preset(string name) => name switch
     {
         "UNNE-1B" => new() { Enabled = true, Satellite = name, NoradId = 101101, Input = "iq-cf32",
-            Modulation = "FSK", Framing = "HADES", Baud = 200, DeviationHz = 820, DecoderProtocol = "unne1b", DecodeMedia = true },
+            Modulation = "FSK", Framing = "HADES", Baud = 200, DeviationHz = 820, DecoderProtocol = "unne1b", DownlinkHz = 436888000, DecodeMedia = true },
         "ARICA-2" => new() { Enabled = true, Satellite = name, NoradId = 68796, Input = "iq-cf32",
             Modulation = "GFSK", Framing = "AX25G3RUH", Baud = 4800, DeviationHz = 1200, DecodeMedia = true },
         "AO-73" => new() { Enabled = true, Satellite = "AO-73", NoradId = 39444, Input = "iq-cf32",
@@ -296,14 +298,20 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
             Math.Min(info.SampleCount, (long)Math.Round(_end.Value * info.SampleRate)));
     }
 
-    private async Task ScanAsync(CancellationToken token)
+    private async Task ScanAsync(CancellationToken token, bool preview = false)
     {
         var range = Range();
+        if (preview && _info is { } info) range.End = Math.Min(range.End, range.First + 2_000_000L);
+        if (range.End <= range.First) throw new ArgumentException("Select a nonempty recording interval.");
+        _status.Text = "Scanning recording spectrum...";
         var spectrum = await _client.ReplaySpectrumAsync(new ReplayViewport
         {
             Input = Input(), FirstSample = range.First, EndSample = range.End, FftSize = 1024, Rows = 128
         }, token);
         if (spectrum.Rows.Count == 0) return;
+        _displaySpectrum = spectrum;
+        _frequencyScale.Text = $"{-spectrum.SampleRate / 2:N0} Hz     ·     0 Hz     ·     +{spectrum.SampleRate / 2:N0} Hz";
+        _plotRange.Text = $"Spectrum: {range.First / (double)spectrum.SampleRate:F1}–{range.End / (double)spectrum.SampleRate:F1} s";
         var image = new Bitmap(spectrum.FftSize, spectrum.Rows.Count);
         int y = 0;
         foreach (var row in spectrum.Rows)
@@ -320,13 +328,10 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         var previous = _waterfall.Image;
         _waterfall.Image = image;
         previous?.Dispose();
+        InvalidatePlots();
+        _status.Text = preview && range.End < Range().End ? "Preview ready — scan selected range for full waterfall" : "Spectrum ready — click a signal to tune";
     }
 
-    private void TuneWaterfall(int x)
-    {
-        if (_info is null || _waterfall.Image is null) return;
-        decimal hz = (x / (decimal)_waterfall.Width - 0.5m) * _info.SampleRate;
-        _offset.Value = Math.Clamp(hz, _offset.Minimum, _offset.Maximum);
-    }
+    private void TuneWaterfall(int x) => TunePlot(x, _waterfall.Width);
 
 }
