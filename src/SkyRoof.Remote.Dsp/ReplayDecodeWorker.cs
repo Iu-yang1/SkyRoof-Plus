@@ -16,7 +16,7 @@ internal sealed class ReplayDecodeWorker : IDisposable
     private readonly ReplayOutput _output;
     private readonly int _rate;
     private readonly long _first, _end, _origin;
-    private readonly IqChannelizer? _channelizer;
+    private readonly ReplayChannelizer? _channelizer;
     private readonly ReplayFrequencyMixer? _mixer;
     private readonly TelemetryModem _modem;
     private readonly float[] _input;
@@ -47,7 +47,7 @@ internal sealed class ReplayDecodeWorker : IDisposable
         if (track is not null) _mixer = new(track, _rate, _origin, options.OffsetHz);
         double staticOffset = track is null ? options.OffsetHz : 0;
         _channelizer = _rate == IqChannelizer.OutputRate && staticOffset == 0 && options.BandwidthHz is null && track is null
-            ? null : new IqChannelizer(_rate, staticOffset, bandwidth);
+            ? null : new ReplayChannelizer(_rate, staticOffset, bandwidth);
         _reader.Seek(_origin);
         _consumed = _origin;
         _input = new float[options.BlockSamples * 2];
