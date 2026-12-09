@@ -101,7 +101,7 @@ public sealed class ReplayRecordingStore
             resolved.RecordingId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16)).ToString("N");
         }
         else resolved.RecordingId = Id(resolved.RecordingId);
-        using var reader = ReplayIqReader.Open(source, input.Format, input.SampleRate, input.BigEndian, input.SwapIq);
+        using var reader = ReplayIqReader.Open(source, input.Format, input.SampleRate, input.BigEndian, input.SwapIq, input.MetadataJson);
         return new()
         {
             Input = resolved, SampleCount = reader.SampleCount, SampleRate = reader.Format.SampleRate,
