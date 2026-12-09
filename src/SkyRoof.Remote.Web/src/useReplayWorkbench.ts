@@ -4,11 +4,11 @@ import { useUiLanguage } from './ui-language';
 import { newRecordingId, replayApi, replayJson,
   type ReplayJob, type ReplayResult } from './offlineReplayApi';
 import { useReplayRecording,load } from './useReplayRecording';
+import { useReplayPolling } from './useReplayPolling';
 import { useReplayAutoRecovery } from './useReplayAutoRecovery';
 import { newSegment } from './ReplayAdvancedControls';
 
 const key = 'skyroof.offline-telemetry.v2';
-type Page = { lines?: string[]; nextCursor?: string };
 type ReplayComparison = { job: ReplayJob; offsetHz?: number; bandwidthHz?: number; verifiedCount?: string;
   failedCrcCount?: string; unverifiedCount?: string; productCount?: string; meanVerifiedSnrDb?: number; };
 
@@ -44,53 +44,7 @@ export function useReplayWorkbench() {
     localStorage.setItem(key, JSON.stringify({ config, input, attempt, fingerprint }));
   }, [config, input, attempt, fingerprint]);
   useEffect(() => () => operation.current?.abort(), []);
-  useEffect(() => {
-    if (!attempt || !active) return;
-    const abort = new AbortController();
-    let pending = false, frameCursor = '0', productCursor = '0';
-    setFrames([]); setProducts([]); setSelected(undefined); setJob(undefined);
-    async function page(stream: string, cursor: string) {
-      return replayApi<Page>('/jobs/' + attempt + '/results?stream=' + stream + '&cursor=' + cursor, { signal: abort.signal });
-    }
-    async function poll() {
-      if (pending || abort.signal.aborted) return;
-      pending = true;
-      try {
-        const [next, f, p] = await Promise.all([
-          replayApi<ReplayJob>('/jobs/' + attempt, { signal: abort.signal }),
-          page('frames', frameCursor), page('products', productCursor)]);
-        if (abort.signal.aborted) return;
-        setJob(next);
-        frameCursor = f.nextCursor ?? '0'; productCursor = p.nextCursor ?? '0';
-        const decodedFrames = (f.lines ?? []).map(s => JSON.parse(s) as ReplayResult);
-        if (decodedFrames.length) setFrames(old => [...old, ...decodedFrames].slice(-500));
-        const decodedProducts = (p.lines ?? []).map(s => JSON.parse(s) as ReplayResult);
-        if (decodedProducts.length) setProducts(old => [...old, ...decodedProducts].slice(-200));
-      } catch (e) { if (!abort.signal.aborted) setError(String(e)); }
-      finally { pending = false; }
-    }
-    void poll();
-    const timer = window.setInterval(() => void poll(), 900);
-    return () => { abort.abort(); window.clearInterval(timer); };
-  }, [attempt, active]);
-
-  useEffect(()=>{
-    if(!transportIds||!active)return;
-    const abort=new AbortController();
-    let pending=false;
-    async function pollGroup(){
-      if(pending||abort.signal.aborted)return;
-      pending=true;
-      try{
-        const jobs=await Promise.all(transportIds.split(',').map(id=>replayApi<ReplayJob>('/jobs/'+id,{signal:abort.signal})));
-        if(!abort.signal.aborted)setTransportJobs(jobs);
-      }catch(e){if(!abort.signal.aborted)setError(String(e));}
-      finally{pending=false;}
-    }
-    void pollGroup();
-    const timer=window.setInterval(()=>void pollGroup(),900);
-    return()=>{abort.abort();window.clearInterval(timer);};
-  },[transportIds,active]);
+  useReplayPolling({attempt,active:Boolean(active),transportIds,setJob,setFrames,setProducts,setSelected,setTransportJobs,setError});
 
   useReplayAutoRecovery({ids:autoRecoveryJobs,enabled:autoRecover&&Boolean(active),onComplete:job=>{setHistory(old=>[job,...old]);setAttempt(job.attemptId);setJob(job);setTransportJobs([job]);setTab('results');},onFinished:()=>setAutoRecoveryJobs([]),onError:setError});
 
@@ -122,12 +76,14 @@ export function useReplayWorkbench() {
     };
   }
   async function start(signal: AbortSignal) {
+    setAutoRecoveryJobs([]);
     if (segments.length) { await startSegments(signal); return; }
     const next = await replayApi<ReplayJob>('/start', replayJson(buildRequest(), signal));
     setHistory(old=>[next,...old.filter(j=>j.attemptId!==next.attemptId)]);
     setAttempt(next.attemptId); setJob(next);setTransportJobs([next]);
   }
   async function startBatch(signal: AbortSignal) {
+    setAutoRecoveryJobs([]);
     const offsets = batchOffsets.split(',').map(s => s.trim()).filter(Boolean).map(Number);
     if (!offsets.length || offsets.some(v => !Number.isFinite(v))) throw new Error('Enter comma-separated offsets in Hz.');
     const base = buildRequest();
@@ -163,9 +119,10 @@ export function useReplayWorkbench() {
     setDetail(entries.filter(e => e.error).map(e => e.error).join('\n'));
   }
   function addSegment() {
-    if(info)setSegments(old=>[...old,newSegment(file?.name||input.stationRecording||'Recording',info,input,utc)]);
+    if(info)setSegments(old=>old.some(s=>s.input.recordingId===input.recordingId)?old:[...old,newSegment(file?.name||input.stationRecording||'Recording',info,input,utc)]);
   }
   async function recoverArica(signal: AbortSignal) {
+    setAutoRecoveryJobs([]);
     const next = await replayApi<ReplayJob>('/recover-arica', replayJson({attemptIds:aricaIds}, signal));
     setHistory(old => [next, ...old]); setAttempt(next.attemptId); setJob(next);setTransportJobs([next]);setTab('results');
   }
@@ -179,7 +136,7 @@ export function useReplayWorkbench() {
     } catch (e) { setError(String(e)); }
   }
   const current = Number(job?.samplesConsumed ?? 0);
-  const transport=transportJobs.length?transportJobs:job?[job]:[];
+  const transport=transportJobs.some(j=>['Ready','Running','Paused','Cancelling','Finalizing'].includes(j.state))||transportJobs.some(j=>j.attemptId===attempt)?transportJobs:job?[job]:[];
   const groupDuration=transport.reduce((sum,j)=>sum+Math.max(0,Number(j.endSample??0)-Number(j.firstSample??0))/Math.max(1,j.sampleRate),0);
   const groupConsumed=transport.reduce((sum,j)=>sum+Math.max(0,Math.min(Number(j.samplesConsumed??0),Number(j.endSample??0))-Number(j.firstSample??0))/Math.max(1,j.sampleRate),0);
   const progress=groupDuration>0?Math.min(1,groupConsumed/groupDuration):0;
