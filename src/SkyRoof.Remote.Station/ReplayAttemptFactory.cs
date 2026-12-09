@@ -41,6 +41,8 @@ internal static class ReplayAttemptFactory
         if (r.Profile.NoradId <= 0 || r.FirstSample < 0 || r.FirstSample >= samples ||
             (r.HasEndSample && (r.EndSample <= r.FirstSample || r.EndSample > samples)) ||
             !double.IsFinite(r.OffsetHz) || !double.IsFinite(r.Speed) || r.Speed < 0 ||
+            !double.IsFinite(r.AfcSearchHz) || r.AfcSearchHz < 0 || !double.IsFinite(r.AfcMinPeakDb) || r.AfcMinPeakDb < 0 ||
+            (r.HasPreRollSeconds && (!double.IsFinite(r.PreRollSeconds) || r.PreRollSeconds < 0)) ||
             (r.HasBandwidthHz && (!double.IsFinite(r.BandwidthHz) || r.BandwidthHz <= 0)))
             throw new ArgumentException("Invalid replay range, profile or tuning.");
         if (r.RecordingStartUtc.Length > 0 &&
