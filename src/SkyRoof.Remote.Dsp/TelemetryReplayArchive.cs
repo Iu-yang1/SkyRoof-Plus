@@ -107,6 +107,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
         raw["payloadStatus"] = parsed.Status;
         raw["parserId"] = parsed.ParserId;
         raw["parserVersion"] = parsed.ParserVersion;
+        raw["protocolVersion"] = parsed.ProtocolVersion;
         raw["packetLayout"] = parsed.PacketLayout;
         raw["packetType"] = JsonSerializer.SerializeToNode(parsed.PacketType, Json);
         raw["fields"] = JsonSerializer.SerializeToNode(parsed.Fields, Json);
