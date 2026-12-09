@@ -15,7 +15,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly CancellationTokenSource _lifetime = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private CancellationTokenSource? _operation;
-    private readonly Label _status = new() { AutoSize = true };
+    private readonly Label _status = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly TextBox _source = new() { Width = 380, ReadOnly = true };
     private readonly ComboBox _format = Choice("wave", "real-if", "sigmf", "cf32", "cs16", "cu8");
     private readonly NumericUpDown _rate = Number(1, int.MaxValue, 48000);
@@ -25,7 +25,17 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly ComboBox _stationFiles = new() { Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox _query = new() { Width = 130 };
     private readonly ComboBox _catalog = new() { Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ComboBox _preset = Choice("AO-73", "UNNE-1B", "ARICA-2");
+    private readonly ComboBox _preset = Choice("Select satellite", "AO-73", "UNNE-1B", "ARICA-2");
+    private readonly Label _profileSummary = new() { AutoSize = true, Text = "Choose a satellite or preset" };
+    private readonly Label _recordingSummary = new() { AutoSize = true, Text = "Open a recording to begin" };
+    private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
+    private readonly Button _start = new() { Text = "Start decoding", AutoSize = true, MinimumSize = new Size(120, 32) };
+    private readonly Button _pause = new() { Text = "Pause", AutoSize = true };
+    private readonly Button _resume = new() { Text = "Resume", AutoSize = true };
+    private readonly Button _stop = new() { Text = "Stop", AutoSize = true };
+    private readonly Button _cancel = new() { Text = "Cancel operation", AutoSize = true };
+    private ReplayJob? _currentJob;
+    private bool _applyingProfile, _inspecting;
     private readonly TextBox _profile = new() { Multiline = true, Width = 700, Height = 100, ScrollBars = ScrollBars.Both };
     private readonly NumericUpDown _first = Number(0, 1_000_000_000, 0, 3);
     private readonly NumericUpDown _end = Number(0, 1_000_000_000, 0, 3);
@@ -40,9 +50,9 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly TextBox _batchOffsets = new() { Width = 160, PlaceholderText = "-800,0,800" };
     private readonly TextBox _historical = new() { Width = 700, Height = 64, Multiline = true, PlaceholderText = "{\"tleLine1\":\"\",\"tleLine2\":\"\",\"carrierHz\":145935000,\"centerHz\":145935000,\"latitudeDegrees\":0,\"longitudeDegrees\":0}" };
     private readonly TextBox _track = new() { Width = 700, Height = 48, Multiline = true };
-    private readonly PictureBox _waterfall = new() { Width = 700, Height = 180, SizeMode = PictureBoxSizeMode.StretchImage };
+    private readonly PictureBox _waterfall = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 20, 34), SizeMode = PictureBoxSizeMode.StretchImage };
     private readonly ComboBox _history = new() { Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ListBox _frames = new() { Dock = DockStyle.Fill, HorizontalScrollbar = true };
+    private readonly ListView _frames = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
     private readonly TextBox _frameDetails = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both };
     private readonly ComboBox _products = new() { Width = 400, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ProgressBar _progress = new() { Width = 300, Maximum = 1000 };
@@ -57,77 +67,37 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _client = client;
         _localFiles = localFiles;
         Dock = DockStyle.Fill;
-        var tabs = new TabControl { Dock = DockStyle.Fill };
-        tabs.TabPages.Add(BuildSetup());
-        tabs.TabPages.Add(BuildResults());
-        Controls.Add(tabs);
-        Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 30, Controls = { _status } });
-        _profile.Text = JsonFormatter.Default.Format(Preset("AO-73"));
-        _preset.SelectionChangeCommitted += (_, _) => _profile.Text = JsonFormatter.Default.Format(Preset(_preset.Text));
+        BuildWorkbench();
+        SetProfile(new TelemetryRxConfiguration { Input = "iq-cf32", DecodeMedia = true });
+        _preset.SelectionChangeCommitted += (_, _) =>
+        {
+            if (_preset.SelectedIndex > 0) SetProfile(Preset(_preset.Text), clearCatalog: true);
+        };
         _catalog.SelectionChangeCommitted += (_, _) => LoadCatalogProfile();
-        _stationFiles.SelectionChangeCommitted += (_, _) => SelectStationRecording();
-        _format.SelectedIndexChanged += (_, _) => _info = null;
-        _rate.ValueChanged += (_, _) => _info = null;
-        _swap.CheckedChanged += (_, _) => _info = null;
-        _bigEndian.CheckedChanged += (_, _) => _info = null;
+        _stationFiles.SelectionChangeCommitted += async (_, _) =>
+        {
+            SelectStationRecording();
+            await RunOperationAsync(InspectAsync);
+        };
+        _format.SelectedIndexChanged += (_, _) => InvalidateInspection();
+        _rate.ValueChanged += (_, _) => InvalidateInspection();
+        _swap.CheckedChanged += (_, _) => InvalidateInspection();
+        _bigEndian.CheckedChanged += (_, _) => InvalidateInspection();
+        _profile.TextChanged += (_, _) => { if (!_applyingProfile) RefreshProfileSummary(); };
         _history.SelectionChangeCommitted += (_, _) => { if (_history.SelectedItem is JobChoice item) SelectAttempt(item.Job.AttemptId); };
-        _frames.SelectedIndexChanged += (_, _) => _frameDetails.Text = _frames.SelectedItem?.ToString() ?? "";
+        _frames.SelectedIndexChanged += (_, _) => ShowSelectedFrame();
         _waterfall.MouseDown += (_, e) => TuneWaterfall(e.X);
+        _start.Click += async (_, _) => await RunOperationAsync(StartAsync);
+        _pause.Click += async (_, _) => await ControlSafelyAsync("pause");
+        _resume.Click += async (_, _) => await ControlSafelyAsync("resume");
+        _stop.Click += async (_, _) => await ControlSafelyAsync("stop");
+        _cancel.Click += (_, _) => _operation?.Cancel();
+        RefreshCommands();
         _timer.Tick += async (_, _) => await PollAsync();
         VisibleChanged += (_, _) => _timer.Enabled = IsHandleCreated && Visible && !_disposed;
         HandleCreated += (_, _) => _timer.Enabled = Visible && !_disposed;
         HandleDestroyed += (_, _) => _timer.Stop();
         RemoteUi.BindTree(this);
-    }
-
-    private TabPage BuildSetup()
-    {
-        var page = new TabPage("Recording and decode");
-        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        flow.Controls.Add(Row(ButtonFor("Open IQ recording", ChooseFileAsync), _source, ButtonFor("Import metadata", ChooseMetadataAsync)));
-        if (!_localFiles) flow.Controls.Add(Row(ButtonFor("Station recordings", ListFilesAsync), _stationFiles));
-        flow.Controls.Add(Row(LabelFor("Format"), _format, LabelFor("Sample rate"), _rate, _bigEndian, _swap,
-            ButtonFor("Import / inspect", () => RunOperationAsync(InspectAsync))));
-        flow.Controls.Add(Row(LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync), _catalog));
-        flow.Controls.Add(Row(LabelFor("PRESET"), _preset, LabelFor("Protocol profile / JSON overrides")));
-        flow.Controls.Add(_profile);
-        flow.Controls.Add(Row(LabelFor("Start (s)"), _first, LabelFor("End (s)"), _end, LabelFor("Offset Hz"), _offset));
-        flow.Controls.Add(Row(LabelFor("Bandwidth Hz (0 auto)"), _bandwidth, _conjugate, LabelFor("UTC"), _utc));
-        flow.Controls.Add(Row(LabelFor("Spectral AFC search ±Hz (0 off)"), _afcSearch, LabelFor("AFC peak/noise threshold dB"), _afcConfidence));
-        flow.Controls.Add(Row(LabelFor("Frequency track JSON"), _track));
-        flow.Controls.Add(Row(LabelFor("Historical orbit Doppler JSON"), _historical));
-        flow.Controls.Add(Row(ButtonFor("Scan selected range", () => RunOperationAsync(ScanAsync)),
-            ButtonFor("Cancel operation", () => { _operation?.Cancel(); return Task.CompletedTask; })));
-        flow.Controls.Add(_waterfall);
-        flow.Controls.Add(Row(LabelFor("Speed"), _speed, ButtonFor("New decode attempt", () => RunOperationAsync(StartAsync)),
-            ButtonFor("Pause", () => ControlAsync("pause")), ButtonFor("Resume", () => ControlAsync("resume")),
-            ButtonFor("Stop", () => ControlAsync("stop")), _progress));
-        flow.Controls.Add(Row(LabelFor("Offset sweep (Hz)"), _batchOffsets,
-            ButtonFor("Start grouped attempts", () => RunOperationAsync(StartBatchAsync)),
-            ButtonFor("Compare attempts", () => RunOperationAsync(CompareAsync))));
-        flow.Controls.Add(Row(LabelFor("ARICA-2 source attempt IDs"), _aricaIds,
-            ButtonFor("Add selected attempt", AddAricaAttemptAsync),
-            ButtonFor("Recover images", () => RunOperationAsync(RecoverAricaAsync))));
-        flow.Controls.Add(Row(LabelFor("Segmented recording session"), ButtonFor("Add inspected recording", AddSegmentAsync),
-            ButtonFor("Start segment session", () => RunOperationAsync(StartSegmentsAsync))));
-        flow.Controls.Add(_segments);
-        page.Controls.Add(flow);
-        return page;
-    }
-
-    private TabPage BuildResults()
-    {
-        var page = new TabPage("Replay results");
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Size = new Size(800, 400), SplitterDistance = 150 };
-        split.Panel1.Controls.Add(_frames);
-        split.Panel2.Controls.Add(_frameDetails);
-        page.Controls.Add(split);
-        page.Controls.Add(Row(ButtonFor("History", ListJobsAsync), _history));
-        var artifacts = Row(_products, ButtonFor("Save artifact", SaveArtifactAsync),
-            ButtonFor("Export frames", () => SaveAsync("frames.jsonl")));
-        artifacts.Dock = DockStyle.Bottom;
-        page.Controls.Add(artifacts);
-        return page;
     }
 
     private static ComboBox Choice(params string[] items)
@@ -168,37 +138,44 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         if (_operation is not null) return;
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _operation = operation;
+        RefreshCommands();
         try { await action(operation.Token); }
-        finally { _operation = null; }
+        catch (Exception error) when (error is RpcException or IOException or UnauthorizedAccessException or
+            ArgumentException or FormatException or JsonException or InvalidOperationException or OperationCanceledException)
+        { if (!_disposed) _status.Text = RemoteUi.Status(error.Message); }
+        finally { _operation = null; if (!_disposed) RefreshCommands(); }
     }
 
-    private Task ChooseFileAsync()
+    private async Task ChooseFileAsync()
     {
         using var dialog = new OpenFileDialog { Filter = "IQ recordings|*.wav;*.rf64;*.sigmf-data;*.iq;*.cf32;*.cs16;*.cu8;*.raw;*.bin|All files|*.*" };
-        if (dialog.ShowDialog(this) == DialogResult.OK)
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (_file != dialog.FileName) _recordingId = Guid.NewGuid().ToString("N");
+        _file = dialog.FileName;
+        _stationFiles.SelectedIndex = -1;
+        ResetRecording(_file);
+        string extension = Path.GetExtension(_file).ToLowerInvariant();
+        _format.SelectedItem = _file.EndsWith(".if.wav", StringComparison.OrdinalIgnoreCase) ? "real-if" :
+            extension == ".sigmf-data" ? "sigmf" : extension is ".wav" or ".rf64" ? "wave" :
+            extension is ".cs16" or ".cu8" ? extension[1..] : "cf32";
+        string sidecar = extension == ".sigmf-data" ? Path.ChangeExtension(_file, ".sigmf-meta") : _file + ".json";
+        _metadataJson = File.Exists(sidecar) ? File.ReadAllText(sidecar) : "";
+        if (_format.Text is "wave" or "real-if" || (_format.Text == "sigmf" && _metadataJson.Length > 0))
+            await RunOperationAsync(InspectAsync);
+        else
         {
-            if (_file != dialog.FileName) _recordingId = Guid.NewGuid().ToString("N");
-            _file = dialog.FileName;
-            _stationFiles.SelectedIndex = -1;
-            _source.Text = _file;
-            string extension = Path.GetExtension(_file).ToLowerInvariant();
-            _format.SelectedItem = _file.EndsWith(".if.wav", StringComparison.OrdinalIgnoreCase) ? "real-if" : extension == ".sigmf-data" ? "sigmf" : extension is ".wav" or ".rf64" ? "wave" : "cf32";
-            string sidecar = extension == ".sigmf-data" ? Path.ChangeExtension(_file, ".sigmf-meta") : _file + ".json";
-            _metadataJson = File.Exists(sidecar) ? File.ReadAllText(sidecar) : "";
-            _info = null;
+            _tabs.SelectedIndex = 2;
+            _status.Text = "Confirm recording format and sample rate, then inspect or start.";
         }
-        return Task.CompletedTask;
     }
 
-    private Task ChooseMetadataAsync()
+    private async Task ChooseMetadataAsync()
     {
         using var dialog = new OpenFileDialog { Filter = "Recording metadata|*.json;*.sigmf-meta|All files|*.*" };
-        if (dialog.ShowDialog(this) == DialogResult.OK)
-        {
-            _metadataJson = File.ReadAllText(dialog.FileName);
-            _info = null;
-        }
-        return Task.CompletedTask;
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        _metadataJson = File.ReadAllText(dialog.FileName);
+        InvalidateInspection();
+        if (HasSource) await RunOperationAsync(InspectAsync);
     }
 
     private async Task ListFilesAsync()
@@ -210,9 +187,9 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
 
     private void SelectStationRecording()
     {
-        _file = ""; _recordingId = ""; _metadataJson = ""; _info = null;
-        _source.Text = _stationFiles.Text;
-        _format.SelectedItem = "wave";
+        _file = ""; _recordingId = "";
+        ResetRecording(_stationFiles.Text);
+        _format.SelectedItem = _stationFiles.Text.EndsWith(".if.wav", StringComparison.OrdinalIgnoreCase) ? "real-if" : "wave";
     }
 
     private ReplayInput Input() => new()
@@ -223,16 +200,33 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
 
     private async Task InspectAsync(CancellationToken token)
     {
+        if (!HasSource) throw new InvalidOperationException("Open a recording to begin");
         var input = Input();
+        bool infer = CurrentProfile().NoradId <= 0;
+        _status.Text = "Inspecting recording...";
         if (!_localFiles && _file.Length > 0) await UploadAsync(input.RecordingId, token);
-        _info = await _client.InspectReplayAsync(input, token);
-        _recordingId = _info.Input.RecordingId;
-        _first.Value = 0;
-        _end.Value = Math.Min(_end.Maximum, (decimal)_info.SampleCount / _info.SampleRate);
-        using (var metadata = JsonDocument.Parse(_info.MetadataJson))
-            if (metadata.RootElement.TryGetProperty("startUtc", out var start) && start.ValueKind == JsonValueKind.String)
-                _utc.Text = start.GetString() ?? "";
-        _status.Text = $"{_info.SampleCount:N0} IQ samples · {_info.SampleRate:N0} S/s";
+        var info = await _client.InspectReplayAsync(input, token);
+        _inspecting = true;
+        try
+        {
+            _recordingId = info.Input.RecordingId;
+            _rate.Value = info.SampleRate;
+            _first.Value = 0;
+            _end.Value = Math.Min(_end.Maximum, (decimal)info.SampleCount / info.SampleRate);
+            _utc.Text = "";
+            if (!string.IsNullOrWhiteSpace(info.MetadataJson))
+            {
+                using var metadata = JsonDocument.Parse(info.MetadataJson);
+                if (metadata.RootElement.TryGetProperty("startUtc", out var start) && start.ValueKind == JsonValueKind.String)
+                    _utc.Text = start.GetString() ?? "";
+            }
+            _info = info;
+            _recordingSummary.Text = $"{Path.GetFileName(_source.Text)} · {info.SampleRate:N0} S/s · {TimeSpan.FromSeconds(info.SampleCount / (double)info.SampleRate):hh\\:mm\\:ss}";
+            _status.Text = "Recording ready";
+        }
+        finally { _inspecting = false; }
+        if (infer) await InferProfileAsync(info, token);
+        RefreshCommands();
     }
 
     private async Task UploadAsync(string id, CancellationToken token)
@@ -263,8 +257,8 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         foreach (var sat in matches.Satellites)
             foreach (var tx in sat.Transmitters.Where(t => t.Telemetry is not null))
                 _catalog.Items.Add(new CatalogChoice(sat, tx));
-        if (_catalog.Items.Count > 0) _catalog.SelectedIndex = 0;
-        LoadCatalogProfile();
+        _catalog.SelectedIndex = -1;
+        _status.Text = _catalog.Items.Count == 0 ? "No matching telemetry transmitters" : "Select a matching transmitter";
     }
 
     private void LoadCatalogProfile()
@@ -281,7 +275,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
             RsInterleaving = p.RsInterleaving, RsBasis = p.RsBasis, RsMode = p.RsMode,
             ScramblerMode = p.ScramblerMode, DecoderProtocol = p.DecoderProtocol, DecodeMedia = true
         };
-        _profile.Text = JsonFormatter.Default.Format(config);
+        SetProfile(config);
     }
 
     private static TelemetryRxConfiguration Preset(string name) => name switch
@@ -290,8 +284,9 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
             Modulation = "FSK", Framing = "HADES", Baud = 200, DeviationHz = 820, DecoderProtocol = "unne1b", DecodeMedia = true },
         "ARICA-2" => new() { Enabled = true, Satellite = name, NoradId = 68796, Input = "iq-cf32",
             Modulation = "GFSK", Framing = "AX25G3RUH", Baud = 4800, DeviationHz = 1200, DecodeMedia = true },
-        _ => new() { Enabled = true, Satellite = "AO-73", NoradId = 39444, Input = "iq-cf32",
-            Modulation = "BPSK", Framing = "AO40FEC", Baud = 1200, Differential = true, DifferentialMode = "differential" }
+        "AO-73" => new() { Enabled = true, Satellite = "AO-73", NoradId = 39444, Input = "iq-cf32",
+            Modulation = "BPSK", Framing = "AO40FEC", Baud = 1200, Differential = true, DifferentialMode = "differential" },
+        _ => new() { Input = "iq-cf32", DecodeMedia = true }
     };
 
     private (long First, long End) Range()
