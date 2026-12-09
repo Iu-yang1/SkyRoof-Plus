@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SkyRoof.Remote.Ipc;
 using VE3NEA.SkyTlm.Core;
 using VE3NEA.SkyTlm.Deframing;
@@ -7,8 +8,28 @@ namespace SkyRoof.Remote.Dsp;
 
 /// <summary>Use the same data-driven definitions and protocol headers as TelemetryPanel.
 /// CRC-invalid frames remain raw evidence, never interpreted as verified engineering values.</summary>
+internal sealed record TelemetryParsedField(string Name, string Value);
+internal sealed record TelemetryPayloadResult(string Status, TelemetryParsedField[] Fields);
+
 internal static class TelemetryFrameFields
 {
+    // Field availability is not a claim of full packet coverage.
+    internal static TelemetryPayloadResult Read(TelemetryRxConfiguration config, Frame frame, bool inner)
+    {
+        if (frame.CrcValid == false) return new("crc-failed", []);
+        try
+        {
+            var fields = Describe(config, frame, inner).Select(f => new TelemetryParsedField(f.Name, f.Value)).ToArray();
+            return new(fields.Length > 0 ? "fields-available" : "unparsed", fields);
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or FormatException or
+            NotSupportedException or OverflowException or IOException or UnauthorizedAccessException or JsonException)
+        {
+            Serilog.Log.Warning(error, "Telemetry payload interpretation failed for NORAD {Norad} ({Framing})", config.NoradId, frame.Framing);
+            return new("parser-error", []);
+        }
+    }
+
     private static readonly Lazy<TelemetryRegistry> Registry = new(CreateRegistry);
 
     private static TelemetryRegistry CreateRegistry()
@@ -23,12 +44,12 @@ internal static class TelemetryFrameFields
 
     internal static IEnumerable<(string Name, string Value)> Describe(TelemetryRxConfiguration config, Frame frame, bool inner)
     {
+        if (frame.CrcValid == false) yield break;
         if (inner)
         {
             foreach (var field in AsrtuTmShortKissTransport.DescribeSpacePacket(frame.Bytes)) yield return field;
             yield break;
         }
-        if (frame.CrcValid == false) yield break;
 
         if (frame.Framing is Framing.AX25G3RUH or Framing.GEOSCAN &&
             Ax25Address.Describe(frame.Bytes) is { } address) yield return ("AX.25 address", address);
