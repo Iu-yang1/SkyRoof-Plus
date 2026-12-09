@@ -16,14 +16,14 @@ internal sealed class TelemetryModem : IDisposable
     private readonly bool _unne;
 
     public TelemetryModem(TelemetryRxConfiguration config, Action<Frame, bool> frame,
-        Action<TelemetryMediaProduct>? product = null, Action<object>? sstvStatus = null)
+        Action<TelemetryMediaProduct>? product = null, Action<object>? sstvStatus = null, bool offlineReplay = false)
     {
         _frame = frame;
         if (config.DecodeSstv || config.SstvOnly)
         {
             if (config.Input is not ("fm-discriminator" or "iq-cf32" or "tone-audio"))
                 throw new ArgumentException("SSTV requires FM discriminator audio or CF32 IQ.");
-            if (product is not null) _sstv = new TelemetrySstvAssembler(product, config, sstvStatus);
+            if (product is not null) _sstv = new TelemetrySstvAssembler(product, config, sstvStatus, offlineReplay);
         }
         if (config.SstvOnly) return;
         var signal = CreateSignal(config);
