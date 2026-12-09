@@ -117,14 +117,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private Control BuildSignal()
     {
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(4) };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Clear();
-        layout.RowCount = 4;
+        var layout = new TableLayoutPanel { Name = "ReplaySignalMonitor", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(4) };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
@@ -136,12 +129,14 @@ internal sealed partial class OfflineTelemetryWorkspace
         layout.Controls.Add(_profileSummary, 0, 0);
         _zoom.Width = 65;
         _zoom.SelectedIndexChanged += (_, _) => RefreshVisibleSpectrum();
-        var plots = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        var plots = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+        _spectrumPlot.Margin = _waterfall.Margin = Padding.Empty;
         plots.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
         plots.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
         plots.Controls.Add(_spectrumPlot, 0, 0);
         plots.Controls.Add(_waterfall, 0, 1);
         layout.Controls.Add(plots, 0, 1);
+        _frequencyScale.AutoSize = false;
         _frequencyScale.Dock = DockStyle.Fill;
         _frequencyScale.TextAlign = ContentAlignment.MiddleCenter;
         layout.Controls.Add(_frequencyScale, 0, 2);
@@ -208,7 +203,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         int width = _inspectorSplit.ClientSize.Width - _inspectorSplit.SplitterWidth;
         if (width >= _inspectorSplit.Panel1MinSize + _inspectorSplit.Panel2MinSize)
         {
-            int preferred = (int)Math.Round(360 * DeviceDpi / 96.0);
+            int preferred = Math.Min(width / 2, (int)Math.Round(360 * DeviceDpi / 96.0));
             _inspectorSplit.SplitterDistance = Math.Clamp(width - preferred, _inspectorSplit.Panel1MinSize, width - _inspectorSplit.Panel2MinSize);
         }
     }
@@ -309,7 +304,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _pause.Enabled = jobs.Any(j => j.State == "Running");
         _resume.Enabled = jobs.Any(j => j.State == "Paused");
         _primaryPlayback.Enabled = _pause.Enabled || _resume.Enabled || _start.Enabled;
-        _primaryPlayback.Text = RemoteUi.Text(_pause.Enabled ? "Pause" : _resume.Enabled ? "Resume" : "Start decoding");
+        _primaryPlayback.Text = _pause.Enabled ? "Pause" : _resume.Enabled ? "Resume" : "Start decoding";
         _stop.Enabled = jobs.Any(j => j.State is "Ready" or "Running" or "Paused");
         _cancel.Enabled = busy;
         _open.Enabled = _station.Enabled = _stationFiles.Enabled = !busy;
