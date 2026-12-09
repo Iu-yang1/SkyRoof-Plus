@@ -42,6 +42,8 @@ export function OfflineTelemetryPanel() {
   const [first, setFirst] = useState(0);
   const [end, setEnd] = useState(0);
   const [offset, setOffset] = useState(0);
+  const [afcSearch, setAfcSearch] = useState(0);
+  const [afcConfidence, setAfcConfidence] = useState(8);
   const [bandwidth, setBandwidth] = useState(0);
   const [conjugate, setConjugate] = useState(false);
   const [speed, setSpeed] = useState(0);
@@ -137,7 +139,7 @@ export function OfflineTelemetryPanel() {
     return {
       input, profile: { ...config, enabled: true, input: 'iq-cf32', kissPort: 0, uploadSatnogs: false },
       ...range(), offsetHz: offset, ...(bandwidth > 0 ? { bandwidthHz: bandwidth } : {}),
-      conjugate, speed, recordingStartUtc: utc, frequencyTrack: parseTrack(),
+      conjugate, speed, recordingStartUtc: utc, frequencyTrack: parseTrack(), afcSearchHz: afcSearch, afcMinPeakDb: afcConfidence,
       ...(historical.trim() ? { historicalDoppler: JSON.parse(historical) as unknown } : {})
     };
   }
@@ -212,6 +214,8 @@ export function OfflineTelemetryPanel() {
       <label>{tr('End (s)','终点 (s)')} <input type="number" min="0" step=".1" value={end} onChange={e => setEnd(Number(e.target.value))}/></label>
       <label>{tr('Offset Hz','频移 Hz')} <input type="number" value={offset} onChange={e => setOffset(Number(e.target.value))}/></label>
       <label>{tr('Bandwidth Hz (0 auto)','带宽 Hz（0 自动）')} <input type="number" min="0" value={bandwidth} onChange={e => setBandwidth(Number(e.target.value))}/></label>
+      <label>{tr('Spectral AFC search ±Hz (0 off)','频谱 AFC 搜索 ±Hz（0 关闭）')} <input type="number" min="0" value={afcSearch} onChange={e => setAfcSearch(Number(e.target.value))}/></label>
+      <label>{tr('AFC peak/noise threshold dB','AFC 峰值/噪声阈值 dB')} <input type="number" min="1" value={afcConfidence} onChange={e => setAfcConfidence(Number(e.target.value))}/></label>
       <label><input type="checkbox" checked={conjugate} onChange={e => setConjugate(e.target.checked)}/> {tr('Conjugate IQ','复共轭 IQ')}</label>
       <button disabled={!info || busy} onClick={() => void run(async signal => {
         parseTrack();
