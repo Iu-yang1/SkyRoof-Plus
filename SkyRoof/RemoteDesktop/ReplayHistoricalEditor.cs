@@ -17,7 +17,7 @@ internal sealed class ReplayHistoricalEditor : RemoteLocalizedForm
     private readonly NumericUpDown _center = Number(0, 100000000000, 1);
     private readonly NumericUpDown _step = Number(.01m, 86400, 2);
     private readonly DataGridView _centers = new() { Width = 560, Height = 100, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
-    internal ReplayHistoricalDoppler? Result { get; private set; }
+    internal ReplayHistoricalDoppler? SelectedCorrection { get; private set; }
 
     internal ReplayHistoricalEditor(ReplayHistoricalDoppler h, bool enabled)
     {
@@ -69,7 +69,7 @@ internal sealed class ReplayHistoricalEditor : RemoteLocalizedForm
 
     private void Apply()
     {
-        if (!_enabled.Checked) { Result = null; DialogResult = DialogResult.OK; return; }
+        if (!_enabled.Checked) { SelectedCorrection = null; DialogResult = DialogResult.OK; return; }
         if (_carrier.Value <= 0 || (!_useCenters.Checked && _center.Value <= 0) ||
             (!_corrected.Checked && (!_tle1.Text.StartsWith("1 ", StringComparison.Ordinal) || !_tle2.Text.StartsWith("2 ", StringComparison.Ordinal))))
         { MessageBox.Show(this, RemoteUi.Text("Enter recorded orbit and carrier/center frequencies")); return; }
@@ -95,6 +95,6 @@ internal sealed class ReplayHistoricalEditor : RemoteLocalizedForm
             { MessageBox.Show(this, RemoteUi.Text("Enter unique center trajectory points")); return; }
             var ordered = h.CenterTrack.OrderBy(p=>p.SampleIndex).ToArray(); h.CenterTrack.Clear(); h.CenterTrack.AddRange(ordered);
         }
-        Result = h; DialogResult = DialogResult.OK;
+        SelectedCorrection = h; DialogResult = DialogResult.OK;
     }
 }
