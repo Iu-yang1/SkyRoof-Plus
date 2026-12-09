@@ -8,6 +8,8 @@ namespace SkyRoof.Remote.Dsp;
 
 /// <summary>One attempt's local durable output. Never use the live telemetry archive or signal bus.
 /// Caller supplies a dedicated replay archive root, not a live telemetry directory.</summary>
+internal sealed record ReplayArchiveContext(ReplayRecordingMetadata? Metadata = null, IEnumerable<ReplayFrame>? Supplemental = null);
+
 internal sealed class TelemetryReplayArchive : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -25,11 +27,12 @@ internal sealed class TelemetryReplayArchive : IDisposable
     public string DirectoryPath { get; }
 
     public TelemetryReplayArchive(string root, ReplayIdentity identity, TelemetryRxConfiguration profile,
-        ReplayDecodeOptions options, int sampleRate, ReplayRecordingMetadata? metadata = null, IEnumerable<ReplayFrame>? supplemental = null)
+        ReplayDecodeOptions options, int sampleRate, ReplayArchiveContext? context = null)
     {
         _identity = identity;
         _profile = profile.Clone();
-        _supplemental = new(supplemental ?? []);
+        _supplemental = new(context?.Supplemental ?? []);
+        var metadata = context?.Metadata;
         if (identity.SessionId == Guid.Empty || identity.RecordingId == Guid.Empty ||
             identity.AttemptId == Guid.Empty || identity.NoradId != profile.NoradId || sampleRate <= 0)
             throw new ArgumentException("Invalid replay archive identity.");
