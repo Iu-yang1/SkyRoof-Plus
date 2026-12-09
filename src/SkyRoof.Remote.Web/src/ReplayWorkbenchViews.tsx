@@ -124,7 +124,8 @@ export function ReplayResults({tr,job,attempt,setAttempt,history,setHistory,fram
         </tbody></table>
         {!frames.length && <p>{tr('Decoded frames appear here.','解码后的遥测帧将显示在这里。')}</p>}
         {selected && <div><p>{selected.capturedUtc || tr('UTC unknown','UTC 未知')} · {selected.note}</p>
-        <p>{tr("Payload status","业务解析状态")}: {selected.payloadStatus === "parser-error" ? tr("Parser error","解析异常") : selected.crcValid === false ? tr("CRC failed","CRC 失败") : selected.fields?.length ? tr("Fields available","存在已解析字段") : tr("Unparsed — raw frame retained","业务未解析 — 已保留原始帧")}</p>
+        <p>{tr("Payload status","业务解析状态")}: {selected.payloadStatus === "parser-error" ? tr("Parser error","解析异常") : selected.crcValid === false ? tr("CRC failed","CRC 失败") : selected.payloadStatus === "header-only" ? tr("Header only","仅识别协议头") : selected.payloadStatus === "unknown-packet" ? tr("Unknown packet type","未知数据包类型") : selected.fields?.length ? tr("Fields available","存在已解析字段") : tr("Unparsed — raw frame retained","业务未解析 — 已保留原始帧")}</p>
+        {selected.parserId && <p>{selected.parserId} {selected.packetLayout ?? ""}</p>}
         <table><tbody>{selected.fields?.map((f,i)=><tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table><textarea readOnly rows={4} value={selected.hex??''}/>{Boolean(selected.aricaMessage)&&<pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</div>}
     <details open><summary>{tr('Products and exports','媒体与导出')}</summary>
       {products.map((p,i) => <div key={i}>{p.label ?? tr("Recovered media","恢复媒体")} {p.received ?? ""}{p.expected ? "/"+p.expected : ""} {p.complete ? "✓" : ""}
