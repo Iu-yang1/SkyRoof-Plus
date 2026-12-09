@@ -94,7 +94,7 @@ internal static class ReplayCandidateRecovery
             if (Math.Abs(x - y) > 3 / baud || x < 0 || y < 0) continue;
             if (Unne1bDeframer.Combine(p, q) is not { } frame) continue;
             double at = (x + y) / 2;
-            output.Add(new(identity, frame with { CfoHz = double.NaN, SnrDb = double.NaN },
+            output.Add(new(identity, frame with { CfoHz = float.NaN, SnrDb = float.NaN },
                 false, (long)Math.Round(at * rate), DateTimeOffset.UtcNow, at));
         }
     }

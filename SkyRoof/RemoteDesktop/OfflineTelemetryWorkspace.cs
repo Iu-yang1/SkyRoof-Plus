@@ -270,13 +270,13 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
 
     private async Task SearchAsync()
     {
-        var matches = await _client.SearchCatalogAsync(string.IsNullOrWhiteSpace(_query.Text) ? "@telemetry" : _query.Text.Trim(), _lifetime.Token);
+        var matches = await _client.SearchCatalogAsync(string.IsNullOrWhiteSpace(_query.Text) ? "@telemetry" : "@telemetry:" + _query.Text.Trim(), _lifetime.Token);
         _catalog.Items.Clear();
         foreach (var sat in matches.Satellites)
             foreach (var tx in sat.Transmitters.Where(t => t.Telemetry is not null))
                 _catalog.Items.Add(new CatalogChoice(sat, tx));
         _catalog.SelectedIndex = -1;
-        _status.Text = _catalog.Items.Count == 0 ? "No matching telemetry transmitters" : "Select a matching transmitter";
+        _status.Text = _catalog.Items.Count == 0 ? "No matching telemetry transmitters" : $"{matches.Satellites.Count} satellites · {_catalog.Items.Count} decoder profiles";
     }
 
     private void LoadCatalogProfile()

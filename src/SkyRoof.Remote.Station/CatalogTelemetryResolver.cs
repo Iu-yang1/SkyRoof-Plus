@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SkyRoof.Remote.Ipc;
 
 namespace SkyRoof.Remote.Station;
@@ -7,6 +8,8 @@ internal static partial class CatalogTelemetryResolver
     internal static CatalogTelemetryProfile? Resolve(CatalogCacheSatellite satellite, CatalogCacheTransmitter tx)
     {
         if (tx.DownlinkLow is not > 0) return null;
+        if (tx.Id.StartsWith("satyaml:", StringComparison.Ordinal) && tx.GrSats is { } yaml)
+            return SatyamlReplayProfiles.Resolve(yaml.Deserialize<SkyRoof.GrSatsInfo>()!);
         string rawMode = tx.Mode ?? tx.DownlinkMode ?? "";
         string modulation = Modulation(Field(tx, "modulation") ?? rawMode);
         string framingText = Field(tx, "framing") ?? "";

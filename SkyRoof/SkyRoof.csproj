@@ -387,6 +387,7 @@
     <Compile Include="../src/SkyRoof.Remote.Dsp/UnneReplayVoiceAssembler.cs" Link="RemoteDesktop/ReplayShared/UnneReplayVoiceAssembler.cs" />
     <Compile Include="../src/SkyRoof.Remote.Dsp/DspTelemetryReplayService.cs" Link="RemoteDesktop/ReplayShared/DspTelemetryReplayService.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/ReplayRecordingStore.cs" Link="RemoteDesktop/ReplayShared/ReplayRecordingStore.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Station/SatyamlReplayProfiles.cs" Link="RemoteDesktop/ReplayShared/SatyamlReplayProfiles.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/ReplayAttemptFactory.cs" Link="RemoteDesktop/ReplayShared/ReplayAttemptFactory.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/ReplayHistoricalTrack.cs" Link="RemoteDesktop/ReplayShared/ReplayHistoricalTrack.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/ReplayBatchCoordinator.cs" Link="RemoteDesktop/ReplayShared/ReplayBatchCoordinator.cs" />

@@ -31,5 +31,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../SkyRoof.Remote.Dsp/ReplaySourceFactory.cs" Link="ReplaySourceFactory.cs" />
+    <Compile Include="../../SkyRoof/Satellites/SatyamlDb.cs;../../SkyRoof/Satellites/GrSatsInfo.cs" Link="Legacy/Satellites/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

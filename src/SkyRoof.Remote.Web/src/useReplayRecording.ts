@@ -145,7 +145,7 @@ async function inferRecordingProfile(metadata:RecordingMetadata,filename:string,
     const ambiguous:Inference={message:['Select the recorded transmitter.','请选择录制对应的转发器。']};
     if(txIds.length>1||(!txIds.length&&txNames.length>1))return ambiguous;
     try{
-      const response=await fetch('/api/v1/catalog/satellites?q='+ids[0],{credentials:'include',signal});
+      const response=await fetch('/api/v1/catalog/satellites?q='+encodeURIComponent('@telemetry:'+ids[0]),{credentials:'include',signal});
       if(response.ok){
         const satellites=await response.json() as CatalogSelection['satellite'][];
         const candidates=satellites.filter(s=>s.norad===ids[0]).flatMap(satellite=>satellite.transmitters.filter(t=>t.telemetry).map(transmitter=>({satellite,transmitter})));

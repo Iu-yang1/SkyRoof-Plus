@@ -103,6 +103,7 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
     public Task<CatalogSearchResult> SearchCatalogAsync(string query, CancellationToken token)
     {
         if (query.Equals("@telemetry", StringComparison.OrdinalIgnoreCase)) query = "";
+        else if (query.StartsWith("@telemetry:", StringComparison.OrdinalIgnoreCase)) query = query[11..];
         var result = new CatalogSearchResult();
         foreach (var satellite in _context.SatnogsDb.Satellites
             .Where(s => s.norad_cat_id is > 0 && ((s.name ?? "").Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -132,6 +133,17 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
                 });
             }
             if (entry.Transmitters.Count > 0) result.Satellites.Add(entry);
+        }
+        string directory = Path.Combine(Utils.GetUserDataFolder(), "Downloads", "satyaml");
+        var yaml = SatyamlDb.Load(directory);
+        if (yaml is not null)
+        {
+            var entries = result.Satellites.ToList();
+            var imported = SatyamlReplayProfiles.Build(yaml).Where(s =>
+                s.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || s.Norad.ToString() == query);
+            SatyamlReplayProfiles.Merge(entries, imported);
+            result.Satellites.Clear();
+            result.Satellites.AddRange(entries.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase));
         }
         return Task.FromResult(result);
     }

@@ -31,7 +31,7 @@ export function SatelliteCatalogPicker({ available, onSelect, purpose = 'trackin
     if (!available || busy) return;
     setBusy(true);
     try {
-      const response = await fetch('/api/v1/catalog/satellites?q=' + encodeURIComponent(term),
+      const response = await fetch('/api/v1/catalog/satellites?q=' + encodeURIComponent(purpose==='telemetry' && term!=='@telemetry' ? '@telemetry:'+term : term),
         { credentials: 'include' });
       if (!response.ok) throw new Error('Catalog HTTP ' + response.status);
       const all = await response.json() as CatalogSatellite[];
@@ -39,7 +39,7 @@ export function SatelliteCatalogPicker({ available, onSelect, purpose = 'trackin
       setResults(entries);
       setSatId(entries[0]?.satelliteId ?? '');
       setTxId(entries[0]?.transmitters[0]?.id ?? '');
-      setStatus(entries.length + ' records');
+      setStatus(purpose==='telemetry' ? entries.length+' satellites · '+entries.reduce((n,s)=>n+s.transmitters.length,0)+' decoder profiles' : entries.length+' records');
     } catch (e) {
       setResults([]); setSatId(''); setTxId('');
       setStatus(String(e));
