@@ -17,6 +17,7 @@ internal static class TelemetryReplaySelfTest
         {
             VerifyAricaArchive(root);
             VerifySoftCombination();
+            await VerifySpectrumConsumerAsync();
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
             await VerifyAutomaticRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"));
@@ -24,6 +25,33 @@ internal static class TelemetryReplaySelfTest
             await VerifySegmentedRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    private static async Task VerifySpectrumConsumerAsync()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var frames = new List<ReplaySpectrumRow>();
+        var tap = new ReplaySpectrumTap(48000, row =>
+        {
+            entered.Set();
+            release.Wait();
+            frames.Add(row);
+        });
+        try
+        {
+            var iq = new float[4096 * 2];
+            tap.Push(iq, 0);
+            Check(entered.Wait(TimeSpan.FromSeconds(5)), "Spectrum consumer did not start.");
+            // While the consumer is deliberately blocked, the producer must return.
+            await Task.Run(() => tap.Push(iq, 4096)).WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        finally
+        {
+            release.Set();
+            tap.Dispose();
+        }
+        Check(frames.Count > 0 && frames[0].Dbfs.Length == 1024, "Spectrum queue failed to drain.");
     }
 
     private static async Task VerifyRecording(string root, string path, double offset, int type, uint clock)

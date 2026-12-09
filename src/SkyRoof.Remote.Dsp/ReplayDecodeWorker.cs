@@ -147,6 +147,7 @@ internal sealed class ReplayDecodeWorker : IDisposable
     public void Dispose()
     {
         _publish = false;
-        _modem.Dispose();
+        try { _modem.Dispose(); }
+        finally { _spectrum?.Dispose(); }
     }
 }

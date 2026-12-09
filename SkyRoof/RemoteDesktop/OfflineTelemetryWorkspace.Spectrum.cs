@@ -50,7 +50,34 @@ internal sealed partial class OfflineTelemetryWorkspace
     private long _lastPlotLabel;
     private bool _spectrumDrained;
     private bool _previewing;
-    private ReplaySpectrumReply? ActiveSpectrum => _followPlayback.Checked ? _playbackSpectrum ?? _displaySpectrum : _displaySpectrum;
+    private readonly Queue<ReplaySpectrumLine> _pendingSpectrum = new();
+    private long _nextPresentation, _lastArrival;
+
+    private void ResetSpectrumQueue()
+    {
+        _pendingSpectrum.Clear();
+        _nextPresentation = _lastArrival = 0;
+    }
+
+    private void PresentSpectrum()
+    {
+        if (_disposed || !_followPlayback.Checked || !Visible || _tabs.SelectedIndex != 0 ||
+            _pendingSpectrum.Count == 0 || _playbackSpectrum is not { } viewport) return;
+        long now = Environment.TickCount64;
+        if (now < _nextPresentation) return;
+        // A two-row reserve absorbs short disk/scheduler jitter. Drain on completion
+        // or when no new row arrives; never synthesize a spectrum from missing IQ.
+        if (_pendingSpectrum.Count <= 2 && !_spectrumDrained && now - _lastArrival < 100) return;
+        _nextPresentation = _nextPresentation > 0 && now - _nextPresentation < 33 ? _nextPresentation + 33 : now + 33;
+        int count = _pendingSpectrum.Count > 8 ? 2 : 1;
+        while (count-- > 0 && _pendingSpectrum.TryDequeue(out var row))
+        {
+            viewport.Rows.Add(row);
+            if (viewport.Rows.Count > ReplayWaterfallView.HistoryRows) viewport.Rows.RemoveAt(0);
+        }
+        RefreshVisibleSpectrum();
+    }
+    private ReplaySpectrumReply? ActiveSpectrum => _followPlayback.Checked && _playbackSpectrum is { Rows.Count: > 0 } ? _playbackSpectrum : _displaySpectrum;
 
     private void RefreshVisibleSpectrum()
     {
@@ -90,27 +117,36 @@ internal sealed partial class OfflineTelemetryWorkspace
                 _spectrumDrained = !ActiveReplay(job);
                 return;
             }
-            var viewport = _playbackSpectrum ?? new ReplaySpectrumReply { SampleRate = job.SampleRate, FftSize = 1024 };
-            foreach (string line in page.Lines)
-            {
-                using var doc = System.Text.Json.JsonDocument.Parse(line);
-                var root = doc.RootElement;
-                var bins = root.GetProperty("bins").GetBytesFromBase64();
-                if (bins.Length != viewport.FftSize) continue;
-                var row = new ReplaySpectrumLine { FirstSample = root.GetProperty("firstSample").GetInt64(),
-                    EndSample = root.GetProperty("endSample").GetInt64() };
-                row.Dbfs.AddRange(bins.Select(b => (float)b - 180));
-                viewport.Rows.Add(row);
-                if (viewport.Rows.Count > ReplayWaterfallView.HistoryRows) viewport.Rows.RemoveAt(0);
-            }
-            _playbackSpectrum = viewport;
-            if (_followPlayback.Checked) RefreshVisibleSpectrum();
+            var rows = await Task.Run(() => ParseSpectrumRows(page.Lines), _lifetime.Token);
+            if (_disposed || _info != info || _attempt != attempt) return;
+            _playbackSpectrum ??= new ReplaySpectrumReply { SampleRate = job.SampleRate, FftSize = 1024 };
+            foreach (var row in rows) _pendingSpectrum.Enqueue(row);
+            // A long-hidden or overloaded display catches up to the newest real rows.
+            while (_pendingSpectrum.Count > 64) _pendingSpectrum.Dequeue();
+            _lastArrival = Environment.TickCount64;
         }
         catch (Exception error) when (error is Grpc.Core.RpcException or IOException or ArgumentException or InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException)
         {
             if (!_disposed && _followPlayback.Checked) _plotRange.Text = "Playback spectrum unavailable: " + error.Message;
         }
         finally { _previewing = false; }
+    }
+
+    private static List<ReplaySpectrumLine> ParseSpectrumRows(IEnumerable<string> lines)
+    {
+        var result = new List<ReplaySpectrumLine>();
+        foreach (string line in lines)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                var bins = root.GetProperty("bins").GetBytesFromBase64();
+                if (bins.Length != 1024) continue;
+                var row = new ReplaySpectrumLine { FirstSample = root.GetProperty("firstSample").GetInt64(),
+                    EndSample = root.GetProperty("endSample").GetInt64() };
+                row.Dbfs.AddRange(bins.Select(b => (float)b - 180));
+                result.Add(row);
+        }
+        return result;
     }
 
     private void InvalidatePlots()

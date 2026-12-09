@@ -34,7 +34,7 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
       [JSON.stringify({recordingSeconds:0.5,framing:'HADES',crcValid:true,hex:'0102',snrDb:12.5,cfoHz:2.5,fields:[{name:'Test field',value:'123'}]})]:[],nextCursor:'1'}});
     return route.fulfill({json:job()});
   });
-  await page.route('**/api/v1/catalog/satellites?*',route=>route.fulfill({json:[{
+  await page.route(/\/api\/v1\/catalog\/satellites\?/,route=>route.fulfill({json:[{
     satelliteId:'test-fo29',norad:24278,name:'FO-29',transmitters:[{id:'test-tlm',description:'Test telemetry fixture',link:{downlinkLowHz:435795000},telemetry:{source:'Test fixture',modulation:'BPSK',framing:'AX25G3RUH',baud:1200}}]
   }]}));
   await page.goto('http://127.0.0.1:8076');

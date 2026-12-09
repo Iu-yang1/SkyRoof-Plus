@@ -1,12 +1,30 @@
 using System.Diagnostics;
+using System.Threading.Channels;
 using SkyRoof.Remote.Foundation.Signals;
 
 namespace SkyRoof.Remote.Dsp;
 
 /// <summary>Display-only tap before IQ conjugation/mixing. No source reads, bounded FFT rate.
 /// Sample coordinates are original recording positions; MAX may skip display rows, never decoder samples.</summary>
-internal sealed class ReplaySpectrumTap(int rate, Action<ReplaySpectrumRow> publish)
+internal sealed class ReplaySpectrumTap : IDisposable
 {
+    private sealed record Snapshot(long End, float[] Iq);
+    private readonly int _rate;
+    private readonly Channel<Snapshot> _pending = Channel.CreateBounded<Snapshot>(new BoundedChannelOptions(8)
+    {
+        SingleReader = true, SingleWriter = true, FullMode = BoundedChannelFullMode.DropOldest
+    });
+    private readonly Task _consumer;
+
+    internal ReplaySpectrumTap(int rate, Action<ReplaySpectrumRow> publish)
+    {
+        _rate = rate;
+        _consumer = Task.Run(async () =>
+        {
+            await foreach (var item in _pending.Reader.ReadAllAsync().ConfigureAwait(false))
+                publish(new(item.End - FftSize, item.End, ReplaySpectrum.Instantaneous(item.Iq)));
+        });
+    }
     private const int FftSize = 1024;
     private readonly float[] _window = new float[FftSize * 2];
     private int _filled;
@@ -34,9 +52,15 @@ internal sealed class ReplaySpectrumTap(int rate, Action<ReplaySpectrumRow> publ
         long now = Stopwatch.GetTimestamp();
         long period = Stopwatch.Frequency / 30;
         if (_lastSample != long.MinValue &&
-            (_expected - _lastSample < Math.Max(1, rate / 60) || now < _nextTick)) return;
+            (_expected - _lastSample < Math.Max(1, _rate / 60) || now < _nextTick)) return;
         _lastSample = _expected;
         _nextTick = _nextTick > 0 && now - _nextTick < period ? _nextTick + period : now + period;
-        publish(new(_expected - FftSize, _expected, ReplaySpectrum.Instantaneous(_window)));
+        _pending.Writer.TryWrite(new(_expected, (float[])_window.Clone()));
+    }
+
+    public void Dispose()
+    {
+        _pending.Writer.TryComplete();
+        _consumer.GetAwaiter().GetResult();
     }
 }

@@ -149,6 +149,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _history.SelectedItem = _history.Items.Cast<JobChoice>().FirstOrDefault(item => item.Job.AttemptId == id);
         _currentJob = null;
         _playbackSpectrum = null;
+        ResetSpectrumQueue();
         _spectrumCursor = 0;
         _spectrumDrained = false;
         RefreshVisibleSpectrum();

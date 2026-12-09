@@ -178,6 +178,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _waterfall.Clear();
         _displaySpectrum = null;
         _playbackSpectrum = null;
+        ResetSpectrumQueue();
         _spectrumCursor = 0;
         _spectrumDrained = false;
         _plotRange.Text = "";

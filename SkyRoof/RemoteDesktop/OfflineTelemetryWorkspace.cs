@@ -14,7 +14,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly bool _localFiles;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
-    private readonly System.Windows.Forms.Timer _spectrumTimer = new() { Interval = 33 };
+    private readonly System.Windows.Forms.Timer _spectrumTimer = new() { Interval = 16 };
     private CancellationTokenSource? _operation;
     private readonly Label _status = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly TextBox _source = new() { Width = 380, ReadOnly = true };
@@ -99,7 +99,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _cancel.Click += (_, _) => _operation?.Cancel();
         RefreshCommands();
         _timer.Tick += async (_, _) => await PollAsync();
-        _spectrumTimer.Tick += async (_, _) => await PollSpectrumAsync();
+        _spectrumTimer.Tick += async (_, _) => { PresentSpectrum(); await PollSpectrumAsync(); };
         _followPlayback.CheckedChanged += (_, _) => RefreshVisibleSpectrum();
         VisibleChanged += async (_, _) =>
         {

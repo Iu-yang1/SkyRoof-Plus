@@ -50,11 +50,13 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
     public Task<ReplayJob> RecoverAricaAsync(ReplayAricaRecoveryRequest request, CancellationToken token) =>
         Task.Run(() => ReplayAricaRecovery.Recover(_store, request, token), token);
 
-    public Task<ReplayJob> ReplayStatusAsync(string attempt, CancellationToken token)
+    public Task<ReplayJob> ReplayStatusAsync(string attempt, CancellationToken token) => Task.Run(() => ReadStatus(attempt), token);
+
+    private ReplayJob ReadStatus(string attempt)
     {
         var saved = _store.Status(attempt);
-        if (Terminal(saved.State)) return Task.FromResult(saved);
-        try { return Task.FromResult(_jobs.Get(attempt).Snapshot()); }
+        if (Terminal(saved.State)) return saved;
+        try { return _jobs.Get(attempt).Snapshot(); }
         catch (RpcException e) when (e.StatusCode == StatusCode.NotFound)
         {
             saved = _store.Status(attempt);
@@ -63,7 +65,7 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
                 saved.State = "Interrupted";
                 saved.Detail = "No matching active replay attempt.";
             }
-            return Task.FromResult(saved);
+            return saved;
         }
     }
 
