@@ -23,7 +23,18 @@ builder.WebHost.ConfigureKestrel(k =>
 builder.Services.AddGrpc(options => options.MaxReceiveMessageSize = StationRpcLimits.MessageBytes);
 builder.Services.AddSingleton<DeviceControlForwarder>();
 builder.Services.AddSingleton<DspControlForwarder>();
-builder.Services.AddSingleton<ReplayRecordingStore>();
+builder.Services.AddSingleton(_ => new ReplayRecordingStore(
+    Environment.GetEnvironmentVariable("SKYROOF_REPLAY_DIRECTORY") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyRoof", "Remote", "telemetry-replay"),
+    name =>
+    {
+        if (Path.GetFileName(name) != name)
+            throw new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.InvalidArgument, "Invalid station recording name."));
+        string path = Path.Combine(StationRecordingFiles.DirectoryPath, name);
+        if (!File.Exists(path) || !StationRecordingFiles.IsStationFile(path))
+            throw new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.NotFound, "Station recording unavailable."));
+        return path;
+    }));
 builder.Services.AddSingleton<StationSdrService>();
 builder.Services.AddSingleton<IOrbitBackend>(_ => StationOrbitBackend.Create());
 builder.Services.AddSingleton<OrbitTrackingCalculator>();
