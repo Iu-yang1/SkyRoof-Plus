@@ -53,12 +53,12 @@ internal static class TelemetryFrameFields
             return InterpretDefinition(explicitDefinition, frame, []);
         }
         var (source, headers, type) = NativeFields(config, frame, inner);
-        var fields = headers.Select(f => new TelemetryParsedField(f.Name, f.Value, source + ":" + f.Name, source)).ToArray();
+        var fields = headers.Select(f => NativeField(source, f.Name, f.Value)).ToArray();
         if (inner || (frame.Framing == Framing.HADES && TelemetryModem.IsUnne(config)))
             return new(fields.Length > 0 ? "fields-available" : "unparsed", fields, source, NativeRevision, PacketType: type);
         var def = Registry.Value.ForNorad(config.NoradId);
         if (def?.Id == "usp" && frame.Framing != Framing.USP) def = null;
-        def ??= frame.Framing == Framing.USP ? Registry.Value.ById("usp") : null;
+        if (Enum.TryParse<Framing>(config.Framing, true, out var expected) && expected != frame.Framing) def = null;
         if (def is not null) return InterpretDefinition(def, frame, fields);
         bool headerOnly = source is "ax25-header" or "geoscan-header" or "asrtu1-transfer";
         return new(fields.Length == 0 ? "unparsed" : headerOnly ? "header-only" : "fields-available", fields, source, NativeRevision, PacketType: type);
@@ -104,6 +104,19 @@ internal static class TelemetryFrameFields
         var fields = record.Fields.Select(f => DefinitionField(id, record.Layout, f)).ToArray();
         return new(fields.Length + headers.Length > 0 ? "fields-available" : "unparsed",
             [.. headers, .. fields], id, revision, record.Layout, record.Type);
+    }
+
+    private static TelemetryParsedField NativeField(string source, string name, string display)
+    {
+        string id = source + ":" + name;
+        int separator = display.IndexOf(' ');
+        string text = separator < 0 ? display : display[..separator];
+        string unit = separator < 0 ? "" : display[(separator + 1)..].Trim();
+        bool scalarUnit = unit is "" or "V" or "mV" or "A" or "mA" or "W" or "mW" or "°C" or "C" or "K" or
+            "s" or "ms" or "Hz" or "kHz" or "MHz" or "dB" or "%" or "counts" or "raw";
+        double? number = scalarUnit && double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out double value) &&
+            double.IsFinite(value) ? value : null;
+        return new(name, display, id, source, number.HasValue ? unit : null, number);
     }
 
     private static TelemetryParsedField DefinitionField(string id, string layout, TelemetryField field)
