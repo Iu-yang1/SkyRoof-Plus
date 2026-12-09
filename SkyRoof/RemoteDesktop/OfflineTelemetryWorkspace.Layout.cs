@@ -180,7 +180,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             else if (_resume.Enabled) await ControlSafelyAsync("resume");
             else if (_start.Enabled) await RunOperationAsync(StartAsync);
         };
-        transport.Controls.Add(Row(_primaryPlayback, _stop, _cancel, LabelFor("Next run speed"), _speed, _timeDisplay), 0, 0);
+        transport.Controls.Add(Row(_primaryPlayback, _stop, _jumpPlayback, _cancel, LabelFor("Next run speed"), _speed, _timeDisplay), 0, 0);
         transport.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         transport.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
         transport.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
@@ -189,6 +189,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _eventTrack.Paint += (_, args) => PaintEventTrack(args.Graphics);
         _eventTrack.MouseDown += (_, args) => SelectEventAt(args.X);
         _seek.Scroll += (_, _) => SeekSelection();
+        _jumpPlayback.Click += async (_, _) => await RunOperationAsync(JumpPlaybackAsync);
         _first.ValueChanged += (_, _) => RefreshSeek();
         _end.ValueChanged += (_, _) => RefreshSeek();
         return transport;
@@ -327,7 +328,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         _open.Enabled = _station.Enabled = _stationFiles.Enabled = !busy;
         _format.Enabled = _rate.Enabled = _swap.Enabled = _bigEndian.Enabled = !busy;
         _preset.Enabled = _catalog.Enabled = !busy;
-        _seek.Enabled = _info is not null && !busy && _segmentsList.Items.Count == 0 && !jobs.Any(ActiveReplay);
+        _seek.Enabled = _info is not null && !busy && _segmentsList.Items.Count == 0 && (!jobs.Any(ActiveReplay) || SeekableJob() is not null);
+        _jumpPlayback.Enabled = !busy && _pendingSeekSeconds.HasValue && SeekableJob() is not null;
         _first.Enabled = _end.Enabled = _segmentsList.Items.Count == 0 && !busy && !jobs.Any(ActiveReplay);
         RefreshSeek();
     }
@@ -364,9 +366,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     private void SeekSelection()
     {
         if (_updatingSeek || _info is null) return;
-        decimal seconds = (decimal)_info.SampleCount / _info.SampleRate;
-        _first.Value = Math.Min(_first.Maximum, Math.Max(0, Math.Min(seconds - 1m / _info.SampleRate, seconds * _seek.Value / 1000)));
-        if (_first.Value >= _end.Value) _end.Value = Math.Min(_end.Maximum, seconds);
+        SetSeekTarget(_info.SampleCount / (double)_info.SampleRate * _seek.Value / 1000);
     }
 
     private void RefreshSeek()
@@ -377,12 +377,14 @@ internal sealed partial class OfflineTelemetryWorkspace
         _updatingSeek = true;
         try
         {
-            double position = _currentJob is { } job && job.RecordingId == _info.Input.RecordingId && job.SampleRate > 0
+            double position = _pendingSeekSeconds is double target && SeekableJob() is not null ? target : _currentJob is { } job && job.RecordingId == _info.Input.RecordingId && job.SampleRate > 0
                 && ActiveReplay(job) ? job.SamplesConsumed / (double)job.SampleRate : (double)_first.Value;
             _seek.Value = (int)Math.Clamp(1000 * position / Math.Max(.001, duration), 0, 1000);
         }
         finally { _updatingSeek = false; }
-        if (_currentJob is null || _currentJob.RecordingId != _info.Input.RecordingId)
+        if (_pendingSeekSeconds is double targetSeconds && SeekableJob() is not null)
+            _timeDisplay.Text = $"{RemoteUi.Text("Jump target")}: {targetSeconds:F3} s";
+        else if (_currentJob is null || _currentJob.RecordingId != _info.Input.RecordingId)
             _timeDisplay.Text = $"{_first.Value:F1} / {duration:F1} s";
     }
 }
