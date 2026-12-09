@@ -84,7 +84,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _frequencyScale.Dock = DockStyle.Fill;
         _frequencyScale.TextAlign = ContentAlignment.MiddleCenter;
         layout.Controls.Add(_frequencyScale, 0, 3);
-        layout.Controls.Add(Row(LabelFor("Offset Hz"), _offset, LabelFor("Bandwidth Hz (0 auto)"), _bandwidth,
+        layout.Controls.Add(Row(_autoTune, LabelFor("Offset Hz"), _offset, LabelFor("Bandwidth Hz (0 auto)"), _bandwidth,
             LabelFor("Spectral AFC search ±Hz (0 off)"), _afcSearch,
             ButtonFor("Scan selected range", () => RunOperationAsync(ScanReadyAsync)), _frameCount,
             ButtonFor("View results", () => { _tabs.SelectedIndex = 1; return Task.CompletedTask; })), 0, 4);
@@ -130,12 +130,8 @@ internal sealed partial class OfflineTelemetryWorkspace
             ButtonFor("Import / inspect", () => RunOperationAsync(InspectAsync))));
         flow.Controls.Add(Row(ButtonFor("Import metadata", ChooseMetadataAsync), LabelFor("UTC"), _utc, _conjugate));
         flow.Controls.Add(Row(LabelFor("AFC peak/noise threshold dB"), _afcConfidence));
-        flow.Controls.Add(Row(ButtonFor("Edit decoder", EditProfileAsync), LabelFor("Protocol profile / JSON overrides")));
-        flow.Controls.Add(_profile);
-        flow.Controls.Add(LabelFor("Frequency track JSON"));
-        flow.Controls.Add(_track);
-        flow.Controls.Add(LabelFor("Historical orbit Doppler JSON"));
-        flow.Controls.Add(_historical);
+        flow.Controls.Add(Row(ButtonFor("Edit decoder", EditProfileAsync), ButtonFor("Import decoder profile", ImportProfileAsync), ButtonFor("Export decoder profile", ExportProfileAsync)));
+        flow.Controls.Add(Row(ButtonFor("Frequency trajectory", EditTrajectoryAsync), ButtonFor("Historical Doppler", EditHistoricalAsync), _correctionSummary));
         return page;
     }
 
@@ -146,12 +142,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         flow.Controls.Add(Row(LabelFor("Offset sweep (Hz)"), _batchOffsets,
             ButtonFor("Start grouped attempts", () => RunOperationAsync(StartBatchAsync)),
             ButtonFor("Compare attempts", () => RunOperationAsync(CompareAsync))));
-        flow.Controls.Add(Row(LabelFor("ARICA-2 source attempt IDs"), _aricaIds,
-            ButtonFor("Add selected attempt", AddAricaAttemptAsync),
-            ButtonFor("Recover images", () => RunOperationAsync(RecoverAricaAsync))));
-        flow.Controls.Add(Row(LabelFor("Segmented recording session"), ButtonFor("Add inspected recording", AddSegmentAsync),
-            ButtonFor("Start segment session", () => RunOperationAsync(StartSegmentsAsync))));
-        flow.Controls.Add(_segments);
+        BuildRecoveryControls(flow);
+        BuildSegmentControls(flow);
         return page;
     }
 
@@ -185,9 +177,13 @@ internal sealed partial class OfflineTelemetryWorkspace
         _source.Text = path;
         _metadataJson = "";
         _utc.Clear();
-        _track.Clear();
-        _historical.Clear();
+        _frequencyKnots.Clear();
+        _historicalConfig = null;
+        RefreshCorrectionSummary();
+        _resettingTune = true;
         _offset.Value = 0;
+        _autoTune.Checked = true;
+        _resettingTune = false;
         _bandwidth.Value = 0;
         _afcSearch.Value = 0;
         _swap.Checked = _bigEndian.Checked = _conjugate.Checked = false;
@@ -200,13 +196,14 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         bool busy = _operation is not null;
         string state = _currentJob?.State ?? "";
-        _start.Enabled = HasSource && !busy && CurrentProfile().NoradId > 0;
+        _start.Enabled = (HasSource || _segmentsList.Items.Count > 0) && !busy && CurrentProfile().NoradId > 0;
         _pause.Enabled = state == "Running";
         _resume.Enabled = state == "Paused";
         _stop.Enabled = _attempt.Length > 0 && state is "Ready" or "Running" or "Paused";
         _cancel.Enabled = busy;
         _open.Enabled = _station.Enabled = _stationFiles.Enabled = !busy;
         _format.Enabled = _rate.Enabled = _swap.Enabled = _bigEndian.Enabled = !busy;
+        _preset.Enabled = _catalog.Enabled = !busy;
         _seek.Enabled = _info is not null && !busy;
         RefreshSeek();
     }
