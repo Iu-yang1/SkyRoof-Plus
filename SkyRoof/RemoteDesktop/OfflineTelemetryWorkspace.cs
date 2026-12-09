@@ -29,6 +29,8 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly TextBox _profile = new() { Multiline = true, Width = 700, Height = 100, ScrollBars = ScrollBars.Both };
     private readonly NumericUpDown _first = Number(0, 1_000_000_000, 0, 3);
     private readonly NumericUpDown _end = Number(0, 1_000_000_000, 0, 3);
+    private readonly NumericUpDown _afcSearch = Number(0, 10000000, 0, 1);
+    private readonly NumericUpDown _afcConfidence = Number(1, 100, 8, 1);
     private readonly NumericUpDown _offset = Number(-1_000_000_000, 1_000_000_000, 0, 1);
     private readonly NumericUpDown _bandwidth = Number(0, 48000, 0, 1);
     private readonly ComboBox _speed = Choice("MAX", "1", "2", "4", "8");
@@ -89,6 +91,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         flow.Controls.Add(_profile);
         flow.Controls.Add(Row(LabelFor("Start (s)"), _first, LabelFor("End (s)"), _end, LabelFor("Offset Hz"), _offset));
         flow.Controls.Add(Row(LabelFor("Bandwidth Hz (0 auto)"), _bandwidth, _conjugate, LabelFor("UTC"), _utc));
+        flow.Controls.Add(Row(LabelFor("Spectral AFC search ±Hz (0 off)"), _afcSearch, LabelFor("AFC peak/noise threshold dB"), _afcConfidence));
         flow.Controls.Add(Row(LabelFor("Frequency track JSON"), _track));
         flow.Controls.Add(Row(LabelFor("Historical orbit Doppler JSON"), _historical));
         flow.Controls.Add(Row(ButtonFor("Scan selected range", () => RunOperationAsync(ScanAsync)),
