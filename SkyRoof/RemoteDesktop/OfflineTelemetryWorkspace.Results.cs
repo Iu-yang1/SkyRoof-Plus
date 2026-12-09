@@ -7,8 +7,9 @@ namespace SkyRoof.RemoteDesktop;
 internal sealed partial class OfflineTelemetryWorkspace
 {
     private long _validFrames, _invalidFrames, _unverifiedFrames;
-    private sealed record ReplayFrameRow(string Raw, string[] Columns, double? Time, double? Snr, double? Cfo, bool? Verified);
+    private sealed record ReplayFrameRow((long Offset, int Length) Location, string[] Columns, double? Time, double? Snr, double? Cfo, bool? Verified);
     private readonly List<ReplayFrameRow> _frameRows = [];
+    private readonly ReplayFrameSpool _frameSpool = new();
     private string? _inspectedFrame;
     private readonly ComboBox _trendField = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly Dictionary<string, List<(double Time, double Value)>> _fieldTrends = new(StringComparer.Ordinal);
@@ -48,13 +49,14 @@ internal sealed partial class OfflineTelemetryWorkspace
         v.TryGetDouble(out double n) && double.IsFinite(n) ? n : null;
 
     private string? SelectedFrameRaw() => _frames.SelectedIndices.Count == 0 ? null :
-        _frameRows[_frames.SelectedIndices[0]].Raw;
+        _frameSpool.Read(_frameRows[_frames.SelectedIndices[0]].Location);
 
     private void ClearFrameIndex()
     {
         _frames.SelectedIndices.Clear();
         _frames.VirtualListSize = 0;
         _frameRows.Clear();
+        _frameSpool.Clear();
         _fieldTrends.Clear();
         while (_trendField.Items.Count > 1) _trendField.Items.RemoveAt(_trendField.Items.Count - 1);
         if (_trendField.Items.Count > 0) _trendField.SelectedIndex = 0;
@@ -119,7 +121,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         string[] columns = [FormatNumber(root, "recordingSeconds", "F2"), ReadText(root, "framing") ?? "",
             status, FormatNumber(root, "snrDb", "F1"), FormatNumber(root, "cfoHz", "F1"),
             ((ReadText(root, "hex")?.Length ?? 0) / 2).ToString(CultureInfo.InvariantCulture)];
-        _frameRows.Add(new(line, columns, FrameNumber(root, "recordingSeconds"), FrameNumber(root, "snrDb"), FrameNumber(root, "cfoHz"),
+        _frameRows.Add(new(_frameSpool.Append(line), columns, FrameNumber(root, "recordingSeconds"), FrameNumber(root, "snrDb"), FrameNumber(root, "cfoHz"),
             crc == JsonValueKind.True ? true : crc == JsonValueKind.False ? false : null));
         if (crc == JsonValueKind.True && root.TryGetProperty("fields", out var verifiedFields) && verifiedFields.ValueKind == JsonValueKind.Array && verifiedFields.GetArrayLength() > 0)
         {
