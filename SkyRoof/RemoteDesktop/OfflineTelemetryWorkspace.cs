@@ -143,7 +143,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         {
             try { await action(); }
             catch (Exception error) when (error is RpcException or IOException or UnauthorizedAccessException or
-                ArgumentException or FormatException or JsonException or InvalidOperationException or OperationCanceledException)
+                ArgumentException or FormatException or JsonException or InvalidDataException or InvalidOperationException or OperationCanceledException)
             { if (!_disposed) _status.Text = error.Message; }
         };
         return button;
@@ -157,7 +157,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         RefreshCommands();
         try { await action(operation.Token); }
         catch (Exception error) when (error is RpcException or IOException or UnauthorizedAccessException or
-            ArgumentException or FormatException or JsonException or InvalidOperationException or OperationCanceledException)
+            ArgumentException or FormatException or JsonException or InvalidDataException or InvalidOperationException or OperationCanceledException)
         { if (!_disposed) _status.Text = RemoteUi.Status(error.Message); }
         finally { _operation = null; if (!_disposed) RefreshCommands(); }
     }
