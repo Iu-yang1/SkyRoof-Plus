@@ -44,10 +44,14 @@ internal sealed partial class OfflineTelemetryWorkspace
         var parsed = new TabPage("Parsed fields");
         _fieldGrid.Columns.Add("Field", 150);
         _fieldGrid.Columns.Add("Value", 170);
+        _fieldGrid.Columns.Add("Raw value", 90);
+        _fieldGrid.Columns.Add("Bit offset", 75);
+        _fieldGrid.Columns.Add("Bit length", 75);
         parsed.Controls.Add(_fieldGrid);
+        parsed.Controls.Add(Row(ButtonFor("Locate bytes", () => { LocateFieldBytes(); return Task.CompletedTask; })));
         var raw = new TabPage("Raw frame");
         raw.Controls.Add(_frameDetails);
-        var rawActions = Row(ButtonFor("Copy HEX", CopyInspectedHexAsync), ButtonFor("Save frame BIN", SaveInspectedBinAsync));
+        var rawActions = Row(ButtonFor("Locate field", () => { LocateByteField(); return Task.CompletedTask; }), ButtonFor("Copy HEX", CopyInspectedHexAsync), ButtonFor("Save frame BIN", SaveInspectedBinAsync));
         rawActions.Dock = DockStyle.Top;
         raw.Controls.Add(rawActions);
         tabs.TabPages.Add(parsed);
@@ -74,8 +78,8 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void PaintEventTrack(Graphics graphics)
     {
-        if (_info is not { SampleRate: > 0 } info || info.SampleCount <= 0 || _eventTrack.Width <= 1) return;
-        double duration = info.SampleCount / (double)info.SampleRate;
+        double duration = _currentJob is { SampleRate: > 0 } job ? job.EndSample / (double)job.SampleRate : SeekDuration;
+        if (duration <= 0 || _eventTrack.Width <= 1) return;
         using var verified = new Pen(Color.FromArgb(85, 197, 150), 2);
         using var failed = new Pen(Color.FromArgb(220, 163, 77), 2);
         foreach (var row in _frameRows)
@@ -88,8 +92,8 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void SelectEventAt(int x)
     {
-        if (_info is not { SampleRate: > 0 } info || info.SampleCount <= 0 || _eventTrack.Width <= 1) return;
-        double duration = info.SampleCount / (double)info.SampleRate;
+        double duration = _currentJob is { SampleRate: > 0 } job ? job.EndSample / (double)job.SampleRate : SeekDuration;
+        if (duration <= 0 || _eventTrack.Width <= 1) return;
         double closest = 8;
         int selected = -1;
         for (int i = 0; i < _frameRows.Count; i++)
