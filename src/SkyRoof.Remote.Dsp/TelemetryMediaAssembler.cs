@@ -5,7 +5,7 @@ using VE3NEA.SkyTlm.Imaging;
 namespace SkyRoof.Remote.Dsp;
 
 internal sealed record TelemetryMediaProduct(string Extension, byte[] Bytes, string Label,
-    int Received, int Expected, bool Complete, string? StreamKey = null, bool Final = true);
+    int Received, int Expected, bool Complete, string? StreamKey = null, bool Final = true, double? StartSeconds = null);
 
 internal sealed class TelemetryMediaAssembler : IDisposable
 {
