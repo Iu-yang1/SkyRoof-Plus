@@ -2,16 +2,18 @@ using System.Buffers.Binary;
 
 namespace SkyRoof.Remote.Foundation.Signals;
 
-public enum ReplayIqEncoding { Cf32, Cs16, Cu8 }
+public enum ReplayIqEncoding { Cf32, Cs16, Cu8, RealIf16, RealIf32 }
 
 public sealed record ReplayIqFormat(int SampleRate, ReplayIqEncoding Encoding,
     bool BigEndian = false, bool SwapIq = false)
 {
+    public bool IsRealIf => Encoding is ReplayIqEncoding.RealIf16 or ReplayIqEncoding.RealIf32;
     public int BytesPerSample => Encoding switch
     {
         ReplayIqEncoding.Cf32 => 8,
         ReplayIqEncoding.Cs16 => 4,
-        ReplayIqEncoding.Cu8 => 2,
+        ReplayIqEncoding.Cu8 or ReplayIqEncoding.RealIf16 => 2,
+        ReplayIqEncoding.RealIf32 => 4,
         _ => throw new ArgumentOutOfRangeException(nameof(Encoding))
     };
 }
@@ -22,6 +24,7 @@ public sealed class ReplayIqReader : IDisposable
     private readonly FileStream _stream;
     private readonly long _dataOffset;
     private readonly byte[] _buffer = new byte[32768];
+    private readonly float[]? _realIf;
     public ReplayIqFormat Format { get; }
     public ReplayRecordingMetadata Metadata { get; }
     public long SampleCount { get; }
@@ -35,6 +38,7 @@ public sealed class ReplayIqReader : IDisposable
         Format = format;
         Metadata = metadata ?? ReplayRecordingMetadata.Read(stream.Name);
         _dataOffset = offset;
+        if (format.IsRealIf) _realIf = new float[_buffer.Length / format.BytesPerSample + 2 * ReplayRealIf.Half];
         SampleCount = bytes / format.BytesPerSample;
         stream.Position = offset;
     }
@@ -43,6 +47,7 @@ public sealed class ReplayIqReader : IDisposable
         format.ToLowerInvariant() switch
         {
             "wave" => OpenWave(path, swapIq, metadataJson),
+            "real-if" => OpenWave(path, swapIq, metadataJson, realIf: true),
             "sigmf" => OpenSigMf(path, metadataJson, swapIq),
             "cf32" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cf32, bigEndian, swapIq), ReplayRecordingMetadata.Read(path, metadataJson)),
             "cs16" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cs16, bigEndian, swapIq), ReplayRecordingMetadata.Read(path, metadataJson)),
@@ -63,7 +68,7 @@ public sealed class ReplayIqReader : IDisposable
         catch { stream.Dispose(); throw; }
     }
 
-    public static ReplayIqReader OpenWave(string path, bool swapIq = false, string? metadataJson = null)
+    public static ReplayIqReader OpenWave(string path, bool swapIq = false, string? metadataJson = null, bool realIf = false)
     {
         var stream = File.OpenRead(path);
         try
@@ -97,16 +102,18 @@ public sealed class ReplayIqReader : IDisposable
                     int rate = header.ReadInt32();
                     uint byteRate = header.ReadUInt32();
                     int alignment = header.ReadUInt16(), bits = header.ReadUInt16();
-                    var encoding = (codec, bits) switch
+                    var encoding = (codec, bits, realIf) switch
                     {
-                        (3, 32) => ReplayIqEncoding.Cf32,
-                        (1, 16) => ReplayIqEncoding.Cs16,
-                        _ => throw new InvalidDataException("Expected Float32 or PCM16 stereo IQ WAV.")
+                        (3, 32, false) => ReplayIqEncoding.Cf32,
+                        (1, 16, false) => ReplayIqEncoding.Cs16,
+                        (3, 32, true) => ReplayIqEncoding.RealIf32,
+                        (1, 16, true) => ReplayIqEncoding.RealIf16,
+                        _ => throw new InvalidDataException("Expected Float32 or PCM16 WAV.")
                     };
                     format = new ReplayIqFormat(rate, encoding, SwapIq: swapIq);
-                    if (channels != 2 || rate <= 0 || alignment != format.BytesPerSample ||
+                    if (channels != (realIf ? 1 : 2) || rate <= 0 || (realIf && rate != 48000) || alignment != format.BytesPerSample ||
                         byteRate != (long)rate * alignment)
-                        throw new InvalidDataException("Invalid stereo IQ WAV geometry.");
+                        throw new InvalidDataException("Invalid IQ WAV or 48 kHz mono real-IF geometry.");
                 }
                 else if (tag == "data" && dataOffset < 0)
                 {
@@ -154,6 +161,7 @@ public sealed class ReplayIqReader : IDisposable
     public int Read(Span<float> destination)
     {
         if ((destination.Length & 1) != 0) throw new ArgumentException("Expected I/Q pairs.", nameof(destination));
+        if (_realIf is not null) return ReadRealIf(destination, _realIf);
         int width = Format.BytesPerSample;
         int count = (int)Math.Min(Math.Min(destination.Length / 2, _buffer.Length / width), SampleCount - Position);
         if (count == 0) return 0;
@@ -170,11 +178,36 @@ public sealed class ReplayIqReader : IDisposable
         return count;
     }
 
+    private int ReadRealIf(Span<float> destination, float[] padded)
+    {
+        int width = Format.BytesPerSample, half = ReplayRealIf.Half;
+        int count = (int)Math.Min(Math.Min(destination.Length / 2, _buffer.Length / width - 2 * half), SampleCount - Position);
+        if (count == 0) return 0;
+        long first = Math.Max(0, Position - half);
+        int lead = (int)(first - Position + half);
+        int read = (int)(Math.Min(SampleCount, Position + count + half) - first);
+        Array.Clear(padded, 0, count + 2 * half);
+        _stream.Position = checked(_dataOffset + first * width);
+        _stream.ReadExactly(_buffer.AsSpan(0, read * width));
+        for (int n = 0; n < read; n++)
+        {
+            float value = Decode(_buffer.AsSpan(n * width, width));
+            padded[lead + n] = float.IsFinite(value) ? value : 0;
+        }
+        var output = destination[..(count * 2)];
+        ReplayRealIf.Convert(padded, output, Position);
+        if (Format.SwapIq)
+            for (int n = 0; n < output.Length; n += 2)
+                (output[n], output[n + 1]) = (output[n + 1], output[n]);
+        Position += count;
+        return count;
+    }
+
     private float Decode(ReadOnlySpan<byte> bytes) => Format.Encoding switch
     {
-        ReplayIqEncoding.Cf32 => BitConverter.Int32BitsToSingle(Format.BigEndian
+        ReplayIqEncoding.Cf32 or ReplayIqEncoding.RealIf32 => BitConverter.Int32BitsToSingle(Format.BigEndian
             ? BinaryPrimitives.ReadInt32BigEndian(bytes) : BinaryPrimitives.ReadInt32LittleEndian(bytes)),
-        ReplayIqEncoding.Cs16 => (Format.BigEndian
+        ReplayIqEncoding.Cs16 or ReplayIqEncoding.RealIf16 => (Format.BigEndian
             ? BinaryPrimitives.ReadInt16BigEndian(bytes) : BinaryPrimitives.ReadInt16LittleEndian(bytes)) / 32768f,
         ReplayIqEncoding.Cu8 => (bytes[0] - 127.5f) / 127.5f,
         _ => throw new InvalidOperationException()
