@@ -9,7 +9,7 @@ internal static partial class CatalogTelemetryResolver
     {
         if (tx.DownlinkLow is not > 0) return null;
         if (tx.Id.StartsWith("satyaml:", StringComparison.Ordinal) && tx.GrSats is { } yaml)
-            return SatyamlReplayProfiles.Resolve(yaml.Deserialize<SkyRoof.GrSatsInfo>()!);
+            return yaml.Deserialize<SkyRoof.GrSatsInfo>() is { } info ? SatyamlReplayProfiles.Resolve(info) : null;
         string rawMode = tx.Mode ?? tx.DownlinkMode ?? "";
         string manualMode = Modulation(Property(tx.Manual, "modulation") ?? "");
         string modulation = manualMode.Length > 0 ? manualMode : Modulation($"{Property(tx.GrSats, "modulation")} {rawMode} {tx.Description}");
