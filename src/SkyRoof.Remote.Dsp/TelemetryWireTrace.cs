@@ -91,9 +91,15 @@ internal static class TelemetryWireTrace
         "le" => true, "be" => false, _ => throw new InvalidDataException("Invalid telemetry byte order.")
     };
 
-    private sealed class Cursor(TelemetryDefinition definition, byte[] bytes)
+    private sealed class Cursor
     {
-        private readonly BitReader _reader = new(bytes);
+        private readonly BitReader _reader;
+        private readonly TelemetryDefinition _definition;
+        internal Cursor(TelemetryDefinition definition, byte[] bytes)
+        {
+            _definition = definition;
+            _reader = new(bytes);
+        }
         private readonly Dictionary<string, double> _raw = new(StringComparer.Ordinal);
         internal List<TelemetryWireField> Fields { get; } = [];
 
@@ -102,13 +108,13 @@ internal static class TelemetryWireTrace
 
         internal string? SelectLayout()
         {
-            if (definition.Dispatch is not { } dispatch)
-                return definition.Default ?? definition.Layouts.Keys.Single(name => !name.StartsWith('_'));
-            foreach (var field in EffectiveFields(definition, "_header"))
+            if (_definition.Dispatch is not { } dispatch)
+                return _definition.Default ?? _definition.Layouts.Keys.Single(name => !name.StartsWith('_'));
+            foreach (var field in EffectiveFields(_definition, "_header"))
             {
                 Move(field);
                 Need(field.WidthBits);
-                long value = (long)_reader.ReadUInt(field.WidthBits, LittleEndian(field.Endian ?? definition.Endian));
+                long value = (long)_reader.ReadUInt(field.WidthBits, LittleEndian(field.Endian ?? _definition.Endian));
                 if (field.Name != dispatch.Field) continue;
                 return dispatch.Cases.TryGetValue(value.ToString(Ci), out var layout) ? layout : null;
             }
@@ -176,7 +182,7 @@ internal static class TelemetryWireTrace
             }
             int offset = _reader.BitPos, bits = field.WidthBits;
             Need(bits);
-            bool le = LittleEndian(field.Endian ?? definition.Endian);
+            bool le = LittleEndian(field.Endian ?? _definition.Endian);
             var wire = ReadWire(field, bits, le);
             if (wire.Number is double number) _raw[name] = number;
             if (field.Hidden) return;
