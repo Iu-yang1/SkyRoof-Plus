@@ -111,3 +111,6 @@ Windows UI smoke 校验固定按钮不在 TabPage 内、主信号页无多行 JS
 
 - 卫星下拉框按 NORAD 分组，不包含转发器条目；下方仅列所选卫星的可解码遥测转发器。单一转发器可自动选择，多转发器需明确选定。保留原在线解析器优先级。
 - UNNE 在线及离线共享流式参数和原生/兼容解帧入口。长录制的 UNNE 候选窗口从 4 s 改为 9 s，以容纳 135 字节 Type 6 与 123 字节 Type 9；加入零频偏候选。真实长帧仍须用用户录制验收。
+
+- 复用在线 `TelemetryRegistry`/`TelemetryParser`（含 USP 默认定义）、AX.25 地址、GEOSCAN/ASRTU-1 头及专用 UNNE/FUNcube 字段；Windows 读取同一 TelemetryRegistry 文件夹。远程 DSP 默认内置定义，允许 SKYROOF_TELEMETRY_REGISTRY 指向台站的定义目录。
+- 48 kHz 无中心元数据的录制优先试验零频偏（原在线基带），仅在 CRC 证明更好时改用频谱候选；原生 UNNE 解帧遵循原在线路径，不重复解释原生拒绝的符号。

@@ -42,7 +42,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly Button _stop = new() { Text = "Stop", AutoSize = true };
     private readonly Button _cancel = new() { Text = "Cancel operation", AutoSize = true };
     private ReplayJob? _currentJob;
-    private bool _applyingProfile, _inspecting;
+    private bool _inspecting;
     private TelemetryRxConfiguration _profile = new();
     private readonly NumericUpDown _first = Number(0, 1_000_000_000, 0, 3);
     private readonly NumericUpDown _end = Number(0, 1_000_000_000, 0, 3);
@@ -340,6 +340,8 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
                 pair.Key.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 pair.Value.Any(c => c.Satellite.Norad.ToString(System.Globalization.CultureInfo.InvariantCulture) == query))
                 .Select(p => p.Key).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray());
+            if (query.Length > 0 && !_preset.Items.Cast<string>().Skip(1).Any(key => _satellitePresets[key].Any(c => c.Satellite.Norad == profile.NoradId)))
+                profile = new TelemetryRxConfiguration { Input = "iq-cf32", DecodeMedia = true };
             SetProfile(profile);
             if (profile.NoradId == 0 && _preset.Items.Contains(previous))
             {

@@ -11,7 +11,8 @@ internal static partial class CatalogTelemetryResolver
         if (tx.Id.StartsWith("satyaml:", StringComparison.Ordinal) && tx.GrSats is { } yaml)
             return SatyamlReplayProfiles.Resolve(yaml.Deserialize<SkyRoof.GrSatsInfo>()!);
         string rawMode = tx.Mode ?? tx.DownlinkMode ?? "";
-        string modulation = Modulation(Field(tx, "modulation") ?? rawMode);
+        string manualMode = Modulation(Property(tx.Manual, "modulation") ?? "");
+        string modulation = manualMode.Length > 0 ? manualMode : Modulation($"{Property(tx.GrSats, "modulation")} {rawMode} {tx.Description}");
         string framingText = Field(tx, "framing") ?? "";
         string framing = Framing(framingText.Length > 0 ? framingText : rawMode + " " + tx.Description);
         double baud = Number(Field(tx, "baudrate")) ?? Number(Text(tx.Baud)) ?? 0;
@@ -19,12 +20,12 @@ internal static partial class CatalogTelemetryResolver
         bool unne = IsUnne(satellite, tx);
         string source = tx.Manual is { ValueKind: System.Text.Json.JsonValueKind.Object } ? "manual / catalog" :
             tx.GrSats is { ValueKind: System.Text.Json.JsonValueKind.Object } ? "SatYAML / catalog" : "SatNOGS";
-        if (unne && (modulation is "BPSK" or "FSK") && Field(tx, "framing") is null)
+        if (unne && (modulation is "BPSK" or "FSK") && !Contains(rawMode, "FM"))
         {
-            modulation = "FSK";
-            framing = "HADES";
-            if (Field(tx, "baudrate") is null) baud = 200;
-            if (Field(tx, "deviation") is null) deviation = 820;
+            if (manualMode.Length == 0) modulation = "FSK";
+            if (Framing(Property(tx.Manual, "framing") ?? "").Length == 0) framing = "HADES";
+            baud = Number(Property(tx.Manual, "baudrate")) ?? 200;
+            deviation = Number(Property(tx.Manual, "deviation")) ?? 820;
             source = "UNNE-1B verified protocol / " + source;
         }
         if (satellite.Norad == 39444 && Math.Abs(tx.DownlinkLow.Value - 145935000) <= 5000 &&
@@ -39,10 +40,10 @@ internal static partial class CatalogTelemetryResolver
         var result = new CatalogTelemetryProfile
         {
             Source = source, Modulation = modulation, Framing = framing, Baud = baud,
-            DeviationHz = modulation == "AFSK" ? 500 : deviation,
+            DeviationHz = modulation == "AFSK" ? 500 : modulation == "GMSK" ? 0 : deviation,
             AfCarrierHz = modulation == "AFSK" ? 1700 : 0,
-            DifferentialMode = precoding.Length > 0 ? Contains(precoding, "differential") ? "differential" : "coherent" :
-                framing == "AO40FEC" ? "differential" : framing == "CCSDS" ? "coherent" : "auto",
+            DifferentialMode = modulation is "BPSK" or "QPSK" ? (precoding.Length > 0 ? Contains(precoding, "differential") ? "differential" : "coherent" :
+                framing == "AO40FEC" ? "differential" : framing == "CCSDS" ? "coherent" : "auto") : "auto",
             Manchester = Contains(Field(tx, "modulation") ?? rawMode, "Manchester"),
             DecoderProtocol = unne && framing == "HADES" ? "unne1b" : ""
         };

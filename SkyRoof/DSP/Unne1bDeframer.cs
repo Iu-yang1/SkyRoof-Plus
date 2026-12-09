@@ -61,11 +61,7 @@ namespace SkyRoof
     // Share the native/managed compatibility decision with the live receiver.
     internal static IEnumerable<Frame> ResolveBurst(SoftSymbols soft, IEnumerable<Frame> frames, bool native)
     {
-      if (!native) return Decode(soft);
-      var original = frames.ToArray();
-      if (original.Any(f => f.CrcValid == true)) return original;
-      var recovered = Decode(soft).Where(f => f.CrcValid == true).ToArray();
-      return recovered.Length == 0 ? original : original.Where(f => f.CrcValid is null).Concat(recovered);
+      return native ? frames : Decode(soft);
     }
 
     internal static IEnumerable<Frame> Decode(SoftSymbols symbols)
@@ -145,7 +141,8 @@ namespace SkyRoof
           yield return frame with
           {
             SoftBitOffset = i + 1 - SyncBits,
-            SoftBitEnd = dataStart + 8 * length
+            SoftBitEnd = dataStart + 8 * length,
+            CorrectedBits = syncErrors + repaired
           };
           i = dataStart + 8 * length - 1;
           break;

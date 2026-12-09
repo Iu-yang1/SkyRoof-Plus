@@ -23,8 +23,13 @@ internal static class ReplayCandidateRecovery
         var primary = options.AutoTuneReport ?? throw new InvalidOperationException("Frequency acquisition has no primary candidate.");
         int rate = reader.Format.SampleRate;
         double step = Math.Max(80, profile.Baud * .5);
-        var choices = new List<ReplayAutoTuneResult> { primary };
-        foreach (var candidate in new[] { new ReplayAutoTuneResult(0, "recorded-baseband", null) }.Concat(alternatives).Concat(new[]
+        // A 48 kHz recording may already be the exact baseband that the live decoder received.
+        // When there is no authoritative center, keep zero-offset replay as the baseline;
+        // spectral alternatives must prove more CRC-valid frames before retuning it.
+        var baseline = rate == 48000 && primary.Basis != "recorded-center"
+            ? new ReplayAutoTuneResult(0, "recorded-baseband", null) : primary;
+        var choices = new List<ReplayAutoTuneResult> { baseline };
+        foreach (var candidate in new[] { primary, new ReplayAutoTuneResult(0, "recorded-baseband", null) }.Concat(alternatives).Concat(new[]
         {
             new ReplayAutoTuneResult(primary.OffsetHz - step, "frequency-refinement", null),
             new ReplayAutoTuneResult(primary.OffsetHz + step, "frequency-refinement", null)
@@ -48,13 +53,12 @@ internal static class ReplayCandidateRecovery
             catch (OperationCanceledException) when (!token.IsCancellationRequested && budget.IsCancellationRequested) { break; }
         }
         token.ThrowIfCancellationRequested();
-        if (completed.Count == 0) return options;
+        if (completed.Count == 0) return options with { OffsetHz = baseline.OffsetHz, AutoTuneReport = baseline };
         var trials = completed.ToArray();
         var winner = trials.OrderByDescending(t => t.Score).First();
         // Preserve the trusted/initial result on a tie or lack of any valid frame.
-        if (winner.Score > trials[0].Score)
-            options = options with { OffsetHz = winner.Tune.OffsetHz,
-                AutoTuneReport = winner.Tune with { Basis = "crc-selected" } };
+        options = options with { OffsetHz = winner.Tune.OffsetHz,
+            AutoTuneReport = winner.Score > trials[0].Score ? winner.Tune with { Basis = "crc-selected" } : winner.Tune };
         if (TelemetryModem.IsUnne(profile))
             AddUnneEvidence(trials, winner, supplemental, profile, identity, rate);
         return options with { CandidateScores = trials.Select(t => new ReplayCandidateScore(t.Tune.OffsetHz, t.Score, t.Tune.Basis)).ToArray() };

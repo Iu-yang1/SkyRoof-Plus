@@ -130,7 +130,7 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
                         Convolutional = p.Convolutional ?? "", FrameSize = p.FrameSize ?? 0,
                         RsInterleaving = p.RsInterleaving ?? 0, RsBasis = p.RsBasis ?? "",
                         RsMode = Switch(p.RsEnabled, "on", "off"), ScramblerMode = Switch(p.Scrambler, "on", "off"),
-                        DecoderProtocol = satellite.norad_cat_id == 101101 ? "unne1b" : ""
+                        DecoderProtocol = p.Framing == Framing.HADES && SignalParamsResolver.IsUnne1bDownlink(transmitter, satellite) ? "unne1b" : ""
                     }
                 });
             }

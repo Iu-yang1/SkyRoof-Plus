@@ -10,8 +10,6 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void SetProfile(TelemetryRxConfiguration config, bool clearCatalog = false)
     {
-        _applyingProfile = true;
-        try
         {
             config.Input = "iq-cf32";
             config.KissPort = 0;
@@ -32,7 +30,6 @@ internal sealed partial class OfflineTelemetryWorkspace
                 { _catalog.SelectedIndex = i; break; }
             }
         }
-        finally { _applyingProfile = false; }
         RefreshProfileSummary();
     }
 
@@ -105,7 +102,15 @@ internal sealed partial class OfflineTelemetryWorkspace
         token.ThrowIfCancellationRequested();
         if (presetName is not null && CurrentProfile().NoradId <= 0)
         {
-            SetProfile(Preset(presetName), clearCatalog: true);
+            var builtin = Preset(presetName);
+            if (_satellitePresets.TryGetValue(presetName, out var choices))
+            {
+                var compatible = choices.Select(CatalogConfig).Where(p => p.Modulation == builtin.Modulation &&
+                    p.Framing == builtin.Framing && p.Baud == builtin.Baud &&
+                    (builtin.DownlinkHz == 0 || p.DownlinkHz == builtin.DownlinkHz)).ToArray();
+                if (compatible.Length == 1) builtin = compatible[0];
+            }
+            SetProfile(builtin, clearCatalog: true);
             _status.Text = ids.Length == 1 ? "Decoder selected from recording metadata" : "Preset suggested from recording filename; verify frequency";
         }
     }

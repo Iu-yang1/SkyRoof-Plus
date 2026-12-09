@@ -30,17 +30,21 @@ internal static class SatyamlReplayProfiles
             _ => ""
         };
         if (modulation.Length == 0 || framing.Length == 0) return null;
-        if (modulation == "AFSK" && (p.af_carrier is not > 0 || p.deviation is not > 0)) return null;
         if (framing == "CCSDS" && p.frame_size is not > 0) return null;
         if (framing == "AX100ASM" && string.Equals(p.scrambler, "none", StringComparison.OrdinalIgnoreCase)) return null;
-        bool differential = mode.StartsWith("DBPSK", StringComparison.Ordinal) ||
-            string.Equals(p.precoding, "differential", StringComparison.OrdinalIgnoreCase) || framing == "AO40FEC";
+        // Mirror the live resolver: unspecified PSK precoding stays auto;
+        // AO-40 defaults to differential, CCSDS to coherent.
+        string differentialMode = modulation is "BPSK" or "QPSK"
+            ? p.precoding is not null
+                ? p.precoding.Contains("differential", StringComparison.OrdinalIgnoreCase) ? "differential" : "coherent"
+                : mode.StartsWith("DBPSK", StringComparison.Ordinal) || framing == "AO40FEC" ? "differential" : framing == "CCSDS" ? "coherent" : "auto"
+            : "auto";
         return new CatalogTelemetryProfile
         {
             Source = "gr-satellites SatYAML / link decoder",
             Modulation = modulation, Framing = framing, Baud = p.baudrate.Value,
-            DeviationHz = p.deviation ?? 0, AfCarrierHz = p.af_carrier ?? 0,
-            Manchester = mode.Contains("MANCHESTER"), DifferentialMode = differential ? "differential" : "coherent",
+            DeviationHz = modulation == "AFSK" ? 500 : modulation == "GMSK" ? 0 : p.deviation ?? 0, AfCarrierHz = modulation == "AFSK" ? 1700 : p.af_carrier ?? 0,
+            Manchester = mode.Contains("MANCHESTER"), DifferentialMode = differentialMode,
             FrameSize = p.frame_size ?? 0, RsInterleaving = p.rs_interleaving ?? 0, RsBasis = p.rs_basis ?? "",
             RsMode = framing == "CCSDS" ? raw.Contains("Uncoded", StringComparison.OrdinalIgnoreCase) ? "off" : "on" : "",
             Convolutional = raw.Contains("Concatenated", StringComparison.OrdinalIgnoreCase) ? p.convolutional ?? "CCSDS" : "",

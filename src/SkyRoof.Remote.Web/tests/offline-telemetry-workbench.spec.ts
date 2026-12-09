@@ -35,7 +35,7 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
     return route.fulfill({json:job()});
   });
   await page.route(/\/api\/v1\/catalog\/satellites\?/,route=>route.fulfill({json:[{
-    satelliteId:'test-fo29',norad:24278,name:'FO-29',transmitters:[{id:'test-tlm',description:'Test telemetry fixture',link:{downlinkLowHz:435795000},telemetry:{source:'Test fixture',modulation:'BPSK',framing:'AX25G3RUH',baud:1200}}]
+    satelliteId:'test-fo29',norad:24278,name:'FO-29',transmitters:[{id:'test-tlm',description:'Test telemetry fixture',link:{downlinkLowHz:435795000},telemetry:{source:'Test fixture',modulation:'BPSK',framing:'AX25G3RUH',baud:1200}},{id:'test-tlm2',description:'Second telemetry fixture',link:{downlinkLowHz:435800000},telemetry:{source:'Test fixture',modulation:'FSK',framing:'AX25G3RUH',baud:9600}}]
   }]}));
   await page.goto('http://127.0.0.1:8076');
   await page.getByLabel('Language / 语言').selectOption('en');
@@ -51,6 +51,9 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
   await expect(replay.getByLabel('Satellite',{exact:true}).locator('option').filter({hasText:'FO-29'})).toHaveCount(1);
   await replay.getByLabel('Satellite',{exact:true}).selectOption('24278');
   await expect(replay.getByLabel('Telemetry transmitter',{exact:true}).locator('option').filter({hasText:'Test telemetry fixture'})).toHaveCount(1);
+  await expect(replay.getByLabel('Telemetry transmitter',{exact:true}).locator('option').filter({hasText:'Second telemetry fixture'})).toHaveCount(1);
+  await replay.getByLabel('Telemetry transmitter',{exact:true}).selectOption('test-fo29:test-tlm2');
+  await expect(replay.getByText(/FO-29 · 24278 · FSK \/ AX25G3RUH · 9600 Bd/)).toBeVisible();
   await replay.getByLabel('Satellite',{exact:true}).selectOption('101101');
   await expect(replay.getByLabel('Telemetry transmitter',{exact:true}).locator('option').filter({hasText:'Test telemetry fixture'})).toHaveCount(0);
   await expect(replay.locator('textarea')).toHaveCount(0);

@@ -18,6 +18,7 @@ internal static class TelemetryReplaySelfTest
             VerifyAricaArchive(root);
             VerifySoftCombination();
             VerifyLongFrames();
+            VerifySharedFields();
             await VerifySpectrumConsumerAsync();
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
@@ -209,6 +210,16 @@ internal static class TelemetryReplaySelfTest
         }
         Check(wav, "No archived 8 kHz CODEC2 voice for six real subframes.");
         Console.WriteLine("PASS: real UNNE type 15, no-CRC identity and CODEC2 WAV.");
+    }
+
+    private static void VerifySharedFields()
+    {
+        var config = new TelemetryRxConfiguration { NoradId = 61781, Framing = "CCSDS" };
+        var transfer = new Frame { Bytes = [0x01, 0x24, 3, 4, 5], Framing = Framing.CCSDS, CrcValid = true };
+        Check(TelemetryFrameFields.Describe(config, transfer, false).Any(f => f.Name == "Virtual channel" && f.Value == "2"),
+            "ASRTU-1 outer transfer header missing.");
+        Check(!TelemetryFrameFields.Describe(config, transfer with { CrcValid = false }, false).Any(),
+            "Failed CRC must not be shown as verified engineering fields.");
     }
 
     private static void VerifyLongFrames()
