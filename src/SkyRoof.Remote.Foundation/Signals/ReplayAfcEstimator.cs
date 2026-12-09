@@ -8,7 +8,7 @@ public sealed record ReplayAfcResult(IReadOnlyList<ReplayFrequencyPoint> Points,
 /// This is a coarse signal-centering estimate, not a CRC or symbol lock indication.</summary>
 public static class ReplayAfcEstimator
 {
-    public static ReplayAfcResult Estimate(ReplayIqReader reader, long first, long end,
+    public static ReplayAfcResult Estimate(IReplayIqSource reader, long first, long end,
         double nominalHz, ReplayFrequencyTrack? prediction, bool conjugate,
         double searchHz, double occupiedHz, double minPeakDb, CancellationToken token = default)
     {
