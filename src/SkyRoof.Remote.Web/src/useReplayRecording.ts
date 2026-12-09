@@ -14,7 +14,7 @@ export function load(): Saved {
 type StationFile={name:string;finalized?:boolean};
 type RecordingContext={saved:Saved;run:(action:(signal:AbortSignal)=>Promise<void>)=>Promise<void>;busy:boolean;
   setTab:(v:string)=>void;setDetail:(v:string)=>void;tr:(en:string,cn:string)=>string};
-export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:RecordingContext) {
+function useRecordingState(saved:Saved) {
   const [config, setConfig] = useState<TelemetryConfig>(saved.config ?? emptyProfile);
   const [input, setInput] = useState<ReplayInput>(saved.input ?? initialInput);
   const [fingerprint, setFingerprint] = useState(saved.fingerprint ?? '');
@@ -36,6 +36,12 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
   const [autoTune, setAutoTune] = useState(true);
   const [track, setTrack] = useState<ReplayKnot[]>([]);
   const [spectrum, setSpectrum] = useState<ReplaySpectrum>();
+  return {config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,stationFiles,setStationFiles,info,setInfo,segments,setSegments,pendingGroup,setPendingGroup,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum};
+}
+
+export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:RecordingContext) {
+  const state=useRecordingState(saved);
+  const {config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,stationFiles,setStationFiles,info,setInfo,segments,setSegments,pendingGroup,setPendingGroup,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum}=state;
   function changeInput(next: ReplayInput) {
     setInput(next); setInfo(undefined); setSpectrum(undefined);
   }
@@ -123,7 +129,7 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
     setConfig(catalogConfig(selection));
   }
 
-  return {pendingGroup,config,setConfig,input,setInput,fingerprint,setFingerprint,file,setFile,stationFiles,setStationFiles,info,setInfo,segments,setSegments,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum,changeInput,resetRecording,pickFiles,inspectSource,inspect,loadProfile};
+  return {...state,changeInput,resetRecording,pickFiles,inspectSource,inspect,loadProfile};
 }
 
 type RecordingMetadata={events?:{noradId?:number;transmitterId?:string;transmitter?:string}[]};
