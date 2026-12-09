@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Google.Protobuf;
 using Grpc.Core;
 using SkyRoof.Remote.Foundation.Signals;
@@ -12,6 +14,9 @@ public sealed class DspTelemetryReplayService(DspReplayJobs jobs) : DspTelemetry
 {
     public override Task<ReplayJob> Start(DspReplayStart request, ServerCallContext context) =>
         Task.FromResult(jobs.Start(request));
+
+    public override Task<ReplayBatchReply> StartGroup(DspReplayGroupStart request, ServerCallContext context) =>
+        Task.FromResult(jobs.StartGroup(request));
 
     public override Task<ReplayJob> Status(ReplayJobKey request, ServerCallContext context) =>
         Task.FromResult(jobs.Get(request.AttemptId).Snapshot());
@@ -52,14 +57,23 @@ public sealed class DspReplayJobs : IDisposable
 {
     private readonly ConcurrentDictionary<string, DspReplayJob> _active = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly ReplayReadPool _pool = new();
 
     internal static ReplayIqReader Open(string path, ReplayInput input) =>
         ReplayIqReader.Open(path, input.Format, input.SampleRate, input.BigEndian, input.SwapIq, input.MetadataJson);
 
-    internal ReplayJob Start(DspReplayStart input)
+    private DspReplayJob Prepare(DspReplayStart input)
     {
         DspReplayJob job;
-        try { job = new DspReplayJob(input.Clone()); }
+        try
+        {
+            var paths = input.SourcePaths.Count > 0 ? input.SourcePaths.ToArray() : [input.SourcePath];
+            string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                string.Join("|", paths) + "|" + Convert.ToBase64String(input.Request.Input.ToByteArray()))));
+            var reader = _pool.Acquire(key, () => ReplaySourceFactory.Open(input.Request.Input, paths));
+            try { job = new DspReplayJob(input.Clone(), reader); }
+            catch { reader.Dispose(); throw; }
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or FormatException)
         { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
         string id = input.Job.AttemptId;
@@ -68,8 +82,40 @@ public sealed class DspReplayJobs : IDisposable
             job.Dispose();
             throw new RpcException(new Status(StatusCode.AlreadyExists, "Attempt already running."));
         }
-        _ = ExecuteAsync(id, job);
+        return job;
+    }
+
+    internal ReplayJob Start(DspReplayStart input)
+    {
+        var job = Prepare(input);
+        _ = ExecuteAsync(input.Job.AttemptId, job);
         return job.Snapshot();
+    }
+
+    internal ReplayBatchReply StartGroup(DspReplayGroupStart request)
+    {
+        var reply = new ReplayBatchReply();
+        var prepared = new List<(DspReplayJob Job, string Id, ReplayBatchEntry Entry)>();
+        for (int i = 0; i < request.Attempts.Count; i++)
+        {
+            var input = request.Attempts[i];
+            var entry = new ReplayBatchEntry { Index = i };
+            try
+            {
+                var job = Prepare(input);
+                prepared.Add((job, input.Job.AttemptId, entry));
+                reply.SessionId = input.Job.SessionId;
+            }
+            catch (RpcException error) { entry.Error = error.Status.Detail; }
+            reply.Entries.Add(entry);
+        }
+        // All shared cursors are acquired before any worker can consume or release the source.
+        foreach (var item in prepared)
+        {
+            _ = ExecuteAsync(item.Id, item.Job);
+            item.Entry.Job = item.Job.Snapshot();
+        }
+        return reply;
     }
 
     private async Task ExecuteAsync(string id, DspReplayJob job)
@@ -87,7 +133,11 @@ public sealed class DspReplayJobs : IDisposable
     internal DspReplayJob Get(string id) => _active.TryGetValue(id, out var job) ? job :
         throw new RpcException(new Status(StatusCode.NotFound, "Attempt is not active in DSP."));
 
-    public void Dispose() => _shutdown.Cancel();
+    public void Dispose()
+    {
+        _shutdown.Cancel();
+        _pool.Dispose();
+    }
 }
 
 internal sealed class DspReplayJob : IDisposable
@@ -96,13 +146,15 @@ internal sealed class DspReplayJob : IDisposable
     private readonly ReplayRunControl _control;
     private readonly ReplayIdentity _identity;
     private readonly ReplayDecodeOptions _options;
+    private readonly IReplayIqSource _reader;
     private long _consumed;
     private string _detail = "";
     private int _persisted;
 
-    internal DspReplayJob(DspReplayStart input)
+    internal DspReplayJob(DspReplayStart input, IReplayIqSource reader)
     {
         _input = input;
+        _reader = reader;
         var r = input.Request;
         var job = input.Job;
         DateTimeOffset? utc = string.IsNullOrWhiteSpace(r.RecordingStartUtc) ? null :
@@ -125,6 +177,11 @@ internal sealed class DspReplayJob : IDisposable
             state is ReplayRunState.Completed or ReplayRunState.Cancelled or ReplayRunState.Failed
             ? ReplayRunState.Finalizing.ToString() : state.ToString();
         result.SamplesConsumed = Interlocked.Read(ref _consumed);
+        if (_reader is IReplayReadMetrics metrics)
+        {
+            result.SourceReadSamples = metrics.SourceReadSamples;
+            result.SharedCacheHitSamples = metrics.CacheHitSamples;
+        }
         result.Detail = Volatile.Read(ref _detail);
         if (state == ReplayRunState.Ready && _options.AfcSearchHz > 0) result.Detail = "Offline spectral AFC acquisition";
         result.UpdatedUtc = DateTimeOffset.UtcNow.ToString("O");
@@ -147,9 +204,9 @@ internal sealed class DspReplayJob : IDisposable
     {
         try
         {
-            using var reader = ReplaySourceFactory.Open(_input.Request.Input, _input.SourcePaths.Count > 0 ? _input.SourcePaths.ToArray() : [_input.SourcePath]);
+
             var session = new TelemetryReplaySession(_input.Request.Profile, _identity);
-            await session.RunArchivedAsync(reader, _options, _control, _input.ArchiveRoot,
+            await session.RunArchivedAsync(_reader, _options, _control, _input.ArchiveRoot,
                 (position, _) => Interlocked.Exchange(ref _consumed, position), token);
         }
         catch (Exception error)
@@ -174,5 +231,9 @@ internal sealed class DspReplayJob : IDisposable
         finally { File.Delete(part); }
     }
 
-    public void Dispose() => _control.Dispose();
+    public void Dispose()
+    {
+        _control.Dispose();
+        _reader.Dispose();
+    }
 }
