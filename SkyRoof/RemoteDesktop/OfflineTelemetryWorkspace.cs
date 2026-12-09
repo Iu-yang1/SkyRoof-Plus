@@ -14,6 +14,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly bool _localFiles;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
+    private readonly System.Windows.Forms.Timer _spectrumTimer = new() { Interval = 50 };
     private CancellationTokenSource? _operation;
     private readonly Label _status = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly TextBox _source = new() { Width = 380, ReadOnly = true };
@@ -91,10 +92,11 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _cancel.Click += (_, _) => _operation?.Cancel();
         RefreshCommands();
         _timer.Tick += async (_, _) => await PollAsync();
+        _spectrumTimer.Tick += async (_, _) => await PollSpectrumAsync();
         _followPlayback.CheckedChanged += (_, _) => RefreshVisibleSpectrum();
-        VisibleChanged += (_, _) => _timer.Enabled = IsHandleCreated && Visible && !_disposed;
-        HandleCreated += (_, _) => _timer.Enabled = Visible && !_disposed;
-        HandleDestroyed += (_, _) => _timer.Stop();
+        VisibleChanged += (_, _) => _spectrumTimer.Enabled = _timer.Enabled = IsHandleCreated && Visible && !_disposed;
+        HandleCreated += (_, _) => _spectrumTimer.Enabled = _timer.Enabled = Visible && !_disposed;
+        HandleDestroyed += (_, _) => { _timer.Stop(); _spectrumTimer.Stop(); };
         RemoteUi.BindTree(this);
     }
 
@@ -334,18 +336,24 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private void RenderWaterfall(ReplaySpectrumReply spectrum)
     {
         var image = new Bitmap(spectrum.FftSize, spectrum.Rows.Count, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        int y = 0;
-        foreach (var row in spectrum.Rows)
+        var data = image.LockBits(new Rectangle(0, 0, image.Width, image.Height),
+            System.Drawing.Imaging.ImageLockMode.WriteOnly, image.PixelFormat);
+        try
         {
-            int x = 0;
-            foreach (float db in row.Dbfs)
+            var pixels = new int[image.Width];
+            for (int y = 0; y < spectrum.Rows.Count; y++)
             {
-                double v = Math.Clamp((db + 110) / 100, 0, 1);
-                image.SetPixel(x++, y, Color.FromArgb((int)(255 * Math.Max(0, (v - .55) / .45)),
-                    (int)(255 * Math.Max(0, (v - .25) / .75)), (int)(255 * Math.Min(1, v * 2))));
+                var row = spectrum.Rows[y];
+                for (int x = 0; x < pixels.Length; x++)
+                {
+                    double v = Math.Clamp(((x < row.Dbfs.Count ? row.Dbfs[x] : -180) + 110) / 100, 0, 1);
+                    pixels[x] = Color.FromArgb((int)(255 * Math.Max(0, (v - .55) / .45)),
+                        (int)(255 * Math.Max(0, (v - .25) / .75)), (int)(255 * Math.Min(1, v * 2))).ToArgb();
+                }
+                System.Runtime.InteropServices.Marshal.Copy(pixels, 0, IntPtr.Add(data.Scan0, y * data.Stride), pixels.Length);
             }
-            y++;
         }
+        finally { image.UnlockBits(data); }
         var previous = _waterfall.Image;
         _waterfall.Image = image;
         previous?.Dispose();

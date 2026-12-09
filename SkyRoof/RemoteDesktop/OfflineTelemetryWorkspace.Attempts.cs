@@ -123,7 +123,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         _history.SelectedItem = _history.Items.Cast<JobChoice>().FirstOrDefault(item => item.Job.AttemptId == id);
         _currentJob = null;
         _playbackSpectrum = null;
-        _lastPreviewSample = -1;
+        _spectrumCursor = 0;
+        _spectrumDrained = false;
         RefreshVisibleSpectrum();
         _validFrames = _invalidFrames = _unverifiedFrames = 0;
         UpdateFrameCount();
@@ -145,7 +146,6 @@ internal sealed partial class OfflineTelemetryWorkspace
                 _transportJobs = await Task.WhenAll(_transportIds.Select(key => key == id ? Task.FromResult(job) : _client.ReplayStatusAsync(key, _lifetime.Token)));
             if (id != _attempt || _disposed) return;
             ShowJob(job);
-            _ = RefreshPlaybackSpectrumAsync(job);
             await PollResultsAsync(id);
             await PollAutoRecoveryAsync();
         }
@@ -216,6 +216,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         {
             _disposed = true;
             _timer.Dispose();
+            _spectrumTimer.Dispose();
             _operation?.Cancel();
             _lifetime.Cancel();
             _waterfall.Image?.Dispose();

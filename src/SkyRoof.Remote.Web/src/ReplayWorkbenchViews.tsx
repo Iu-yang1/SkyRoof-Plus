@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useReplaySpectrumStream } from './useReplaySpectrumStream';
 import type { useReplayWorkbench } from './useReplayWorkbench';
 import { SatelliteCatalogPicker } from './SatelliteCatalogPicker';
 import { TelemetryProfileEditor } from './TelemetryProfileEditor';
 import { stationApi } from './stationApi';
-import { artifactUrl,replayApi,replayJson,type ReplayJob,type ReplaySpectrum,type ReplayInput } from './offlineReplayApi';
+import { artifactUrl,replayApi,replayJson,type ReplayJob,type ReplaySpectrum } from './offlineReplayApi';
 import { presets,initialInput } from './useReplayRecording';
 import { ReplayWaterfall } from './ReplayWaterfall';
 import { ReplayCorrections,ReplaySegmentList,ReplayRecoveryList } from './ReplayAdvancedControls';
@@ -45,29 +46,9 @@ export function ReplayTransport({config,info,segments,running,first,setFirst,end
     </div>;
 }
 
-function usePlaybackSpectrum(input:ReplayInput, info: {sampleRate:number;sampleCount:string}|undefined,
-  job:ReplayJob|undefined, current:number, enabled:boolean) {
-  const [preview,setPreview] = useState<{attempt:string;spectrum:ReplaySpectrum}>();
-  const [previewError,setPreviewError] = useState('');
-  const attempt=job?.attemptId;
-  const rate=info?.sampleRate??0;
-  const end=Math.min(Number(info?.sampleCount??0),Number(job?.endSample??0),current);
-  const first=Math.max(Number(job?.firstSample??0),end-2*rate);
-  const eligible=enabled&&rate>0&&end>first&&!!attempt&&['Running','Paused','Completed'].includes(job?.state??'');
-  useEffect(()=>{
-    if(!eligible)return;
-    const controller=new AbortController();
-    void replayApi<ReplaySpectrum>('/spectrum',replayJson({input,firstSample:first,endSample:end,fftSize:1024,rows:64},controller.signal))
-      .then(spectrum=>{if(!controller.signal.aborted){setPreview({attempt:attempt!,spectrum});setPreviewError('');}})
-      .catch(error=>{if(!controller.signal.aborted)setPreviewError(String(error));});
-    return()=>controller.abort();
-  },[input,attempt,first,end,eligible]);
-  return {preview:eligible&&preview?.attempt===attempt?preview?.spectrum:undefined,previewError:eligible?previewError:''};
-}
-
 export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSearch,setAfcSearch,bandwidth,setBandwidth,conjugate,historical,autoTune,setAutoTune,track,spectrum,setSpectrum,loadProfile,active,tr,setTab,job,busy,current,selectedJobCurrent,run,range,parseTrack}: Pick<ReplayWorkbench, 'config'|'setConfig'|'input'|'info'|'offset'|'setOffset'|'afcSearch'|'setAfcSearch'|'bandwidth'|'setBandwidth'|'conjugate'|'historical'|'autoTune'|'setAutoTune'|'track'|'spectrum'|'setSpectrum'|'loadProfile'|'active'|'tr'|'setTab'|'job'|'busy'|'current'|'selectedJobCurrent'|'run'|'range'|'parseTrack'>) {
   const [follow,setFollow]=useState(true);
-  const {preview,previewError}=usePlaybackSpectrum(input,info,job,current,follow&&Boolean(active)&&Boolean(selectedJobCurrent));
+  const {preview,previewError}=useReplaySpectrumStream(job,follow&&Boolean(active)&&Boolean(selectedJobCurrent));
   const displayed=preview??spectrum;
   return <div className="replay-signal">
         <div className="replay-profile">

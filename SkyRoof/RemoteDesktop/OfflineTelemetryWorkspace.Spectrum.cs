@@ -5,7 +5,8 @@ namespace SkyRoof.RemoteDesktop;
 internal sealed partial class OfflineTelemetryWorkspace
 {
     private ReplaySpectrumReply? _playbackSpectrum;
-    private long _lastPreviewSample = -1;
+    private long _spectrumCursor;
+    private bool _spectrumDrained;
     private bool _previewing;
     private ReplaySpectrumReply? ActiveSpectrum => _followPlayback.Checked ? _playbackSpectrum ?? _displaySpectrum : _displaySpectrum;
 
@@ -16,30 +17,41 @@ internal sealed partial class OfflineTelemetryWorkspace
         RenderWaterfall(spectrum);
     }
 
-    private async Task RefreshPlaybackSpectrumAsync(ReplayJob job)
+    private async Task PollSpectrumAsync()
     {
-        if (_disposed || _previewing || !_followPlayback.Checked || !Visible || _tabs.SelectedIndex != 0 ||
-            _info is not { } info || job.RecordingId != info.Input.RecordingId || job.SampleRate <= 0 ||
-            job.State is not ("Running" or "Paused" or "Completed")) return;
-        long end = Math.Min(info.SampleCount, job.EndSample);
-        if (end <= job.FirstSample) return;
-        long position = Math.Clamp(job.SamplesConsumed, job.FirstSample, end);
-        if (position <= job.FirstSample || position == _lastPreviewSample) return;
-        long first = Math.Max(job.FirstSample, position - 2L * info.SampleRate);
+        if (_disposed || _previewing || _spectrumDrained || !_followPlayback.Checked || !Visible || _tabs.SelectedIndex != 0 ||
+            _info is not { } info || _currentJob is not { } job || job.RecordingId != info.Input.RecordingId ||
+            job.SampleRate <= 0 || job.State == "Ready") return;
         _previewing = true;
         string attempt = job.AttemptId;
         try
         {
-            var viewport = await _client.ReplaySpectrumAsync(new ReplayViewport
+            var page = await _client.ReplayResultsAsync(new ReplayPageRequest
+            { AttemptId = attempt, Stream = "spectrum", Cursor = _spectrumCursor }, _lifetime.Token);
+            if (_disposed || _info != info || _attempt != attempt) return;
+            _spectrumCursor = page.NextCursor;
+            if (page.Lines.Count == 0)
             {
-                Input = Input(), FirstSample = first, EndSample = position, FftSize = 1024, Rows = 64
-            }, _lifetime.Token);
-            if (_disposed || _info != info || _attempt != attempt || viewport.Rows.Count == 0) return;
-            _lastPreviewSample = position;
+                _spectrumDrained = !ActiveReplay(job);
+                return;
+            }
+            var viewport = _playbackSpectrum ?? new ReplaySpectrumReply { SampleRate = job.SampleRate, FftSize = 1024 };
+            foreach (string line in page.Lines)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                var bins = root.GetProperty("bins").GetBytesFromBase64();
+                if (bins.Length != viewport.FftSize) continue;
+                var row = new ReplaySpectrumLine { FirstSample = root.GetProperty("firstSample").GetInt64(),
+                    EndSample = root.GetProperty("endSample").GetInt64() };
+                row.Dbfs.AddRange(bins.Select(b => (float)b - 180));
+                viewport.Rows.Add(row);
+                if (viewport.Rows.Count > 64) viewport.Rows.RemoveAt(0);
+            }
             _playbackSpectrum = viewport;
             if (_followPlayback.Checked) RefreshVisibleSpectrum();
         }
-        catch (Exception error) when (error is Grpc.Core.RpcException or IOException or ArgumentException or InvalidOperationException or OperationCanceledException)
+        catch (Exception error) when (error is Grpc.Core.RpcException or IOException or ArgumentException or InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException)
         {
             if (!_disposed && _followPlayback.Checked) _plotRange.Text = "Playback spectrum unavailable: " + error.Message;
         }

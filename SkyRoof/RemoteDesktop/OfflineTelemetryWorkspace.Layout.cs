@@ -169,7 +169,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         image?.Dispose();
         _displaySpectrum = null;
         _playbackSpectrum = null;
-        _lastPreviewSample = -1;
+        _spectrumCursor = 0;
+        _spectrumDrained = false;
         _plotRange.Text = "";
         _frequencyScale.Text = "";
         InvalidatePlots();

@@ -14,7 +14,7 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
     }
     if(path==='/inspect') return route.fulfill({json:{input:route.request().postDataJSON(),sampleCount:'48000',sampleRate:48000,metadataJson:'{}'}});
     if(path==='/spectrum') {
-      if(route.request().postDataJSON().rows===64) playbackScans++;
+      if(route.request().postDataJSON().rows===64) throw new Error('Playback must not re-read source IQ');
       return route.fulfill({json:{sampleRate:48000,fftSize:64,rows:Array.from({length:8},(_,i)=>({
       firstSample:String(i*6000),endSample:String((i+1)*6000),dbfs:Array.from({length:64},(_,x)=>x===24?-35:-95)
     }))}});
@@ -24,6 +24,12 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
     if(path.endsWith('/control/pause')){state='Paused';return route.fulfill({json:job()});}
     if(path.endsWith('/control/resume')){state='Running';return route.fulfill({json:job()});}
     if(path.endsWith('/control/stop')){state='Cancelled';return route.fulfill({json:job()});}
+    if(path.endsWith('/results')&&url.searchParams.get('stream')==='spectrum'){
+      playbackScans++;
+      return route.fulfill({json:{lines:url.searchParams.get('cursor')==='0'?[JSON.stringify({
+        firstSample:23000,endSample:24024,bins:Buffer.alloc(1024,85).toString('base64')
+      })]:[],nextCursor:'1'}});
+    }
     if(path.endsWith('/results'))return route.fulfill({json:{lines:url.searchParams.get('stream')==='frames'&&url.searchParams.get('cursor')==='0'?
       [JSON.stringify({recordingSeconds:0.5,framing:'HADES',crcValid:true,hex:'0102',snrDb:12.5,cfoHz:2.5,fields:[{name:'Test field',value:'123'}]})]:[],nextCursor:'1'}});
     return route.fulfill({json:job()});
