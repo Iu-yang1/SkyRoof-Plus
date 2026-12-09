@@ -226,7 +226,7 @@ internal static class TelemetryReplaySelfTest
             new Frame { Bytes = [value], Framing = Framing.HADES, CrcValid = true },
             false, (long)(time * 48000), DateTimeOffset.UtcNow, time);
         var index = new ReplaySupplementalIndex([At(1, 1), At(1.4, 1), At(4, 1), At(4.1, 1), At(1, 2)]);
-        index.Observe(At(1.15, 1), 1.15);
+        index.Observe(At(1.2, 1), 1.2);
         var accepted = new List<ReplayFrame>();
         index.Drain(accepted.Add);
         Check(accepted.Select(frame => (frame.RecordingSeconds, frame.Frame.Bytes[0]))
