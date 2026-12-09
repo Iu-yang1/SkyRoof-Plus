@@ -37,13 +37,22 @@ internal static class ReplayIqReaderProbe
                 writer.BaseStream.Position = 4;
                 writer.Write((int)writer.BaseStream.Length - 8);
             }
+            File.WriteAllText(path + ".json", """
+                {"StartUtc":"2026-10-04T12:00:00Z","Events":[{"Utc":"2026-10-04T12:00:00Z","EventType":"satellite","NoradId":101101,"Satellite":"UNNE-1B","TransmitterId":"telemetry"}]}
+                """);
             using (var wave = ReplayIqReader.OpenWave(path))
             {
                 var samples = new float[8];
                 Check(wave.Format.SampleRate == 48000 && wave.SampleCount == 1);
+                Check(wave.Metadata.StartUtc == new DateTimeOffset(2026, 10, 4, 12, 0, 0, TimeSpan.Zero));
+                Check(wave.Metadata.Events.Single().NoradId == 101101);
                 Check(wave.Read(samples) == 1 && samples[0] == -1 && samples[1] == 0.5f);
                 Check(wave.Read(samples) == 0);
             }
+            File.WriteAllText(path + ".json", """{"StartUtc":"2026-10-04T12:00:00","Events":[]}""");
+            Check(ReplayRecordingMetadata.Read(path).StartUtc is null);
+            File.WriteAllText(path + ".json", "{");
+            Check(ReplayRecordingMetadata.Read(path).Warning is not null);
             File.WriteAllBytes(path, [1, 2, 3]);
             try
             {
@@ -52,7 +61,7 @@ internal static class ReplayIqReaderProbe
             }
             catch (InvalidDataException) { }
         }
-        finally { File.Delete(path); }
+        finally { File.Delete(path); File.Delete(path + ".json"); }
     }
 
     private static void Check(bool condition)
