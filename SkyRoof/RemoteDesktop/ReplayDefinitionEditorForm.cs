@@ -194,11 +194,13 @@ internal sealed class ReplayDefinitionEditorForm : RemoteLocalizedForm
         return result;
     }
 
+    internal string SnapshotDefinition() => Materialize(_tree.Nodes[0])?.ToJsonString(new JsonSerializerOptions { WriteIndented = true })
+        ?? throw new InvalidDataException("Missing definition.");
+
     private void Save()
     {
         Apply();
-        string json = Materialize(_tree.Nodes[0])?.ToJsonString(new JsonSerializerOptions { WriteIndented = true })
-            ?? throw new InvalidDataException("Missing definition.");
+        string json = SnapshotDefinition();
         var definition = TelemetryPayloadRoute.Parse(json).Definition;
         if (string.IsNullOrWhiteSpace(definition.Id) || definition.Norad.Count == 0 || definition.Norad.Any(id => id <= 0))
             throw new InvalidDataException("Provide a parser ID and valid NORAD IDs.");
