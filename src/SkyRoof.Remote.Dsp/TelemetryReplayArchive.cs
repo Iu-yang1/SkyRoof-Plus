@@ -19,7 +19,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
     public string DirectoryPath { get; }
 
     public TelemetryReplayArchive(string root, ReplayIdentity identity, TelemetryRxConfiguration profile,
-        ReplayDecodeOptions options, int sampleRate)
+        ReplayDecodeOptions options, int sampleRate, ReplayRecordingMetadata? metadata = null)
     {
         _identity = identity;
         _profile = profile.Clone();
@@ -37,7 +37,9 @@ internal sealed class TelemetryReplayArchive : IDisposable
             {
                 File.WriteAllText(Path.Combine(DirectoryPath, "attempt.json"), JsonSerializer.Serialize(new
                 {
-                    identity, options, sampleRate,
+                    identity, options, sampleRate, metadata,
+                    utcSource = identity.RecordingStartUtc.HasValue ?
+                        (metadata?.StartUtc == identity.RecordingStartUtc ? metadata?.TimeSource : "Operator supplied UTC") : null,
                     profile = Google.Protobuf.JsonFormatter.Default.Format(_profile)
                 }, Json));
             }
