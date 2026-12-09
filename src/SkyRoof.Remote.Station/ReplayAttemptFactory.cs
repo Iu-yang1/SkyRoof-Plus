@@ -15,6 +15,7 @@ internal static class ReplayAttemptFactory
         r.Input = info.Input;
         Validate(r, info.SampleCount);
         ReplayHistoricalTrack.Resolve(r, info, backend);
+        if (r.FrequencyTrack.Count > 0) r.AutoTune = false;
         string now = DateTimeOffset.UtcNow.ToString("O");
         var job = new ReplayJob
         {
