@@ -97,10 +97,7 @@ public sealed partial class TelemetryLiveReceiver : IAsyncDisposable
             _archive.Offer(frame, _config.NoradId, _config.Satellite, _config.Transmitter, inner);
         _kiss.SendToAll(frame, inner ? 1 : frame.CrcValid == false ? 2 : 0);
         if (_config.UploadSatnogs) _satnogs.Offer(frame, _config.NoradId, inner);
-        var fields = inner ? AsrtuTmShortKissTransport.DescribeSpacePacket(frame.Bytes) :
-            frame.CrcValid == true && _config.NoradId == 39444 ? Funcube1Telemetry.Describe(frame.Bytes) :
-            frame.CrcValid == true && TelemetryModem.IsUnne(_config) ? Unne1bTelemetry.Describe(frame.Bytes) :
-            Enumerable.Empty<(string Name, string Value)>();
+        var fields = TelemetryFrameFields.Describe(_config, frame, inner);
         Publish(new { state = "frame", utc = DateTimeOffset.UtcNow, generation = _generation, sourceEpoch = _epoch,
             config = _config, outputs = OutputStatus(), innerTransport = inner, hex = Convert.ToHexString(frame.Bytes),
             length = frame.Bytes.Length, crcValid = frame.CrcValid, framing = frame.Framing.ToString(),
