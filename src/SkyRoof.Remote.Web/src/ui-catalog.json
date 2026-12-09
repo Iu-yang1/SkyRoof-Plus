@@ -1,5 +1,8 @@
 {
   "zh": {
+    "Complete or stop the selected attempt before reparsing.": "请先完成或停止所选解码任务，再重新解析。",
+    "Header only": "仅识别协议头",
+    "Unknown packet type": "未知数据包类型",
     "Reparse archived frames": "重新解析历史帧",
     "Use an imported telemetry definition?": "是否使用导入的卫星遥测定义？",
     "Reading archived frames": "正在读取已归档帧",
@@ -1202,6 +1205,9 @@
     "Select transmitter": "选择转发器"
   },
   "en": {
+    "Complete or stop the selected attempt before reparsing.": "Complete or stop the selected attempt before reparsing.",
+    "Header only": "Header only",
+    "Unknown packet type": "Unknown packet type",
     "Reparse archived frames": "Reparse archived frames",
     "Use an imported telemetry definition?": "Use an imported telemetry definition?",
     "Reading archived frames": "Reading archived frames",
