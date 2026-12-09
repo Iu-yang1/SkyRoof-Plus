@@ -19,6 +19,7 @@ internal static class TelemetryReplaySelfTest
             VerifySoftCombination();
             VerifyLongFrames();
             VerifySharedFields();
+            VerifyRawFrameArchive(root);
             await VerifySpectrumConsumerAsync();
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
@@ -288,6 +289,39 @@ internal static class TelemetryReplaySelfTest
         using var message = JsonDocument.Parse(File.ReadLines(Path.Combine(archive.DirectoryPath, "frames.jsonl")).Last());
         Check(message.RootElement.GetProperty("aricaMessage").GetProperty("message").GetString() == "AAA");
         Console.WriteLine("PASS: historical ARICA-2 evidence, CRC gate, conflicts and message archive.");
+    }
+
+    private static void VerifyRawFrameArchive(string root)
+    {
+        const int norad = 999999;
+        var profile = new TelemetryRxConfiguration { NoradId = norad, Satellite = "Unregistered fixture" };
+        var id = new ReplayIdentity(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), norad, null);
+        using var archive = new TelemetryReplayArchive(root, id, profile, new(), 48000);
+        byte[] bytes = [0x01, 0x02, 0xA5, 0xFF];
+        foreach (bool? crc in new bool?[] { true, false, null })
+        {
+            var frame = new Frame { Bytes = bytes, CrcValid = crc, Framing = Framing.AO40FEC };
+            archive.AcceptFrame(new(id, frame, false, 48000, DateTimeOffset.UtcNow, 1));
+        }
+        string rawPath = Path.Combine(archive.DirectoryPath, "raw-frames.jsonl");
+        Check(File.ReadLines(rawPath).Count() == 3, "Raw frames must be readable before finalization.");
+        archive.Complete();
+        var raw = File.ReadAllLines(rawPath);
+        var results = File.ReadAllLines(Path.Combine(archive.DirectoryPath, "frames.jsonl"));
+        Check(raw.Length == 3 && results.Length == 3, "Original/derived frame count mismatch.");
+        for (int i = 0; i < raw.Length; i++)
+        {
+            using var evidence = JsonDocument.Parse(raw[i]);
+            using var interpreted = JsonDocument.Parse(results[i]);
+            var e = evidence.RootElement;
+            var p = interpreted.RootElement;
+            Check(e.GetProperty("frameIndex").GetInt64() == i && p.GetProperty("frameIndex").GetInt64() == i);
+            Check(e.GetProperty("hex").GetString() == "0102A5FF" && p.GetProperty("hex").GetString() == "0102A5FF");
+            Check(!e.TryGetProperty("fields", out _) && p.GetProperty("fields").GetArrayLength() == 0);
+            Check(e.GetProperty("crcValid").ValueKind == p.GetProperty("crcValid").ValueKind);
+            Check(p.GetProperty("payloadStatus").GetString() == (i == 1 ? "crc-failed" : "unparsed"));
+        }
+        Console.WriteLine("PASS: unknown telemetry, nullable CRC and independent raw frame archive.");
     }
 
     private static void Check(bool value, string message = "Replay regression.")
