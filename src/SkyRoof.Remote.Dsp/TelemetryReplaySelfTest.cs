@@ -18,6 +18,7 @@ internal static class TelemetryReplaySelfTest
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
             await VerifyVoice(root, Path.Combine(corpus, "pass_t122s_voice.iq"));
+            await VerifySegmentedRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -64,6 +65,42 @@ internal static class TelemetryReplaySelfTest
             else Check(reference.SequenceEqual(verified), "Different valid frames at different block sizes.");
         }
         Console.WriteLine($"PASS: replay recorded Type {type}, CRC, fields, archive, block invariance.");
+    }
+
+    private static async Task VerifySegmentedRecording(string root, string path)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        int cut = (bytes.Length / 16) * 8;
+        string a = Path.Combine(root, "part1.iq"), b = Path.Combine(root, "part2.iq");
+        File.WriteAllBytes(a, bytes.AsSpan(0, cut).ToArray());
+        File.WriteAllBytes(b, bytes.AsSpan(cut).ToArray());
+        var profile = new TelemetryRxConfiguration
+        {
+            Enabled = true, NoradId = 101101, Satellite = "UNNE-1B", DecoderProtocol = "unne1b",
+            Modulation = "FSK", Framing = "HADES", Baud = 200, DeviationHz = 820, Input = "iq-cf32"
+        };
+        var identity = new ReplayIdentity(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), profile.NoradId, null);
+        var format = new ReplayIqFormat(50000, ReplayIqEncoding.Cf32);
+        async Task<string[]> Decode(IReplayIqSource reader)
+        {
+            using (reader)
+            using (var control = new ReplayRunControl())
+            {
+                string directory = await new TelemetryReplaySession(profile, identity with { AttemptId = Guid.NewGuid() })
+                    .RunArchivedAsync(reader, new(OffsetHz: -5289, BlockSamples: 257), control, root);
+                return File.ReadLines(Path.Combine(directory, "frames.jsonl")).Select(line =>
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    return doc.RootElement.GetProperty("crcValid").ValueKind == JsonValueKind.True
+                        ? doc.RootElement.GetProperty("hex").GetString() : null;
+                }).OfType<string>().ToArray();
+            }
+        }
+        var single = await Decode(ReplayIqReader.OpenRaw(path, format));
+        var segmented = await Decode(new ReplaySegmentedSource(
+            [ReplayIqReader.OpenRaw(a, format), ReplayIqReader.OpenRaw(b, format)], new(null, null, [])));
+        Check(single.Length > 0 && single.SequenceEqual(segmented), "Contiguous segment boundary changed real CRC-valid frames.");
+        Console.WriteLine("PASS: real UNNE-1B CRC-valid frames invariant across physical file split.");
     }
 
     private static async Task VerifyVoice(string root, string path)
