@@ -107,6 +107,10 @@ internal sealed class TelemetryReplayArchive : IDisposable
             if (packet == Arica2PacketResult.NotImage) message = Arica2MessageDecoder.Decode(frame.Bytes);
         }
         raw["payloadStatus"] = parsed.Status;
+        raw["parserId"] = parsed.ParserId;
+        raw["parserVersion"] = parsed.ParserVersion;
+        raw["packetLayout"] = parsed.PacketLayout;
+        raw["packetType"] = JsonSerializer.SerializeToNode(parsed.PacketType, Json);
         raw["fields"] = JsonSerializer.SerializeToNode(parsed.Fields, Json);
         raw["aricaPacket"] = packet?.ToString();
         raw["aricaMessage"] = JsonSerializer.SerializeToNode(message, Json);
@@ -121,7 +125,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
         return JsonSerializer.SerializeToNode(new
         {
             sourceKind = _identity.SourceKind, _identity.SessionId, _identity.RecordingId, _identity.AttemptId,
-            _identity.NoradId, frameIndex = _frameIndex, result.SamplesConsumed, result.RecordingSeconds, capturedUtc, result.DecodedUtc,
+            _identity.NoradId, satellite = _profile.Satellite, transmitter = _profile.Transmitter, frameIndex = _frameIndex, result.SamplesConsumed, result.RecordingSeconds, capturedUtc, result.DecodedUtc,
             timestampBasis = "decoder-relative estimate; not a verified RF frame start",
             result.InnerTransport, result.RecoverySource, hex = Convert.ToHexString(frame.Bytes), length = frame.Bytes.Length,
             byteRepresentation = "decoded-link-layer", frame.CrcValid, framing = frame.Framing.ToString(),
