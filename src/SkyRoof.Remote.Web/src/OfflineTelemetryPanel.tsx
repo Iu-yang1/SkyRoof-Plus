@@ -74,8 +74,10 @@ export function OfflineTelemetryPanel() {
         if (abort.signal.aborted) return;
         setJob(next);
         frameCursor = f.nextCursor ?? '0'; productCursor = p.nextCursor ?? '0';
-        if (f.lines?.length) setFrames(old => [...old, ...f.lines!.map(s => JSON.parse(s) as ReplayResult)].slice(-500));
-        if (p.lines?.length) setProducts(old => [...old, ...p.lines!.map(s => JSON.parse(s) as ReplayResult)].slice(-200));
+        const decodedFrames = (f.lines ?? []).map(s => JSON.parse(s) as ReplayResult);
+        if (decodedFrames.length) setFrames(old => [...old, ...decodedFrames].slice(-500));
+        const decodedProducts = (p.lines ?? []).map(s => JSON.parse(s) as ReplayResult);
+        if (decodedProducts.length) setProducts(old => [...old, ...decodedProducts].slice(-200));
       } catch (e) { if (!abort.signal.aborted) setError(String(e)); }
       finally { pending = false; }
     }
@@ -184,7 +186,7 @@ export function OfflineTelemetryPanel() {
       </details>
     </details>
     <label>{tr('Speed','速度')} <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0,1,2,4,8].map(v => <option key={v} value={v}>{v ? v+'×' : 'MAX'}</option>)}</select></label>
-    <button disabled={!info || busy || Boolean(job && !terminal(job.state))} onClick={() => void run(start)}>{tr('New decode attempt','新建解码尝试')}</button>
+    <button disabled={!info || busy} onClick={() => void run(start)}>{tr('New decode attempt','新建解码尝试')}</button>
     <button disabled={!job || job.state !== 'Running'} onClick={() => void control('pause')}>{tr('Pause','暂停')}</button>
     <button disabled={!job || job.state !== 'Paused'} onClick={() => void control('resume')}>{tr('Resume','恢复')}</button>
     <button disabled={!job || terminal(job.state)} onClick={() => void control('stop')}>{tr('Stop','停止')}</button>
@@ -200,7 +202,7 @@ export function OfflineTelemetryPanel() {
       </button>)}</div>
       {selected && <><p>{selected.capturedUtc || tr('UTC unknown','UTC 未知')} · CFO {selected.cfoHz?.toFixed(1)} Hz · {selected.note}</p>
         <table><tbody>{selected.fields?.map((f,i) => <tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table>
-        <textarea readOnly rows={4} value={selected.hex ?? ''}/>{selected.aricaMessage && <pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</>}
+        <textarea readOnly rows={4} value={selected.hex ?? ''}/>{Boolean(selected.aricaMessage) && <pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</>}
     </details>
     <details open><summary>{tr('Products and exports','媒体与导出')}</summary>
       {products.map((p,i) => <div key={i}>{p.label} {p.received}/{p.expected} {p.complete ? '✓' : ''}
