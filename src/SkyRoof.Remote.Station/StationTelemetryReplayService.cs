@@ -1,4 +1,3 @@
-using System.Globalization;
 using Google.Protobuf;
 using Grpc.Core;
 using SkyRoof.Remote.Ipc;
@@ -27,48 +26,8 @@ public sealed class StationTelemetryReplayService : StationTelemetryReplay.Stati
     public override Task<ReplayJob> Start(ReplayStart request, ServerCallContext context) =>
         TranslateAsync(() => StartAsync(request, context.CancellationToken));
 
-    private async Task<ReplayJob> StartAsync(ReplayStart request, CancellationToken token)
-    {
-        var r = request.Clone();
-        if (r.Input is null || r.Profile is null) throw new ArgumentException("Recording and protocol profile are required.");
-        if (r.Input.StationRecording.Length > 0 && r.Input.RecordingId.Length == 0)
-            r.Input.RecordingId = Guid.NewGuid().ToString("N");
-        r.Input.RecordingId = ReplayRecordingStore.Id(r.Input.RecordingId);
-        var info = store.Inspect(r.Input);
-        Validate(r, info.SampleCount);
-        string now = DateTimeOffset.UtcNow.ToString("O");
-        var job = new ReplayJob
-        {
-            AttemptId = Guid.NewGuid().ToString("N"),
-            SessionId = r.SessionId.Length == 0 ? Guid.NewGuid().ToString("N") : ReplayRecordingStore.Id(r.SessionId),
-            RecordingId = r.Input.RecordingId, Satellite = r.Profile.Satellite,
-            State = "Ready", StartedUtc = now, UpdatedUtc = now, FirstSample = r.FirstSample,
-            SamplesConsumed = r.FirstSample, SampleRate = info.SampleRate,
-            EndSample = r.HasEndSample ? r.EndSample : info.SampleCount
-        };
-        r.SessionId = job.SessionId;
-        r.Profile.Input = "iq-cf32";
-        r.Profile.KissPort = 0;
-        r.Profile.UploadSatnogs = false;
-        store.CreateAttempt(job, r);
-        // The private call carries the station-resolved path, not a client-controlled path.
-        return await Dsp.StartAsync(new DspReplayStart
-        {
-            Request = r, Job = job, SourcePath = store.Resolve(r.Input), ArchiveRoot = store.Root
-        }, cancellationToken: token);
-    }
-
-    private static void Validate(ReplayStart r, long samples)
-    {
-        if (r.Profile.NoradId <= 0 || r.FirstSample < 0 || r.FirstSample >= samples ||
-            (r.HasEndSample && (r.EndSample <= r.FirstSample || r.EndSample > samples)) ||
-            !double.IsFinite(r.OffsetHz) || !double.IsFinite(r.Speed) || r.Speed < 0 ||
-            (r.HasBandwidthHz && (!double.IsFinite(r.BandwidthHz) || r.BandwidthHz <= 0)))
-            throw new ArgumentException("Invalid replay range, profile or tuning.");
-        if (r.RecordingStartUtc.Length > 0 &&
-            !DateTimeOffset.TryParse(r.RecordingStartUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _))
-            throw new ArgumentException("Invalid recording start UTC.");
-    }
+    private async Task<ReplayJob> StartAsync(ReplayStart request, CancellationToken token) =>
+        await Dsp.StartAsync(ReplayAttemptFactory.Prepare(store, request), cancellationToken: token);
 
     public override Task<ReplayJob> Status(ReplayJobKey request, ServerCallContext context) =>
         TranslateAsync(() => StatusAsync(request, context.CancellationToken));
