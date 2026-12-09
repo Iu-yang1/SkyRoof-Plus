@@ -43,6 +43,8 @@ Test("Opt-in archive retention preserves unfinished and foreign data", ArchiveRe
 Test("IC-9700 radio parameters and scope readback", RadioParameterTests.Run);
 Test("SDR rational complex channelizer anti-aliasing", IqChannelizerProbe.Run);
 Test("Offline IQ recording reader", ReplayIqReaderProbe.Run);
+Test("Replay rational resampling", IqChannelizerProbe.RunReplay);
+Test("Replay task lifecycle", ReplayRunControlProbe.Run);
 
 Test("FT4 automatic exchange locks peer, rejects unrelated and stale progression, completes after TX", () =>
 {
