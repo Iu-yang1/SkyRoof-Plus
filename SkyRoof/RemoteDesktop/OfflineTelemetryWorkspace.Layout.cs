@@ -197,6 +197,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         bool busy = _operation is not null;
         string state = _currentJob?.State ?? "";
         _start.Enabled = (HasSource || _segmentsList.Items.Count > 0) && !busy && CurrentProfile().NoradId > 0;
+        _autoTune.Enabled = _historicalConfig is null && _frequencyKnots.Count == 0;
         _pause.Enabled = state == "Running";
         _resume.Enabled = state == "Paused";
         _stop.Enabled = _attempt.Length > 0 && state is "Ready" or "Running" or "Paused";
