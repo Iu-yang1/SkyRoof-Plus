@@ -1,0 +1,251 @@
+using System.Text.Json;
+using Google.Protobuf;
+using Grpc.Core;
+using SkyRoof.Remote.Ipc;
+
+namespace SkyRoof.RemoteDesktop;
+
+internal sealed partial class OfflineTelemetryWorkspace
+{
+    private readonly PictureBox _spectrumPlot = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 20, 34) };
+    private readonly TrackBar _seek = new() { Minimum = 0, Maximum = 1000, TickStyle = TickStyle.None, Dock = DockStyle.Fill, AutoSize = false, Height = 26 };
+    private readonly Label _frequencyScale = new() { AutoSize = true };
+    private readonly Label _frameCount = new() { AutoSize = true, Text = "0 frames" };
+    private readonly Label _timeDisplay = new() { AutoSize = true, Text = "00:00 / 00:00" };
+    private readonly Label _plotRange = new() { AutoSize = true };
+    private readonly Button _open = new() { Text = "Open IQ recording", AutoSize = true };
+    private readonly Button _station = new() { Text = "Station recordings", AutoSize = true };
+    private ReplaySpectrumReply? _displaySpectrum;
+    private bool _updatingSeek;
+
+    private void BuildWorkbench()
+    {
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8) };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _open.Click += async (_, _) => await RunUiAsync(ChooseFileAsync);
+        _station.Click += async (_, _) => await RunUiAsync(ListFilesAsync);
+        var source = Row(_open);
+        if (!_localFiles)
+        {
+            _stationFiles.Width = 220;
+            source.Controls.AddRange([_station, _stationFiles]);
+        }
+        source.Controls.Add(_recordingSummary);
+        root.Controls.Add(source, 0, 0);
+
+        // Persistent transport, independent of which analysis/result tab is selected.
+        var transport = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 3 };
+        _start.BackColor = Color.FromArgb(22, 104, 164);
+        _start.ForeColor = Color.White;
+        _start.FlatStyle = FlatStyle.Flat;
+        _progress.Width = 150;
+        transport.Controls.Add(Row(_start, _pause, _resume, _stop, _cancel, LabelFor("Speed"), _speed, _progress, _timeDisplay), 0, 0);
+        transport.Controls.Add(_seek, 0, 1);
+        transport.Controls.Add(Row(LabelFor("Start (s)"), _first, LabelFor("End (s)"), _end,
+            ButtonFor("Whole recording", WholeRecordingAsync), _plotRange), 0, 2);
+        root.Controls.Add(transport, 0, 1);
+        _seek.Scroll += (_, _) => SeekSelection();
+        _first.ValueChanged += (_, _) => RefreshSeek();
+        _end.ValueChanged += (_, _) => RefreshSeek();
+
+        _tabs.TabPages.Add(BuildSignal());
+        _tabs.TabPages.Add(BuildResults());
+        _tabs.TabPages.Add(BuildAdvanced());
+        _tabs.TabPages.Add(BuildTools());
+        root.Controls.Add(_tabs, 0, 2);
+        _status.Height = 26;
+        root.Controls.Add(_status, 0, 3);
+        Controls.Add(root);
+    }
+
+    private TabPage BuildSignal()
+    {
+        var page = new TabPage("Signal and decode");
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(4) };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _catalog.Width = 270;
+        layout.Controls.Add(Row(LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync), _catalog,
+            LabelFor("PRESET"), _preset, ButtonFor("Edit decoder", EditProfileAsync)), 0, 0);
+        layout.Controls.Add(_profileSummary, 0, 1);
+        var plots = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        plots.RowStyles.Add(new RowStyle(SizeType.Percent, 34));
+        plots.RowStyles.Add(new RowStyle(SizeType.Percent, 66));
+        plots.Controls.Add(_spectrumPlot, 0, 0);
+        plots.Controls.Add(_waterfall, 0, 1);
+        layout.Controls.Add(plots, 0, 2);
+        layout.Controls.Add(_frequencyScale, 0, 3);
+        layout.Controls.Add(Row(LabelFor("Offset Hz"), _offset, LabelFor("Bandwidth Hz (0 auto)"), _bandwidth,
+            LabelFor("Spectral AFC search ±Hz (0 off)"), _afcSearch,
+            ButtonFor("Scan selected range", () => RunOperationAsync(ScanReadyAsync)), _frameCount), 0, 4);
+        _spectrumPlot.Paint += (_, e) => PaintSpectrum(e.Graphics);
+        _spectrumPlot.MouseDown += (_, e) => TunePlot(e.X, _spectrumPlot.Width);
+        _waterfall.Paint += (_, e) => PaintTuning(e.Graphics, _waterfall.ClientSize);
+        _offset.ValueChanged += (_, _) => InvalidatePlots();
+        _bandwidth.ValueChanged += (_, _) => InvalidatePlots();
+        _conjugate.CheckedChanged += (_, _) => InvalidatePlots();
+        page.Controls.Add(layout);
+        return page;
+    }
+
+    private TabPage BuildResults()
+    {
+        var page = new TabPage("Replay results");
+        _frames.Columns.Add("Time (s)", 95);
+        _frames.Columns.Add("Framing", 125);
+        _frames.Columns.Add("CRC", 100);
+        _frames.Columns.Add("SNR (dB)", 90);
+        _frames.Columns.Add("CFO (Hz)", 90);
+        _frames.Columns.Add("Bytes", 70);
+        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Size = new Size(800, 400), SplitterDistance = 200 };
+        split.Panel1.Controls.Add(_frames);
+        split.Panel2.Controls.Add(_frameDetails);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(Row(ButtonFor("History", ListJobsAsync), _history), 0, 0);
+        layout.Controls.Add(split, 0, 1);
+        layout.Controls.Add(Row(LabelFor("Media products"), _products, ButtonFor("Save artifact", SaveArtifactAsync),
+            ButtonFor("Export frames", () => SaveAsync("frames.jsonl")), ButtonFor("Export attempt details", () => SaveAsync("attempt.json"))), 0, 2);
+        page.Controls.Add(layout);
+        return page;
+    }
+
+    private TabPage BuildAdvanced()
+    {
+        var page = new TabPage("Advanced settings");
+        var flow = ScrollPage(page);
+        flow.Controls.Add(Row(LabelFor("Format"), _format, LabelFor("Sample rate"), _rate, _bigEndian, _swap,
+            ButtonFor("Import / inspect", () => RunOperationAsync(InspectAsync))));
+        flow.Controls.Add(Row(ButtonFor("Import metadata", ChooseMetadataAsync), LabelFor("UTC"), _utc, _conjugate));
+        flow.Controls.Add(Row(LabelFor("AFC peak/noise threshold dB"), _afcConfidence));
+        flow.Controls.Add(Row(ButtonFor("Edit decoder", EditProfileAsync), LabelFor("Protocol profile / JSON overrides")));
+        flow.Controls.Add(_profile);
+        flow.Controls.Add(LabelFor("Frequency track JSON"));
+        flow.Controls.Add(_track);
+        flow.Controls.Add(LabelFor("Historical orbit Doppler JSON"));
+        flow.Controls.Add(_historical);
+        return page;
+    }
+
+    private TabPage BuildTools()
+    {
+        var page = new TabPage("Analysis tools");
+        var flow = ScrollPage(page);
+        flow.Controls.Add(Row(LabelFor("Offset sweep (Hz)"), _batchOffsets,
+            ButtonFor("Start grouped attempts", () => RunOperationAsync(StartBatchAsync)),
+            ButtonFor("Compare attempts", () => RunOperationAsync(CompareAsync))));
+        flow.Controls.Add(Row(LabelFor("ARICA-2 source attempt IDs"), _aricaIds,
+            ButtonFor("Add selected attempt", AddAricaAttemptAsync),
+            ButtonFor("Recover images", () => RunOperationAsync(RecoverAricaAsync))));
+        flow.Controls.Add(Row(LabelFor("Segmented recording session"), ButtonFor("Add inspected recording", AddSegmentAsync),
+            ButtonFor("Start segment session", () => RunOperationAsync(StartSegmentsAsync))));
+        flow.Controls.Add(_segments);
+        return page;
+    }
+
+    private static FlowLayoutPanel ScrollPage(TabPage page)
+    {
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true,
+            FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        page.Controls.Add(flow);
+        return flow;
+    }
+
+    private bool HasSource => _file.Length > 0 || _stationFiles.SelectedIndex >= 0;
+
+    private void InvalidateInspection()
+    {
+        if (_inspecting) return;
+        _info = null;
+        _recordingSummary.Text = HasSource ? "Recording needs inspection" : "Open a recording to begin";
+        var image = _waterfall.Image;
+        _waterfall.Image = null;
+        image?.Dispose();
+        _displaySpectrum = null;
+        _plotRange.Text = "";
+        _frequencyScale.Text = "";
+        InvalidatePlots();
+        RefreshCommands();
+    }
+
+    private void ResetRecording(string path)
+    {
+        _source.Text = path;
+        _metadataJson = "";
+        _utc.Clear();
+        _track.Clear();
+        _historical.Clear();
+        _offset.Value = 0;
+        _bandwidth.Value = 0;
+        _afcSearch.Value = 0;
+        _swap.Checked = _bigEndian.Checked = _conjugate.Checked = false;
+        SetProfile(new TelemetryRxConfiguration { Input = "iq-cf32", DecodeMedia = true }, clearCatalog: true);
+        InvalidateInspection();
+        _tabs.SelectedIndex = 0;
+    }
+
+    private void RefreshCommands()
+    {
+        bool busy = _operation is not null;
+        string state = _currentJob?.State ?? "";
+        _start.Enabled = HasSource && !busy && CurrentProfile().NoradId > 0;
+        _pause.Enabled = state == "Running";
+        _resume.Enabled = state == "Paused";
+        _stop.Enabled = _attempt.Length > 0 && state is "Ready" or "Running" or "Paused";
+        _cancel.Enabled = busy;
+        _open.Enabled = _station.Enabled = _stationFiles.Enabled = !busy;
+        _format.Enabled = _rate.Enabled = _swap.Enabled = _bigEndian.Enabled = !busy;
+        _seek.Enabled = _info is not null && !busy;
+        RefreshSeek();
+    }
+
+    private async Task RunUiAsync(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception error) when (error is RpcException or IOException or UnauthorizedAccessException or
+            ArgumentException or FormatException or JsonException or InvalidOperationException or OperationCanceledException)
+        { if (!_disposed) _status.Text = error.Message; }
+    }
+
+    private Task ControlSafelyAsync(string operation) => RunUiAsync(() => ControlAsync(operation));
+
+    private async Task ScanReadyAsync(CancellationToken token)
+    {
+        if (_info is null) await InspectAsync(token);
+        await ScanAsync(token);
+    }
+
+    private Task WholeRecordingAsync()
+    {
+        if (_info is not null) { _first.Value = 0; _end.Value = Math.Min(_end.Maximum, (decimal)_info.SampleCount / _info.SampleRate); }
+        return Task.CompletedTask;
+    }
+
+    private void SeekSelection()
+    {
+        if (_updatingSeek || _info is null) return;
+        decimal seconds = (decimal)_info.SampleCount / _info.SampleRate;
+        _first.Value = Math.Min(_first.Maximum, seconds * _seek.Value / 1000);
+        if (_first.Value >= _end.Value) _end.Value = Math.Min(_end.Maximum, seconds);
+    }
+
+    private void RefreshSeek()
+    {
+        if (_info is null) { _seek.Value = 0; return; }
+        double duration = _info.SampleCount / (double)_info.SampleRate;
+        _updatingSeek = true;
+        try { _seek.Value = (int)Math.Clamp(1000 * (double)_first.Value / Math.Max(.001, duration), 0, 1000); }
+        finally { _updatingSeek = false; }
+        if (_currentJob is null || _currentJob.RecordingId != _info.Input.RecordingId)
+            _timeDisplay.Text = $"{_first.Value:F1} / {duration:F1} s";
+    }
+}
