@@ -32,7 +32,7 @@ public static class Arica2MessageDecoder
     }
 
     // The original ASCII groups, not a substring search, identify exact byte ranges.
-    internal static IEnumerable<(string Name, string Value, int Offset, int Length)> DescribeWire(byte[] bytes)
+    public static IEnumerable<(string Name, string Value, int Offset, int Length)> DescribeWire(byte[] bytes)
     {
         if (Decode(bytes) is not { } response) yield break;
         yield return ("Destination", response.Destination, 0, 6);
