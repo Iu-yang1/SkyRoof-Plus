@@ -44,6 +44,19 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         int rawRate = (int)_rate.Value;
         bool bigEndian = _bigEndian.Checked, swapIq = _swap.Checked;
+        if (paths.Any(path => Path.GetExtension(path).ToLowerInvariant() is not (".wav" or ".rf64" or ".sigmf-data")))
+        {
+            using var dialog = new RemoteLocalizedForm { Text = "Raw recording settings", Width = 450, Height = 180, StartPosition = FormStartPosition.CenterParent };
+            var rate = Number(1, int.MaxValue, rawRate);
+            var endian = new CheckBox { Text = "Big endian", AutoSize = true, Checked = bigEndian };
+            var swap = new CheckBox { Text = "Swap IQ", AutoSize = true, Checked = swapIq };
+            var apply = new Button { Text = "Apply", DialogResult = DialogResult.OK, AutoSize = true };
+            var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown };
+            flow.Controls.Add(Row(LabelFor("Sample rate"), rate, endian, swap)); flow.Controls.Add(apply);
+            dialog.Controls.Add(flow); dialog.AcceptButton = apply;
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            rawRate = (int)rate.Value; bigEndian = endian.Checked; swapIq = swap.Checked;
+        }
         foreach (string path in paths)
         {
             string extension = Path.GetExtension(path).ToLowerInvariant();
@@ -65,6 +78,7 @@ internal sealed partial class OfflineTelemetryWorkspace
                 ResetRecording(path);
                 _format.SelectedItem = format;
                 _metadataJson = metadata;
+                _rate.Value = source.SampleRate; _bigEndian.Checked = source.BigEndian; _swap.Checked = source.SwapIq;
                 // Inspect sets the current preview and infers the decoder using this file.
                 await InspectAsync(token);
             }
