@@ -259,6 +259,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             _operation?.Cancel();
             _lifetime.Cancel();
             _waterfall.Clear();
+            _frameSpool.Dispose();
             _lifetime.Dispose();
         }
         base.Dispose(disposing);
