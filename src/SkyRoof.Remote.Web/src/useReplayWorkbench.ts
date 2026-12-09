@@ -128,7 +128,7 @@ export function useReplayWorkbench() {
   }
   async function control(operationName: string) {
     try {
-      const targets=(transportJobs.length?transportJobs:job?[job]:[]).filter(j=>operationName==='pause'?j.state==='Running':
+      const targets=transport.filter(j=>operationName==='pause'?j.state==='Running':
         operationName==='resume'?j.state==='Paused':['Ready','Running','Paused'].includes(j.state));
       const updated=await Promise.all(targets.map(j=>replayApi<ReplayJob>('/jobs/'+j.attemptId+'/control/'+operationName,{method:'POST'})));
       setTransportJobs(old=>old.map(j=>updated.find(v=>v.attemptId===j.attemptId)??j));
@@ -140,11 +140,12 @@ export function useReplayWorkbench() {
   const groupDuration=transport.reduce((sum,j)=>sum+Math.max(0,Number(j.endSample??0)-Number(j.firstSample??0))/Math.max(1,j.sampleRate),0);
   const groupConsumed=transport.reduce((sum,j)=>sum+Math.max(0,Math.min(Number(j.samplesConsumed??0),Number(j.endSample??0))-Number(j.firstSample??0))/Math.max(1,j.sampleRate),0);
   const progress=groupDuration>0?Math.min(1,groupConsumed/groupDuration):0;
+  const running=transport.some(j=>['Ready','Running','Paused','Cancelling','Finalizing'].includes(j.state));
   const canPause=transport.some(j=>j.state==='Running'),canResume=transport.some(j=>j.state==='Paused'),
     canStop=transport.some(j=>['Ready','Running','Paused'].includes(j.state));
   const hasSource = Boolean(input.recordingId || input.stationRecording);
   const duration = info ? Number(info.sampleCount) / info.sampleRate : 0;
   const selectedJobCurrent = job && job.recordingId === info?.input?.recordingId;
-  return {...recording,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
+  return {...recording,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,running,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs:transport,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
 }
 
