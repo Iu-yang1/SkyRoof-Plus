@@ -68,6 +68,24 @@ internal sealed partial class OfflineTelemetryWorkspace
         dialog.ShowDialog(this);
     }
 
+    private Task AddAricaAttemptAsync()
+    {
+        if (_attempt.Length > 0)
+            _aricaIds.Text = string.Join(",", _aricaIds.Text.Split(',', StringSplitOptions.RemoveEmptyEntries |
+                StringSplitOptions.TrimEntries).Append(_attempt).Distinct(StringComparer.Ordinal));
+        return Task.CompletedTask;
+    }
+
+    private async Task RecoverAricaAsync(CancellationToken token)
+    {
+        var request = new ReplayAricaRecoveryRequest();
+        request.AttemptIds.AddRange(_aricaIds.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        var job = await _client.RecoverAricaAsync(request, token);
+        _history.Items.Add(new JobChoice(job));
+        SelectAttempt(job.AttemptId);
+        ShowJob(job);
+    }
+
     private async Task ControlAsync(string operation)
     {
         if (_attempt.Length == 0) return;
