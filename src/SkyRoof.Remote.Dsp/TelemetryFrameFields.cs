@@ -8,8 +8,12 @@ using VE3NEA.SkyTlm.Telemetry;
 
 namespace SkyRoof.Remote.Dsp;
 
-internal sealed record TelemetryParsedField(string Name, string Value, string FieldId, string Source,
-    string? Unit = null, double? NumericValue = null, string? RawValue = null);
+internal sealed record TelemetryParsedField(string Name, string Value, string FieldId, string Source)
+{
+    public string? Unit { get; init; }
+    public double? NumericValue { get; init; }
+    public string? RawValue { get; init; }
+}
 internal sealed record TelemetryPayloadResult(string Status, TelemetryParsedField[] Fields,
     string? ParserId = null, string? ParserVersion = null, string? PacketLayout = null, int? PacketType = null);
 
@@ -116,7 +120,7 @@ internal static class TelemetryFrameFields
             "s" or "ms" or "Hz" or "kHz" or "MHz" or "dB" or "%" or "counts" or "raw";
         double? number = scalarUnit && double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out double value) &&
             double.IsFinite(value) ? value : null;
-        return new(name, display, id, source, number.HasValue ? unit : null, number);
+        return new(name, display, id, source) { Unit = number.HasValue ? unit : null, NumericValue = number };
     }
 
     private static TelemetryParsedField DefinitionField(string id, string layout, TelemetryField field)
@@ -126,7 +130,7 @@ internal static class TelemetryFrameFields
         double? number = field.Units.Length > 0 && double.TryParse(field.Value, NumberStyles.Float,
             CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
         string display = field.Units.Length > 0 ? field.Value + " " + field.Units : field.Value;
-        return new(field.Name, display, id + ":" + layout + ":" + field.Name, id, field.Units, number);
+        return new(field.Name, display, id + ":" + layout + ":" + field.Name, id) { Unit = field.Units, NumericValue = number };
     }
 
     internal static IEnumerable<(string Name, string Value)> Describe(TelemetryRxConfiguration config, Frame frame, bool inner) =>
