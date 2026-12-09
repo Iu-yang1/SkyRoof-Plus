@@ -48,32 +48,15 @@ internal sealed class ReplayDefinitionLibraryForm : RemoteLocalizedForm
     private void Perform(Action action)
     {
         try { action(); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or ArgumentException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or ArgumentException or NotSupportedException or InvalidOperationException)
         { _status.Text = error.Message; }
     }
 
     private static TelemetryDefinition ReadDefinition(string path)
     {
-        var definition = TelemetryDefinition.Parse(File.ReadAllText(path));
-        if (string.IsNullOrWhiteSpace(definition.Id) || definition.Norad is not { Count: > 0 } ||
-            definition.Norad.Any(n => n <= 0) || definition.Layouts is not { Count: > 0 })
+        var definition = SkyRoof.Remote.Dsp.TelemetryPayloadRoute.Parse(File.ReadAllText(path)).Definition;
+        if (string.IsNullOrWhiteSpace(definition.Id) || definition.Norad is not { Count: > 0 } || definition.Norad.Any(n => n <= 0))
             throw new InvalidDataException("A definition requires an ID, valid NORAD IDs and packet layouts.");
-        if (definition.Default is { } defaultLayout && !definition.Layouts.ContainsKey(defaultLayout))
-            throw new InvalidDataException("Default packet layout is missing.");
-        if (definition.Dispatch is { } dispatch && dispatch.Cases.Values.Any(layout => !definition.Layouts.ContainsKey(layout)))
-            throw new InvalidDataException("Dispatch references a missing layout.");
-        foreach (var layout in definition.Layouts)
-        {
-            if (layout.Value is null) throw new InvalidDataException("Invalid layout inheritance.");
-            var chain = new HashSet<string>(StringComparer.Ordinal) { layout.Key };
-            string? parent = layout.Value.Extends;
-            while (parent is not null)
-            {
-                if (!chain.Add(parent) || !definition.Layouts.TryGetValue(parent, out var inherited) || inherited is null)
-                    throw new InvalidDataException("Invalid layout inheritance.");
-                parent = inherited.Extends;
-            }
-        }
         return definition;
     }
 
@@ -90,7 +73,7 @@ internal sealed class ReplayDefinitionLibraryForm : RemoteLocalizedForm
                 var entry = new Entry(path, definition.Id ?? "", string.Join(", ", definition.Norad), string.Join(", ", definition.Layouts.Keys));
                 _list.Items.Add(new ListViewItem([entry.Id, entry.Norad, entry.Layouts]) { Tag = entry });
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or NotSupportedException or InvalidOperationException or ArgumentException)
             { invalid++; Serilog.Log.Warning(error, "Invalid replay telemetry definition {File}", path); }
         }
         _status.Text = $"{_list.Items.Count} {RemoteUi.Text("Definitions")} · {invalid} {RemoteUi.Text("Invalid definitions")}";
