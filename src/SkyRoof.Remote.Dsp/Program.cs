@@ -10,6 +10,11 @@ if (args is ["--telemetry-recorded-test", var directory])
     TelemetryCommand.VerifyRecordedAudio(directory);
     return;
 }
+if (args is ["--telemetry-replay-concurrent-benchmark", var concurrentRequest, var concurrentSource, var concurrentRoot, var concurrentChannels])
+{
+    await ReplayConcurrentBenchmark.RunAsync(concurrentRequest, concurrentSource, concurrentRoot, int.Parse(concurrentChannels, System.Globalization.CultureInfo.InvariantCulture));
+    return;
+}
 if (args is ["--telemetry-replay-benchmark", var benchmarkRequest, var benchmarkSource, var benchmarkArchive])
 {
     await TelemetryReplayBenchmark.RunAsync(benchmarkRequest, benchmarkSource, benchmarkArchive);
