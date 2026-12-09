@@ -1,0 +1,170 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using Google.Protobuf;
+using Grpc.Core;
+using SkyRoof.Remote.Foundation.Signals;
+using SkyRoof.Remote.Ipc;
+
+namespace SkyRoof.Remote.Dsp;
+
+public sealed class DspTelemetryReplayService(DspReplayJobs jobs) : DspTelemetryReplay.DspTelemetryReplayBase
+{
+    public override Task<ReplayJob> Start(DspReplayStart request, ServerCallContext context) =>
+        Task.FromResult(jobs.Start(request));
+
+    public override Task<ReplayJob> Status(ReplayJobKey request, ServerCallContext context) =>
+        Task.FromResult(jobs.Get(request.AttemptId).Snapshot());
+
+    public override Task<ReplayJob> Control(ReplayControl request, ServerCallContext context) =>
+        Task.FromResult(jobs.Get(request.AttemptId).Control(request.Operation));
+
+    public override async Task<ReplaySpectrumReply> Spectrum(DspReplayViewport request, ServerCallContext context)
+    {
+        try
+        {
+            return await Task.Run(() => Scan(request, context.CancellationToken), context.CancellationToken);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
+        { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
+    }
+
+    private static ReplaySpectrumReply Scan(DspReplayViewport request, CancellationToken token)
+    {
+        var v = request.Viewport;
+        using var reader = DspReplayJobs.Open(request.SourcePath, v.Input);
+        int fft = v.FftSize == 0 ? 1024 : v.FftSize;
+        int rows = v.Rows == 0 ? 128 : v.Rows;
+        if ((long)fft * rows > 512 * 1024) throw new ArgumentException("Select a smaller spectrum viewport.");
+        var reply = new ReplaySpectrumReply { SampleRate = reader.Format.SampleRate, FftSize = fft };
+        ReplaySpectrum.Scan(reader, new(v.FirstSample, v.EndSample == 0 ? reader.SampleCount : v.EndSample, fft, rows),
+            row =>
+            {
+                var line = new ReplaySpectrumLine { FirstSample = row.FirstSample, EndSample = row.EndSample };
+                line.Dbfs.AddRange(row.Dbfs);
+                reply.Rows.Add(line);
+            }, token);
+        return reply;
+    }
+}
+
+public sealed class DspReplayJobs : IDisposable
+{
+    private readonly ConcurrentDictionary<string, DspReplayJob> _active = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource _shutdown = new();
+
+    internal static ReplayIqReader Open(string path, ReplayInput input) =>
+        ReplayIqReader.Open(path, input.Format, input.SampleRate, input.BigEndian, input.SwapIq);
+
+    internal ReplayJob Start(DspReplayStart input)
+    {
+        DspReplayJob job;
+        try { job = new DspReplayJob(input.Clone()); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or FormatException)
+        { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
+        string id = input.Job.AttemptId;
+        if (!_active.TryAdd(id, job))
+        {
+            job.Dispose();
+            throw new RpcException(new Status(StatusCode.AlreadyExists, "Attempt already running."));
+        }
+        _ = ExecuteAsync(id, job);
+        return job.Snapshot();
+    }
+
+    private async Task ExecuteAsync(string id, DspReplayJob job)
+    {
+        try { await job.RunAsync(_shutdown.Token); }
+        catch (Exception error) { Serilog.Log.Error(error, "Replay attempt {Id} failed", id); }
+        finally
+        {
+            // A terminal status is durable before the active entry disappears.
+            _active.TryRemove(id, out _);
+            job.Dispose();
+        }
+    }
+
+    internal DspReplayJob Get(string id) => _active.TryGetValue(id, out var job) ? job :
+        throw new RpcException(new Status(StatusCode.NotFound, "Attempt is not active in DSP."));
+
+    public void Dispose() => _shutdown.Cancel();
+}
+
+internal sealed class DspReplayJob : IDisposable
+{
+    private readonly DspReplayStart _input;
+    private readonly ReplayRunControl _control;
+    private readonly ReplayIdentity _identity;
+    private readonly ReplayDecodeOptions _options;
+    private long _consumed;
+    private string _detail = "";
+
+    internal DspReplayJob(DspReplayStart input)
+    {
+        _input = input;
+        var r = input.Request;
+        var job = input.Job;
+        DateTimeOffset? utc = string.IsNullOrWhiteSpace(r.RecordingStartUtc) ? null :
+            DateTimeOffset.Parse(r.RecordingStartUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).ToUniversalTime();
+        _identity = new(Guid.Parse(job.SessionId), Guid.Parse(job.RecordingId), Guid.Parse(job.AttemptId),
+            r.Profile.NoradId, utc);
+        _options = new(r.OffsetHz, r.HasBandwidthHz ? r.BandwidthHz : null, r.Conjugate,
+            r.FirstSample, r.HasEndSample ? r.EndSample : null, r.HasPreRollSeconds ? r.PreRollSeconds : 2,
+            FrequencyTrack: r.FrequencyTrack.Select(p => new ReplayFrequencyPoint(p.SampleIndex, p.OffsetHz)).ToArray());
+        _control = new ReplayRunControl(r.Speed);
+        _consumed = job.FirstSample;
+    }
+
+    internal ReplayJob Snapshot()
+    {
+        var result = _input.Job.Clone();
+        result.State = _control.State.ToString();
+        result.SamplesConsumed = Interlocked.Read(ref _consumed);
+        result.Detail = Volatile.Read(ref _detail);
+        result.UpdatedUtc = DateTimeOffset.UtcNow.ToString("O");
+        return result;
+    }
+
+    internal ReplayJob Control(string operation)
+    {
+        _ = operation switch
+        {
+            "pause" => _control.Pause(),
+            "resume" => _control.Resume(),
+            "stop" => _control.Cancel(),
+            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "Unknown replay control."))
+        };
+        return Snapshot();
+    }
+
+    internal async Task RunAsync(CancellationToken token)
+    {
+        try
+        {
+            using var reader = DspReplayJobs.Open(_input.SourcePath, _input.Request.Input);
+            var session = new TelemetryReplaySession(_input.Request.Profile, _identity);
+            await session.RunArchivedAsync(reader, _options, _control, _input.ArchiveRoot,
+                (position, _) => Interlocked.Exchange(ref _consumed, position), token);
+        }
+        catch (Exception error)
+        {
+            Volatile.Write(ref _detail, error.Message);
+            _control.Finish(token.IsCancellationRequested || _control.State is ReplayRunState.Cancelled or ReplayRunState.Cancelling
+                ? ReplayRunState.Cancelled : ReplayRunState.Failed);
+        }
+        finally { Persist(); }
+    }
+
+    private void Persist()
+    {
+        string path = Path.Combine(_input.ArchiveRoot, "jobs", _input.Job.AttemptId + ".status.json");
+        string part = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(part, JsonFormatter.Default.Format(Snapshot()));
+            File.Move(part, path, true);
+        }
+        finally { File.Delete(part); }
+    }
+
+    public void Dispose() => _control.Dispose();
+}
