@@ -54,7 +54,7 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
     }
     const next = recordings[0];
     if (!next) return;
-    const sidecar = list.find(f => f.name === next.name + '.json' || f.name === next.name.replace(/\.sigmf-data$/i,'.sigmf-meta'));
+    const sidecar = list.find(f => f.name === next.name + '.json' || (/\.sigmf-data$/i.test(next.name) && f.name === next.name.replace(/\.sigmf-data$/i,'.sigmf-meta')));
     const metadataJson = sidecar ? await sidecar.text() : '';
     setFile(next); resetRecording();
     const fp = [next.name, next.size, next.lastModified].join(':');
@@ -94,7 +94,7 @@ export function useReplayRecording({saved,run,busy,setTab,setDetail,tr}:Recordin
   async function importSegments(recordings:File[], list:File[], signal:AbortSignal, append:boolean) {
     const imported:Segment[]=[];
     for(const f of recordings) {
-      const sidecar=list.find(m=>m.name===f.name+'.json'||m.name===f.name.replace(/\.sigmf-data$/i,'.sigmf-meta'));
+      const sidecar=list.find(m=>m.name===f.name+'.json'||(/\.sigmf-data$/i.test(f.name)&&m.name===f.name.replace(/\.sigmf-data$/i,'.sigmf-meta')));
       const metadataJson=sidecar?await sidecar.text():'';
       const format=/\.if\.wav$/i.test(f.name)?'real-if':/\.sigmf-data$/i.test(f.name)?'sigmf':/\.(wav|rf64)$/i.test(f.name)?'wave':/\.cs16$/i.test(f.name)?'cs16':/\.cu8$/i.test(f.name)?'cu8':'cf32';
       const source={...initialInput,recordingId:newRecordingId(),format,metadataJson,sampleRate:input.sampleRate,bigEndian:input.bigEndian,swapIq:input.swapIq};
