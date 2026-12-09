@@ -9,7 +9,11 @@ namespace SkyRoof.Remote.Dsp;
 internal static class TelemetryCommand
 {
     private sealed record Fixture(string File, int Norad, string Modulation, string Framing, double Baud, string Input, double Deviation, int Length);
-    private sealed record Evidence(string File, int Norad, string Sha256, int Verified, Dictionary<string, int> PacketTypes, string? Error = null);
+    private sealed record Evidence(string File, int Norad, string Sha256, int Verified, Dictionary<string, int> PacketTypes, string? Error = null)
+    {
+        public string? Modulation { get; init; }
+        public double? DeviationHz { get; init; }
+    }
 
     private static readonly Fixture[] Existing =
     [
@@ -38,7 +42,7 @@ internal static class TelemetryCommand
         var reports = new List<Evidence>();
         foreach (var fixture in Existing.Concat(extra))
         {
-            try { reports.Add(Verify(directory, fixture)); }
+            try { reports.Add(VerifyPublicFixture(directory, fixture)); }
             catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException)
             {
                 reports.Add(new(fixture.File, fixture.Norad, "", 0, new(), error.Message));
@@ -49,7 +53,28 @@ internal static class TelemetryCommand
         if (reports.Any(report => report.Verified == 0)) throw new InvalidDataException("Public audio corpus contains unverified recordings; inspect evidence report.");
     }
 
-    private static Evidence Verify(string directory, Fixture fixture)
+    private static Evidence VerifyPublicFixture(string directory, Fixture fixture)
+    {
+        // SatYAML declares FSK for both recordings but does not specify deviation or pulse shaping.
+        // Keep the original regression unchanged; additional trials use the same strict CRC gate.
+        if (fixture.Framing != "AX25G3RUH" || fixture.Modulation != "FSK" || fixture.Deviation != 0)
+            return Verify(directory, fixture);
+        var trials = new[] { fixture, fixture with { Deviation = fixture.Baud / 2 },
+            fixture with { Deviation = fixture.Baud / 8 }, fixture with { Modulation = "GFSK" },
+            fixture with { Modulation = "GMSK" } };
+        foreach (var trial in trials)
+        {
+            var evidence = Verify(directory, trial, requireVerified: false);
+            if (evidence.Verified > 0) return evidence;
+            Console.WriteLine($"NO CRC: {trial.File} {trial.Modulation} deviation={trial.Deviation}");
+        }
+        string path = Path.Combine(directory, fixture.File);
+        using var input = File.OpenRead(path);
+        return new(fixture.File, fixture.Norad, Convert.ToHexString(SHA256.HashData(input)), 0, new(),
+            "No verified frames under the recorded candidate configurations.");
+    }
+
+    private static Evidence Verify(string directory, Fixture fixture, bool requireVerified = true)
     {
         string path = Path.Combine(directory, fixture.File);
         using var audio = new AudioFileReader(path);
@@ -72,9 +97,10 @@ internal static class TelemetryCommand
         int count;
         while ((count = audio.Read(samples, 0, samples.Length)) > 0) modem.Push(samples.AsSpan(0, count));
         modem.Flush();
-        if (verified == 0) throw new InvalidDataException($"Remote telemetry {fixture.File}: no verified frame.");
-        Console.WriteLine($"PASS: Remote telemetry original RF recording {fixture.File}: {verified} CRC/FEC verified frames.");
+        if (verified == 0 && requireVerified) throw new InvalidDataException($"Remote telemetry {fixture.File}: no verified frame.");
+        if (verified > 0) Console.WriteLine($"PASS: Remote telemetry original RF recording {fixture.File}: {verified} CRC/FEC verified frames.");
         using var input = File.OpenRead(path);
-        return new(fixture.File, fixture.Norad, Convert.ToHexString(SHA256.HashData(input)), verified, packetTypes);
+        return new(fixture.File, fixture.Norad, Convert.ToHexString(SHA256.HashData(input)), verified, packetTypes)
+        { Modulation = fixture.Modulation, DeviationHz = fixture.Deviation };
     }
 }
