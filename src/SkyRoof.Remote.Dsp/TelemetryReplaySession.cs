@@ -81,16 +81,21 @@ internal sealed class TelemetryReplaySession
         ReplayRunControl control, string archiveRoot, Action<long, long>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        using var archive = new TelemetryReplayArchive(archiveRoot, _identity, _profile, options, reader.Format.SampleRate);
+        using var archive = new TelemetryReplayArchive(archiveRoot, ResolveIdentity(reader), _profile, options, reader.Format.SampleRate, reader.Metadata);
         await RunAsync(reader, options, control, archive.AcceptFrame, archive.AcceptProduct,
             progress, cancellationToken, archive.Complete).ConfigureAwait(false);
         return archive.DirectoryPath;
     }
 
+    private ReplayIdentity ResolveIdentity(ReplayIqReader reader) =>
+        _identity.RecordingStartUtc.HasValue ? _identity :
+        _identity with { RecordingStartUtc = reader.Metadata.StartUtc };
+
     private async Task DecodeCoreAsync(ReplayIqReader reader, ReplayDecodeOptions options,
         Action<ReplayFrame> frame, Action<ReplayProduct> product,
         Func<double, CancellationToken, Task>? beforeBlock, Action<long, long>? progress, CancellationToken token)
     {
+        var identity = ResolveIdentity(reader);
         int rate = reader.Format.SampleRate;
         long first = options.FirstSample, end = options.EndSample ?? reader.SampleCount;
         if (first < 0 || end <= first || end > reader.SampleCount ||
@@ -125,12 +130,12 @@ internal sealed class TelemetryReplaySession
                 if (position is double seconds && ((first > 0 && seconds < first / (double)rate) || seconds >= end / (double)rate)) return;
                 if (position is < 0) position = null;
                 if (position is null && consumed <= first) return;
-                Emit(() => frame(new(_identity, value, inner, consumed, DateTimeOffset.UtcNow, position)));
+                Emit(() => frame(new(identity, value, inner, consumed, DateTimeOffset.UtcNow, position)));
             },
             value =>
             {
                 if (publish && consumed > first)
-                    Emit(() => product(new(_identity, value, consumed, DateTimeOffset.UtcNow)));
+                    Emit(() => product(new(identity, value, consumed, DateTimeOffset.UtcNow)));
             });
         var input = new float[options.BlockSamples * 2];
         try
