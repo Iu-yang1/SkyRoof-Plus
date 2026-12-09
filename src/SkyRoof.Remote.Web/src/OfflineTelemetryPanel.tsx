@@ -8,6 +8,7 @@ import { stationApi } from './stationApi';
 import { artifactUrl, newRecordingId, replayApi, replayJson, uploadReplay,
   type ReplayInfo, type ReplayInput, type ReplayJob, type ReplayKnot, type ReplayResult, type ReplaySpectrum } from './offlineReplayApi';
 import { ReplayWaterfall } from './ReplayWaterfall';
+import { ReplayCorrections, ReplaySegmentList, ReplayRecoveryList, newSegment, type HistoricalDoppler, type Segment } from './ReplayAdvancedControls';
 
 const key = 'skyroof.offline-telemetry.v2';
 const presets = { ...telemetryProfiles, 'ARICA-2': { ...telemetryProfiles['AO-73'], satellite: 'ARICA-2', noradId: 68796, modulation: 'GFSK', framing: 'AX25G3RUH', baud: 4800, deviationHz: 1200, differential: false, differentialMode: 'auto', decodeMedia: true } };
@@ -41,8 +42,8 @@ export function OfflineTelemetryPanel() {
   const [history, setHistory] = useState<ReplayJob[]>([]);
   const [batchOffsets, setBatchOffsets] = useState('');
   const [batchIds, setBatchIds] = useState<string[]>([]);
-  const [aricaIds, setAricaIds] = useState('');
-  const [segmentManifest, setSegmentManifest] = useState('[]');
+  const [aricaIds, setAricaIds] = useState<string[]>([]);
+  const [segments, setSegments] = useState<Segment[]>([]);
   const [comparison, setComparison] = useState<ReplayComparison[]>([]);
   const [first, setFirst] = useState(0);
   const [end, setEnd] = useState(0);
@@ -53,8 +54,8 @@ export function OfflineTelemetryPanel() {
   const [conjugate, setConjugate] = useState(false);
   const [speed, setSpeed] = useState(0);
   const [utc, setUtc] = useState('');
-  const [trackText, setTrackText] = useState('');
-  const [historical, setHistorical] = useState('');
+  const [historical, setHistorical] = useState<HistoricalDoppler>();
+  const [autoTune, setAutoTune] = useState(true);
   const [track, setTrack] = useState<ReplayKnot[]>([]);
   const [spectrum, setSpectrum] = useState<ReplaySpectrum>();
   const [frames, setFrames] = useState<ReplayResult[]>([]);
@@ -111,16 +112,22 @@ export function OfflineTelemetryPanel() {
     setInput(next); setInfo(undefined); setSpectrum(undefined);
   }
   function resetRecording() {
-    setConfig({...emptyProfile}); setUtc(''); setTrackText(''); setTrack([]); setHistorical('');
+    setConfig({...emptyProfile}); setUtc(''); setTrack([]); setHistorical(undefined); setAutoTune(true);
     setOffset(0); setBandwidth(0); setAfcSearch(0); setConjugate(false);
     setFirst(0); setEnd(0); setDetail('');
   }
-  async function pickFiles(files: FileList | null) {
+  async function pickFiles(files: FileList | null, append = false) {
     if (!files || busy) return;
     const list = Array.from(files);
-    const next = list.find(f => !/\.(json|sigmf-meta)$/i.test(f.name));
+    const recordings = list.filter(f => !/\.(json|sigmf-meta)$/i.test(f.name));
+    if (!append) setSegments([]);
+    if (recordings.length > 1 || append) {
+      await run(signal => importSegments(recordings, list, signal, append));
+      return;
+    }
+    const next = recordings[0];
     if (!next) return;
-    const sidecar = list.find(f => /\.(json|sigmf-meta)$/i.test(f.name));
+    const sidecar = list.find(f => f.name === next.name + '.json' || f.name === next.name.replace(/\.sigmf-data$/i,'.sigmf-meta'));
     const metadataJson = sidecar ? await sidecar.text() : '';
     setFile(next); resetRecording();
     const fp = [next.name, next.size, next.lastModified].join(':');
@@ -133,7 +140,7 @@ export function OfflineTelemetryPanel() {
     if (format === 'wave' || format === 'real-if' || (format === 'sigmf' && metadataJson)) void run(signal => inspectSource(chosen, next, signal, true));
     else { setTab('advanced'); setDetail(tr('Confirm format and sample rate, then import.','确认录制格式和采样率后导入。')); }
   }
-  async function inspectSource(source: ReplayInput, selectedFile: File | undefined, signal: AbortSignal, infer: boolean) {
+  async function inspectSource(source: ReplayInput, selectedFile: File | undefined, signal: AbortSignal, infer: boolean, displayName?:string) {
     if (selectedFile && !source.stationRecording) await uploadReplay(selectedFile, source.recordingId, bytes => setDetail(bytes + ' / ' + selectedFile.size + ' bytes'), signal);
     const next = await replayApi<ReplayInfo>('/inspect', replayJson(source, signal));
     const resolved = next.input ?? source;
@@ -144,7 +151,7 @@ export function OfflineTelemetryPanel() {
     setDetail(metadata.warning ?? '');
     if (infer) {
       const ids = [...new Set((metadata.events ?? []).map(e => e.noradId).filter(id => id && id > 0))];
-      const filename = selectedFile?.name ?? source.stationRecording;
+      const filename = displayName ?? selectedFile?.name ?? source.stationRecording;
       let selected = false, ambiguous = false;
       if (ids.length === 1) {
         const txIds = [...new Set((metadata.events ?? []).map(e=>e.transmitterId).filter(Boolean))];
@@ -189,20 +196,21 @@ export function OfflineTelemetryPanel() {
       endSample: Math.min(Number(info.sampleCount), Math.round(end * info.sampleRate)) };
   }
   function parseTrack() {
-    const points = trackText.trim() ? JSON.parse(trackText) as ReplayKnot[] : [];
-    if (!Array.isArray(points) || points.some(p => !Number.isSafeInteger(p.sampleIndex) || !Number.isFinite(p.offsetHz)))
-      throw new Error('Expected [{sampleIndex,offsetHz},…].');
-    setTrack(points); return points;
+    const points = [...track].sort((a,b)=>a.sampleIndex-b.sampleIndex);
+    if (points.some(p=>!Number.isSafeInteger(p.sampleIndex)||p.sampleIndex<0||!Number.isFinite(p.offsetHz)) || new Set(points.map(p=>p.sampleIndex)).size!==points.length)
+      throw new Error('Enter unique, valid trajectory times and frequencies.');
+    return points;
   }
-  function buildRequest(segments = false) {
+  function buildRequest(segmented = false) {
     return {
       input, profile: { ...config, enabled: true, input: 'iq-cf32', kissPort: 0, uploadSatnogs: false },
-      ...(segments ? {} : range()), offsetHz: offset, ...(bandwidth > 0 ? { bandwidthHz: bandwidth } : {}),
+      ...(segmented ? {} : range()), offsetHz: offset, ...(bandwidth > 0 ? { bandwidthHz: bandwidth } : {}),
       conjugate, speed, recordingStartUtc: utc, frequencyTrack: parseTrack(), afcSearchHz: afcSearch, afcMinPeakDb: afcConfidence,
-      ...(historical.trim() ? { historicalDoppler: JSON.parse(historical) as unknown } : {})
+      autoTune: autoTune && !historical && !track.length, ...(historical ? { historicalDoppler: {...historical,centerTrack:[...historical.centerTrack].sort((a,b)=>a.sampleIndex-b.sampleIndex)} } : {})
     };
   }
   async function start(signal: AbortSignal) {
+    if (segments.length) { await startSegments(signal); return; }
     const next = await replayApi<ReplayJob>('/start', replayJson(buildRequest(), signal));
     setHistory(old=>[next,...old.filter(j=>j.attemptId!==next.attemptId)]);
     setAttempt(next.attemptId); setJob(next);
@@ -212,7 +220,7 @@ export function OfflineTelemetryPanel() {
     if (!offsets.length || offsets.some(v => !Number.isFinite(v))) throw new Error('Enter comma-separated offsets in Hz.');
     const base = buildRequest();
     const reply = await replayApi<{entries?: {index?: number; job?: ReplayJob; error?: string}[]}>('/batch',
-      replayJson({sessionId: newRecordingId(), attempts: offsets.map(offsetHz => ({...base, offsetHz}))}, signal));
+      replayJson({sessionId: newRecordingId(), attempts: offsets.map(offsetHz => ({...base, offsetHz, autoTune:false}))}, signal));
     const entries = reply.entries ?? [];
     const jobs = entries.flatMap(entry => entry.job ? [entry.job] : []);
     setBatchIds(jobs.map(j => j.attemptId));
@@ -226,27 +234,45 @@ export function OfflineTelemetryPanel() {
     const reply = await replayApi<{ comparisons?: ReplayComparison[] }>('/compare', replayJson({ attemptIds: ids }, signal));
     setComparison(reply.comparisons ?? []);
   }
+  async function importSegments(recordings:File[], list:File[], signal:AbortSignal, append:boolean) {
+    const imported:Segment[]=[];
+    for(const f of recordings) {
+      const sidecar=list.find(m=>m.name===f.name+'.json'||m.name===f.name.replace(/\.sigmf-data$/i,'.sigmf-meta'));
+      const metadataJson=sidecar?await sidecar.text():'';
+      const format=/\.if\.wav$/i.test(f.name)?'real-if':/\.sigmf-data$/i.test(f.name)?'sigmf':/\.(wav|rf64)$/i.test(f.name)?'wave':/\.cs16$/i.test(f.name)?'cs16':/\.cu8$/i.test(f.name)?'cu8':'cf32';
+      const source={...initialInput,recordingId:newRecordingId(),format,metadataJson,sampleRate:input.sampleRate,bigEndian:input.bigEndian,swapIq:input.swapIq};
+      await uploadReplay(f,source.recordingId,bytes=>setDetail(f.name+' · '+bytes+' / '+f.size+' bytes'),signal);
+      const next=await replayApi<ReplayInfo>('/inspect',replayJson(source,signal));
+      imported.push(newSegment(f.name,next,source));
+    }
+    setSegments(old=>append?[...old,...imported]:imported);
+    if(imported.length&&(!append||!info)){
+      setFile(undefined);resetRecording();
+      await inspectSource(imported[0].input,undefined,signal,true,imported[0].name);
+    }
+    setDetail(imported.length+' '+tr('recordings ready','份录制就绪'));
+  }
   async function startSegments(signal: AbortSignal) {
-    const segments = JSON.parse(segmentManifest) as unknown[];
-    if (!Array.isArray(segments) || !segments.length) throw new Error('Add recordings to the segment manifest.');
+    if(!segments.length)throw new Error('Add recording files.');
+    for(const segment of segments){
+      const metadata=segment.info.metadataJson?JSON.parse(segment.info.metadataJson) as {events?:{noradId?:number}[]}: {};
+      if(metadata.events?.some(e=>e.noradId&&e.noradId!==config.noradId))throw new Error('Selected recordings contain different satellites. Decode them separately.');
+    }
+    const manifest=segments.map(({input,continuousWithPrevious,startUtc,centerHz,offsetHz},i)=>({input,continuousWithPrevious:i>0&&continuousWithPrevious,startUtc,centerHz,offsetHz}));
     const result = await replayApi<{entries?: {job?: ReplayJob; error?: string}[]}>('/segments',
-      replayJson({...buildRequest(true), input: {format: 'segments', segments}}, signal));
+      replayJson({...buildRequest(true), input: {format: 'segments', segments:manifest}}, signal));
     const entries = result.entries ?? [];
     const jobs = entries.flatMap(entry => entry.job ? [entry.job] : []);
     setBatchIds(jobs.map(j => j.attemptId)); setHistory(old => [...jobs, ...old]);
-    if (jobs.length) setAttempt(jobs[0].attemptId);
+    if (jobs.length) {setAttempt(jobs[0].attemptId);setJob(jobs[0]);}
     setDetail(entries.filter(e => e.error).map(e => e.error).join('\n'));
   }
   function addSegment() {
-    try {
-      const items = JSON.parse(segmentManifest) as unknown[];
-      setSegmentManifest(JSON.stringify([...items, {input, continuousWithPrevious: false, startUtc: utc}], null, 2));
-    } catch (error) { setError(String(error)); }
+    if(info)setSegments(old=>[...old,newSegment(file?.name||input.stationRecording||'Recording',info,input,utc)]);
   }
   async function recoverArica(signal: AbortSignal) {
-    const attemptIds = aricaIds.split(',').map(s => s.trim()).filter(Boolean);
-    const next = await replayApi<ReplayJob>('/recover-arica', replayJson({attemptIds}, signal));
-    setHistory(old => [next, ...old]); setAttempt(next.attemptId);
+    const next = await replayApi<ReplayJob>('/recover-arica', replayJson({attemptIds:aricaIds}, signal));
+    setHistory(old => [next, ...old]); setAttempt(next.attemptId); setJob(next);setTab('results');
   }
   async function control(operationName: string) {
     try { setJob(await replayApi<ReplayJob>('/jobs/' + attempt + '/control/' + operationName, { method: 'POST' })); }
@@ -273,11 +299,11 @@ export function OfflineTelemetryPanel() {
         const result = await stationApi<{ files?: StationFile[] }>('recording/list', { limit: 100, beforeName: '' });
         setStationFiles((result.files ?? []).filter(f => f.finalized));
       })}>{tr('Station recordings', '台站录制库')}</button>
-      <select disabled={busy} value={input.stationRecording} onChange={e => { const name = e.target.value; setFile(undefined); resetRecording(); const next = {...initialInput, stationRecording: name, format: /\.if\.wav$/i.test(name) ? "real-if" : "wave"}; changeInput(next); if (name) void run(signal => inspectSource(next, undefined, signal, true)); }}>
+      <select disabled={busy} value={input.stationRecording} onChange={e => { const name = e.target.value; setFile(undefined); setSegments([]); resetRecording(); const next = {...initialInput, stationRecording: name, format: /\.if\.wav$/i.test(name) ? "real-if" : "wave"}; changeInput(next); if (name) void run(signal => inspectSource(next, undefined, signal, true)); }}>
         <option value="">{tr('Uploaded file', '上传文件')}</option>{stationFiles.map(f => <option key={f.name}>{f.name}</option>)}
       </select>
 
-      <span className="replay-source-info">{file?.name ?? input.stationRecording ?? ''}{info && <> · {info.sampleRate.toLocaleString()} S/s · {duration.toFixed(1)} s</>}</span>
+      <span className="replay-source-info">{segments.length ? segments.length+' '+tr('recordings','份录制') : file?.name ?? input.stationRecording ?? ''}{info && <> · {info.sampleRate.toLocaleString()} S/s · {duration.toFixed(1)} s</>}</span>
     </div>
     <div className="replay-transport">
       <div className="replay-actions">
@@ -308,9 +334,10 @@ export function OfflineTelemetryPanel() {
           <button onClick={()=>setTab('advanced')}>{tr('Edit decoder','解码器设置')}</button>
           <details><summary>{tr('Search satellite catalogue','搜索卫星目录')}</summary><SatelliteCatalogPicker available={Boolean(active)&&!busy} onSelect={loadProfile} purpose="telemetry"/></details>
         </div>
-        <div className="replay-plot">{spectrum ? <ReplayWaterfall spectrum={spectrum} offset={offset} bandwidth={bandwidth} track={track} conjugate={conjugate} samplePosition={selectedJobCurrent ? current : undefined} onTune={setOffset}/> : <div className="replay-empty">{tr('Open a recording to display spectrum','打开录制后显示频谱')}</div>}</div>
+        <div className="replay-plot">{spectrum ? <ReplayWaterfall spectrum={spectrum} offset={offset} bandwidth={bandwidth} track={track} conjugate={conjugate} samplePosition={selectedJobCurrent ? current : undefined} onTune={hz=>{setAutoTune(false);setOffset(hz);}}/> : <div className="replay-empty">{tr('Open a recording to display spectrum','打开录制后显示频谱')}</div>}</div>
         <div className="replay-tuning">
-      <label>{tr('Offset Hz','频移 Hz')} <input type="number" value={offset} onChange={e => setOffset(Number(e.target.value))}/></label>
+      <label><input type="checkbox" checked={autoTune&&!historical&&!track.length} disabled={!!historical||!!track.length} onChange={e=>setAutoTune(e.target.checked)}/>{tr('Automatic tuning','自动调谐')}</label>
+      <label>{tr('Offset Hz','频移 Hz')} <input type="number" value={offset} onChange={e => {setAutoTune(false);setOffset(Number(e.target.value));}}/></label>
       <label>{tr('Bandwidth Hz (0 auto)','带宽 Hz（0 自动）')} <input type="number" min="0" value={bandwidth} onChange={e => setBandwidth(Number(e.target.value))}/></label>
       <label>{tr('Spectral AFC search ±Hz (0 off)','频谱 AFC 搜索 ±Hz（0 关闭）')} <input type="number" min="0" value={afcSearch} onChange={e => setAfcSearch(Number(e.target.value))}/></label>
       <button disabled={!info || busy} onClick={() => void run(async signal => {
@@ -359,14 +386,7 @@ export function OfflineTelemetryPanel() {
         <TelemetryProfileEditor config={config} onChange={setConfig} offline/>
         <label>{tr('AFC peak/noise threshold dB','AFC 峰值/噪声阈值 dB')} <input type="number" min="1" value={afcConfidence} onChange={e=>setAfcConfidence(Number(e.target.value))}/></label>
         <label><input type="checkbox" checked={conjugate} onChange={e=>setConjugate(e.target.checked)}/> {tr('Conjugate IQ','IQ 共轭')}</label>
-      <details><summary>{tr('Frequency trajectory (recording sample coordinates)','频率轨迹（录制样本坐标）')}</summary>
-        <textarea rows={3} value={trackText} onChange={e => setTrackText(e.target.value)} placeholder='[{"sampleIndex":0,"offsetHz":-1000}]'/>
-      </details>
-      <details><summary>{tr('Historical orbit Doppler','历史轨道多普勒')}</summary>
-        <small>{tr('Use recorded TLE, UTC, site and recording center; leave explicit frequency track empty. Already corrected recordings must set alreadyDopplerCorrected.', '填写录制历元对应 TLE、UTC、台站与录制中心频率；手动轨迹留空。已补偿的录制请设置 alreadyDopplerCorrected。')}</small>
-        <textarea rows={5} value={historical} onChange={e => setHistorical(e.target.value)}
-          placeholder='{"tleLine1":"","tleLine2":"","latitudeDegrees":0,"longitudeDegrees":0,"heightMetres":0,"carrierHz":145935000,"centerHz":145935000,"stepSeconds":1}'/>
-      </details>
+        <ReplayCorrections rate={info?.sampleRate??input.sampleRate} carrier={config.downlinkHz} info={info} historical={historical} setHistorical={h=>{setHistorical(h);if(h)setOffset(0);}} track={track} setTrack={setTrack}/>
 
       </div>}
       {tab === 'tools' && <div className="panel replay-settings">
@@ -378,18 +398,8 @@ export function OfflineTelemetryPanel() {
         <tbody>{comparison.map(c => <tr key={c.job.attemptId}><td><button onClick={() => setAttempt(c.job.attemptId)}>{c.job.attemptId.slice(0,8)} · {c.job.state}</button></td>
           <td>{c.offsetHz ?? 0}</td><td>{c.verifiedCount ?? 0}</td><td>{c.failedCrcCount ?? 0}</td><td>{c.unverifiedCount ?? 0}</td><td>{c.meanVerifiedSnrDb?.toFixed(2) ?? '—'}</td><td>{c.productCount ?? 0}</td></tr>)}</tbody></table>
     </details>
-    <details><summary>{tr('Segmented recording session','多分段录制会话')}</summary>
-      <button disabled={!info} onClick={addSegment}>{tr('Add inspected recording','添加已检查录制')}</button>
-      <textarea rows={6} value={segmentManifest} onChange={e => setSegmentManifest(e.target.value)}/>
-      <small>{tr('Set continuousWithPrevious only for phase-continuous files. Gaps, retunes and sample-rate changes start independent attempts.','仅在相位连续时设置 continuousWithPrevious；缺口、重调谐与采样率变化会创建独立尝试。')}</small>
-      <button disabled={busy} onClick={() => void run(startSegments)}>{tr('Start segment session','启动分段会话')}</button>
-    </details>
-    <details><summary>{tr('ARICA-2 joint recovery','ARICA-2 联合恢复')}</summary>
-      <label>{tr('Completed source attempt IDs (comma-separated)','已完成的源 Attempt ID（逗号分隔）')} <input value={aricaIds} onChange={e => setAricaIds(e.target.value)}/></label>
-      <button disabled={!attempt} onClick={() => setAricaIds(old => [...new Set([...old.split(',').map(s => s.trim()).filter(Boolean), attempt])].join(','))}>{tr('Add selected attempt','添加当前尝试')}</button>
-      <button disabled={busy || !aricaIds.trim()} onClick={() => void run(recoverArica)}>{tr('Recover images','联合恢复图像')}</button>
-      <small>{tr('Only CRC-valid overlapping evidence is associated. Source archives remain unchanged.','仅关联 CRC 有效且重叠证据一致的分包；原始归档不变。')}</small>
-    </details>
+        <ReplaySegmentList segments={segments} onChange={setSegments} addCurrent={addSegment} start={()=>void run(startSegments)} busy={busy} canAdd={!!info} chooseFiles={files=>void pickFiles(files,true).catch(error=>setError(String(error)))}/>
+        <ReplayRecoveryList selected={aricaIds} onChange={setAricaIds} attempt={attempt} busy={busy} recover={()=>void run(recoverArica)}/>
 
       </div>}
     </div>
