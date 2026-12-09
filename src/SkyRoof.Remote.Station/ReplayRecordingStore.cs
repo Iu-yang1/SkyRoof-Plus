@@ -125,6 +125,12 @@ public sealed class ReplayRecordingStore
         finally { File.Delete(part); }
     }
 
+    internal ReplayStart Request(string id)
+    {
+        string path = Path.Combine(Root, "jobs", Id(id) + ".request.json");
+        return JsonParser.Default.Parse<ReplayStart>(File.ReadAllText(path));
+    }
+
     internal ReplayJob Status(string id)
     {
         string path = StatusPath(id);
