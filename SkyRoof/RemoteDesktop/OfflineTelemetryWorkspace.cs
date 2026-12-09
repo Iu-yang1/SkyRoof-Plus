@@ -35,6 +35,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly NumericUpDown _bandwidth = Number(0, 48000, 0, 1);
     private readonly ComboBox _speed = Choice("MAX", "1", "2", "4", "8");
     private readonly TextBox _utc = new() { Width = 220 };
+    private readonly TextBox _aricaIds = new() { Width = 400 };
     private readonly TextBox _batchOffsets = new() { Width = 160, PlaceholderText = "-800,0,800" };
     private readonly TextBox _historical = new() { Width = 700, Height = 64, Multiline = true, PlaceholderText = "{\"tleLine1\":\"\",\"tleLine2\":\"\",\"carrierHz\":145935000,\"centerHz\":145935000,\"latitudeDegrees\":0,\"longitudeDegrees\":0}" };
     private readonly TextBox _track = new() { Width = 700, Height = 48, Multiline = true };
@@ -103,6 +104,9 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         flow.Controls.Add(Row(LabelFor("Offset sweep (Hz)"), _batchOffsets,
             ButtonFor("Start grouped attempts", () => RunOperationAsync(StartBatchAsync)),
             ButtonFor("Compare attempts", () => RunOperationAsync(CompareAsync))));
+        flow.Controls.Add(Row(LabelFor("ARICA-2 source attempt IDs"), _aricaIds,
+            ButtonFor("Add selected attempt", AddAricaAttemptAsync),
+            ButtonFor("Recover images", () => RunOperationAsync(RecoverAricaAsync))));
         page.Controls.Add(flow);
         return page;
     }
