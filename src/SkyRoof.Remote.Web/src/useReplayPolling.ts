@@ -26,9 +26,9 @@ export function useReplayPolling({attempt,active,transportIds,setJob,setFrames,s
         setJob(next);
         frameCursor = f.nextCursor ?? '0'; productCursor = p.nextCursor ?? '0';
         const decodedFrames = (f.lines ?? []).map(s => JSON.parse(s) as ReplayResult);
-        if (decodedFrames.length) setFrames(old => [...old, ...decodedFrames].slice(-500));
+        if (decodedFrames.length) setFrames(old => [...old, ...decodedFrames]);
         const decodedProducts = (p.lines ?? []).map(s => JSON.parse(s) as ReplayResult);
-        if (decodedProducts.length) setProducts(old => [...old, ...decodedProducts].slice(-200));
+        if (decodedProducts.length) setProducts(old => [...old, ...decodedProducts]);
       } catch (e) { if (!abort.signal.aborted) setError(String(e)); }
       finally { pending = false; }
     }
