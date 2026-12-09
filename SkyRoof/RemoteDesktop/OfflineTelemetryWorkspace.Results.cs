@@ -10,6 +10,25 @@ internal sealed partial class OfflineTelemetryWorkspace
     private sealed record ReplayFrameRow(string Raw, string[] Columns, double? Time, double? Snr, double? Cfo, bool? Verified);
     private readonly List<ReplayFrameRow> _frameRows = [];
     private string? _inspectedFrame;
+    private readonly ComboBox _trendField = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+    private readonly Dictionary<string, List<(double Time, double Value)>> _fieldTrends = new(StringComparer.Ordinal);
+    private void AddTrendPoint(JsonElement field, double time)
+    {
+        string name = ReadText(field, "name") ?? "";
+        string value = ReadText(field, "value") ?? (field.TryGetProperty("value", out var raw) ? raw.ToString() : "");
+        int split = value.IndexOf(' ');
+        string numeric = split < 0 ? value : value[..split];
+        if (name.Length == 0 || !double.TryParse(numeric, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) || !double.IsFinite(number)) return;
+        string unit = split < 0 ? "" : value[(split + 1)..].Trim();
+        string key = unit.Length == 0 ? name : $"{name} ({unit})";
+        if (!_fieldTrends.TryGetValue(key, out var points))
+        {
+            points = [];
+            _fieldTrends.Add(key, points);
+            _trendField.Items.Add(key);
+        }
+        points.Add((time, number));
+    }
     private readonly CheckBox _pinFrame = new() { Text = "Pin frame", AutoSize = true };
     private readonly CheckBox _showFailedEvents = new() { Text = "Show failed frames", AutoSize = true };
 
@@ -25,6 +44,9 @@ internal sealed partial class OfflineTelemetryWorkspace
         _frames.SelectedIndices.Clear();
         _frames.VirtualListSize = 0;
         _frameRows.Clear();
+        _fieldTrends.Clear();
+        while (_trendField.Items.Count > 1) _trendField.Items.RemoveAt(_trendField.Items.Count - 1);
+        if (_trendField.Items.Count > 0) _trendField.SelectedIndex = 0;
         _pinFrame.Checked = false;
         _inspectedFrame = null;
         _frameDetails.Clear();
@@ -43,7 +65,14 @@ internal sealed partial class OfflineTelemetryWorkspace
         g.Clear(_qualityPlot.BackColor);
         var rows = _frameRows.Where(row => row.Time.HasValue).Select(row =>
             (Time: row.Time.GetValueOrDefault(), row.Snr, row.Cfo)).ToArray();
-        int width = _qualityPlot.Width / 2;
+        bool engineering = _trendField.SelectedIndex > 0 && _trendField.SelectedItem is string key && _fieldTrends.ContainsKey(key);
+        int width = engineering ? _qualityPlot.Width : _qualityPlot.Width / 2;
+        if (engineering)
+        {
+            string field = (string)_trendField.SelectedItem!;
+            Draw(field, _fieldTrends[field].ToArray(), 0, Color.Turquoise);
+            return;
+        }
         Draw("SNR (dB)", rows.Where(r => r.Snr.HasValue).Select(r => (r.Time, r.Snr.GetValueOrDefault())).ToArray(), 0, Color.Turquoise);
         Draw("CFO (Hz)", rows.Where(r => r.Cfo.HasValue).Select(r => (r.Time, r.Cfo.GetValueOrDefault())).ToArray(), width, Color.Gold);
         void Draw(string title, (double Time, double Value)[] points, int x, Color color)
@@ -89,8 +118,11 @@ internal sealed partial class OfflineTelemetryWorkspace
             {
                 _overviewFields.Items.Clear();
                 foreach (var field in verifiedFields.EnumerateArray())
+                {
                     _overviewFields.Items.Add(new ListViewItem([ReadText(field, "name") ?? "",
                         ReadText(field, "value") ?? (field.TryGetProperty("value", out var v) ? v.ToString() : "")]));
+                    if (_frameRows[^1].Time is double at) AddTrendPoint(field, at);
+                }
             }
             finally { _overviewFields.EndUpdate(); }
         }
