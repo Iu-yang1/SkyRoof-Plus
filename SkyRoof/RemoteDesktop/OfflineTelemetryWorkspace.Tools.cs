@@ -90,7 +90,8 @@ internal sealed partial class OfflineTelemetryWorkspace
     private Task AddSegmentAsync()
     {
         if (_info is null) throw new InvalidOperationException("Inspect recording first.");
-        AddSegment(Path.GetFileName(_source.Text), _info, _utc.Text.Trim());
+        if (!_segmentsList.Items.Cast<ListViewItem>().Any(item => item.Tag is SegmentChoice choice && choice.Info.Input.RecordingId == _info.Input.RecordingId))
+            AddSegment(Path.GetFileName(_source.Text), _info, _utc.Text.Trim());
         RefreshCommands();
         return Task.CompletedTask;
     }
@@ -227,7 +228,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task PollAutoRecoveryAsync()
     {
-        if (_recovering || !_autoRecover.Checked || _autoRecoveryJobs.Length == 0) return;
+        if (_recovering || _operation is not null || !_autoRecover.Checked || _autoRecoveryJobs.Length == 0) return;
         _recovering = true;
         try
         {
