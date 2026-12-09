@@ -10,6 +10,8 @@ internal sealed partial class OfflineTelemetryWorkspace
     private readonly ListView _fieldGrid = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true };
     private readonly PictureBox _qualityPlot = new() { Dock = DockStyle.Top, Height = 112, BackColor = Color.FromArgb(12, 20, 34) };
     private readonly Label _resultSummary = new() { AutoSize = true };
+    private readonly ListView _overviewFields = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true };
+    private readonly TextBox _frameSignalDetails = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
 
     private void PaintQuality(Graphics g)
     {
@@ -61,6 +63,18 @@ internal sealed partial class OfflineTelemetryWorkspace
             status, FormatNumber(root, "snrDb", "F1"), FormatNumber(root, "cfoHz", "F1"),
             ((ReadText(root, "hex")?.Length ?? 0) / 2).ToString(CultureInfo.InvariantCulture)]) { Tag = line };
         _frames.Items.Add(item);
+        if (crc == JsonValueKind.True && root.TryGetProperty("fields", out var verifiedFields) && verifiedFields.ValueKind == JsonValueKind.Array && verifiedFields.GetArrayLength() > 0)
+        {
+            _overviewFields.BeginUpdate();
+            try
+            {
+                _overviewFields.Items.Clear();
+                foreach (var field in verifiedFields.EnumerateArray())
+                    _overviewFields.Items.Add(new ListViewItem([ReadText(field, "name") ?? "",
+                        ReadText(field, "value") ?? (field.TryGetProperty("value", out var v) ? v.ToString() : "")]));
+            }
+            finally { _overviewFields.EndUpdate(); }
+        }
         if (_frames.Items.Count > 500) _frames.Items.RemoveAt(0);
     }
 
@@ -69,6 +83,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _frameCount.Text = $"CRC OK {_validFrames:N0} · CRC FAIL {_invalidFrames:N0} · {RemoteUi.Text("Unverified")} {_unverifiedFrames:N0}";
         _resultSummary.Text = _frameCount.Text;
         _qualityPlot.Invalidate();
+        _eventTrack.Invalidate();
     }
 
     private static string FormatNumber(JsonElement root, string name, string format) =>
@@ -79,13 +94,15 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         _fieldGrid.Items.Clear();
         if (_frames.SelectedItems.Count == 0 || _frames.SelectedItems[0].Tag is not string raw)
-        { _frameDetails.Clear(); return; }
+        { _frameDetails.Clear(); _frameSignalDetails.Clear(); return; }
         ShowInspector(true);
         using var doc = JsonDocument.Parse(raw);
         var root = doc.RootElement;
         var text = new StringBuilder();
         text.AppendLine("UTC: " + (ReadText(root, "capturedUtc") ?? RemoteUi.Text("UTC unknown")));
         text.AppendLine("CFO: " + FormatNumber(root, "cfoHz", "F1") + " Hz  /  SNR: " + FormatNumber(root, "snrDb", "F1") + " dB");
+        _frameSignalDetails.Text = "IQ: " + FormatNumber(root, "recordingSeconds", "F2") + " s" + Environment.NewLine + text + Environment.NewLine +
+            "CRC: " + (root.TryGetProperty("crcValid", out var crc) ? crc.ToString() : "—");
         if (root.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Array)
             foreach (var field in fields.EnumerateArray())
             {
