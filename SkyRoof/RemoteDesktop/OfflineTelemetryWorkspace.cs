@@ -70,6 +70,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
         VisibleChanged += (_, _) => _timer.Enabled = IsHandleCreated && Visible && !_disposed;
         HandleCreated += (_, _) => _timer.Enabled = Visible && !_disposed;
         HandleDestroyed += (_, _) => _timer.Stop();
+        RemoteUi.BindTree(this);
     }
 
     private TabPage BuildSetup()
@@ -155,14 +156,14 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
 
     private Task ChooseFileAsync()
     {
-        using var dialog = new OpenFileDialog { Filter = "IQ recordings|*.wav;*.iq;*.cf32;*.cs16;*.cu8;*.raw;*.bin|All files|*.*" };
+        using var dialog = new OpenFileDialog { Filter = "IQ recordings|*.wav;*.rf64;*.iq;*.cf32;*.cs16;*.cu8;*.raw;*.bin|All files|*.*" };
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
             if (_file != dialog.FileName) _recordingId = Guid.NewGuid().ToString("N");
             _file = dialog.FileName;
             _stationFiles.SelectedIndex = -1;
             _source.Text = _file;
-            _format.SelectedItem = Path.GetExtension(_file).Equals(".wav", StringComparison.OrdinalIgnoreCase) ? "wave" : "cf32";
+            _format.SelectedItem = Path.GetExtension(_file).ToLowerInvariant() is ".wav" or ".rf64" ? "wave" : "cf32";
             _info = null;
         }
         return Task.CompletedTask;
