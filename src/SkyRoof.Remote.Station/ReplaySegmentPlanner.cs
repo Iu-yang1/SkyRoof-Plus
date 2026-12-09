@@ -40,7 +40,7 @@ internal static class ReplaySegmentPlanner
                 group = template.Clone();
                 group.Input = new ReplayInput { Format = "segments" };
                 group.RecordingStartUtc = utc?.ToString("O") ?? (batch.Attempts.Count == 0 ? template.RecordingStartUtc : "");
-                if (item.HasOffsetHz) group.OffsetHz = item.OffsetHz;
+                if (item.HasOffsetHz) { group.OffsetHz = item.OffsetHz; group.AutoTune = false; }
                 if (group.HistoricalDoppler is { } historical && center.HasValue) historical.CenterHz = center.Value;
                 batch.Attempts.Add(group);
                 groupSamples = 0;
