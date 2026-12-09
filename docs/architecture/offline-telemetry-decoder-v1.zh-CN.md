@@ -109,3 +109,14 @@
 - 新增合成未知 NORAD、CRC 三态、归档实时可读、原始/结果索引和 HEX 等价、导入标定定义重解析、原始文件不变、定义异常隔离测试；E2E 新增 raw-frames RPC/HTTP，桌面 smoke 新增重解析及原始导出控件。以上新增测试尚未执行。
 - 质量整改：将 Inspector/目录逻辑拆为 partial，去除布局两处空值断言、SatYAML 目录空值断言、Web Set 冗余展开。其他已知告警及本次新增告警待完整 aislop 结果逐项整改，不更新 baseline。
 - 未完成：完整按频道/版本/包型匹配及协议覆盖率，原始字段值/位范围/部分解析准确状态、KISS/PCAP 条件导出、派生结果工作台、定义编辑器、媒体异常隔离、运行中明确重启型 seek、独立高级分析区、Web 布局统一、实机 DPI/长录制验收。不能以本检查点宣称 V2 交付完成。
+
+### V2 工作台、协议定义库与回放跳转集成检查点
+
+- 基线 376e9c8：20 项 CI 中 13 成功、7 失败。Recorded IQ、Authenticated E2E、Integrated Package 等 DSP 发布失败；Recorded IQ 日志明确为 TelemetryReplaySelfTest.cs 的 CS0136（局部 count 重名），已改名 rawCount，保留测试。aislop 由 19 项新增告警降至 12 项，0 errors；未修改基线。
+- 桌面/远程桌面：时间轴选择跳转目标，Jump playback 执行明确的停止、等待终态、同 Session/Recording 新 Attempt；使用开始时冻结的 ReplayStart，保留旧结果，默认预读恢复解码上下文。仅对当前具备冻结配置的单录制活动任务执行；多录制组的跳转语义尚未实现，不自动停止其他任务。可定位历史帧时核对 recordingId。跳转后重新开始播放，并非原 DSP 状态的无缝 seek。
+- Web：频谱与播放器常驻；结果页保留所有已读帧、200 帧分页、按需右侧 Inspector（窄屏改上下排列）、固定详情、结构化字段/HEX ASCII/信号质量、复制 HEX 和 BIN 下载。Web 同样使用冻结配置执行显式 Jump playback，保留原 Attempt；暂不支持恢复页面前已运行的任务的冻结请求。
+- 桌面本地 ReplayDefinitions 目录持久保存导入的 JSON 原文件，按内容 SHA-256 文件名区分版本；列表可按历史任务 NORAD 过滤，检查默认/分派布局与继承循环，支持导入、选择、导出。显式选择用于历史业务重解析，不擅自覆盖现有实时 Registry；尚未实现图形化字段定义编辑或多频道/协议版本自动注册。
+- 派生结果通过独立可重开的虚拟列表查看器呈现，支持字段、解析状态、原始 HEX/ASCII，重解析完成可直接查看；不会替换活动解码任务。桌面当前仍将已读结果行保存在内存，Web 同样保留已读帧；磁盘分页、长录制性能需进一步验收。
+- 异步整改：CRC 候选试验不再同步阻塞 ProcessAsync，ReplayDecodeWorker 和 ReplaySpectrumTap 采用 IAsyncDisposable 并等待显示队列排空。归档回调、候选证据、FSK 搜索与 AFC 几何参数聚合；清除历史编辑器 Result 命名误报、FFT 行索引循环；桌面轮询在 transportIds 变更时不回写过期任务。未修改数值估计阈值和既有回归断言。
+- 新增四进程停止/重启区间与历史 Attempt 关联验证，浏览器常驻频谱、右侧详情、HEX 和运行中 Jump playback 操作验证，桌面新增控件 smoke。此批代码尚未经 CI，签名状态未核实；不宣称全部质量告警已关闭。
+- 剩余：完整多频道/版本路由、业务定义覆盖率与字段原始值/位范围/截断状态、可视化定义编辑、Web 业务重新解析与派生文件管理、协议适配 KISS/PCAP 导出、独立高级分析工作区和多录制跳转、Web Hooks 拆分及剩余 aislop、长时间吞吐和 DPI 实机验收。最终所有功能、质量与发布验收仍属于本主线。
