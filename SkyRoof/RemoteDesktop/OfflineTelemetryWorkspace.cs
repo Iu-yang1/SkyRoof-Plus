@@ -11,6 +11,7 @@ namespace SkyRoof.RemoteDesktop;
 internal sealed class OfflineTelemetryWorkspace : UserControl
 {
     private readonly IOfflineReplayClient _client;
+    private readonly bool _localFiles;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private CancellationTokenSource? _operation;
@@ -44,9 +45,10 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     private ReplayRecordingInfo? _info;
     private bool _polling, _disposed;
 
-    internal OfflineTelemetryWorkspace(IOfflineReplayClient client)
+    internal OfflineTelemetryWorkspace(IOfflineReplayClient client, bool localFiles = false)
     {
         _client = client;
+        _localFiles = localFiles;
         Dock = DockStyle.Fill;
         var tabs = new TabControl { Dock = DockStyle.Fill };
         tabs.TabPages.Add(BuildSetup());
@@ -57,6 +59,10 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
         _preset.SelectionChangeCommitted += (_, _) => _profile.Text = JsonFormatter.Default.Format(Preset(_preset.Text));
         _catalog.SelectionChangeCommitted += (_, _) => LoadCatalogProfile();
         _stationFiles.SelectionChangeCommitted += (_, _) => SelectStationRecording();
+        _format.SelectedIndexChanged += (_, _) => _info = null;
+        _rate.ValueChanged += (_, _) => _info = null;
+        _swap.CheckedChanged += (_, _) => _info = null;
+        _bigEndian.CheckedChanged += (_, _) => _info = null;
         _history.SelectionChangeCommitted += (_, _) => { if (_history.SelectedItem is JobChoice item) SelectAttempt(item.Job.AttemptId); };
         _frames.SelectedIndexChanged += (_, _) => _frameDetails.Text = _frames.SelectedItem?.ToString() ?? "";
         _waterfall.MouseDown += (_, e) => TuneWaterfall(e.X);
@@ -71,7 +77,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
         var page = new TabPage("Recording and decode");
         var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         flow.Controls.Add(Row(ButtonFor("Open IQ recording", ChooseFileAsync), _source));
-        flow.Controls.Add(Row(ButtonFor("Station recordings", ListFilesAsync), _stationFiles));
+        if (!_localFiles) flow.Controls.Add(Row(ButtonFor("Station recordings", ListFilesAsync), _stationFiles));
         flow.Controls.Add(Row(LabelFor("Format"), _format, LabelFor("Sample rate"), _rate, _bigEndian, _swap,
             ButtonFor("Import / inspect", () => RunOperationAsync(InspectAsync))));
         flow.Controls.Add(Row(LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync), _catalog));
@@ -178,14 +184,14 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
 
     private ReplayInput Input() => new()
     {
-        RecordingId = _recordingId, StationRecording = _file.Length == 0 ? _stationFiles.Text : "",
+        RecordingId = _recordingId, StationRecording = _localFiles ? _file : _file.Length == 0 ? _stationFiles.Text : "",
         Format = _format.Text, SampleRate = (int)_rate.Value, SwapIq = _swap.Checked, BigEndian = _bigEndian.Checked
     };
 
     private async Task InspectAsync(CancellationToken token)
     {
         var input = Input();
-        if (_file.Length > 0) await UploadAsync(input.RecordingId, token);
+        if (!_localFiles && _file.Length > 0) await UploadAsync(input.RecordingId, token);
         _info = await _client.InspectReplayAsync(input, token);
         _first.Value = 0;
         _end.Value = Math.Min(_end.Maximum, (decimal)_info.SampleCount / _info.SampleRate);
