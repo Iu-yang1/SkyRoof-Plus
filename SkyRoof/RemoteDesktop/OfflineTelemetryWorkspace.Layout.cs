@@ -176,13 +176,16 @@ internal sealed partial class OfflineTelemetryWorkspace
         _frames.Columns.Add("CFO (Hz)", 90);
         _frames.Columns.Add("Bytes", 70);
         _frames.Name = "ReplayFrameList";
+        _frames.VirtualMode = true;
+        _frames.RetrieveVirtualItem += (_, args) => args.Item = new ListViewItem(_frameRows[args.ItemIndex].Columns);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _history.Width = 165;
         _details.Click += (_, _) => ShowInspector(_inspectorSplit.Panel2Collapsed);
         layout.Controls.Add(Row(ButtonFor("History", ListJobsAsync), _history, _frameCount, _details,
-            ButtonFor("Export frames", () => SaveAsync("frames.jsonl"))), 0, 0);
+            ButtonFor("Export frames", () => SaveAsync("frames.jsonl")), _showFailedEvents), 0, 0);
+        _showFailedEvents.CheckedChanged += (_, _) => _eventTrack.Invalidate();
         layout.Controls.Add(_frames, 0, 1);
         page.Controls.Add(layout);
         return page;
@@ -194,7 +197,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.Controls.Add(Row(LabelFor("Frame details"), ButtonFor("Close", () => { ShowInspector(false); return Task.CompletedTask; }),
-            ButtonFor("Locate frame", () => { LocateSelectedFrame(); return Task.CompletedTask; })), 0, 0);
+            ButtonFor("Locate frame", () => { LocateSelectedFrame(); return Task.CompletedTask; }), _pinFrame), 0, 0);
+        _pinFrame.CheckedChanged += (_, _) => { if (!_pinFrame.Checked) ShowSelectedFrame(); };
         var tabs = new TabControl { Name = "ReplayInspectorTabs", Dock = DockStyle.Fill };
         var parsed = new TabPage("Parsed fields");
         _fieldGrid.Columns.Add("Field", 150);
@@ -230,12 +234,11 @@ internal sealed partial class OfflineTelemetryWorkspace
         double duration = info.SampleCount / (double)info.SampleRate;
         using var verified = new Pen(Color.FromArgb(85, 197, 150), 2);
         using var failed = new Pen(Color.FromArgb(220, 163, 77), 2);
-        foreach (ListViewItem item in _frames.Items)
+        foreach (var row in _frameRows)
         {
-            if (item.SubItems.Count < 3 || !double.TryParse(item.Text, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double time) || !double.IsFinite(time)) continue;
+            if (row.Time is not double time || (row.Verified != true && !_showFailedEvents.Checked)) continue;
             float x = (float)(Math.Clamp(time / duration, 0, 1) * (_eventTrack.Width - 1));
-            graphics.DrawLine(item.SubItems[2].Text == "CRC OK" ? verified : failed, x, 3, x, _eventTrack.Height - 3);
+            graphics.DrawLine(row.Verified == true ? verified : failed, x, 3, x, _eventTrack.Height - 3);
         }
     }
 
@@ -244,24 +247,25 @@ internal sealed partial class OfflineTelemetryWorkspace
         if (_info is not { SampleRate: > 0 } info || info.SampleCount <= 0 || _eventTrack.Width <= 1) return;
         double duration = info.SampleCount / (double)info.SampleRate;
         double closest = 8;
-        ListViewItem? selected = null;
-        foreach (ListViewItem item in _frames.Items)
+        int selected = -1;
+        for (int i = 0; i < _frameRows.Count; i++)
         {
-            if (!double.TryParse(item.Text, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double time) || !double.IsFinite(time)) continue;
+            var row = _frameRows[i];
+            if (row.Time is not double time || (row.Verified != true && !_showFailedEvents.Checked)) continue;
             double distance = Math.Abs(x - time / duration * (_eventTrack.Width - 1));
-            if (distance < closest) { closest = distance; selected = item; }
+            if (distance < closest) { closest = distance; selected = i; }
         }
-        if (selected is null) return;
+        if (selected < 0) return;
         _tabs.SelectedIndex = 0;
-        selected.Selected = true;
-        selected.EnsureVisible();
+        _frames.SelectedIndices.Clear();
+        _frames.SelectedIndices.Add(selected);
+        _frames.EnsureVisible(selected);
         ShowInspector(true);
     }
 
     private void LocateSelectedFrame()
     {
-        if (!_seek.Enabled || _frames.SelectedItems.Count == 0 || _frames.SelectedItems[0].Tag is not string raw) return;
+        if (!_seek.Enabled || _inspectedFrame is not string raw) return;
         using var doc = JsonDocument.Parse(raw);
         if (!doc.RootElement.TryGetProperty("recordingSeconds", out var t) || !t.TryGetDouble(out double seconds) || !double.IsFinite(seconds)) return;
         _first.Value = Math.Clamp((decimal)seconds, _first.Minimum, Math.Max(_first.Minimum, Math.Min(_first.Maximum, _end.Value - .001m)));
