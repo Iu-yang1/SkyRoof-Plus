@@ -77,3 +77,24 @@
 - 新增 --telemetry-replay-benchmark，实际生产 modem/归档测速，包含录制时长、wall/CPU、实时倍数、峰值工作集、堆/分配量、物理读取与 CRC 有效帧数；不将合成或未执行数据当作实测。
 - 最新 CI 与实机仍未验收；不合并、不发布 v.2.0.4。单次读取共享缓存不等同于严格锁步的通道化流水线，自动 AFC 不等同于弱信号协议级锁定；同一录制的异采样率/断续段用独立 Attempt 保留真实时间边界。长文件、真实信号条件下的吞吐、同时实时接收不丢帧需测量。
 - 实机操作见 [离线遥测实机验收指南](offline-telemetry-hardware-acceptance.zh-CN.md)。
+
+## 顺序 6：V2 工作台与卫星专用业务解析收敛（2026-12-09）
+
+- PR #264 / 9001668 为隔离的 CI 基线，功能继续在 feature/offline-telemetry-v2-payload 暂存；不得为了新开发取消在途验收。基线检查时 16/20 成功、3 运行中、1 aislop 失败。Authenticated E2E 已通过；Compile、UNNE 实录 FSK、集成打包待终态。aislop 19 项新告警、0 errors，保持原基线，不以豁免代替整改。
+- V2 目标仍为 A 布局、1440×900 逻辑像素/工作区域适配、常驻信号与播放器、按需右侧 Inspector；历史列表虚拟化、布局持久化、趋势和轨迹编辑已提交但需新构建及实际 UI 验收。
+- P0 业务分层：PHY/FEC/deframer 与业务解释分离；对每个 deframer 输出先保存不可变原始字节及元数据，再解析。原始帧指解码链路层字节，不能冒称完整空口比特流；不伪造 FCS/UTC。CRC true/false/null 与业务状态独立，null 表示底层未提供校验结论。
+- P0 路由：NORAD、遥测频道、封装、包类型、协议版本共同选择定义。沿用 pinned SkyTlm Registry、专用 UNNE/FUNcube/ASRTU、ARICA 业务解析；通用帧头不等于工程字段。禁止猜测未知协议；保留原始帧。现有 name/value 消费端兼容；先提供保守的 fields-available/unparsed/parser-error/crc-failed 状态，只有经过长度及包型验证才能标记完整解析。
+- P0 归档：新增原始流 raw-frames.jsonl（先于业务解析），保留 frames.jsonl 作为现有结果流；稳定 frameIndex 关联两者，保留帧来源、长度、HEX、CRC、时间、SNR/CFO/纠错。业务解释异常应留下状态和原始证据，不得中断后续正常帧。旧归档兼容，未产生原始流时仍可读取旧 frames.jsonl。
+- P0 UI：桌面、Web、远程与本地共用状态语义；未知业务或 CRC 错误默认显示 HEX/ASCII，而非空仪表盘；原始帧、已知字段和信号质量始终可切换。解析错误不能把 CRC 正常帧计为解码失败。
+- P1 Schema：独立 parserId/version/source、帧类型、字段 ID、显示名称、原始值、标定数值、单位、字段范围、分组、部分/完整状态；趋势按卫星/频道/包型/字段 ID/单位分组。Registry 当前按 NORAD 单定义及截断后部分字段的限制需逐步消除；导入可校验定义且可追踪版本。
+- P1 导出：单帧 HEX/ASCII/BIN、带边界的批量 JSONL、适用协议 KISS、结构化 CSV；仅有合适链路层封装时 PCAP。历史原始帧重新解析生成独立派生结果（原始 frameIndex 与解析器版本），不重新解调、不覆盖原证据；保留旧归档兼容。
+- P2 定义编辑器、字节范围双向高亮、逐卫星/频道/包型覆盖率及可追踪的实录或公开样例夹具，明确区分信道支持、帧头识别和业务支持。
+- 原工作台未完成：运行中 seek 采用明确的区间重启/预读及新 Attempt，不能伪装成原 modem 无缝跳转；高级分析独立工作区、分段/联合恢复交互、Web 统一、长时吞吐与 DPI 实机验收仍在主线范围。
+- 验收矩阵：未知 NORAD+已知封装、未知包型、CRC 失败、无 CRC、截断字段、定义异常、ARICA 媒体、UNNE Type 1/14/15、AO-73、ASRTU；原始/结果流关联与字节等价、历史重解析不改原始哈希、旧客户端兼容、双语 UI、真实 IQ/E2E、aislop、最终集成打包。未执行不得标为通过。
+
+### 质量门禁整改（9001668 报告）
+
+- 布局与工作台两个文件过长：拆分会话配置、布局、时间轴、目录/录制管理。
+- ReplayCandidateRecovery、TelemetryReplaySession、ReplayAfcEstimator、ReplayAutoTune 参数数量：用实际领域参数类型收敛，保持数值和候选行为。
+- Web useReplayRecording/useReplayWorkbench 过长、replayFrameMerge 冗余展开：拆职责并保留浏览器交互验收。
+- ReplayCandidateRecovery、ReplaySpectrumTap 同步等待；Corrections 误报或同步调用需逐项核对；Unne1bDeframer、TelemetryReplayArchive 循环；Layout、CatalogTelemetryResolver、SatyamlReplayProfiles 空值断言；候选恢复注释。区分真正缺陷与风格告警，不能通过更改基线隐藏。
