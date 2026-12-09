@@ -54,7 +54,8 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         var reply = _displaySpectrum;
         if (reply is null || size.Width <= 0 || size.Height <= 0) return;
-        double hz = (double)_offset.Value * (_conjugate.Checked ? -1 : 1);
+        double tuned = _autoTune.Checked && _currentJob is { HasAppliedOffsetHz: true } jobOffset && _info is not null && jobOffset.RecordingId == _info.Input.RecordingId ? jobOffset.AppliedOffsetHz : (double)_offset.Value;
+        double hz = tuned * (_conjugate.Checked ? -1 : 1);
         float x = (float)(size.Width * (.5 + hz / reply.SampleRate));
         float bandwidth = (float)_bandwidth.Value / reply.SampleRate * size.Width;
         if (bandwidth > 0)
