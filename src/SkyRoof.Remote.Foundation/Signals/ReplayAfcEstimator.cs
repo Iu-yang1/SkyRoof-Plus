@@ -3,15 +3,17 @@ namespace SkyRoof.Remote.Foundation.Signals;
 public sealed record ReplayAfcResult(IReadOnlyList<ReplayFrequencyPoint> Points, int LockedRows, int TotalRows,
     double SearchHz, double OccupiedHz, double MinimumPeakDb);
 
+public sealed record ReplayAfcOptions(long First, long End, double NominalHz, ReplayFrequencyTrack? Prediction,
+    bool Conjugate, double SearchHz, double OccupiedHz, double MinPeakDb);
+
 /// <summary>Offline spectral acquisition around an explicitly selected channel.
 /// Uses an excess-power centroid within the expected occupied band plus search span.
 /// This is a coarse signal-centering estimate, not a CRC or symbol lock indication.</summary>
 public static class ReplayAfcEstimator
 {
-    public static ReplayAfcResult Estimate(IReplayIqSource reader, long first, long end,
-        double nominalHz, ReplayFrequencyTrack? prediction, bool conjugate,
-        double searchHz, double occupiedHz, double minPeakDb, CancellationToken token = default)
+    public static ReplayAfcResult Estimate(IReplayIqSource reader, ReplayAfcOptions options, CancellationToken token = default)
     {
+        var (first, end, nominalHz, prediction, conjugate, searchHz, occupiedHz, minPeakDb) = options;
         if (!double.IsFinite(searchHz) || searchHz <= 0 || !double.IsFinite(occupiedHz) || occupiedHz <= 0 ||
             !double.IsFinite(nominalHz) || !double.IsFinite(minPeakDb) || minPeakDb <= 0)
             throw new ArgumentException("Invalid spectral AFC geometry.");
