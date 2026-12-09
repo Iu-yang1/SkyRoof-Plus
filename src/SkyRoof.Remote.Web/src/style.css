@@ -84,7 +84,7 @@ button:hover{background:#42617c}
 
 
 /* Offline telemetry: fixed transport and viewport, not a scrolling debug form. */
-.replay-workbench { height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden; gap:6px; padding:8px; box-sizing:border-box; }
+.replay-workbench { height:100%; min-height:0; display:flex; flex-direction:column; overflow:auto; gap:6px; padding:8px; box-sizing:border-box; }
 .replay-source,.replay-actions,.replay-range,.replay-profile,.replay-tuning,.replay-status { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .replay-source { flex:0 0 auto; }
 .replay-source input[type=file] { max-width:220px; }
@@ -99,11 +99,11 @@ button:hover{background:#42617c}
 .replay-tabs { flex:0 0 auto; display:flex; gap:4px; border-bottom:1px solid #43526880; }
 .replay-tabs button { padding:6px 10px; border-radius:5px 5px 0 0; }
 .replay-tabs button[aria-pressed=true] { background:#1878b9; color:white; }
-.replay-content { flex:1; min-height:0; overflow:auto; }
+.replay-content { flex:1 1 auto; min-height:160px; overflow:auto; }
 .replay-signal { min-height:100%; display:flex; flex-direction:column; gap:6px; }
 .replay-profile { flex:0 0 auto; }
 .replay-profile details { flex:1 1 100%; }
-.replay-plot { flex:1 1 220px; min-height:180px; display:flex; flex-direction:column; background:#0c1422; color:#b5c9dd; border:1px solid #2b445a; border-radius:5px; overflow:hidden; }
+.replay-plot { flex:1 1 240px; min-height:220px; display:flex; flex-direction:column; background:#0c1422; color:#b5c9dd; border:1px solid #2b445a; border-radius:5px; overflow:hidden; }
 .replay-plots { display:grid; grid-template-rows:minmax(60px,1fr) minmax(100px,2fr) auto auto; flex:1; min-height:0; }
 .replay-plots canvas { width:100%; height:100%; min-height:0; cursor:crosshair; display:block; }
 .replay-plots canvas:nth-child(2) { image-rendering:pixelated; }
@@ -118,3 +118,7 @@ button:hover{background:#42617c}
 .replay-settings { overflow:visible; height:auto; min-height:0; }
 .replay-status { flex:0 0 auto; font-size:12px; justify-content:space-between; }
 .replay-status span { flex:1 1 180px; min-width:0; overflow-wrap:anywhere; }
+
+.replay-segment { display:grid; gap:6px; padding:8px; border:1px solid #43526880; border-radius:5px; margin:6px 0; }
+.replay-field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:6px; }
+.replay-field-grid input { width:100%; }
