@@ -173,7 +173,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void ShowJob(ReplayJob job)
     {
-        _status.Text = $"{job.Satellite} · {job.State} · {job.SamplesConsumed:N0}/{job.EndSample:N0} · {job.Detail}";
+        _status.Text = $"{job.Satellite} · {job.State} · {job.SamplesConsumed:N0}/{job.EndSample:N0} · disk {job.SourceReadSamples:N0} / cache {job.SharedCacheHitSamples:N0} · {job.Detail}";
         _progress.Value = (int)(1000 * Math.Clamp((job.SamplesConsumed - job.FirstSample) /
             (double)Math.Max(1, job.EndSample - job.FirstSample), 0, 1));
     }
