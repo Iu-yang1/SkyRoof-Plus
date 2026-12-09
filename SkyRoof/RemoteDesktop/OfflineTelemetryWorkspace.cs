@@ -93,7 +93,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     private TabPage BuildResults()
     {
         var page = new TabPage("Replay results");
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 150 };
+        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Size = new Size(800, 400), SplitterDistance = 150 };
         split.Panel1.Controls.Add(_frames);
         split.Panel2.Controls.Add(_frameDetails);
         page.Controls.Add(split);
