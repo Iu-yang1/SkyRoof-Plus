@@ -52,7 +52,7 @@ public sealed class ReplayRunControl : IDisposable
             if (_state != ReplayRunState.Paused) return false;
             _pausedTicks += Stopwatch.GetTimestamp() - _pausedAt;
             _state = ReplayRunState.Running;
-            _resume!.TrySetResult();
+            _resume?.TrySetResult();
             _resume = null;
             return true;
         }
@@ -81,7 +81,7 @@ public sealed class ReplayRunControl : IDisposable
             {
                 if (_state is ReplayRunState.Cancelling or ReplayRunState.Cancelled)
                     throw new OperationCanceledException(token);
-                gate = _state == ReplayRunState.Paused ? _resume!.Task : null;
+                gate = _state == ReplayRunState.Paused ? (_resume ?? throw new InvalidOperationException("Missing pause gate.")).Task : null;
                 remaining = Speed == 0 ? 0 : recordingSeconds / Speed -
                     (Stopwatch.GetTimestamp() - _started - _pausedTicks) / (double)Stopwatch.Frequency;
             }
