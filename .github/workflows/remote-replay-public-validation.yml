@@ -86,3 +86,32 @@ jobs:
             artifacts/replay-gigabyte/source.json
             artifacts/replay-gigabyte/channels-*/concurrent-benchmark.json
           if-no-files-found: warn
+  public-iq-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: daniestevez/gr-satellites
+          ref: 40ecbe75b642bab3e9d38fa74cc87285158753f7
+          path: reference-satyaml
+          persist-credentials: false
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          activate-environment: satellite-reference
+          python-version: '3.11'
+          channels: conda-forge
+          channel-priority: strict
+      - name: Install independent GNU Radio reference decoder
+        shell: bash -el {0}
+        run: conda install --yes 'gnuradio-satellites=5.9.0'
+      - name: Decode identical public IQ observations independently
+        shell: bash -el {0}
+        run: python scripts/test-replay-reference.py --satyaml reference-satyaml/python/satyaml --destination artifacts/public-iq-reference
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-iq-reference-evidence
+          path: artifacts/public-iq-reference/
+          if-no-files-found: warn
