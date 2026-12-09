@@ -1,0 +1,141 @@
+using System.Net;
+using System.Text;
+using Google.Protobuf;
+using SkyRoof.Remote.Ipc;
+using SkyRoof.RemoteDesktop;
+
+internal static class ReplayChecks
+{
+    private const string Root = "/api/v1/telemetry-replay";
+
+    internal static async Task RunAsync(string pipe, Uri nativeUrl, string credential, HttpClient anonymous,
+        HttpClient admin, FakeRigctld radio)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var ct = timeout.Token;
+        using var local = new StationIpcClient(pipe);
+        using var remote = StationIpcClient.ConnectRemote(nativeUrl, credential);
+        using var denied = await anonymous.GetAsync(Root + "/jobs", ct);
+        Require(denied.StatusCode == HttpStatusCode.Unauthorized, "Anonymous replay access allowed.");
+        int txBefore = radio.Count("T 1"), rxBefore = radio.Count("T 0");
+        byte[] iq = Tone();
+        var input = new ReplayInput { RecordingId = Guid.NewGuid().ToString("N"), Format = "cf32", SampleRate = 48000 };
+        await UploadAsync(local, admin, input, iq, ct);
+        var info = await remote.InspectReplayAsync(input, ct);
+        Require(info.SampleCount == iq.Length / 8 && info.SampleRate == 48000, "Remote inspect differs.");
+        var viewport = new ReplayViewport { Input = input, FftSize = 1024, Rows = 8 };
+        var spectrum = await PostAsync<ReplaySpectrumReply>(admin, "/spectrum", viewport, ct);
+        Require(spectrum.Rows.Count == 8 && spectrum.Rows.All(row => Math.Abs(row.Dbfs[640] + 6.0206) < 0.03),
+            "End-to-end spectrum has incorrect tone amplitude or bin.");
+        var request = new ReplayStart
+        {
+            Input = input, Profile = new TelemetryRxConfiguration
+            {
+                Enabled = true, Satellite = "AO-73", NoradId = 39444, Modulation = "BPSK",
+                Framing = "AO40FEC", Baud = 1200, Differential = true, Input = "iq-cf32"
+            }, Speed = 1, OffsetHz = 6000
+        };
+        var job = await PostAsync<ReplayJob>(admin, "/start", request, ct);
+        await VerifyControlAsync(local, remote, job, ct);
+        request.Speed = 0;
+        request.SessionId = job.SessionId;
+        var next = await remote.StartReplayAsync(request, ct);
+        Require(next.AttemptId != job.AttemptId && next.SessionId == job.SessionId &&
+            next.RecordingId == job.RecordingId, "Attempt identity was not isolated.");
+        var completed = await WaitAsync(local, next.AttemptId, "Completed", ct);
+        Require(completed.SamplesConsumed == info.SampleCount, "Decode ended before EOF.");
+        await VerifyArchiveAsync(local, admin, completed, ct);
+        Require(txBefore == radio.Count("T 1") && rxBefore == radio.Count("T 0"),
+            "Offline replay changed the real radio PTT.");
+        Console.WriteLine("PASS: actual Host HTTP / Native WAN / Station pipe / DSP replay, upload resume, spectrum, pause/stop, attempt isolation and archive.");
+    }
+
+    private static byte[] Tone()
+    {
+        using var memory = new MemoryStream();
+        using var writer = new BinaryWriter(memory);
+        for (int n = 0; n < 48000 * 8; n++)
+        {
+            var (sin, cos) = Math.SinCos(2 * Math.PI * n / 8);
+            writer.Write((float)(0.5 * cos)); writer.Write((float)(0.5 * sin));
+        }
+        return memory.ToArray();
+    }
+
+    private static async Task UploadAsync(StationIpcClient local, HttpClient admin, ReplayInput input, byte[] bytes, CancellationToken ct)
+    {
+        int first = 1024 * 1024;
+        var request = new ReplayUpload { RecordingId = input.RecordingId, TotalBytes = bytes.Length,
+            Data = ByteString.CopyFrom(bytes, 0, first) };
+        var receipt = await local.UploadReplayAsync(request, ct);
+        Require(receipt.ReceivedBytes == first && !receipt.Complete, "First chunk failed.");
+        var repeated = await local.UploadReplayAsync(request, ct);
+        Require(repeated.ReceivedBytes == first, "Duplicate chunk was appended.");
+        for (int offset = first; offset < bytes.Length; offset += first)
+        {
+            using var data = new ByteArrayContent(bytes, offset, Math.Min(first, bytes.Length - offset));
+            using var response = await admin.PutAsync(Root + "/recordings/" + input.RecordingId +
+                "?offset=" + offset + "&total=" + bytes.Length, data, ct);
+            response.EnsureSuccessStatusCode();
+            receipt = JsonParser.Default.Parse<ReplayUploadReceipt>(await response.Content.ReadAsStringAsync(ct));
+        }
+        Require(receipt.Complete && receipt.ReceivedBytes == bytes.Length, "Mixed transport upload failed.");
+    }
+
+    private static async Task VerifyControlAsync(StationIpcClient local, StationIpcClient remote, ReplayJob job, CancellationToken ct)
+    {
+        await WaitAsync(local, job.AttemptId, "Running", ct);
+        var paused = await remote.ControlReplayAsync(new ReplayControl { AttemptId = job.AttemptId, Operation = "pause" }, ct);
+        Require(paused.State == "Paused", "Pause not propagated.");
+        await Task.Delay(250, ct);
+        long position = (await local.ReplayStatusAsync(job.AttemptId, ct)).SamplesConsumed;
+        await Task.Delay(250, ct);
+        Require(position == (await local.ReplayStatusAsync(job.AttemptId, ct)).SamplesConsumed, "Paused worker advanced.");
+        await remote.ControlReplayAsync(new ReplayControl { AttemptId = job.AttemptId, Operation = "resume" }, ct);
+        await WaitAsync(local, job.AttemptId, "Running", ct);
+        await local.ControlReplayAsync(new ReplayControl { AttemptId = job.AttemptId, Operation = "stop" }, ct);
+        await WaitAsync(local, job.AttemptId, "Cancelled", ct);
+    }
+
+    private static async Task VerifyArchiveAsync(StationIpcClient local, HttpClient admin, ReplayJob job, CancellationToken ct)
+    {
+        var history = await local.ListReplayJobsAsync(ct);
+        Require(history.Jobs.Any(x => x.AttemptId == job.AttemptId && x.State == "Completed"), "Terminal status not durable.");
+        var page = await local.ReplayResultsAsync(new ReplayPageRequest { AttemptId = job.AttemptId, Stream = "frames" }, ct);
+        Require(page.NextCursor >= 0, "Invalid archive page.");
+        using var file = new MemoryStream();
+        await local.CopyReplayArtifactAsync(new ReplayArtifactRequest { AttemptId = job.AttemptId, Name = "attempt.json" }, file, ct);
+        var content = Encoding.UTF8.GetString(file.ToArray());
+        Require(content.Contains("OfflineReplay", StringComparison.Ordinal) && content.Contains("AO-73", StringComparison.Ordinal),
+            "Wrong attempt manifest.");
+        using var response = await admin.GetAsync(Root + "/jobs/" + job.AttemptId + "/artifact/completed.json", ct);
+        response.EnsureSuccessStatusCode();
+        Require((await response.Content.ReadAsStringAsync(ct)).Contains("completedUtc", StringComparison.Ordinal), "Completion marker missing.");
+    }
+
+    private static async Task<ReplayJob> WaitAsync(StationIpcClient client, string attempt, string state, CancellationToken ct)
+    {
+        while (true)
+        {
+            var job = await client.ReplayStatusAsync(attempt, ct);
+            if (job.State == state) return job;
+            if (job.State is "Failed" or "Interrupted" or "Completed" or "Cancelled")
+                throw new InvalidDataException($"Expected {state}, got {job.State}: {job.Detail}");
+            await Task.Delay(100, ct);
+        }
+    }
+
+    private static async Task<T> PostAsync<T>(HttpClient client, string path, IMessage request, CancellationToken ct)
+        where T : IMessage<T>, new()
+    {
+        using var body = new StringContent(JsonFormatter.Default.Format(request), Encoding.UTF8, "application/json");
+        using var response = await client.PostAsync(Root + path, body, ct);
+        response.EnsureSuccessStatusCode();
+        return JsonParser.Default.Parse<T>(await response.Content.ReadAsStringAsync(ct));
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidDataException(message);
+    }
+}
