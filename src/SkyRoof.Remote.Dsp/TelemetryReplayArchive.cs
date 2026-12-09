@@ -99,7 +99,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
             sourceKind = _identity.SourceKind, _identity.SessionId, _identity.RecordingId, _identity.AttemptId,
             _identity.NoradId, result.SamplesConsumed, result.RecordingSeconds, capturedUtc, result.DecodedUtc,
             timestampBasis = "decoder-relative estimate; not a verified RF frame start",
-            result.InnerTransport, hex = Convert.ToHexString(frame.Bytes), frame.CrcValid,
+            result.InnerTransport, result.RecoverySource, hex = Convert.ToHexString(frame.Bytes), frame.CrcValid,
             framing = frame.Framing.ToString(),
             cfoHz = double.IsFinite(frame.CfoHz) ? (double?)frame.CfoHz : null,
             snrDb = double.IsFinite(frame.SnrDb) ? (double?)frame.SnrDb : null,

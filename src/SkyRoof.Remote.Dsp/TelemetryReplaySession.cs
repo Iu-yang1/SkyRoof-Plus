@@ -11,7 +11,7 @@ internal sealed record ReplayIdentity(Guid SessionId, Guid RecordingId, Guid Att
 }
 
 internal sealed record ReplayFrame(ReplayIdentity Identity, Frame Frame, bool InnerTransport,
-    long SamplesConsumed, DateTimeOffset DecodedUtc, double? RecordingSeconds = null);
+    long SamplesConsumed, DateTimeOffset DecodedUtc, double? RecordingSeconds = null, string? RecoverySource = null);
 
 internal sealed record ReplayProduct(ReplayIdentity Identity, TelemetryMediaProduct Product,
     long SamplesConsumed, DateTimeOffset DecodedUtc, double? RecordingStartSeconds = null,
@@ -91,7 +91,7 @@ internal sealed class TelemetryReplaySession
         resolved?.Invoke(options);
         using var archive = new TelemetryReplayArchive(archiveRoot, ResolveIdentity(reader), _profile, options,
             reader.Format.SampleRate, reader.Metadata);
-        await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, progress, () => { archive.AcceptSupplemental(supplemental); archive.Complete(); }, archive.AcceptSpectrum),
+        await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, progress, () => { archive.AcceptSupplemental(supplemental.Where(f => f.RecordingSeconds is double t && t >= options.FirstSample / (double)reader.Format.SampleRate && t < (options.EndSample ?? reader.SampleCount) / (double)reader.Format.SampleRate)); archive.Complete(); }, archive.AcceptSpectrum),
             cancellationToken).ConfigureAwait(false);
         return archive.DirectoryPath;
     }

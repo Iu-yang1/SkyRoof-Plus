@@ -13,7 +13,7 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
   const full=spectrum.fftSize;
   const width=Math.max(2,Math.floor(full/zoom));
   const firstBin=Math.max(0,Math.min(full-width,Math.round(center*full-width/2)));
-  const rows=useMemo(()=>spectrum.rows.map(row=>({...row,dbfs:row.dbfs.slice(firstBin,firstBin+width)})),[spectrum.rows,firstBin,width]);
+  const rows=useMemo(()=>(spectrum.rows??[]).map(row=>({...row,dbfs:row.dbfs.slice(firstBin,firstBin+width)})),[spectrum.rows,firstBin,width]);
   const sign = conjugate ? -1 : 1;
   const xAt = (hz: number) => full * (.5 + sign * hz / spectrum.sampleRate) - firstBin;
   const raster = useMemo(() => {

@@ -24,8 +24,8 @@ internal sealed partial class OfflineTelemetryWorkspace
             if (Read("recordingSeconds") is double t) rows.Add((t, Read("snrDb"), Read("cfoHz")));
         }
         int width = _qualityPlot.Width / 2;
-        Draw("SNR (dB)", rows.Where(r => r.Snr.HasValue).Select(r => (r.Time, r.Snr!.Value)).ToArray(), 0, Color.Turquoise);
-        Draw("CFO (Hz)", rows.Where(r => r.Cfo.HasValue).Select(r => (r.Time, r.Cfo!.Value)).ToArray(), width, Color.Gold);
+        Draw("SNR (dB)", rows.Where(r => r.Snr.HasValue).Select(r => (r.Time, r.Snr.GetValueOrDefault())).ToArray(), 0, Color.Turquoise);
+        Draw("CFO (Hz)", rows.Where(r => r.Cfo.HasValue).Select(r => (r.Time, r.Cfo.GetValueOrDefault())).ToArray(), width, Color.Gold);
         void Draw(string title, (double Time, double Value)[] points, int x, Color color)
         {
             int h = _qualityPlot.Height;

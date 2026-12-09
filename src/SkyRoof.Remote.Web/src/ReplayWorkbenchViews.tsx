@@ -6,6 +6,7 @@ import { TelemetryProfileEditor } from './TelemetryProfileEditor';
 import { stationApi } from './stationApi';
 import { artifactUrl,replayApi,replayJson,type ReplayJob,type ReplaySpectrum } from './offlineReplayApi';
 import { presets,initialInput } from './useReplayRecording';
+import { exportMergedReplayFrames } from './replayFrameMerge';
 import { ReplayResultPlots } from './ReplayResultPlots';
 import { ReplayWaterfall } from './ReplayWaterfall';
 import { ReplayCorrections,ReplaySegmentList,ReplayRecoveryList } from './ReplayAdvancedControls';
@@ -131,6 +132,7 @@ export function ReplayTools({info,segments,setSegments,pickFiles,tr,attempt,setA
       <label>{tr('Offset sweep (Hz, comma-separated)', '频偏扫描（Hz，逗号分隔）')} <input value={batchOffsets} onChange={e => setBatchOffsets(e.target.value)} placeholder="-800,0,800"/></label>
       <button disabled={!info || busy} onClick={() => void run(startBatch)}>{tr('Start grouped attempts','启动同组尝试')}</button>
       <button disabled={busy || (!attempt && !batchIds.length)} onClick={() => void run(compare)}>{tr('Compare attempts','比较解码结果')}</button>
+      <button disabled={busy || (!attempt && !batchIds.length)} onClick={()=>void run(signal=>exportMergedReplayFrames(batchIds.length?batchIds:[attempt],signal))}>{tr('Export merged verified frames','导出合并后的校验有效帧')}</button>
       <table><thead><tr><th>{tr('Attempt','尝试')}</th><th>Hz</th><th>CRC OK</th><th>CRC FAIL</th><th>?</th><th>SNR dB</th><th>{tr('Products','产物')}</th></tr></thead>
         <tbody>{comparison.map(c => <tr key={c.job.attemptId}><td><button onClick={() => setAttempt(c.job.attemptId)}>{c.job.attemptId.slice(0,8)} · {c.job.state}</button></td>
           <td>{c.offsetHz ?? 0}</td><td>{c.verifiedCount ?? 0}</td><td>{c.failedCrcCount ?? 0}</td><td>{c.unverifiedCount ?? 0}</td><td>{c.meanVerifiedSnrDb?.toFixed(2) ?? '—'}</td><td>{c.productCount ?? 0}</td></tr>)}</tbody></table>

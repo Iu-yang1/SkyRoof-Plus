@@ -49,6 +49,14 @@ internal static class ReplayChecks
         var completed = await WaitAsync(local, next.AttemptId, "Completed", ct);
         Require(completed.SamplesConsumed == info.SampleCount, "Decode ended before EOF.");
         await VerifyArchiveAsync(local, admin, completed, ct);
+        var playback = await local.ReplayResultsAsync(new ReplayPageRequest { AttemptId = completed.AttemptId, Stream = "spectrum" }, ct);
+        Require(playback.Lines.Count > 0, "DSP playback spectrum missing.");
+        using (var row = System.Text.Json.JsonDocument.Parse(playback.Lines[0]))
+        {
+            var bins = row.RootElement.GetProperty("bins").GetBytesFromBase64();
+            Require(bins.Length == 1024 && Array.IndexOf(bins, bins.Max()) == 640 && Math.Abs(bins[640] - 174) <= 1,
+                "Playback FFT must contain original IQ tone before frequency correction.");
+        }
         await VerifyHistoricalAsync(local, request, ct);
         await VerifyBatchAsync(local, remote, request, ct);
         await VerifySegmentsAsync(local, remote, request, ct);

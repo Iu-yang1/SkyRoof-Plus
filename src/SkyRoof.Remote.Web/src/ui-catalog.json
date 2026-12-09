@@ -711,7 +711,7 @@
     "Station service configuration": "台站服务配置",
     "Process": "进程",
     "Environment key": "环境变量键",
-    "Value": "值",
+    "Value": "数值",
     "LOAD VALUE": "加载值",
     "SET VALUE": "设置值",
     "REMOVE KEY": "删除键",
@@ -1162,7 +1162,11 @@
     "Browse all telemetry": "浏览全部遥测",
     "Playback": "回放",
     "Overview": "全局概览",
-    "fsk-tone-pair": "FSK 双音候选"
+    "fsk-tone-pair": "FSK 双音候选",
+    "Zoom": "缩放",
+    "Reset view": "重置视图",
+    "Right drag to pan": "右键拖动平移",
+    "Export merged verified frames": "导出合并后的校验有效帧"
   },
   "en": {
     "PLAY RX 使用无损 PCM；PLAY VOICE 使用 Opus，失败时回退 PCM WSS。公网 ICE/FRP 仍需验收。": "PLAY RX uses lossless PCM; PLAY VOICE uses Opus with PCM WSS fallback. Public-network ICE/FRP requires field acceptance.",

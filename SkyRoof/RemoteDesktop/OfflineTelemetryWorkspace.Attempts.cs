@@ -92,6 +92,30 @@ internal sealed partial class OfflineTelemetryWorkspace
         dialog.ShowDialog(this);
     }
 
+    private async Task ExportMergedFramesAsync(CancellationToken token)
+    {
+        var ids = _batchIds.Length > 0 ? _batchIds : _attempt.Length > 0 ? new[] { _attempt } : [];
+        if (ids.Length == 0) throw new InvalidOperationException("No replay attempts selected.");
+        var merge = new ReplayVerifiedFrameMerge();
+        foreach (string id in ids.Distinct())
+        {
+            var job = await _client.ReplayStatusAsync(id, token);
+            if (ActiveReplay(job)) throw new InvalidOperationException("Complete or stop the grouped attempts before exporting.");
+            long cursor = 0;
+            while (true)
+            {
+                var page = await _client.ReplayResultsAsync(new ReplayPageRequest { AttemptId = id, Stream = "frames", Cursor = cursor }, token);
+                foreach (string line in page.Lines) merge.Add(id, line);
+                if (page.NextCursor <= cursor) break;
+                cursor = page.NextCursor;
+            }
+        }
+        using var dialog = new SaveFileDialog { FileName = "merged-verified-frames.jsonl", Filter = "JSON Lines|*.jsonl" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        await File.WriteAllLinesAsync(dialog.FileName, merge.Export(), token);
+        _status.Text = $"{merge.Count} merged CRC-verified frames";
+    }
+
     private async Task ControlAsync(string operation)
     {
         var targets = TransportTargets.Where(j => operation switch
@@ -130,7 +154,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         UpdateFrameCount();
         RefreshCommands();
         _frameCursor = _productCursor = 0;
-        _frames.Items.Clear(); _products.Items.Clear(); _frameDetails.Clear();
+        _frames.Items.Clear(); _products.Items.Clear(); _frameDetails.Clear(); _fieldGrid.Items.Clear(); _qualityPlot.Invalidate();
     }
 
     private async Task PollAsync()

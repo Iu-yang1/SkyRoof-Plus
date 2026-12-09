@@ -64,7 +64,7 @@ public sealed class StationCatalogCache
         var celestrak = Read(_paths[2]);
         var satyaml = Read(_paths[3]);
         var entries = CatalogMerge.Combine(desktop, satnogs, celestrak);
-        if (entries.Length == 0) throw new InvalidDataException("No station catalog available.");
+        if (entries.Length == 0 && satyaml.Length == 0) throw new InvalidDataException("No station catalog available.");
         _entries = entries;
         _satyaml = satyaml;
         _version = current;

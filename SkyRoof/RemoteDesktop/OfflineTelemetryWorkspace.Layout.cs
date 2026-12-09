@@ -153,7 +153,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         var flow = ScrollPage(page);
         flow.Controls.Add(Row(LabelFor("Offset sweep (Hz)"), _batchOffsets,
             ButtonFor("Start grouped attempts", () => RunOperationAsync(StartBatchAsync)),
-            ButtonFor("Compare attempts", () => RunOperationAsync(CompareAsync))));
+            ButtonFor("Compare attempts", () => RunOperationAsync(CompareAsync)),
+            ButtonFor("Export merged verified frames", () => RunOperationAsync(ExportMergedFramesAsync))));
         BuildRecoveryControls(flow);
         BuildSegmentControls(flow);
         return page;

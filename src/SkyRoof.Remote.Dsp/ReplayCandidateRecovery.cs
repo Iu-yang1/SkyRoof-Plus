@@ -20,7 +20,7 @@ internal static class ReplayCandidateRecovery
         ReplayIdentity identity, TelemetryRxConfiguration profile, List<ReplayAutoTuneResult> alternatives,
         List<ReplayFrame> supplemental, CancellationToken token)
     {
-        var primary = options.AutoTuneReport!;
+        var primary = options.AutoTuneReport ?? throw new InvalidOperationException("Frequency acquisition has no primary candidate.");
         int rate = reader.Format.SampleRate;
         double step = Math.Max(80, profile.Baud * .5);
         var choices = new List<ReplayAutoTuneResult> { primary };
@@ -76,7 +76,7 @@ internal static class ReplayCandidateRecovery
         // Alternate estimates within the same occupied channel only.
         var nearby = trials.Where(t => Math.Abs(t.Tune.OffsetHz - winner.Tune.OffsetHz) <= Math.Max(profile.Baud, profile.DeviationHz / 2)).ToArray();
         foreach (var trial in nearby)
-            supplemental.AddRange(trial.Frames.Where(f => f.RecordingSeconds is not null));
+            supplemental.AddRange(trial.Frames.Where(f => f.RecordingSeconds is not null).Select(f => f with { RecoverySource = "alternate-frequency-trial" }));
         for (int i = 0; i < nearby.Length; i++)
             for (int j = i + 1; j < nearby.Length; j++)
                 CombinePair(nearby[i], nearby[j], supplemental, profile.Baud, identity, rate);
@@ -95,7 +95,7 @@ internal static class ReplayCandidateRecovery
             if (Unne1bDeframer.Combine(p, q) is not { } frame) continue;
             double at = (x + y) / 2;
             output.Add(new(identity, frame with { CfoHz = float.NaN, SnrDb = float.NaN },
-                false, (long)Math.Round(at * rate), DateTimeOffset.UtcNow, at));
+                false, (long)Math.Round(at * rate), DateTimeOffset.UtcNow, at, "aligned-soft-hypotheses"));
         }
     }
 }
