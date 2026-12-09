@@ -5,7 +5,7 @@ export type ReplayInput = {
 export type ReplayInfo = { input?: ReplayInput; sampleCount: string; sampleRate: number; metadataJson?: string };
 export type ReplayJob = {
   attemptId: string; sessionId: string; recordingId: string; state: string; detail?: string;
-  firstSample?: string; samplesConsumed?: string; endSample?: string; sampleRate: number; satellite?: string;
+  firstSample?: string; samplesConsumed?: string; endSample?: string; sampleRate: number; satellite?: string; sourceReadSamples?: string; sharedCacheHitSamples?: string;
 };
 export type ReplayKnot = { sampleIndex: number; offsetHz: number };
 export type ReplaySpectrum = {
