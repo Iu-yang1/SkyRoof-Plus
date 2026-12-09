@@ -52,7 +52,7 @@ public sealed partial class StationDeviceService
     private async Task<long> KeyOnDedicatedWorker(PreparedTimedTx tx, long target, ManualResetEventSlim keyed, CancellationToken ct)
     {
         if (OperatingSystem.IsWindows()) Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
-        long keyTarget = target - KeyLead.Ticks * 100;
+        long keyTarget = target - PreparationLead.Ticks * 100;
         StationMonotonicClock.WaitUntil(keyTarget, ct);
         long keyWake = StationMonotonicClock.Now;
         try
@@ -83,7 +83,12 @@ public sealed partial class StationDeviceService
             if (StationMonotonicClock.Now > target)
                 throw new TimeoutException("Missed timed TX keying deadline.");
             long begin = StationMonotonicClock.Now;
-            var result = await BeginAsync(tx.Command, true, ct);
+            var result = await BeginAsync(tx.Command, true, ct, async token =>
+            {
+                await StationMonotonicClock.WaitUntilAsync(target - KeyLead.Ticks * 100, token);
+                if (StationMonotonicClock.Now >= target)
+                    throw new TimeoutException("CAT preparation missed timed TX keying deadline.");
+            });
             logger.LogInformation("Timed TX {JobId} key gate={GateMs:F3}ms recovery={RecoveryMs:F3}ms begin={BeginMs:F3}ms",
                 tx.Job.Id, (gateAcquired - gateStart) / 1e6, (begin - gateAcquired) / 1e6,
                 (StationMonotonicClock.Now - begin) / 1e6);
