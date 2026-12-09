@@ -136,7 +136,7 @@ internal sealed class TelemetryReplaySession
             {
                 if (publish && consumed > first)
                     Emit(() => product(new(identity, value, consumed, DateTimeOffset.UtcNow)));
-            });
+            }, offlineReplay: true);
         var input = new float[options.BlockSamples * 2];
         try
         {
