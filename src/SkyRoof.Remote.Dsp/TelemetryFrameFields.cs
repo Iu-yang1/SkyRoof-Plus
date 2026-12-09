@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using SkyRoof.Remote.Ipc;
 using VE3NEA.SkyTlm.Core;
@@ -6,31 +8,30 @@ using VE3NEA.SkyTlm.Telemetry;
 
 namespace SkyRoof.Remote.Dsp;
 
-/// <summary>Use the same data-driven definitions and protocol headers as TelemetryPanel.
-/// CRC-invalid frames remain raw evidence, never interpreted as verified engineering values.</summary>
-internal sealed record TelemetryParsedField(string Name, string Value);
-internal sealed record TelemetryPayloadResult(string Status, TelemetryParsedField[] Fields);
+internal sealed record TelemetryParsedField(string Name, string Value, string FieldId, string Source,
+    string? Unit = null, double? NumericValue = null, string? RawValue = null);
+internal sealed record TelemetryPayloadResult(string Status, TelemetryParsedField[] Fields,
+    string? ParserId = null, string? ParserVersion = null, string? PacketLayout = null, int? PacketType = null);
 
 internal static class TelemetryFrameFields
 {
-    // Field availability is not a claim of full packet coverage.
-    internal static TelemetryPayloadResult Read(TelemetryRxConfiguration config, Frame frame, bool inner)
+    private static readonly Lazy<TelemetryRegistry> Registry = new(CreateRegistry);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TelemetryDefinition, DefinitionRevision> Revisions = new();
+    private sealed record DefinitionRevision(string Hash);
+
+    internal static TelemetryPayloadResult Read(TelemetryRxConfiguration config, Frame frame, bool inner,
+        TelemetryDefinition? explicitDefinition = null)
     {
         if (frame.CrcValid == false) return new("crc-failed", []);
-        try
-        {
-            var fields = Describe(config, frame, inner).Select(f => new TelemetryParsedField(f.Name, f.Value)).ToArray();
-            return new(fields.Length > 0 ? "fields-available" : "unparsed", fields);
-        }
+        try { return Interpret(config, frame, inner, explicitDefinition); }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or FormatException or
-            NotSupportedException or OverflowException or IOException or UnauthorizedAccessException or JsonException)
+            NotSupportedException or OverflowException or IOException or UnauthorizedAccessException or JsonException or
+            KeyNotFoundException or IndexOutOfRangeException or ArithmeticException)
         {
             Serilog.Log.Warning(error, "Telemetry payload interpretation failed for NORAD {Norad} ({Framing})", config.NoradId, frame.Framing);
             return new("parser-error", []);
         }
     }
-
-    private static readonly Lazy<TelemetryRegistry> Registry = new(CreateRegistry);
 
     private static TelemetryRegistry CreateRegistry()
     {
@@ -42,35 +43,78 @@ internal static class TelemetryFrameFields
 #endif
     }
 
-    internal static IEnumerable<(string Name, string Value)> Describe(TelemetryRxConfiguration config, Frame frame, bool inner)
+    private static TelemetryPayloadResult Interpret(TelemetryRxConfiguration config, Frame frame, bool inner,
+        TelemetryDefinition? explicitDefinition)
     {
-        if (frame.CrcValid == false) yield break;
-        if (inner)
+        if (explicitDefinition is not null)
         {
-            foreach (var field in AsrtuTmShortKissTransport.DescribeSpacePacket(frame.Bytes)) yield return field;
-            yield break;
+            if (!explicitDefinition.Norad.Contains(config.NoradId) || inner)
+                return new("unparsed", []);
+            return InterpretDefinition(explicitDefinition, frame, []);
         }
-
-        if (frame.Framing is Framing.AX25G3RUH or Framing.GEOSCAN &&
-            Ax25Address.Describe(frame.Bytes) is { } address) yield return ("AX.25 address", address);
-
-        IEnumerable<(string Name, string Value)> header = frame.Framing switch
-        {
-            Framing.GEOSCAN => GeoscanHeader.Describe(frame.Bytes),
-            Framing.CCSDS when config.NoradId == Asrtu1Header.NoradId => Asrtu1Header.Describe(frame.Bytes),
-            Framing.AO40FEC when config.NoradId == 39444 => Funcube1Telemetry.Describe(frame.Bytes),
-            Framing.HADES when TelemetryModem.IsUnne(config) => Unne1bTelemetry.Describe(frame.Bytes),
-            _ => []
-        };
-        foreach (var field in header) yield return field;
-
-        // UNNE's dedicated engineering parser must not be mixed with a
-        // generic HADES-SA definition, which has a different packet layout.
-        if (frame.Framing == Framing.HADES && TelemetryModem.IsUnne(config)) yield break;
-        var def = Registry.Value.ForNorad(config.NoradId) ??
-            (frame.Framing == Framing.USP ? Registry.Value.ById("usp") : null);
-        if (def is not null && TelemetryParser.Parse(def, frame.Bytes) is { } record)
-            foreach (var field in record.Fields)
-                yield return (field.Name, field.Value + (field.Units.Length > 0 ? " " + field.Units : ""));
+        var (source, headers, type) = NativeFields(config, frame, inner);
+        var fields = headers.Select(f => new TelemetryParsedField(f.Name, f.Value, source + ":" + f.Name, source)).ToArray();
+        if (inner || (frame.Framing == Framing.HADES && TelemetryModem.IsUnne(config)))
+            return new(fields.Length > 0 ? "fields-available" : "unparsed", fields, source, NativeRevision, PacketType: type);
+        var def = Registry.Value.ForNorad(config.NoradId);
+        if (def?.Id == "usp" && frame.Framing != Framing.USP) def = null;
+        def ??= frame.Framing == Framing.USP ? Registry.Value.ById("usp") : null;
+        if (def is not null) return InterpretDefinition(def, frame, fields);
+        return new(fields.Length > 0 ? "fields-available" : "unparsed", fields, source, NativeRevision, PacketType: type);
     }
+
+    private static string? NativeRevision => typeof(TelemetryFrameFields).Assembly.GetName().Version?.ToString();
+
+    private static (string Source, IEnumerable<(string Name, string Value)> Fields, int? Type) NativeFields(
+        TelemetryRxConfiguration config, Frame frame, bool inner)
+    {
+        if (inner)
+            return config.NoradId == Asrtu1Header.NoradId
+                ? ("asrtu1-space-packet", AsrtuTmShortKissTransport.DescribeSpacePacket(frame.Bytes), null)
+                : ("unknown-inner", [], null);
+        var bytes = frame.Bytes;
+        return frame.Framing switch
+        {
+            Framing.HADES when TelemetryModem.IsUnne(config) =>
+                ("unne1b", Unne1bTelemetry.Describe(bytes), bytes.Length > 0 && (bytes[0] & 15) == 12 ? bytes[0] >> 4 : null),
+            Framing.AO40FEC when config.NoradId == 39444 =>
+                ("funcube1", Funcube1Telemetry.Describe(bytes), bytes.Length == 256 ? bytes[0] & 63 : null),
+            Framing.CCSDS when config.NoradId == Asrtu1Header.NoradId =>
+                ("asrtu1-transfer", Asrtu1Header.Describe(bytes), null),
+            Framing.GEOSCAN => ("geoscan-header", AddressFields(frame).Concat(GeoscanHeader.Describe(bytes)), null),
+            Framing.AX25G3RUH => ("ax25-header", AddressFields(frame), null),
+            _ => ("link-layer", [], null)
+        };
+    }
+
+    private static IEnumerable<(string Name, string Value)> AddressFields(Frame frame)
+    {
+        if (Ax25Address.Describe(frame.Bytes) is { } address) yield return ("AX.25 address", address);
+    }
+
+    private static TelemetryPayloadResult InterpretDefinition(TelemetryDefinition def, Frame frame, TelemetryParsedField[] headers)
+    {
+        string id = def.Id ?? "custom";
+        string revision = Revisions.GetValue(def, definition =>
+            new DefinitionRevision(Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(def))))).Hash;
+        var record = TelemetryParser.Parse(def, frame.Bytes);
+        if (record is null)
+            return new("unknown-packet", headers, id, revision);
+        var fields = record.Fields.Select(f => DefinitionField(id, record.Layout, f)).ToArray();
+        return new(fields.Length + headers.Length > 0 ? "fields-available" : "unparsed",
+            [.. headers, .. fields], id, revision, record.Layout, record.Type);
+    }
+
+    private static TelemetryParsedField DefinitionField(string id, string layout, TelemetryField field)
+    {
+        // SkyTlm exposes calibrated display values, not the pre-calibration wire value.
+        // Only fields with an explicit unit and numeric text get a physical numeric value.
+        double? number = field.Units.Length > 0 && double.TryParse(field.Value, NumberStyles.Float,
+            CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
+        string display = field.Units.Length > 0 ? field.Value + " " + field.Units : field.Value;
+        return new(field.Name, display, id + ":" + layout + ":" + field.Name, id, field.Units, number);
+    }
+
+    internal static IEnumerable<(string Name, string Value)> Describe(TelemetryRxConfiguration config, Frame frame, bool inner) =>
+        Read(config, frame, inner).Fields.Select(f => (f.Name, f.Value));
 }
