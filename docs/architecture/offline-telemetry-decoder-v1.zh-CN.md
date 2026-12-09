@@ -168,3 +168,13 @@
 - GB 级压力验收在原有 EOF、CRC 数量一致性之外，增加有效帧按归档顺序的 HEX + LF SHA-256 摘要，单路和双路各自的帧序列摘要必须一致；使用流式 hash，不把全部 payload 留在内存。
 - 公开 CAMRAS 索引再次核实两份观测及 48 kS/s CS16 格式。观测的独立 transmitter 元数据尚无法访问，测试仍采用已声明的 SatYAML 链路配置并以实际解码证据判断；不把公开目录中 good 标记视为 SkyRoof 已验证。
 - 本轮重新触发统一 CI。尚无新 head 的编译、真实公开录制及 GB 性能结果；不宣称验收通过。未合并 master、未发布 release、未修改 aislop 基线。
+
+
+### c6c0326 验收结果与整改
+
+- 21 项 workflow 全部结束，18 通过、3 失败。Recorded IQ/RF、UNNE 实录、桌面/浏览器、Q65、四进程认证 E2E 均通过。Integrated Multi-Process Package run 48337216331 的 packaged-e2e 在 Media/SignalBus 测试中的 authenticated FT4 transmit 失败：CAT/gate 准备 1165.142 ms，原预留 800 ms，PCM frame 0 迟到 365.169 ms，线程唤醒误差仅 0.001 ms。将 CAT 准备窗口提前至 1500 ms，PTT assertion 保留原 800 ms 窗口，超过目标时刻不开始新的 PTT assertion，80 ms PCM deadline、原始波形验证及取消/接管/释放测试保留。该准备阶段持有既有 CAT 命令门锁的时间可能增加，需复测 STOP 和接管响应；不将 CI 模拟器结果等同于实机验证。
+- aislop run 48337215979：唯一新增告警为 TelemetryReplayArchive 构造函数 7 参数。将 metadata 与 supplemental 封装成 ReplayArchiveContext，保留预扫描去重行为，不修改基线。
+- 专项 run 48337215761：GB job 成功。1,074,401,280 bytes，50 kS/s，4 核 Runner。单路 448.669 s、5.9866x、234,512,384 bytes peak WS；双路 463.455 s、11.5912x aggregate、374,558,720 bytes peak WS。每路 783 个 CRC 有效帧，三路有序 HEX+LF SHA-256 相同（3AD45DB08E253D4ACD2FBF47CBFCEBE37414F8225175636A6D0FBB936741B997）。物理读取均 134,300,160 samples；双路缓存命中 134,300,160。累计分配 47,476,052,512 / 94,938,525,136 bytes，尚需降低短生命周期分配；重复短 IQ 不等于独立长 RF 过境，不包含 UI 或实时接收同时运行。
+- 公开音频：AO-73 1、AO-27 2、AISTechSat-3 5、Suomi 100 2、GOMX-3 8、FACSAT-1 8 verified frames；US01、Quetzal-1 为零。参考 gr-satellites SatYAML（40ecbe75b642bab3e9d38fa74cc87285158753f7）保留指定 FSK/AX.25 G3RUH/baud，未知频偏与脉冲成形追加有限候选，记录实际成功的参数，失败仍报告零帧。
+- CAMRAS ASRTU-1 10736394、Geoscan-1 12389865 下载与全文件回放成功，均零帧。原样本不更换，补充无自动捕获的居中基带、IQ 共轭及 GEOSCAN GFSK 假设；每个尝试独立归档、保留同一真实 IQ 的来源，未通过 CRC 仍使专项 job 失败。观测的具体 transmitter 元数据尚未独立取得，不能认定调制/FEC 本身是唯一失败原因。
+- 本次最终提交触发新 CI，尚未确认修复后的通过结果。未合并、未发布、未放宽质量门禁。
