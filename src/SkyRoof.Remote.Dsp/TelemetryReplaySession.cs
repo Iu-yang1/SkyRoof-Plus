@@ -47,7 +47,7 @@ internal sealed class TelemetryReplaySession
 
     public async Task RunAsync(ReplayIqReader reader, ReplayDecodeOptions options, ReplayRunControl control,
         Action<ReplayFrame> frame, Action<ReplayProduct> product, Action<long, long>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Action? complete = null)
     {
         control.Start();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(control.Token, cancellationToken);
@@ -55,6 +55,8 @@ internal sealed class TelemetryReplaySession
         {
             await Task.Run(() => DecodeCoreAsync(reader, options, frame, product, control.WaitAsync,
                 progress, linked.Token), linked.Token).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
+            complete?.Invoke();
             control.Finish(ReplayRunState.Completed);
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested || control.State == ReplayRunState.Cancelling)
@@ -67,6 +69,16 @@ internal sealed class TelemetryReplaySession
             control.Finish(ReplayRunState.Failed);
             throw;
         }
+    }
+
+    public async Task<string> RunArchivedAsync(ReplayIqReader reader, ReplayDecodeOptions options,
+        ReplayRunControl control, string archiveRoot, Action<long, long>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        using var archive = new TelemetryReplayArchive(archiveRoot, _identity, _profile, options, reader.Format.SampleRate);
+        await RunAsync(reader, options, control, archive.AcceptFrame, archive.AcceptProduct,
+            progress, cancellationToken, archive.Complete).ConfigureAwait(false);
+        return archive.DirectoryPath;
     }
 
     private async Task DecodeCoreAsync(ReplayIqReader reader, ReplayDecodeOptions options,
