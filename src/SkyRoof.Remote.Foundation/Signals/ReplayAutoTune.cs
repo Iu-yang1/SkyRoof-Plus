@@ -9,6 +9,7 @@ public sealed record ReplayAutoTuneResult(double OffsetHz, string Basis, double?
 /// a protocol or prove that the strongest signal is the intended satellite.</summary>
 public static class ReplayAutoTune
 {
+    internal readonly record struct FskSearch(double Deviation, double MinimumCenter, double MaximumCenter, double Floor, double Threshold);
     public static ReplayAutoTuneResult Estimate(IReplayIqSource reader, ReplayAutoTuneOptions options,
         CancellationToken token = default, ICollection<ReplayAutoTuneResult>? alternatives = null, Action<int, int>? progress = null)
     {
@@ -61,9 +62,9 @@ public static class ReplayAutoTune
     }
 
     // Require two local maxima at the expected tone spacing; score by the weaker tone.
-    internal static double? TryFskPair(float[] bins, int rate, double deviation, double minimumCenter,
-        double maximumCenter, double floor, double threshold)
+    internal static double? TryFskPair(float[] bins, int rate, FskSearch search)
     {
+        var (deviation, minimumCenter, maximumCenter, floor, threshold) = search;
         double bin = rate / (double)bins.Length;
         if (deviation <= 2 * bin || deviation >= rate / 4.0) return null;
         int distance = (int)Math.Round(2 * deviation / bin);
@@ -94,7 +95,7 @@ public static class ReplayAutoTune
         var sorted = (float[])peak.Clone();
         Array.Sort(sorted);
         double floor = sorted[sorted.Length / 2], noise = Math.Pow(10, floor / 10);
-        if (TryFskPair(peak, rate, options.FskDeviationHz, -limit, limit, floor, 12) is double pair)
+        if (TryFskPair(peak, rate, new(options.FskDeviationHz, -limit, limit, floor, 12)) is double pair)
             return new(options.Conjugate ? -pair : pair, "fsk-tone-pair", null);
         double bin = rate / (double)peak.Length;
         int half = (int)Math.Clamp(Math.Ceiling(options.OccupiedHz / (2 * bin)), 2, peak.Length / 4);
