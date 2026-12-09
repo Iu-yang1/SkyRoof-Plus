@@ -9,7 +9,7 @@ public sealed record ReplaySpectrumRow(long FirstSample, long EndSample, float[]
 /// bursts. Frequency bins are FFT-shifted, from -Fs/2 inclusive to +Fs/2 exclusive.</summary>
 public static class ReplaySpectrum
 {
-    public static void Scan(ReplayIqReader reader, ReplaySpectrumRequest request,
+    public static void Scan(IReplayIqSource reader, ReplaySpectrumRequest request,
         Action<ReplaySpectrumRow> publish, CancellationToken token = default)
     {
         Validate(reader, request);
@@ -22,7 +22,7 @@ public static class ReplaySpectrum
         finally { reader.Seek(previous); }
     }
 
-    private static void Validate(ReplayIqReader reader, ReplaySpectrumRequest r)
+    private static void Validate(IReplayIqSource reader, ReplaySpectrumRequest r)
     {
         if (r.FirstSample < 0 || r.EndSample <= r.FirstSample || r.EndSample > reader.SampleCount ||
             r.FftSize is < 64 or > 16384 || (r.FftSize & (r.FftSize - 1)) != 0 ||
@@ -32,7 +32,7 @@ public static class ReplaySpectrum
 
     private sealed class Scanner
     {
-        private readonly ReplayIqReader _reader;
+        private readonly IReplayIqSource _reader;
         private readonly ReplaySpectrumRequest _request;
         private readonly float[] _input;
         private readonly Complex[] _fft;
@@ -40,7 +40,7 @@ public static class ReplaySpectrum
         private readonly float[] _peak;
         private readonly double _gain;
 
-        internal Scanner(ReplayIqReader reader, ReplaySpectrumRequest request)
+        internal Scanner(IReplayIqSource reader, ReplaySpectrumRequest request)
         {
             _reader = reader;
             _request = request;
