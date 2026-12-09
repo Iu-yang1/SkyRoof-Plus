@@ -167,7 +167,7 @@ function useReplayWorkbench() {
 }
 
 export function OfflineTelemetryPanel() {
-  const {config,setConfig,input,file,stationFiles,setStationFiles,info,segments,setSegments,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum,changeInput,resetRecording,pickFiles,inspectSource,inspect,loadProfile,setFile,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control}=useReplayWorkbench();
+  const {pendingGroup,config,setConfig,input,file,stationFiles,setStationFiles,info,segments,setSegments,first,setFirst,end,setEnd,offset,setOffset,afcSearch,setAfcSearch,afcConfidence,setAfcConfidence,bandwidth,setBandwidth,conjugate,setConjugate,speed,setSpeed,utc,setUtc,historical,setHistorical,autoTune,setAutoTune,track,setTrack,spectrum,setSpectrum,changeInput,resetRecording,pickFiles,inspectSource,inspect,loadProfile,setFile,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control}=useReplayWorkbench();
   return <section className="replay-workbench" aria-label={tr('Offline telemetry decoder','离线遥测解码')}>
     <div className="replay-source">
       <input disabled={busy} aria-label={tr("Open IQ recording","打开 IQ 录制")} type="file" multiple accept=".wav,.rf64,.sigmf-data,.sigmf-meta,.json,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => void pickFiles(e.target.files).catch(error=>setError(String(error)))}/>
@@ -247,14 +247,14 @@ export function OfflineTelemetryPanel() {
         <details open><summary>{tr('Recording format and metadata','录制格式与元数据')}</summary>
       <label>{tr('Format', '格式')} <select value={input.format} onChange={e => changeInput({ ...input, format: e.target.value })}>
         {['wave','real-if','sigmf','cf32','cs16','cu8'].map(v => <option key={v}>{v}</option>)}</select></label>
-      {!['wave','real-if','sigmf'].includes(input.format) && <><label>Fs <input type="number" value={input.sampleRate} onChange={e => changeInput({ ...input, sampleRate: Number(e.target.value) })}/></label>
+      {(pendingGroup || !['wave','real-if','sigmf'].includes(input.format)) && <><label>Fs <input type="number" value={input.sampleRate} onChange={e => changeInput({ ...input, sampleRate: Number(e.target.value) })}/></label>
       <label><input type="checkbox" checked={input.bigEndian} onChange={e => changeInput({ ...input, bigEndian: e.target.checked })}/> Big endian</label></>}
       <label>{tr('Recording metadata (.json / .sigmf-meta)', '录制元数据（.json / .sigmf-meta）')} <input type="file" accept=".json,.sigmf-meta" onChange={e => {
         const sidecar = e.target.files?.[0];
         if (sidecar) void sidecar.text().then(metadataJson => changeInput({ ...input, metadataJson })).catch(error => setError(String(error)));
       }}/></label>
       <label><input type="checkbox" checked={input.swapIq} onChange={e => changeInput({ ...input, swapIq: e.target.checked })}/> {tr('Swap IQ','交换 IQ')}</label>
-      <button disabled={busy || (!input.recordingId && !input.stationRecording)} onClick={() => void run(inspect)}>{tr('Import / inspect', '导入／检查')}</button>
+      <button disabled={busy || (!pendingGroup && !input.recordingId && !input.stationRecording)} onClick={() => void run(inspect)}>{tr('Import / inspect', '导入／检查')}</button>
       {info && <small>{info.sampleRate} S/s · {info.sampleCount} complex samples</small>}
       <label>UTC <input placeholder="2026-12-09T00:00:00Z" value={utc} onChange={e => setUtc(e.target.value)}/></label>
 
