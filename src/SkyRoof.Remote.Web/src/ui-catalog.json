@@ -18,6 +18,7 @@
     "RX Audio": "接收音频",
     "Digital": "数字模式",
     "Telemetry": "遥测",
+    "Offline Telemetry": "离线遥测解码",
     "Camera": "摄像头",
     "Station Data": "台站数据",
     "Recorder": "录音机",
