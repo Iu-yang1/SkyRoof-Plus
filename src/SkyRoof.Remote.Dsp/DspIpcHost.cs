@@ -28,6 +28,7 @@ internal static class DspIpcHost
         builder.Services.AddSingleton(q65);
         builder.Services.AddSingleton(telemetry);
         builder.Services.AddSingleton(digital);
+        builder.Services.AddSingleton<DspReplayJobs>();
         builder.Services.AddGrpc(options =>
         {
             options.MaxReceiveMessageSize = StationRpcLimits.MessageBytes;
@@ -35,6 +36,7 @@ internal static class DspIpcHost
         });
         var app = builder.Build();
         app.MapGrpcService<DspWaveformService>();
+        app.MapGrpcService<DspTelemetryReplayService>();
         await app.StartAsync();
         return app;
     }
