@@ -223,7 +223,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         request.AttemptIds.AddRange(ids);
         var job = await _client.RecoverAricaAsync(request, token);
         _history.Items.Add(new JobChoice(job));
-        SelectAttempt(job.AttemptId); SetTransport([job]); ShowJob(job); _tabs.SelectedIndex = 1;
+        SelectAttempt(job.AttemptId); SetTransport([job]); ShowJob(job); _tabs.SelectedIndex = 0;
     }
 
     private async Task PollAutoRecoveryAsync()
