@@ -124,11 +124,12 @@ export function ReplayResults({tr,job,attempt,setAttempt,history,setHistory,fram
         </tbody></table>
         {!frames.length && <p>{tr('Decoded frames appear here.','解码后的遥测帧将显示在这里。')}</p>}
         {selected && <div><p>{selected.capturedUtc || tr('UTC unknown','UTC 未知')} · {selected.note}</p>
+        <p>{tr("Payload status","业务解析状态")}: {selected.payloadStatus === "parser-error" ? tr("Parser error","解析异常") : selected.crcValid === false ? tr("CRC failed","CRC 失败") : selected.fields?.length ? tr("Fields available","存在已解析字段") : tr("Unparsed — raw frame retained","业务未解析 — 已保留原始帧")}</p>
         <table><tbody>{selected.fields?.map((f,i)=><tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table><textarea readOnly rows={4} value={selected.hex??''}/>{Boolean(selected.aricaMessage)&&<pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</div>}
     <details open><summary>{tr('Products and exports','媒体与导出')}</summary>
       {products.map((p,i) => <div key={i}>{p.label ?? tr("Recovered media","恢复媒体")} {p.received ?? ""}{p.expected ? "/"+p.expected : ""} {p.complete ? "✓" : ""}
         {[p.file,p.contiguous,p.partial].filter((name): name is string => !!name).map(name => <div key={name}><a href={artifactUrl(attempt,name)} target="_blank" rel="noreferrer">{name}</a>{/\.(png|jpe?g)$/i.test(name)&&<img src={artifactUrl(attempt,name)} alt={name} loading="lazy" style={{display:'block',maxWidth:'100%',maxHeight:360,objectFit:'contain'}}/>}{/\.wav$/i.test(name)&&<audio controls preload="none" src={artifactUrl(attempt,name)}/>}</div>)}</div>)}
-      {attempt && <><a href={artifactUrl(attempt,"attempt.json")}> attempt.json </a><a href={artifactUrl(attempt,'frames.jsonl')}> frames.jsonl </a><a href={artifactUrl(attempt,'products.jsonl')}> products.jsonl </a></>}
+      {attempt && <><a href={artifactUrl(attempt,"attempt.json")}> attempt.json </a><a href={artifactUrl(attempt,'frames.jsonl')}> frames.jsonl </a><a href={artifactUrl(attempt,'products.jsonl')}> products.jsonl </a>{frames.some(f=>f.frameIndex !== undefined) && <a href={artifactUrl(attempt,'raw-frames.jsonl')}> raw-frames.jsonl </a>}</>}
     </details>
 
       </div>;
