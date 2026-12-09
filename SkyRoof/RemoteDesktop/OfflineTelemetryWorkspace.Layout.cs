@@ -255,6 +255,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         var page = new TabPage("Analysis tools");
         var flow = ScrollPage(page);
+        flow.Controls.Add(Row(ButtonFor("Open analysis workspace", () => OpenAnalysisWorkspaceAsync(page, flow))));
         flow.Controls.Add(Row(LabelFor("Offset sweep (Hz)"), _batchOffsets,
             ButtonFor("Start grouped attempts", () => RunOperationAsync(StartBatchAsync)),
             ButtonFor("Compare attempts", () => RunOperationAsync(CompareAsync)),
@@ -264,6 +265,17 @@ internal sealed partial class OfflineTelemetryWorkspace
         BuildRecoveryControls(flow);
         BuildSegmentControls(flow);
         return page;
+    }
+
+    private Task OpenAnalysisWorkspaceAsync(TabPage page, FlowLayoutPanel flow)
+    {
+        using var window = new RemoteLocalizedForm { Text = "Analysis tools", Size = new Size(1080, 760), MinimumSize = new Size(600, 400), StartPosition = FormStartPosition.CenterParent };
+        if (flow.Parent != page) return Task.CompletedTask;
+        page.Controls.Remove(flow);
+        window.Controls.Add(flow);
+        try { window.ShowDialog(this); }
+        finally { window.Controls.Remove(flow); page.Controls.Add(flow); }
+        return Task.CompletedTask;
     }
 
     private static FlowLayoutPanel ScrollPage(TabPage page)
