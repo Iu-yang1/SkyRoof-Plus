@@ -49,6 +49,7 @@ internal static class ReplayIqReaderProbe
                 Check(wave.Read(samples) == 1 && samples[0] == -1 && samples[1] == 0.5f);
                 Check(wave.Read(samples) == 0);
             }
+            VerifyRf64(path);
             File.WriteAllText(path + ".json", """{"StartUtc":"2026-10-04T12:00:00","Events":[]}""");
             Check(ReplayRecordingMetadata.Read(path).StartUtc is null);
             File.WriteAllText(path + ".json", "{");
@@ -62,6 +63,30 @@ internal static class ReplayIqReaderProbe
             catch (InvalidDataException) { }
         }
         finally { File.Delete(path); File.Delete(path + ".json"); }
+    }
+
+    private static void VerifyRf64(string path)
+    {
+        using (var writer = new BinaryWriter(File.Create(path)))
+        {
+            writer.Write("RF64"u8); writer.Write(uint.MaxValue); writer.Write("WAVE"u8);
+            writer.Write("ds64"u8); writer.Write(28u);
+            writer.Write(0UL); writer.Write(16UL); writer.Write(2UL); writer.Write(0u);
+            writer.Write("fmt "u8); writer.Write(16u);
+            writer.Write((short)3); writer.Write((short)2);
+            writer.Write(48000); writer.Write(384000); writer.Write((short)8); writer.Write((short)32);
+            writer.Write("data"u8); writer.Write(uint.MaxValue);
+            writer.Write(0.25f); writer.Write(-0.5f); writer.Write(-0.75f); writer.Write(1.0f);
+            long end = writer.BaseStream.Length;
+            writer.BaseStream.Position = 20;
+            writer.Write((ulong)(end - 8));
+        }
+        using var reader = ReplayIqReader.OpenWave(path);
+        Check(reader.SampleCount == 2 && reader.Format.Encoding == ReplayIqEncoding.Cf32);
+        reader.Seek(1);
+        float[] samples = new float[2];
+        Check(reader.Read(samples) == 1 && samples[0] == -0.75f && samples[1] == 1f);
+        Check(reader.Read(samples) == 0);
     }
 
     private static void Check(bool condition)
