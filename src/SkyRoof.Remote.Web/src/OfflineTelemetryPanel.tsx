@@ -1,3 +1,4 @@
+import { ReplayDerivedPanel } from './ReplayDerivedPanel';
 import { useReplayWorkbench } from './useReplayWorkbench';
 import { ReplaySource, ReplayTransport, ReplaySignal, ReplayResults, ReplaySettings, ReplayTools } from './ReplayWorkbenchViews';
 
@@ -14,7 +15,7 @@ export function OfflineTelemetryPanel() {
     <div className="replay-content">
       {(tab === 'signal' || tab === 'results') && <ReplayResults {...workbench}/>}
       {tab === 'advanced' && <ReplaySettings {...workbench}/>}
-      {tab === 'tools' && <ReplayTools {...workbench}/>}
+      {tab === 'tools' && <><ReplayTools {...workbench}/><ReplayDerivedPanel {...workbench}/></>}
     </div>
     <footer className="replay-status" role={error?'alert':'status'}>
       <span>{error || (busy ? detail : "") || (job ? job.state+' · '+(100*progress).toFixed(1)+'%'+(job.appliedOffsetHz!==undefined?' · '+job.appliedOffsetHz.toFixed(1)+' Hz ('+(job.tuningBasis??'')+')':'')+' · '+(job.detail??'') : detail || (hasSource ? info ? tr('Recording ready','录制就绪') : tr('Inspect recording','检查录制') : tr('Open a recording to begin','打开录制开始')))}</span>
