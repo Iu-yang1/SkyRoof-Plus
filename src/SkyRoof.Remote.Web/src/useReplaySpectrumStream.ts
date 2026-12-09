@@ -29,7 +29,7 @@ export function useReplaySpectrumStream(job:ReplayJob|undefined,enabled:boolean)
             dbfs:Array.from(atob(row.bins),ch=>ch.charCodeAt(0)-180)};
         }).filter(row=>row.dbfs.length===1024);
         if(incoming.length){
-          rows=[...rows,...incoming].slice(-64);
+          rows=[...rows,...incoming].slice(-512);
           setSnapshot({attempt:attempt!,spectrum:{sampleRate:rate,fftSize:1024,rows}});
           setError('');
         }else if(['Completed','Cancelled','Failed','Interrupted'].includes(state.current??''))drained=true;
@@ -37,7 +37,7 @@ export function useReplaySpectrumStream(job:ReplayJob|undefined,enabled:boolean)
       finally{pending=false;}
     }
     void poll();
-    const timer=window.setInterval(()=>void poll(),50);
+    const timer=window.setInterval(()=>void poll(),33);
     return()=>{abort.abort();window.clearInterval(timer);};
   },[attempt,rate,enabled]);
   return {preview:enabled&&snapshot?.attempt===attempt?snapshot?.spectrum:undefined,previewError:enabled?previewError:''};

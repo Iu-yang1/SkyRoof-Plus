@@ -245,7 +245,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             _spectrumTimer.Dispose();
             _operation?.Cancel();
             _lifetime.Cancel();
-            _waterfall.Image?.Dispose();
+            _waterfall.Clear();
             _lifetime.Dispose();
         }
         base.Dispose(disposing);

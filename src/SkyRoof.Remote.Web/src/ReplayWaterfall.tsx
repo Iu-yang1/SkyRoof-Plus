@@ -13,13 +13,16 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
   const full=spectrum.fftSize;
   const width=Math.max(2,Math.floor(full/zoom));
   const firstBin=Math.max(0,Math.min(full-width,Math.round(center*full-width/2)));
-  const rows=useMemo(()=>(spectrum.rows??[]).map(row=>({...row,dbfs:row.dbfs.slice(firstBin,firstBin+width)})),[spectrum.rows,firstBin,width]);
+  const [waterfallHeight,setWaterfallHeight]=useState(256);
+  useEffect(()=>{const element=canvas.current;if(!element)return;const observer=new ResizeObserver(()=>setWaterfallHeight(Math.max(1,Math.round(element.clientHeight*window.devicePixelRatio))));observer.observe(element);return()=>observer.disconnect();},[!!spectrum.rows?.length]);
+  const rows=useMemo(()=>(spectrum.rows??[]).slice(playback?-waterfallHeight:0).map(row=>({...row,dbfs:row.dbfs.slice(firstBin,firstBin+width)})),[spectrum.rows,firstBin,width,playback,waterfallHeight]);
   const sign = conjugate ? -1 : 1;
   const xAt = (hz: number) => full * (.5 + sign * hz / spectrum.sampleRate) - firstBin;
   const raster = useMemo(() => {
     if (!rows?.length) return undefined;
-    const image = new ImageData(width, rows.length);
-    rows.forEach((row, y) => row.dbfs.forEach((db, x) => {
+    const image = new ImageData(width, playback?waterfallHeight:rows.length);
+    rows.forEach((row, index) => row.dbfs.forEach((db, x) => {
+      const y=playback?rows.length-1-index:index;
       if (x >= width) return;
       const v = Math.max(0, Math.min(1, (db + 110) / 100));
       const at = 4 * (y * width + x);
@@ -29,12 +32,12 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
       image.data[at + 3] = 255;
     }));
     return image;
-  }, [rows, width]);
+  }, [rows, width,playback,waterfallHeight]);
   useEffect(() => {
     if (!rows?.length || !raster) return;
     const context = canvas.current?.getContext('2d');
     if (!context) return;
-    const height = rows.length;
+    const height = raster.height;
     context.putImageData(raster, 0, 0);
     if (bandwidth > 0) {
       context.fillStyle = '#ffce5429';
@@ -43,8 +46,8 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
     }
     context.strokeStyle = '#ffce54'; context.lineWidth = Math.max(1,width/800);
     context.beginPath();
-    const first = Number(rows[0].firstSample ?? 0), last = Number(rows[height - 1].endSample);
-    if (track.length > 0) {
+    const first = Number(rows[0].firstSample ?? 0), last = Number(rows[rows.length - 1].endSample);
+    if (track.length > 0 && !playback) {
       const sorted = [...track].sort((a,b)=>a.sampleIndex-b.sampleIndex);
       const interpolate = (sample: number) => {
         const i=sorted.findIndex(p=>p.sampleIndex>=sample);
@@ -58,11 +61,11 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
       context.lineTo(xAt(offset+interpolate(last)),height);
     } else { context.moveTo(xAt(offset),0); context.lineTo(xAt(offset),height); }
     context.stroke();
-    if (samplePosition !== undefined && samplePosition>=first && samplePosition<=last && last>first) {
+    if (!playback && samplePosition !== undefined && samplePosition>=first && samplePosition<=last && last>first) {
       const y=(samplePosition-first)/(last-first)*height;
       context.strokeStyle='#ffffff'; context.beginPath(); context.moveTo(0,y);context.lineTo(width,y);context.stroke();
     }
-  }, [raster, rows, offset, bandwidth, track, conjugate, samplePosition, spectrum.sampleRate, width, full, firstBin]);
+  }, [raster, rows, offset, bandwidth, track, conjugate, samplePosition, spectrum.sampleRate, width, full, firstBin,playback]);
   useEffect(() => {
     const context=peakCanvas.current?.getContext('2d');
     if(!context||!rows?.length)return;
@@ -100,7 +103,7 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
   return <div className="replay-plots">
     <div className="replay-view-mode"><label>Zoom <select aria-label="Spectrum zoom" value={zoom} onChange={e=>setZoom(Number(e.target.value))}>{[1,2,4,8,16].map(z=><option key={z} value={z}>{z}×</option>)}</select></label><button onClick={()=>{setZoom(1);setCenter(.5);}}>Reset view</button><small>Right drag to pan</small></div>
     <canvas ref={peakCanvas} width={width} height={160} aria-label={playback ? "Playback spectrum" : "Recording peak spectrum"} onClick={tune} {...navigation}/>
-    <canvas ref={canvas} width={width} height={rows.length} aria-label="Recording waterfall" onClick={tune} {...navigation}/>
+    <canvas ref={canvas} width={width} height={playback?waterfallHeight:rows.length} aria-label="Recording waterfall" onClick={tune} {...navigation}/>
     <div className="replay-axis"><span>{hz(firstBin)} Hz</span><span>{hz(firstBin+width/2)} Hz · dBFS −110…−10</span><span>{hz(firstBin+width)} Hz</span></div>
     <small>{(Number(rows[0].firstSample??0)/spectrum.sampleRate).toFixed(1)}–{(Number(rows[rows.length-1].endSample)/spectrum.sampleRate).toFixed(1)} s · {playback ? "Playback spectrum / rolling waterfall" : "Peak spectrum / overview"}</small>
   </div>;

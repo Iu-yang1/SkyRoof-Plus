@@ -47,6 +47,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     }
 
     private long _spectrumCursor;
+    private long _lastPlotLabel;
     private bool _spectrumDrained;
     private bool _previewing;
     private ReplaySpectrumReply? ActiveSpectrum => _followPlayback.Checked ? _playbackSpectrum ?? _displaySpectrum : _displaySpectrum;
@@ -54,11 +55,20 @@ internal sealed partial class OfflineTelemetryWorkspace
     private void RefreshVisibleSpectrum()
     {
         if (ActiveSpectrum is not { } spectrum || spectrum.Rows.Count == 0) return;
-        _plotRange.Text = $"{RemoteUi.Text(_followPlayback.Checked && _playbackSpectrum is not null ? "Playback" : "Overview")}: {spectrum.Rows[0].FirstSample / (double)spectrum.SampleRate:F1}–{spectrum.Rows[^1].EndSample / (double)spectrum.SampleRate:F1} s";
+        bool playback = _followPlayback.Checked && _playbackSpectrum is not null;
+        long now = Environment.TickCount64;
+        if (!playback || now - _lastPlotLabel >= 250)
+        {
+            _lastPlotLabel = now;
+            int visible = Math.Max(1, _waterfall.ClientSize.Height);
+            int oldest = playback ? Math.Max(0, spectrum.Rows.Count - visible) : 0;
+            _plotRange.Text = $"{RemoteUi.Text(playback ? "Playback" : "Overview")}: {spectrum.Rows[oldest].FirstSample / (double)spectrum.SampleRate:F1}–{spectrum.Rows[^1].EndSample / (double)spectrum.SampleRate:F1} s";
+        }
         var (first, count) = ViewBins(spectrum);
         double lo = (first / (double)spectrum.FftSize - .5) * spectrum.SampleRate;
         double hi = ((first + count) / (double)spectrum.FftSize - .5) * spectrum.SampleRate;
-        _frequencyScale.Text = $"{lo:F0} Hz    ·    {(lo + hi) / 2:F0} Hz    ·    {hi:F0} Hz";
+        string scale = $"{lo:F0} Hz    ·    {(lo + hi) / 2:F0} Hz    ·    {hi:F0} Hz";
+        if (_frequencyScale.Text != scale) _frequencyScale.Text = scale;
         RenderWaterfall(spectrum);
     }
 
@@ -91,7 +101,7 @@ internal sealed partial class OfflineTelemetryWorkspace
                     EndSample = root.GetProperty("endSample").GetInt64() };
                 row.Dbfs.AddRange(bins.Select(b => (float)b - 180));
                 viewport.Rows.Add(row);
-                if (viewport.Rows.Count > 64) viewport.Rows.RemoveAt(0);
+                if (viewport.Rows.Count > ReplayWaterfallView.HistoryRows) viewport.Rows.RemoveAt(0);
             }
             _playbackSpectrum = viewport;
             if (_followPlayback.Checked) RefreshVisibleSpectrum();

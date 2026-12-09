@@ -14,7 +14,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly bool _localFiles;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
-    private readonly System.Windows.Forms.Timer _spectrumTimer = new() { Interval = 50 };
+    private readonly System.Windows.Forms.Timer _spectrumTimer = new() { Interval = 33 };
     private CancellationTokenSource? _operation;
     private readonly Label _status = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly TextBox _source = new() { Width = 380, ReadOnly = true };
@@ -53,7 +53,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly ComboBox _speed = Choice("1", "2", "4", "8", "MAX");
     private readonly TextBox _utc = new() { Width = 220 };
     private readonly TextBox _batchOffsets = new() { Width = 160, PlaceholderText = "-800,0,800" };
-    private readonly PictureBox _waterfall = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 20, 34), SizeMode = PictureBoxSizeMode.StretchImage };
+    private readonly ReplayWaterfallView _waterfall = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 20, 34) };
     private readonly ComboBox _history = new() { Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ListView _frames = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
     private readonly TextBox _frameDetails = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both };
@@ -395,30 +395,8 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private void RenderWaterfall(ReplaySpectrumReply spectrum)
     {
         var (first, count) = ViewBins(spectrum);
-        var image = new Bitmap(count, spectrum.Rows.Count, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        var data = image.LockBits(new Rectangle(0, 0, image.Width, image.Height),
-            System.Drawing.Imaging.ImageLockMode.WriteOnly, image.PixelFormat);
-        try
-        {
-            var pixels = new int[image.Width];
-            for (int y = 0; y < spectrum.Rows.Count; y++)
-            {
-                var row = spectrum.Rows[y];
-                for (int x = 0; x < pixels.Length; x++)
-                {
-                    double v = Math.Clamp(((first + x < row.Dbfs.Count ? row.Dbfs[first + x] : -180) + 110) / 100, 0, 1);
-                    pixels[x] = Color.FromArgb((int)(255 * Math.Max(0, (v - .55) / .45)),
-                        (int)(255 * Math.Max(0, (v - .25) / .75)), (int)(255 * Math.Min(1, v * 2))).ToArgb();
-                }
-                System.Runtime.InteropServices.Marshal.Copy(pixels, 0, IntPtr.Add(data.Scan0, y * data.Stride), pixels.Length);
-            }
-        }
-        finally { image.UnlockBits(data); }
-        var previous = _waterfall.Image;
-        _waterfall.Image = image;
-        previous?.Dispose();
+        _waterfall.UpdateRows(spectrum, _followPlayback.Checked && ReferenceEquals(spectrum, _playbackSpectrum), first, count);
         InvalidatePlots();
     }
-
 
 }

@@ -80,8 +80,11 @@ internal static class TelemetryReplaySelfTest
         using var reader = ReplayIqReader.OpenRaw(path, new(50000, ReplayIqEncoding.Cf32));
         using var control = new ReplayRunControl();
         var identity = new ReplayIdentity(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), profile.NoradId, null);
+        var acquisition = new List<string>();
         string folder = await new TelemetryReplaySession(profile, identity)
-            .RunArchivedAsync(reader, new(AutoTune: true), control, root);
+            .RunArchivedAsync(reader, new(AutoTune: true), control, root, acquisitionDetail: acquisition.Add);
+        Check(acquisition.Any(s => s.StartsWith("Spectral acquisition", StringComparison.Ordinal)), "Acquisition progress missing.");
+        Check(File.Exists(Path.Combine(folder, "spectrum.jsonl")), "Automatic replay did not produce live spectrum.");
         bool found = false;
         foreach (string line in File.ReadLines(Path.Combine(folder, "frames.jsonl")))
         {

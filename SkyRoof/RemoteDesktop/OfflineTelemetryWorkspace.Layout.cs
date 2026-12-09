@@ -7,7 +7,7 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class OfflineTelemetryWorkspace
 {
-    private readonly PictureBox _spectrumPlot = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 20, 34) };
+    private readonly ReplayBufferedPlot _spectrumPlot = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 20, 34) };
     private readonly TrackBar _seek = new() { Minimum = 0, Maximum = 1000, TickStyle = TickStyle.None, Dock = DockStyle.Fill, AutoSize = false, Height = 26 };
     private readonly Label _frequencyScale = new() { AutoSize = true };
     private readonly Label _frameCount = new() { AutoSize = true, Text = "0 frames" };
@@ -92,7 +92,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _spectrumPlot.Paint += (_, e) => PaintSpectrum(e.Graphics);
         BindSpectrumNavigation(_spectrumPlot);
         BindSpectrumNavigation(_waterfall);
-        _waterfall.Paint += (_, e) => PaintTuning(e.Graphics, _waterfall.ClientSize);
+        _waterfall.Paint += (_, e) => PaintTuning(e.Graphics, _waterfall.ClientSize, includeProgress: !_followPlayback.Checked || _playbackSpectrum is null);
         _offset.ValueChanged += (_, _) => InvalidatePlots();
         _bandwidth.ValueChanged += (_, _) => InvalidatePlots();
         _conjugate.CheckedChanged += (_, _) => InvalidatePlots();
@@ -175,9 +175,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         if (_inspecting) return;
         _info = null;
         _recordingSummary.Text = HasSource ? "Recording needs inspection" : "Open a recording to begin";
-        var image = _waterfall.Image;
-        _waterfall.Image = null;
-        image?.Dispose();
+        _waterfall.Clear();
         _displaySpectrum = null;
         _playbackSpectrum = null;
         _spectrumCursor = 0;

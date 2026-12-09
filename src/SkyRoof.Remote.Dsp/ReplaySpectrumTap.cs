@@ -10,7 +10,7 @@ internal sealed class ReplaySpectrumTap(int rate, Action<ReplaySpectrumRow> publ
     private const int FftSize = 1024;
     private readonly float[] _window = new float[FftSize * 2];
     private int _filled;
-    private long _lastSample = long.MinValue, _lastTick;
+    private long _lastSample = long.MinValue, _nextTick;
     private long _expected = -1;
 
     internal void Push(ReadOnlySpan<float> iq, long first)
@@ -32,10 +32,11 @@ internal sealed class ReplaySpectrumTap(int rate, Action<ReplaySpectrumRow> publ
         }
         if (_filled < FftSize) return;
         long now = Stopwatch.GetTimestamp();
+        long period = Stopwatch.Frequency / 30;
         if (_lastSample != long.MinValue &&
-            (_expected - _lastSample < Math.Max(1, rate / 20) || now - _lastTick < Stopwatch.Frequency / 20)) return;
+            (_expected - _lastSample < Math.Max(1, rate / 60) || now < _nextTick)) return;
         _lastSample = _expected;
-        _lastTick = now;
+        _nextTick = _nextTick > 0 && now - _nextTick < period ? _nextTick + period : now + period;
         publish(new(_expected - FftSize, _expected, ReplaySpectrum.Instantaneous(_window)));
     }
 }

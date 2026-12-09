@@ -34,6 +34,9 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
       [JSON.stringify({recordingSeconds:0.5,framing:'HADES',crcValid:true,hex:'0102',snrDb:12.5,cfoHz:2.5,fields:[{name:'Test field',value:'123'}]})]:[],nextCursor:'1'}});
     return route.fulfill({json:job()});
   });
+  await page.route('**/api/v1/catalog/satellites?*',route=>route.fulfill({json:[{
+    satelliteId:'test-fo29',norad:24278,name:'FO-29',transmitters:[{id:'test-tlm',description:'Test telemetry fixture',link:{downlinkLowHz:435795000},telemetry:{source:'Test fixture',modulation:'BPSK',framing:'AX25G3RUH',baud:1200}}]
+  }]}));
   await page.goto('http://127.0.0.1:8076');
   await page.getByLabel('Language / 语言').selectOption('en');
   await page.getByLabel('USER').fill('browser-admin');
@@ -45,13 +48,17 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
   const start=replay.getByRole('button',{name:'Start decoding',exact:true});
   await expect(start).toBeVisible();
   await expect(start).toBeDisabled();
+  await expect(replay.getByLabel('Preset',{exact:true}).locator('option').filter({hasText:'FO-29'})).toHaveCount(1);
   await expect(replay.locator('textarea')).toHaveCount(0);
   await replay.getByLabel('Open IQ recording').setInputFiles({name:'2026-11-18_UNNE-1B.iq.wav',mimeType:'audio/wav',buffer:Buffer.alloc(64)});
   await expect(start).toBeEnabled();
   await expect(replay.getByRole('checkbox',{name:'Automatic tuning'})).toBeChecked();
   await expect(replay.getByText(/UNNE-1B · 101101 · FSK \/ HADES · 200 Bd/)).toBeVisible();
   await test.step('Play immediately after importing a recognized WAV',async()=>{
+    await replay.getByRole('button',{name:'Scan selected range'}).click();
+    await expect(replay.getByRole('checkbox',{name:'Follow playback'})).not.toBeChecked();
     await start.click();
+    await expect(replay.getByRole('checkbox',{name:'Follow playback'})).toBeChecked();
     await expect.poll(()=>starts).toBe(1);
     expect(startRequest?.autoTune).toBe(true);
     expect(startRequest?.speed).toBe(1);
