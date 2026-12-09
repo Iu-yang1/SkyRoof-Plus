@@ -19,6 +19,7 @@ internal static class TelemetryReplaySelfTest
             VerifySoftCombination();
             VerifyLongFrames();
             VerifySharedFields();
+            VerifyNativeWireRanges();
             await VerifyRawFrameArchiveAsync(root);
             await VerifyExportAsync(root);
             await VerifySpectrumConsumerAsync();
@@ -222,6 +223,56 @@ internal static class TelemetryReplaySelfTest
             "ASRTU-1 outer transfer header missing.");
         Check(!TelemetryFrameFields.Describe(config, transfer with { CrcValid = false }, false).Any(),
             "Failed CRC must not be shown as verified engineering fields.");
+    }
+
+    private static void VerifyNativeWireRanges()
+    {
+        foreach (var (type, length) in new[] { (1,29),(2,15),(3,27),(4,5),(5,25),(6,133),(8,29),(9,121),(10,15),(12,62),(14,36),(15,2) })
+        {
+            byte[] bytes = Enumerable.Range(0, length).Select(index => (byte)(index * 17 + 31)).ToArray();
+            bytes[0] = (byte)((type << 4) | 12);
+            var profile = new TelemetryRxConfiguration { NoradId = 101101, DecoderProtocol = "unne1b", Framing = "HADES" };
+            var parsed = TelemetryFrameFields.Read(profile, new Frame { Bytes = bytes, Framing = Framing.HADES, CrcValid = true }, false);
+            AssertMapped(parsed, bytes, ["Satellite"]);
+            if (type == 1)
+            {
+                var battery = parsed.Fields.Single(field => field.Name == "VBAT1");
+                Check(battery.BitSpans.SequenceEqual(new TelemetryBitSpan[] { new(92,4), new(112,8) }) &&
+                    battery.BitOffset is null, "Packed UNNE battery field must retain two disjoint ranges.");
+            }
+        }
+        var fc = new byte[256]; fc[0] = 0x80;
+        AssertMapped(TelemetryFrameFields.Read(new() { NoradId = 39444, Framing = "AO40FEC" },
+            new Frame { Bytes = fc, Framing = Framing.AO40FEC, CrcValid = true }, false), fc, []);
+        var tm = new byte[] { 0x01, 0x24, 3, 4, 5 };
+        var asrtu = new TelemetryRxConfiguration { NoradId = 61781, Framing = "CCSDS" };
+        AssertMapped(TelemetryFrameFields.Read(asrtu, new Frame { Bytes = tm, Framing = Framing.CCSDS, CrcValid = true }, false), tm, ["Protocol"]);
+        var packet = new byte[] { 0x08, 0x02, 0xC0, 0x01, 0, 0, 0 };
+        AssertMapped(TelemetryFrameFields.Read(asrtu, new Frame { Bytes = packet, Framing = Framing.CCSDS }, true), packet, ["Protocol"]);
+        var image = new byte[100]; image[0] = 1; image[2] = 32;
+        AssertMapped(TelemetryFrameFields.Read(new() { NoradId = 68796, Framing = "AX25G3RUH" },
+            new Frame { Bytes = image, Framing = Framing.AX25G3RUH, CrcValid = true }, false), image, []);
+        var geo = new byte[69]; geo[0] = 1; geo[2] = 60; geo[3] = 1; geo[4] = 9;
+        geo[8] = 0xff; geo[9] = 0xd8; geo[10] = 0xff; geo[11] = 0xd9;
+        AssertMapped(TelemetryFrameFields.Read(new() { NoradId = 999999, Framing = "GEOSCAN" },
+            new Frame { Bytes = geo, Framing = Framing.GEOSCAN, CrcValid = true }, false), geo, []);
+        geo[0] = 3;
+        BinaryPrimitives.WriteUInt32LittleEndian(geo.AsSpan(5), 0x6f6b6f31);
+        AssertMapped(TelemetryFrameFields.Read(new() { NoradId = 999999, Framing = "GEOSCAN" },
+            new Frame { Bytes = geo, Framing = Framing.GEOSCAN, CrcValid = true }, false), geo, ["Data length"]);
+        Console.WriteLine("PASS: native emitted field wire-range coverage (synthetic geometry fixtures, not RF validation).");
+    }
+
+    private static void AssertMapped(TelemetryPayloadResult parsed, byte[] bytes, string[] constants)
+    {
+        Check(parsed.Fields.Length > 0, "Native parser produced no fields.");
+        foreach (var field in parsed.Fields)
+        {
+            if (constants.Contains(field.Name)) continue;
+            Check(field.BitSpans.Length > 0 && field.BitSpans.All(span =>
+                span.BitOffset >= 0 && span.BitLength > 0 && span.BitOffset + span.BitLength <= bytes.Length * 8),
+                "Missing or invalid bit span for " + field.Name);
+        }
     }
 
     private static void VerifyLongFrames()
