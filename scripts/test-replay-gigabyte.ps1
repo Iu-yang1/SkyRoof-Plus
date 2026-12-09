@@ -11,11 +11,11 @@ $clip = (Get-Item $source).Length
 if ($clip -le 0 -or $clip % 8 -ne 0) { throw "Invalid CF32 source." }
 $repeats = [long][Math]::Ceiling($MinimumBytes / [double]$clip)
 $target = Join-Path $Destination "repeated-type01.cf32"
-$input = [IO.File]::OpenRead((Resolve-Path $source))
+$sourceStream = [IO.File]::OpenRead((Resolve-Path $source))
 $output = [IO.File]::Create([IO.Path]::GetFullPath($target))
 try {
-  for ($i = 0; $i -lt $repeats; $i++) { $input.Position = 0; $input.CopyTo($output) }
-} finally { $input.Dispose(); $output.Dispose() }
+  for ($i = 0; $i -lt $repeats; $i++) { $sourceStream.Position = 0; $sourceStream.CopyTo($output) }
+} finally { $sourceStream.Dispose(); $output.Dispose() }
 if ((Get-Item $target).Length -ne $repeats * $clip) { throw "Incomplete stress recording." }
 @{
   evidence = "repeated real IQ excerpt, synthetic repetition boundary"
