@@ -21,11 +21,13 @@ internal sealed partial class OfflineTelemetryWorkspace
     private SplitContainer _inspectorSplit = null!;
     private readonly Button _primaryPlayback = new() { Text = "Start decoding", AutoSize = true, MinimumSize = new Size(120, 32) };
     private readonly Button _details = new() { Text = "Frame details", AutoSize = true };
+    private readonly ReplayBufferedPlot _eventTrack = new() { Name = "ReplayEventTrack", Dock = DockStyle.Fill, Height = 18, BackColor = Color.FromArgb(20, 29, 41) };
 
     private void BuildWorkbench()
     {
         SuspendLayout();
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
@@ -67,7 +69,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         signal.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         signal.Controls.Add(BuildSignal(), 0, 0);
 
-        var transport = new TableLayoutPanel { Name = "ReplayTransport", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
+        var transport = new TableLayoutPanel { Name = "ReplayTransport", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 3 };
         _primaryPlayback.BackColor = Color.FromArgb(22, 104, 164);
         _primaryPlayback.ForeColor = Color.White;
         _primaryPlayback.FlatStyle = FlatStyle.Flat;
@@ -78,7 +80,13 @@ internal sealed partial class OfflineTelemetryWorkspace
             else if (_start.Enabled) await RunOperationAsync(StartAsync);
         };
         transport.Controls.Add(Row(_primaryPlayback, _stop, _cancel, LabelFor("Next run speed"), _speed, _timeDisplay), 0, 0);
-        transport.Controls.Add(_seek, 0, 1);
+        transport.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        transport.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
+        transport.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        transport.Controls.Add(_eventTrack, 0, 1);
+        transport.Controls.Add(_seek, 0, 2);
+        _eventTrack.Paint += (_, args) => PaintEventTrack(args.Graphics);
+        _eventTrack.MouseDown += (_, args) => SelectEventAt(args.X);
         _seek.Scroll += (_, _) => SeekSelection();
         _first.ValueChanged += (_, _) => RefreshSeek();
         _end.ValueChanged += (_, _) => RefreshSeek();
@@ -99,6 +107,11 @@ internal sealed partial class OfflineTelemetryWorkspace
         mediaFlow.Controls.Add(Row(_products, ButtonFor("Save artifact", SaveArtifactAsync)));
         mediaFlow.Controls.Add(Row(ButtonFor("Export attempt details", () => SaveAsync("attempt.json"))));
         _tabs.TabPages.Add(media);
+        var overview = new TabPage("Telemetry overview");
+        _overviewFields.Columns.Add("Field", 240);
+        _overviewFields.Columns.Add("Value", 300);
+        overview.Controls.Add(_overviewFields);
+        _tabs.TabPages.Add(overview);
         main.Panel2.Controls.Add(_tabs);
         bool initialized = false;
         main.SizeChanged += (_, _) =>
@@ -191,6 +204,9 @@ internal sealed partial class OfflineTelemetryWorkspace
         raw.Controls.Add(_frameDetails);
         tabs.TabPages.Add(parsed);
         tabs.TabPages.Add(raw);
+        var signal = new TabPage("Signal quality");
+        signal.Controls.Add(_frameSignalDetails);
+        tabs.TabPages.Add(signal);
         layout.Controls.Add(tabs, 0, 1);
         return layout;
     }
@@ -206,6 +222,41 @@ internal sealed partial class OfflineTelemetryWorkspace
             int preferred = Math.Min(width / 2, (int)Math.Round(360 * DeviceDpi / 96.0));
             _inspectorSplit.SplitterDistance = Math.Clamp(width - preferred, _inspectorSplit.Panel1MinSize, width - _inspectorSplit.Panel2MinSize);
         }
+    }
+
+    private void PaintEventTrack(Graphics graphics)
+    {
+        if (_info is not { SampleRate: > 0 } info || info.SampleCount <= 0 || _eventTrack.Width <= 1) return;
+        double duration = info.SampleCount / (double)info.SampleRate;
+        using var verified = new Pen(Color.FromArgb(85, 197, 150), 2);
+        using var failed = new Pen(Color.FromArgb(220, 163, 77), 2);
+        foreach (ListViewItem item in _frames.Items)
+        {
+            if (item.SubItems.Count < 3 || !double.TryParse(item.Text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double time) || !double.IsFinite(time)) continue;
+            float x = (float)(Math.Clamp(time / duration, 0, 1) * (_eventTrack.Width - 1));
+            graphics.DrawLine(item.SubItems[2].Text == "CRC OK" ? verified : failed, x, 3, x, _eventTrack.Height - 3);
+        }
+    }
+
+    private void SelectEventAt(int x)
+    {
+        if (_info is not { SampleRate: > 0 } info || info.SampleCount <= 0 || _eventTrack.Width <= 1) return;
+        double duration = info.SampleCount / (double)info.SampleRate;
+        double closest = 8;
+        ListViewItem? selected = null;
+        foreach (ListViewItem item in _frames.Items)
+        {
+            if (!double.TryParse(item.Text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double time) || !double.IsFinite(time)) continue;
+            double distance = Math.Abs(x - time / duration * (_eventTrack.Width - 1));
+            if (distance < closest) { closest = distance; selected = item; }
+        }
+        if (selected is null) return;
+        _tabs.SelectedIndex = 0;
+        selected.Selected = true;
+        selected.EnsureVisible();
+        ShowInspector(true);
     }
 
     private void LocateSelectedFrame()
@@ -354,6 +405,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void RefreshSeek()
     {
+        _eventTrack.Invalidate();
         if (_info is null) { _seek.Value = 0; return; }
         double duration = _info.SampleCount / (double)_info.SampleRate;
         _updatingSeek = true;
