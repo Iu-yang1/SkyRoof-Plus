@@ -14,6 +14,7 @@ import { RfScopePanel } from './RfScopePanel';
 import { StationWorkspaceTabs, StationFrame, useStationWorkspaces, useEmbeddedWorkspace } from './StationWorkspaces';
 import { CameraPanel } from './CameraPanel';
 import { TelemetryPanel } from './TelemetryPanel';
+import { OfflineTelemetryPanel } from './OfflineTelemetryPanel';
 import { DigitalPanel } from './DigitalPanel';
 import { StationDataPanel } from './StationDataPanel';
 import { RecorderPanel } from './RecorderPanel';
@@ -25,7 +26,7 @@ function RfSpectrumPanel() { return <RfScopePanel />; }
 function AfSpectrumPanel() { return <SpectrumPanel audioFrequency />; }
 const components = {
   radio: RadioPanel, audio: AudioPanel, scope: RfSpectrumPanel, afscope: AfSpectrumPanel,
-  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel, recorder: RecorderPanel, afc: AfcPanel, hardware: HardwareConfigurationPanel, sstv: SstvPanel
+  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, offlineTelemetry: OfflineTelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel, recorder: RecorderPanel, afc: AfcPanel, hardware: HardwareConfigurationPanel, sstv: SstvPanel
 };
 
 const workspacePanels = [
@@ -37,6 +38,7 @@ const workspacePanels = [
   { id: 'audio', title: 'RX Audio', component: 'audio' },
   { id: 'digital', title: 'Digital', component: 'digital' },
   { id: 'telemetry', title: 'Telemetry', component: 'telemetry' },
+  { id: 'offline-telemetry', title: 'Offline Telemetry', component: 'offlineTelemetry' },
   { id: 'camera', title: 'Camera', component: 'camera' },
   { id: 'stationdata', title: 'Station Data', component: 'stationdata' },
   { id: 'recorder', title: 'Recorder', component: 'recorder' },
