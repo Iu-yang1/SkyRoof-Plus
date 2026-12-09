@@ -52,6 +52,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     }
 
     private readonly Button _primaryPlayback = new() { Text = "Start decoding", AutoSize = true, MinimumSize = new Size(120, 32) };
+    private readonly TabControl _inspectorTabs = new() { Name = "ReplayInspectorTabs", Dock = DockStyle.Fill };
     private readonly Button _details = new() { Text = "Frame details", AutoSize = true };
     private readonly ReplayBufferedPlot _eventTrack = new() { Name = "ReplayEventTrack", Dock = DockStyle.Fill, Height = 18, BackColor = Color.FromArgb(20, 29, 41) };
 
@@ -98,7 +99,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         var media = new TabPage("Media products");
         var mediaFlow = ScrollPage(media);
         mediaFlow.Controls.Add(Row(_products, ButtonFor("Save artifact", SaveArtifactAsync)));
-        mediaFlow.Controls.Add(Row(ButtonFor("Export attempt details", () => SaveAsync("attempt.json"))));
+        mediaFlow.Controls.Add(Row(ButtonFor("Export attempt details", () => SaveAsync("attempt.json")), ButtonFor("Export raw frames", () => SaveAsync("raw-frames.jsonl"))));
         _tabs.TabPages.Add(media);
         var overview = new TabPage("Telemetry overview");
         _overviewFields.Columns.Add("Field", 240);
@@ -264,13 +265,16 @@ internal sealed partial class OfflineTelemetryWorkspace
         layout.Controls.Add(Row(LabelFor("Frame details"), ButtonFor("Close", () => { ShowInspector(false); return Task.CompletedTask; }),
             ButtonFor("Locate frame", () => { LocateSelectedFrame(); return Task.CompletedTask; }), _pinFrame), 0, 0);
         _pinFrame.CheckedChanged += (_, _) => { if (!_pinFrame.Checked) ShowSelectedFrame(); };
-        var tabs = new TabControl { Name = "ReplayInspectorTabs", Dock = DockStyle.Fill };
+        var tabs = _inspectorTabs;
         var parsed = new TabPage("Parsed fields");
         _fieldGrid.Columns.Add("Field", 150);
         _fieldGrid.Columns.Add("Value", 170);
         parsed.Controls.Add(_fieldGrid);
         var raw = new TabPage("Raw frame");
         raw.Controls.Add(_frameDetails);
+        var rawActions = Row(ButtonFor("Copy HEX", CopyInspectedHexAsync), ButtonFor("Save frame BIN", SaveInspectedBinAsync));
+        rawActions.Dock = DockStyle.Top;
+        raw.Controls.Add(rawActions);
         tabs.TabPages.Add(parsed);
         tabs.TabPages.Add(raw);
         var signal = new TabPage("Signal quality");
