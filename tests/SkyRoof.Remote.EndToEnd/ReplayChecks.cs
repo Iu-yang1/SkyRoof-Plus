@@ -50,6 +50,7 @@ internal static class ReplayChecks
         Require(completed.SamplesConsumed == info.SampleCount, "Decode ended before EOF.");
         await VerifyArchiveAsync(local, admin, completed, ct);
         await VerifyHistoricalAsync(local, request, ct);
+        await VerifyBatchAsync(local, remote, request, ct);
         Require(txBefore == radio.Count("T 1") && rxBefore == radio.Count("T 0"),
             "Offline replay changed the real radio PTT.");
         Console.WriteLine("PASS: actual Host HTTP / Native WAN / Station pipe / DSP replay, upload resume, spectrum, pause/stop, attempt isolation and archive.");
@@ -78,6 +79,32 @@ internal static class ReplayChecks
         var last = knots[8].GetProperty("offsetHz").GetDouble();
         Require(double.IsFinite(first) && Math.Abs(first) > 1 && Math.Abs(first - last) > .01,
             "Historical orbit did not generate a changing frequency trajectory.");
+    }
+
+    private static async Task VerifyBatchAsync(StationIpcClient local, StationIpcClient remote, ReplayStart template, CancellationToken ct)
+    {
+        var request = new ReplayBatchRequest { SessionId = Guid.NewGuid().ToString("N") };
+        foreach (double offset in new[] { -500.0, 500.0 })
+        {
+            var attempt = template.Clone();
+            attempt.HistoricalDoppler = null;
+            attempt.OffsetHz = offset;
+            request.Attempts.Add(attempt);
+        }
+        var batch = await remote.StartReplayBatchAsync(request, ct);
+        Require(batch.Entries.Count == 2 && batch.Entries.All(e => e.Job is not null && e.Error.Length == 0),
+            "Grouped attempts did not start.");
+        var compare = new ReplayCompareRequest();
+        foreach (var item in batch.Entries)
+        {
+            var job = await WaitAsync(local, item.Job.AttemptId, "Completed", ct);
+            Require(job.SessionId == request.SessionId, "Batch session identity lost.");
+            compare.AttemptIds.Add(job.AttemptId);
+        }
+        var result = await remote.CompareReplayAsync(compare, ct);
+        Require(result.Comparisons.Count == 2 && result.Comparisons.Select(c => c.OffsetHz).SequenceEqual(new[] { -500.0, 500.0 }) &&
+            result.Comparisons.All(c => c.Job.State == "Completed" && c.FrameCount == c.VerifiedCount + c.FailedCrcCount + c.UnverifiedCount),
+            "Batch comparison lost frozen parameters or counts.");
     }
 
     private static byte[] Tone()
