@@ -8,7 +8,7 @@ import { ReplayWaterfall } from './ReplayWaterfall';
 import { ReplayCorrections,ReplaySegmentList,ReplayRecoveryList } from './ReplayAdvancedControls';
 type ReplayWorkbench=ReturnType<typeof useReplayWorkbench>;
 
-export function ReplaySource({input,file,stationFiles,setStationFiles,info,segments,setSegments,changeInput,resetRecording,pickFiles,inspectSource,setFile,tr,busy,error,setError,duration,run}: Pick<ReplayWorkbench, 'input'|'file'|'stationFiles'|'setStationFiles'|'info'|'segments'|'setSegments'|'changeInput'|'resetRecording'|'pickFiles'|'inspectSource'|'setFile'|'tr'|'busy'|'error'|'setError'|'duration'|'run'>) {
+export function ReplaySource({input,file,stationFiles,setStationFiles,info,segments,setSegments,changeInput,resetRecording,pickFiles,inspectSource,setFile,tr,busy,setError,duration,run}: Pick<ReplayWorkbench, 'input'|'file'|'stationFiles'|'setStationFiles'|'info'|'segments'|'setSegments'|'changeInput'|'resetRecording'|'pickFiles'|'inspectSource'|'setFile'|'tr'|'busy'|'setError'|'duration'|'run'>) {
   return <div className="replay-source">
       <input disabled={busy} aria-label={tr("Open IQ recording","打开 IQ 录制")} type="file" multiple accept=".wav,.rf64,.sigmf-data,.sigmf-meta,.json,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => void pickFiles(e.target.files).catch(error=>setError(String(error)))}/>
       <button disabled={busy} onClick={() => void run(async () => {
@@ -23,7 +23,7 @@ export function ReplaySource({input,file,stationFiles,setStationFiles,info,segme
     </div>;
 }
 
-export function ReplayTransport({config,input,info,first,setFirst,end,setEnd,speed,setSpeed,tr,job,busy,operation,current,progress,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs,duration,selectedJobCurrent,run,range,start,control}: Pick<ReplayWorkbench, 'config'|'input'|'info'|'first'|'setFirst'|'end'|'setEnd'|'speed'|'setSpeed'|'tr'|'job'|'busy'|'operation'|'current'|'progress'|'canPause'|'canResume'|'canStop'|'groupDuration'|'groupConsumed'|'transportJobs'|'duration'|'selectedJobCurrent'|'run'|'range'|'start'|'control'>) {
+export function ReplayTransport({config,info,segments,first,setFirst,end,setEnd,speed,setSpeed,tr,job,busy,operation,current,progress,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs,duration,selectedJobCurrent,run,start,control}: Pick<ReplayWorkbench, 'config'|'info'|'segments'|'first'|'setFirst'|'end'|'setEnd'|'speed'|'setSpeed'|'tr'|'job'|'busy'|'operation'|'current'|'progress'|'canPause'|'canResume'|'canStop'|'groupDuration'|'groupConsumed'|'transportJobs'|'duration'|'selectedJobCurrent'|'run'|'start'|'control'>) {
   return <div className="replay-transport">
       <div className="replay-actions">
         <button className="replay-primary" disabled={!info || busy || config.noradId <= 0} onClick={() => void run(start)}>{tr('Start decoding','开始解码')}</button>
@@ -34,16 +34,16 @@ export function ReplayTransport({config,input,info,first,setFirst,end,setEnd,spe
         <label>{tr('Next run speed','下次解码速度')} <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0,1,2,4,8].map(v => <option key={v} value={v}>{v ? v+'×' : 'MAX'}</option>)}</select></label>
         <progress max={1} value={progress}/><span>{transportJobs.length>1?groupConsumed.toFixed(1):selectedJobCurrent && job?.sampleRate ? (current/job.sampleRate).toFixed(1) : first.toFixed(1)} / {(transportJobs.length>1?groupDuration:duration).toFixed(1)} s {transportJobs.length>1&&`(${transportJobs.length} files)`}</span>
       </div>
-      <div className="replay-range">
+      {!segments.length ? <div className="replay-range">
         <label>{tr('Decode from (s)','解码起点（秒）')} <input type="number" min="0" max={duration} step=".1" value={first} onChange={e => setFirst(Number(e.target.value))}/></label>
         <input aria-label={tr('Decode start position','解码起点位置')} type="range" min={0} max={Math.max(.001,duration)} step={.01} value={first} disabled={!info || busy} onChange={e => {const value=Math.min(Number(e.target.value), Math.max(0,duration-1/(info?.sampleRate??48000))); setFirst(value); if(value>=end)setEnd(duration);}}/>
         <label>{tr('End (s)','终点（秒）')} <input type="number" min="0" step=".1" value={end} onChange={e => setEnd(Number(e.target.value))}/></label>
         <button disabled={!info} onClick={() => {setFirst(0);setEnd(duration);}}>{tr('Whole recording','整段录制')}</button>
-      </div>
+      </div> : <small>{tr('Playback uses the whole selected file queue.','播放整个已选文件队列。')} · {segments.length} {tr('recordings','份录制')}</small>}
     </div>;
 }
 
-export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSearch,setAfcSearch,bandwidth,setBandwidth,conjugate,historical,autoTune,setAutoTune,track,spectrum,setSpectrum,loadProfile,active,tr,setTab,job,selected,busy,current,selectedJobCurrent,run,range,parseTrack}: Pick<ReplayWorkbench, 'config'|'setConfig'|'input'|'info'|'offset'|'setOffset'|'afcSearch'|'setAfcSearch'|'bandwidth'|'setBandwidth'|'conjugate'|'historical'|'autoTune'|'setAutoTune'|'track'|'spectrum'|'setSpectrum'|'loadProfile'|'active'|'tr'|'setTab'|'job'|'selected'|'busy'|'current'|'selectedJobCurrent'|'run'|'range'|'parseTrack'>) {
+export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSearch,setAfcSearch,bandwidth,setBandwidth,conjugate,historical,autoTune,setAutoTune,track,spectrum,setSpectrum,loadProfile,active,tr,setTab,job,busy,current,selectedJobCurrent,run,range,parseTrack}: Pick<ReplayWorkbench, 'config'|'setConfig'|'input'|'info'|'offset'|'setOffset'|'afcSearch'|'setAfcSearch'|'bandwidth'|'setBandwidth'|'conjugate'|'historical'|'autoTune'|'setAutoTune'|'track'|'spectrum'|'setSpectrum'|'loadProfile'|'active'|'tr'|'setTab'|'job'|'busy'|'current'|'selectedJobCurrent'|'run'|'range'|'parseTrack'>) {
   return <div className="replay-signal">
         <div className="replay-profile">
           <label>{tr('Preset','卫星预设')} <select disabled={busy} value={Object.values(presets).find(p=>p.noradId===config.noradId&&p.modulation===config.modulation&&p.framing===config.framing&&p.baud===config.baud&&p.decoderProtocol===config.decoderProtocol)?.satellite ?? ''} onChange={e=>{ const preset=Object.values(presets).find(p=>p.satellite===e.target.value); if(preset)setConfig({...preset,input:'iq-cf32',decodeMedia:true}); }}>
@@ -68,7 +68,7 @@ export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSe
       </div>;
 }
 
-export function ReplayResults({file,tr,job,attempt,setAttempt,history,setHistory,frames,products,selected,setSelected,busy,run}: Pick<ReplayWorkbench, 'file'|'tr'|'job'|'attempt'|'setAttempt'|'history'|'setHistory'|'frames'|'products'|'selected'|'setSelected'|'busy'|'run'>) {
+export function ReplayResults({tr,job,attempt,setAttempt,history,setHistory,frames,products,selected,setSelected,busy,run}: Pick<ReplayWorkbench, 'tr'|'job'|'attempt'|'setAttempt'|'history'|'setHistory'|'frames'|'products'|'selected'|'setSelected'|'busy'|'run'>) {
   return <div className="replay-results">
     <button disabled={busy} onClick={() => void run(async signal => setHistory((await replayApi<{jobs?: ReplayJob[]}>('/jobs', {signal})).jobs ?? []))}>{tr('History','历史任务')}</button>
     <select value={attempt} onChange={e => setAttempt(e.target.value)}><option value="">{tr('Select attempt','选择解码尝试')}</option>
@@ -90,7 +90,7 @@ export function ReplayResults({file,tr,job,attempt,setAttempt,history,setHistory
       </div>;
 }
 
-export function ReplaySettings({pendingGroup,config,setConfig,input,file,info,setOffset,afcConfidence,setAfcConfidence,conjugate,setConjugate,utc,setUtc,historical,setHistorical,track,setTrack,changeInput,inspect,tr,busy,error,setError,run}: Pick<ReplayWorkbench, 'pendingGroup'|'config'|'setConfig'|'input'|'file'|'info'|'setOffset'|'afcConfidence'|'setAfcConfidence'|'conjugate'|'setConjugate'|'utc'|'setUtc'|'historical'|'setHistorical'|'track'|'setTrack'|'changeInput'|'inspect'|'tr'|'busy'|'error'|'setError'|'run'>) {
+export function ReplaySettings({pendingGroup,config,setConfig,input,info,setOffset,afcConfidence,setAfcConfidence,conjugate,setConjugate,utc,setUtc,historical,setHistorical,track,setTrack,changeInput,inspect,tr,busy,setError,run}: Pick<ReplayWorkbench, 'pendingGroup'|'config'|'setConfig'|'input'|'info'|'setOffset'|'afcConfidence'|'setAfcConfidence'|'conjugate'|'setConjugate'|'utc'|'setUtc'|'historical'|'setHistorical'|'track'|'setTrack'|'changeInput'|'inspect'|'tr'|'busy'|'setError'|'run'>) {
   return <div className="panel replay-settings">
         <details open><summary>{tr('Recording format and metadata','录制格式与元数据')}</summary>
       <label>{tr('Format', '格式')} <select value={input.format} onChange={e => changeInput({ ...input, format: e.target.value })}>
@@ -115,7 +115,7 @@ export function ReplaySettings({pendingGroup,config,setConfig,input,file,info,se
       </div>;
 }
 
-export function ReplayTools({input,file,info,segments,setSegments,pickFiles,tr,job,attempt,setAttempt,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,selected,busy,error,setError,run,start,startBatch,compare,startSegments,addSegment,recoverArica}: Pick<ReplayWorkbench, 'input'|'file'|'info'|'segments'|'setSegments'|'pickFiles'|'tr'|'job'|'attempt'|'setAttempt'|'batchOffsets'|'setBatchOffsets'|'batchIds'|'aricaIds'|'setAricaIds'|'autoRecover'|'setAutoRecover'|'comparison'|'selected'|'busy'|'error'|'setError'|'run'|'start'|'startBatch'|'compare'|'startSegments'|'addSegment'|'recoverArica'>) {
+export function ReplayTools({info,segments,setSegments,pickFiles,tr,attempt,setAttempt,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,busy,setError,run,startBatch,compare,startSegments,addSegment,recoverArica}: Pick<ReplayWorkbench, 'info'|'segments'|'setSegments'|'pickFiles'|'tr'|'attempt'|'setAttempt'|'batchOffsets'|'setBatchOffsets'|'batchIds'|'aricaIds'|'setAricaIds'|'autoRecover'|'setAutoRecover'|'comparison'|'busy'|'setError'|'run'|'startBatch'|'compare'|'startSegments'|'addSegment'|'recoverArica'>) {
   return <div className="panel replay-settings">
     <details><summary>{tr('Batch / parameter comparison', '批量解码／参数比较')}</summary>
       <label>{tr('Offset sweep (Hz, comma-separated)', '频偏扫描（Hz，逗号分隔）')} <input value={batchOffsets} onChange={e => setBatchOffsets(e.target.value)} placeholder="-800,0,800"/></label>
