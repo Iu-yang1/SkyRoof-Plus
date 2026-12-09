@@ -8,6 +8,7 @@ internal static class ReplayAnalysisProbe
         VerifyTrack();
         VerifySpectrum();
         VerifyAfc();
+        VerifyFskPair();
         VerifyCrossCapture();
     }
 
@@ -98,6 +99,36 @@ internal static class ReplayAnalysisProbe
             Check(silent.Basis == "no-confident-candidate" && silent.OffsetHz == 125);
             var quiet = ReplayAfcEstimator.Estimate(reader, new(rate * 2, reader.SampleCount, 1000, null, false, 800, 300, 8));
             Check(quiet.LockedRows == 0 && quiet.Points.All(p => p.OffsetHz == 0));
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void VerifyFskPair()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            const int rate = 48000;
+            using (var writer = new BinaryWriter(File.Create(path)))
+            {
+                double phase = 0;
+                for (int n = 0; n < rate * 2; n++)
+                {
+                    double hz = 1500 + ((n / 2400) % 2 == 0 ? 820 : -820);
+                    var (sin, cos) = Math.SinCos(phase);
+                    var (interferenceSin, interferenceCos) = Math.SinCos(2 * Math.PI * 8000 * n / rate);
+                    writer.Write((float)(.15 * cos + .65 * interferenceCos));
+                    writer.Write((float)(.15 * sin + .65 * interferenceSin));
+                    phase += 2 * Math.PI * hz / rate;
+                }
+            }
+            using var reader = ReplayIqReader.OpenRaw(path, new(rate, ReplayIqEncoding.Cf32));
+            var acquired = ReplayAutoTune.Estimate(reader, new(0, reader.SampleCount, 0, 0, 2040, false, 820));
+            Check(acquired.Basis == "fsk-tone-pair" && Math.Abs(acquired.OffsetHz - 1500) < 60);
+            var inverted = ReplayAutoTune.Estimate(reader, new(0, reader.SampleCount, 0, 0, 2040, true, 820));
+            Check(inverted.Basis == "fsk-tone-pair" && Math.Abs(inverted.OffsetHz + 1500) < 60);
+            var afc = ReplayAfcEstimator.Estimate(reader, new(0, reader.SampleCount, 1000, null, false, 2000, 2040, 8, 820));
+            Check(afc.LockedRows == 2 && Math.Abs(afc.Points[1].OffsetHz - 500) < 60);
         }
         finally { File.Delete(path); }
     }

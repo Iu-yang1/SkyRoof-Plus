@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import type {CatalogSelection} from './SatelliteCatalogPicker';
+import {catalogTelemetryDescription,type CatalogSelection} from './SatelliteCatalogPicker';
 import {telemetryProfiles,type TelemetryConfig} from './TelemetryProfiles';
 import {newRecordingId,replayApi,replayJson,uploadReplay,type ReplayInfo,type ReplayInput,type ReplayKnot,type ReplaySpectrum} from './offlineReplayApi';
 import {newSegment,type HistoricalDoppler,type Segment} from './ReplayAdvancedControls';
@@ -133,7 +133,7 @@ function catalogConfig(selection:CatalogSelection):TelemetryConfig {
   if(!profile)return {...emptyProfile};
   const {source:_,...settings}=profile;
   return {...emptyProfile,...settings,noradId:selection.satellite.norad,satellite:selection.satellite.name,
-    transmitter:selection.transmitter.description,downlinkHz:selection.transmitter.link.downlinkLowHz,
+    transmitter:catalogTelemetryDescription(selection.transmitter),downlinkHz:selection.transmitter.link.downlinkLowHz,
     differential:profile.differentialMode==='differential'};
 }
 async function inferRecordingProfile(metadata:RecordingMetadata,filename:string,signal:AbortSignal):Promise<Inference>{

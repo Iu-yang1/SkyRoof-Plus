@@ -38,16 +38,13 @@ internal sealed partial class OfflineTelemetryWorkspace
         root.Controls.Add(source, 0, 0);
 
         // Persistent transport, independent of which analysis/result tab is selected.
-        var transport = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 4 };
+        var transport = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
         _start.BackColor = Color.FromArgb(22, 104, 164);
         _start.ForeColor = Color.White;
         _start.FlatStyle = FlatStyle.Flat;
         _progress.Width = 150;
-        transport.Controls.Add(Row(_start, _pause, _resume, _stop, _cancel, LabelFor("Next run speed"), _speed), 0, 0);
-        transport.Controls.Add(Row(_progress, _timeDisplay), 0, 1);
-        transport.Controls.Add(_seek, 0, 2);
-        transport.Controls.Add(Row(LabelFor("Start (s)"), _first, LabelFor("End (s)"), _end,
-            ButtonFor("Whole recording", WholeRecordingAsync)), 0, 3);
+        transport.Controls.Add(Row(_start, _pause, _resume, _stop, _cancel, LabelFor("Next run speed"), _speed, _timeDisplay), 0, 0);
+        transport.Controls.Add(_seek, 0, 1);
         root.Controls.Add(transport, 0, 1);
         _seek.Scroll += (_, _) => SeekSelection();
         _first.ValueChanged += (_, _) => RefreshSeek();
@@ -75,8 +72,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         _catalog.Width = 270;
         var selection = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
         selection.Controls.Add(Row(LabelFor("PRESET"), _preset, LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync),
-            ButtonFor("Browse all / 全部遥测", BrowseCatalogAsync)), 0, 0);
-        selection.Controls.Add(Row(_catalog, ButtonFor("Edit decoder", EditProfileAsync)), 0, 1);
+            ButtonFor("Browse all telemetry", BrowseCatalogAsync)), 0, 0);
+        selection.Controls.Add(Row(_catalog, _frameCount, ButtonFor("View results", () => { _tabs.SelectedIndex = 1; return Task.CompletedTask; })), 0, 1);
         layout.Controls.Add(selection, 0, 0);
         layout.Controls.Add(Row(_profileSummary, _followPlayback, _plotRange), 0, 1);
         var plots = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
@@ -88,10 +85,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         _frequencyScale.Dock = DockStyle.Fill;
         _frequencyScale.TextAlign = ContentAlignment.MiddleCenter;
         layout.Controls.Add(_frequencyScale, 0, 3);
-        layout.Controls.Add(Row(_autoTune, LabelFor("Offset Hz"), _offset, LabelFor("Bandwidth Hz (0 auto)"), _bandwidth,
-            LabelFor("Spectral AFC search ±Hz (0 off)"), _afcSearch,
-            ButtonFor("Scan selected range", () => RunOperationAsync(ScanReadyAsync)), _frameCount,
-            ButtonFor("View results", () => { _tabs.SelectedIndex = 1; return Task.CompletedTask; })), 0, 4);
+        layout.Controls.Add(Row(_autoTune, LabelFor("Offset Hz"), _offset,
+            ButtonFor("Scan selected range", () => RunOperationAsync(ScanReadyAsync))), 0, 4);
         _spectrumPlot.Paint += (_, e) => PaintSpectrum(e.Graphics);
         _spectrumPlot.MouseDown += (_, e) => TunePlot(e.X, _spectrumPlot.Width);
         _waterfall.Paint += (_, e) => PaintTuning(e.Graphics, _waterfall.ClientSize);
@@ -133,7 +128,10 @@ internal sealed partial class OfflineTelemetryWorkspace
         flow.Controls.Add(Row(LabelFor("Format"), _format, LabelFor("Sample rate"), _rate, _bigEndian, _swap,
             ButtonFor("Import / inspect", () => RunOperationAsync(InspectAsync))));
         flow.Controls.Add(Row(ButtonFor("Import metadata", ChooseMetadataAsync), LabelFor("UTC"), _utc, _conjugate));
-        flow.Controls.Add(Row(LabelFor("AFC peak/noise threshold dB"), _afcConfidence));
+        flow.Controls.Add(Row(LabelFor("Start (s)"), _first, LabelFor("End (s)"), _end,
+            ButtonFor("Whole recording", WholeRecordingAsync), _progress));
+        flow.Controls.Add(Row(LabelFor("Bandwidth Hz (0 auto)"), _bandwidth,
+            LabelFor("Spectral AFC search ±Hz (0 off)"), _afcSearch, LabelFor("AFC peak/noise threshold dB"), _afcConfidence));
         flow.Controls.Add(Row(ButtonFor("Edit decoder", EditProfileAsync), ButtonFor("Import decoder profile", ImportProfileAsync), ButtonFor("Export decoder profile", ExportProfileAsync)));
         flow.Controls.Add(Row(ButtonFor("Frequency trajectory", EditTrajectoryAsync), ButtonFor("Historical Doppler", EditHistoricalAsync), _correctionSummary));
         return page;

@@ -10,6 +10,10 @@ type CatalogTransmitter = { id: string; description: string; alive: boolean; sta
 type CatalogSatellite = { satelliteId: string; norad: number; name: string; status: string;
   tleLine1: string; tleLine2: string; orbitSource: string; orbitState: string; transmitters: CatalogTransmitter[] };
 export type CatalogSelection = { satellite: CatalogSatellite; transmitter: CatalogTransmitter };
+export function catalogTelemetryDescription(t: CatalogTransmitter) {
+  return t.telemetry?.decoderProtocol === 'unne1b' && t.telemetry.modulation === 'FSK'
+    ? t.description.replace(/BPSK/gi, 'FSK') : t.description;
+}
 
 export function SatelliteCatalogPicker({ available, onSelect, purpose = 'tracking' }: {
   available: boolean; onSelect: (value: CatalogSelection) => void; purpose?: 'tracking' | 'telemetry'
@@ -60,7 +64,7 @@ export function SatelliteCatalogPicker({ available, onSelect, purpose = 'trackin
       </option>)}</select></label>
       <label>TRANSMITTER<select value={txId} onChange={e => setTxId(e.target.value)}>
         {(satellite?.transmitters ?? []).map(item => <option key={item.id} value={item.id}>
-          {item.description} · {item.mode} · {item.alive ? 'ALIVE' : item.status || 'INACTIVE'}
+          {purpose==='telemetry'?catalogTelemetryDescription(item):item.description} · {purpose==='telemetry'?item.telemetry?.modulation:item.mode} · {item.alive ? 'ALIVE' : item.status || 'INACTIVE'}
         </option>)}</select></label>
       <button type="button" disabled={!available || !satellite || !transmitter || (purpose === 'tracking' ? !['tle', 'omm-only'].includes(satellite.orbitState) : !transmitter.telemetry)}
         onClick={() => { if (satellite && transmitter) onSelect({ satellite, transmitter }); }}>

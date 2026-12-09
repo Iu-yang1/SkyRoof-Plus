@@ -1,7 +1,7 @@
 namespace SkyRoof.Remote.Foundation.Signals;
 
 public sealed record ReplayAutoTuneOptions(long First, long End, double FallbackHz, double CarrierHz,
-    double OccupiedHz, bool Conjugate);
+    double OccupiedHz, bool Conjugate, double FskDeviationHz = 0);
 public sealed record ReplayAutoTuneResult(double OffsetHz, string Basis, double? PeakOverFloorDb);
 
 /// <summary>Prefer trusted center metadata. Otherwise find an occupied-band candidate
@@ -40,11 +40,42 @@ public static class ReplayAutoTune
         return Select(peak, rate, limit, options);
     }
 
+    // Require two local maxima at the expected tone spacing; score by the weaker tone.
+    internal static double? TryFskPair(float[] bins, int rate, double deviation, double minimumCenter,
+        double maximumCenter, double floor, double threshold)
+    {
+        double bin = rate / (double)bins.Length;
+        if (deviation <= 2 * bin || deviation >= rate / 4.0) return null;
+        int distance = (int)Math.Round(2 * deviation / bin);
+        int tolerance = Math.Max(2, (int)Math.Ceiling(distance * .04));
+        double? result = null;
+        double best = floor + threshold;
+        for (int i = 1; i + distance - tolerance < bins.Length - 1; i++)
+        {
+            if (!IsPeak(bins, i, best)) continue;
+            for (int j = Math.Max(i + 1, i + distance - tolerance); j <= i + distance + tolerance && j < bins.Length - 1; j++)
+            {
+                if (!IsPeak(bins, j, best) || Math.Abs(bins[j] - bins[i]) > 12) continue;
+                double center = ((i + j) / 2.0 - bins.Length / 2.0) * bin;
+                if (center < minimumCenter || center > maximumCenter) continue;
+                best = Math.Min(bins[i], bins[j]);
+                result = center;
+            }
+        }
+        return result;
+    }
+
+    private static bool IsPeak(float[] bins, int index, double minimum) =>
+        Math.Abs(index - bins.Length / 2) > 1 && bins[index] >= minimum &&
+        bins[index] >= bins[index - 1] && bins[index] >= bins[index + 1];
+
     private static ReplayAutoTuneResult Select(float[] peak, int rate, double limit, ReplayAutoTuneOptions options)
     {
         var sorted = (float[])peak.Clone();
         Array.Sort(sorted);
         double floor = sorted[sorted.Length / 2], noise = Math.Pow(10, floor / 10);
+        if (TryFskPair(peak, rate, options.FskDeviationHz, -limit, limit, floor, 12) is double pair)
+            return new(options.Conjugate ? -pair : pair, "fsk-tone-pair", null);
         double bin = rate / (double)peak.Length;
         int half = (int)Math.Clamp(Math.Ceiling(options.OccupiedHz / (2 * bin)), 2, peak.Length / 4);
         var prefix = new double[peak.Length + 1];

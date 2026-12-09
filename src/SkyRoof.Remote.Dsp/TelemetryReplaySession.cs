@@ -100,15 +100,16 @@ internal sealed class TelemetryReplaySession
         var prediction = options.FrequencyTrack is { Count: > 0 } knots ? new ReplayFrequencyTrack(knots) : null;
         long origin = options.FirstSample - (long)Math.Min(options.FirstSample, options.PreRollSeconds * reader.Format.SampleRate);
         double occupied = options.BandwidthHz ?? Math.Max(500, 2 * Math.Abs(_profile.DeviationHz) + 2 * _profile.Baud);
+        double fskDeviation = _profile.Modulation.Equals("FSK", StringComparison.OrdinalIgnoreCase) ? _profile.DeviationHz : 0;
         if (options.AutoTune && prediction is null)
         {
             var tune = ReplayAutoTune.Estimate(reader, new(origin, options.EndSample ?? reader.SampleCount,
-                options.OffsetHz, _profile.DownlinkHz, occupied, options.Conjugate), token);
+                options.OffsetHz, _profile.DownlinkHz, occupied, options.Conjugate, fskDeviation), token);
             options = options with { OffsetHz = tune.OffsetHz, AutoTuneReport = tune };
         }
         if (options.AfcSearchHz <= 0) return options;
         var report = ReplayAfcEstimator.Estimate(reader, new(origin, options.EndSample ?? reader.SampleCount,
-            options.OffsetHz, prediction, options.Conjugate, options.AfcSearchHz, occupied, options.AfcMinPeakDb), token);
+            options.OffsetHz, prediction, options.Conjugate, options.AfcSearchHz, occupied, options.AfcMinPeakDb, fskDeviation), token);
         // With no confident estimate, leave the original trajectory exactly intact.
         return options with { FrequencyTrack = report.LockedRows > 0 ? report.Points : options.FrequencyTrack, AfcReport = report };
     }

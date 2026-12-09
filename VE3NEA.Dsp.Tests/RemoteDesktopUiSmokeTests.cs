@@ -44,6 +44,8 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains(Descendants<ListView>(replayTabs.TabPages[3]), c => c.CheckBoxes && c.Columns.Count == 4);
                 Assert.Contains(Descendants<ListView>(replayTabs.TabPages[1]), list => list.Columns.Count == 6);
                 Assert.Contains("Scan selected range", replayButtons);
+                Assert.Contains("Browse all telemetry", replayButtons);
+                Assert.Contains(Descendants<CheckBox>(replayTabs.TabPages[0]), c => c.Text == "Follow playback" && c.Checked);
                 Assert.Contains("Stop", replayButtons);
                 Assert.DoesNotContain("HOLD PTT", replayButtons);
                 Assert.DoesNotContain("STOP TX", replayButtons);

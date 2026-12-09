@@ -1157,7 +1157,12 @@
     "Selected recordings contain different satellites. Decode them separately.": "所选录制包含不同卫星，请分别解码。",
     "Playback uses the whole selected file queue.": "播放整个已选文件队列。",
     "recordings": "份录制",
-    "Offline spectral AFC acquisition": "正在进行离线信号捕获"
+    "Offline spectral AFC acquisition": "正在进行离线信号捕获",
+    "Follow playback": "跟随播放",
+    "Browse all telemetry": "浏览全部遥测",
+    "Playback": "回放",
+    "Overview": "全局概览",
+    "fsk-tone-pair": "FSK 双音候选"
   },
   "en": {
     "PLAY RX 使用无损 PCM；PLAY VOICE 使用 Opus，失败时回退 PCM WSS。公网 ICE/FRP 仍需验收。": "PLAY RX uses lossless PCM; PLAY VOICE uses Opus with PCM WSS fallback. Public-network ICE/FRP requires field acceptance.",
@@ -1301,7 +1306,12 @@
     "Selected recordings contain different satellites. Decode them separately.": "Selected recordings contain different satellites. Decode them separately.",
     "Playback uses the whole selected file queue.": "Playback uses the whole selected file queue.",
     "recordings": "recordings",
-    "Offline spectral AFC acquisition": "Offline spectral AFC acquisition"
+    "Offline spectral AFC acquisition": "Offline spectral AFC acquisition",
+    "Follow playback": "Follow playback",
+    "Browse all telemetry": "Browse all telemetry",
+    "Playback": "Playback",
+    "Overview": "Overview",
+    "fsk-tone-pair": "fsk-tone-pair"
   },
   "prefixZh": {
     "SignalR unavailable · retrying: ": "SignalR 不可用 · 正在重试：",

@@ -36,10 +36,11 @@ export function ReplayTransport({config,info,segments,running,first,setFirst,end
         <progress max={1} value={progress}/><span>{transportJobs.length>1?groupConsumed.toFixed(1):selectedJobCurrent && job?.sampleRate ? (current/job.sampleRate).toFixed(1) : first.toFixed(1)} / {(transportJobs.length>1?groupDuration:duration).toFixed(1)} s {transportJobs.length>1&&`(${transportJobs.length} files)`}</span>
       </div>
       {!segments.length ? <div className="replay-range">
-        <label>{tr('Decode from (s)','解码起点（秒）')} <input type="number" min="0" max={duration} step=".1" value={first} onChange={e => setFirst(Number(e.target.value))}/></label>
+        <details className="replay-selection"><summary>{tr('Selected interval','解码区间')}</summary><label>{tr('Decode from (s)','解码起点（秒）')} <input type="number" min="0" max={duration} step=".1" value={first} disabled={running} onChange={e => setFirst(Number(e.target.value))}/></label>
+
+        <label>{tr('End (s)','终点（秒）')} <input type="number" min="0" step=".1" value={end} disabled={running} onChange={e => setEnd(Number(e.target.value))}/></label>
+        <button disabled={!info || running} onClick={() => {setFirst(0);setEnd(duration);}}>{tr('Whole recording','整段录制')}</button></details>
         <input aria-label={tr('Decode start position','解码起点位置')} type="range" min={0} max={Math.max(.001,duration)} step={.01} value={running && selectedJobCurrent && job?.sampleRate ? current/job.sampleRate : first} disabled={!info || busy || running} onChange={e => {const value=Math.min(Number(e.target.value), Math.max(0,duration-1/(info?.sampleRate??48000))); setFirst(value); if(value>=end)setEnd(duration);}}/>
-        <label>{tr('End (s)','终点（秒）')} <input type="number" min="0" step=".1" value={end} onChange={e => setEnd(Number(e.target.value))}/></label>
-        <button disabled={!info} onClick={() => {setFirst(0);setEnd(duration);}}>{tr('Whole recording','整段录制')}</button>
       </div> : <small>{tr('Playback uses the whole selected file queue.','播放整个已选文件队列。')} · {segments.length} {tr('recordings','份录制')}</small>}
     </div>;
 }
@@ -66,7 +67,7 @@ function usePlaybackSpectrum(input:ReplayInput, info: {sampleRate:number;sampleC
 
 export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSearch,setAfcSearch,bandwidth,setBandwidth,conjugate,historical,autoTune,setAutoTune,track,spectrum,setSpectrum,loadProfile,active,tr,setTab,job,busy,current,selectedJobCurrent,run,range,parseTrack}: Pick<ReplayWorkbench, 'config'|'setConfig'|'input'|'info'|'offset'|'setOffset'|'afcSearch'|'setAfcSearch'|'bandwidth'|'setBandwidth'|'conjugate'|'historical'|'autoTune'|'setAutoTune'|'track'|'spectrum'|'setSpectrum'|'loadProfile'|'active'|'tr'|'setTab'|'job'|'busy'|'current'|'selectedJobCurrent'|'run'|'range'|'parseTrack'>) {
   const [follow,setFollow]=useState(true);
-  const {preview,previewError}=usePlaybackSpectrum(input,info,job,current,follow&&Boolean(active)&&selectedJobCurrent);
+  const {preview,previewError}=usePlaybackSpectrum(input,info,job,current,follow&&Boolean(active)&&Boolean(selectedJobCurrent));
   const displayed=preview??spectrum;
   return <div className="replay-signal">
         <div className="replay-profile">
@@ -119,7 +120,7 @@ export function ReplayResults({tr,job,attempt,setAttempt,history,setHistory,fram
 export function ReplaySettings({pendingGroup,config,setConfig,input,info,setOffset,afcConfidence,setAfcConfidence,conjugate,setConjugate,utc,setUtc,historical,setHistorical,track,setTrack,changeInput,inspect,tr,busy,setError,run}: Pick<ReplayWorkbench, 'pendingGroup'|'config'|'setConfig'|'input'|'info'|'setOffset'|'afcConfidence'|'setAfcConfidence'|'conjugate'|'setConjugate'|'utc'|'setUtc'|'historical'|'setHistorical'|'track'|'setTrack'|'changeInput'|'inspect'|'tr'|'busy'|'setError'|'run'>) {
   return <div className="panel replay-settings">
         <details open><summary>{tr('Recording format and metadata','录制格式与元数据')}</summary>
-      <label>{tr('Format', '格式')} <select value={input.format} onChange={e => changeInput({ ...input, format: e.target.value })}>
+      <label>{tr('Format', '格式')} <select aria-label={tr('Format', '格式')} value={input.format} onChange={e => changeInput({ ...input, format: e.target.value })}>
         {['wave','real-if','sigmf','cf32','cs16','cu8'].map(v => <option key={v}>{v}</option>)}</select></label>
       {(pendingGroup || !['wave','real-if','sigmf'].includes(input.format)) && <><label>Fs <input type="number" value={input.sampleRate} onChange={e => changeInput({ ...input, sampleRate: Number(e.target.value) })}/></label>
       <label><input type="checkbox" checked={input.bigEndian} onChange={e => changeInput({ ...input, bigEndian: e.target.checked })}/> Big endian</label></>}

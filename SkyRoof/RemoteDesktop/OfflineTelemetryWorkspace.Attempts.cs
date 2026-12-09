@@ -224,9 +224,14 @@ internal sealed partial class OfflineTelemetryWorkspace
         base.Dispose(disposing);
     }
 
+    private static string CatalogDisplayName(CatalogTransmitter transmitter) =>
+        transmitter.Telemetry is { DecoderProtocol: "unne1b", Modulation: "FSK" }
+            ? transmitter.Description.Replace("BPSK", "FSK", StringComparison.OrdinalIgnoreCase)
+            : transmitter.Description;
+
     private sealed record CatalogChoice(CatalogSatellite Satellite, CatalogTransmitter Transmitter)
     {
-        public override string ToString() => $"{Satellite.Name} · {Satellite.Norad} · {Transmitter.Description}";
+        public override string ToString() => $"{Satellite.Name} · {Satellite.Norad} · {CatalogDisplayName(Transmitter)}";
     }
     private sealed record JobChoice(ReplayJob Job)
     {

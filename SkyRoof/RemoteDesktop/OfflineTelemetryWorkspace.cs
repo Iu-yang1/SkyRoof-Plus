@@ -26,7 +26,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly TextBox _query = new() { Width = 130 };
     private readonly ComboBox _catalog = new() { Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _preset = Choice("Select satellite", "AO-73", "UNNE-1B", "ARICA-2");
-    private readonly CheckBox _followPlayback = new() { Text = "Follow playback / 跟随播放", Checked = true, AutoSize = true };
+    private readonly CheckBox _followPlayback = new() { Text = "Follow playback", Checked = true, AutoSize = true };
     private readonly Label _profileSummary = new() { AutoSize = true, Text = "Choose a satellite or preset" };
     private readonly Label _recordingSummary = new() { AutoSize = true, Text = "Open a recording to begin" };
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
@@ -283,7 +283,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         var config = new TelemetryRxConfiguration
         {
             Enabled = true, NoradId = choice.Satellite.Norad, Satellite = choice.Satellite.Name,
-            Transmitter = choice.Transmitter.Description, Input = "iq-cf32",
+            Transmitter = CatalogDisplayName(choice.Transmitter), Input = "iq-cf32",
             Modulation = p.Modulation, Framing = p.Framing, Baud = p.Baud, DeviationHz = p.DeviationHz,
             DifferentialMode = p.DifferentialMode, Differential = p.DifferentialMode == "differential",
             Manchester = p.Manchester, DownlinkHz = choice.Transmitter.Link?.DownlinkLowHz ?? 0,
@@ -333,7 +333,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
 
     private void RenderWaterfall(ReplaySpectrumReply spectrum)
     {
-        var image = new Bitmap(spectrum.FftSize, spectrum.Rows.Count);
+        var image = new Bitmap(spectrum.FftSize, spectrum.Rows.Count, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         int y = 0;
         foreach (var row in spectrum.Rows)
         {

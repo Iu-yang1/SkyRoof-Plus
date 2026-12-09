@@ -122,3 +122,11 @@ button:hover{background:#42617c}
 .replay-segment { display:grid; gap:6px; padding:8px; border:1px solid #43526880; border-radius:5px; margin:6px 0; }
 .replay-field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:6px; }
 .replay-field-grid input { width:100%; }
+
+/* Keep playback and the signal display dominant; range inputs are secondary. */
+.replay-selection { flex:0 1 auto; }
+.replay-selection[open] { flex:1 0 100%; }
+.replay-selection label { display:inline-flex; align-items:center; gap:4px; margin:4px 8px 4px 0; }
+.replay-view-mode { display:flex; justify-content:space-between; align-items:center; font-size:12px; }
+.replay-plot { flex-basis:320px; min-height:260px; }
+.replay-profile strong { flex:1 1 240px; }

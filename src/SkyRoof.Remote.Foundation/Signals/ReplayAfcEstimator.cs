@@ -4,7 +4,7 @@ public sealed record ReplayAfcResult(IReadOnlyList<ReplayFrequencyPoint> Points,
     double SearchHz, double OccupiedHz, double MinimumPeakDb);
 
 public sealed record ReplayAfcOptions(long First, long End, double NominalHz, ReplayFrequencyTrack? Prediction,
-    bool Conjugate, double SearchHz, double OccupiedHz, double MinPeakDb);
+    bool Conjugate, double SearchHz, double OccupiedHz, double MinPeakDb, double FskDeviationHz = 0);
 
 /// <summary>Offline spectral acquisition around an explicitly selected channel.
 /// Uses an excess-power centroid within the expected occupied band plus search span.
@@ -13,7 +13,7 @@ public static class ReplayAfcEstimator
 {
     public static ReplayAfcResult Estimate(IReplayIqSource reader, ReplayAfcOptions options, CancellationToken token = default)
     {
-        var (first, end, nominalHz, prediction, conjugate, searchHz, occupiedHz, minPeakDb) = options;
+        var (first, end, nominalHz, prediction, conjugate, searchHz, occupiedHz, minPeakDb, fskDeviation) = options;
         if (!double.IsFinite(searchHz) || searchHz <= 0 || !double.IsFinite(occupiedHz) || occupiedHz <= 0 ||
             !double.IsFinite(nominalHz) || !double.IsFinite(minPeakDb) || minPeakDb <= 0)
             throw new ArgumentException("Invalid spectral AFC geometry.");
@@ -30,7 +30,7 @@ public static class ReplayAfcEstimator
             long at = row.FirstSample + (row.EndSample - row.FirstSample) / 2;
             double baseHz = nominalHz + (prediction?.At(at) ?? 0);
             double sign = conjugate ? -1 : 1;
-            double? observed = Center(row.Dbfs, rate, sign * baseHz, searchHz, occupiedHz, minPeakDb);
+            double? observed = Center(row.Dbfs, rate, sign * baseHz, searchHz, occupiedHz, minPeakDb, fskDeviation);
             if (observed.HasValue)
             {
                 lastResidual = Math.Clamp(sign * observed.Value - baseHz, -searchHz, searchHz);
@@ -61,7 +61,7 @@ public static class ReplayAfcEstimator
         return new(points, locked, total, searchHz, occupiedHz, minPeakDb);
     }
 
-    private static double? Center(float[] bins, int rate, double expected, double search, double occupied, double threshold)
+    private static double? Center(float[] bins, int rate, double expected, double search, double occupied, double threshold, double fskDeviation)
     {
         double bin = rate / (double)bins.Length, half = occupied / 2 + search;
         int lo = (int)Math.Clamp(Math.Ceiling((expected - half) / bin + bins.Length / 2), 0, bins.Length - 1);
@@ -72,6 +72,8 @@ public static class ReplayAfcEstimator
         // Lower quartile estimates noise even when the occupied spectrum fills half the search band.
         double floorDb = local[local.Length / 4];
         if (local[^1] - floorDb < threshold || local[^1] <= -179) return null;
+        if (ReplayAutoTune.TryFskPair(bins, rate, fskDeviation, expected - search, expected + search,
+            floorDb, Math.Max(12, threshold)) is double pair) return pair;
         double noise = Math.Pow(10, floorDb / 10), sum = 0, weighted = 0;
         for (int k = lo; k <= hi; k++)
         {

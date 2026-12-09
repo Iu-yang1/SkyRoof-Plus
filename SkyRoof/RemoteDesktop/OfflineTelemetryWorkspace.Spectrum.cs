@@ -12,7 +12,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     private void RefreshVisibleSpectrum()
     {
         if (ActiveSpectrum is not { } spectrum || spectrum.Rows.Count == 0) return;
-        _plotRange.Text = $"{(_followPlayback.Checked && _playbackSpectrum is not null ? "Playback" : "Overview")}: {spectrum.Rows[0].FirstSample / (double)spectrum.SampleRate:F1}–{spectrum.Rows[^1].EndSample / (double)spectrum.SampleRate:F1} s";
+        _plotRange.Text = $"{RemoteUi.Text(_followPlayback.Checked && _playbackSpectrum is not null ? "Playback" : "Overview")}: {spectrum.Rows[0].FirstSample / (double)spectrum.SampleRate:F1}–{spectrum.Rows[^1].EndSample / (double)spectrum.SampleRate:F1} s";
         RenderWaterfall(spectrum);
     }
 
