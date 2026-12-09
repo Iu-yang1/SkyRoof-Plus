@@ -39,6 +39,16 @@ public sealed class ReplayIqReader : IDisposable
         stream.Position = offset;
     }
 
+    public static ReplayIqReader Open(string path, string format, int sampleRate, bool bigEndian = false, bool swapIq = false) =>
+        format.ToLowerInvariant() switch
+        {
+            "wave" => OpenWave(path, swapIq),
+            "cf32" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cf32, bigEndian, swapIq)),
+            "cs16" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cs16, bigEndian, swapIq)),
+            "cu8" => OpenRaw(path, new(sampleRate, ReplayIqEncoding.Cu8, bigEndian, swapIq)),
+            _ => throw new ArgumentException("Unknown replay recording format.")
+        };
+
     public static ReplayIqReader OpenRaw(string path, ReplayIqFormat format)
     {
         var stream = File.OpenRead(path);
