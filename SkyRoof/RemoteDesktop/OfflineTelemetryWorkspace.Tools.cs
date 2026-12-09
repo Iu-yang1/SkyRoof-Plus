@@ -9,6 +9,9 @@ internal sealed partial class OfflineTelemetryWorkspace
 {
     private readonly ListView _segmentsList = new() { Width = 740, Height = 170, View = View.Details,
         FullRowSelect = true, MultiSelect = false, CheckBoxes = true };
+    private readonly CheckBox _autoRecover = new() { Text = "Automatically recover ARICA-2 images after file session", AutoSize = true, Checked = true };
+    private string[] _autoRecoveryJobs = [];
+    private bool _recovering;
     private readonly CheckedListBox _recoveryList = new() { Width = 740, Height = 150, CheckOnClick = true };
     private sealed record SegmentChoice(string Name, ReplayRecordingInfo Info, ReplaySegmentInput Segment);
 
@@ -39,6 +42,8 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task ImportSegmentsAsync(string[] paths, CancellationToken token)
     {
+        int rawRate = (int)_rate.Value;
+        bool bigEndian = _bigEndian.Checked, swapIq = _swap.Checked;
         foreach (string path in paths)
         {
             string extension = Path.GetExtension(path).ToLowerInvariant();
@@ -48,8 +53,8 @@ internal sealed partial class OfflineTelemetryWorkspace
             string sidecar = extension == ".sigmf-data" ? Path.ChangeExtension(path, ".sigmf-meta") : path + ".json";
             string metadata = File.Exists(sidecar) ? await File.ReadAllTextAsync(sidecar, token) : "";
             var source = new ReplayInput { RecordingId = Guid.NewGuid().ToString("N"),
-                StationRecording = _localFiles ? path : "", Format = format, SampleRate = (int)_rate.Value,
-                BigEndian = _bigEndian.Checked, SwapIq = _swap.Checked, MetadataJson = metadata };
+                StationRecording = _localFiles ? path : "", Format = format, SampleRate = rawRate,
+                BigEndian = bigEndian, SwapIq = swapIq, MetadataJson = metadata };
             if (!_localFiles) await UploadPathAsync(path, source.RecordingId, token);
             var info = await _client.InspectReplayAsync(source, token);
             AddSegment(Path.GetFileName(path), info, "");
@@ -159,6 +164,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         var reply = await _client.StartReplaySegmentsAsync(request, token);
         var jobs = reply.Entries.Where(e => e.Job is not null).Select(e => e.Job).ToArray();
         _batchIds = jobs.Select(j => j.AttemptId).ToArray();
+        _autoRecoveryJobs = _autoRecover.Checked && request.Profile.NoradId == 68796 && jobs.Length > 1 ? _batchIds.ToArray() : [];
         foreach (var job in jobs) _history.Items.Add(new JobChoice(job));
         if (jobs.Length > 0) { SelectAttempt(jobs[0].AttemptId); ShowJob(jobs[0]); }
         _status.Text = string.Join("; ", reply.Entries.Where(e => e.Error.Length > 0).Select(e => e.Error));
@@ -177,6 +183,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     private void BuildRecoveryControls(FlowLayoutPanel flow)
     {
         flow.Controls.Add(LabelFor("ARICA-2 joint recovery"));
+        flow.Controls.Add(_autoRecover);
         flow.Controls.Add(_recoveryList);
         flow.Controls.Add(Row(ButtonFor("Refresh completed recordings", RefreshRecoveryAsync),
             ButtonFor("Recover images", () => RunOperationAsync(RecoverAricaAsync))));
@@ -191,12 +198,30 @@ internal sealed partial class OfflineTelemetryWorkspace
             _recoveryList.Items.Add(new JobChoice(job), checkedIds.Contains(job.AttemptId) || job.AttemptId == _attempt);
     }
 
-    private async Task RecoverAricaAsync(CancellationToken token)
+    private Task RecoverAricaAsync(CancellationToken token) => RecoverSourcesAsync(
+        _recoveryList.CheckedItems.Cast<JobChoice>().Select(item => item.Job.AttemptId), token);
+
+    private async Task RecoverSourcesAsync(IEnumerable<string> ids, CancellationToken token)
     {
         var request = new ReplayAricaRecoveryRequest();
-        request.AttemptIds.AddRange(_recoveryList.CheckedItems.Cast<JobChoice>().Select(item => item.Job.AttemptId));
+        request.AttemptIds.AddRange(ids);
         var job = await _client.RecoverAricaAsync(request, token);
         _history.Items.Add(new JobChoice(job));
         SelectAttempt(job.AttemptId); ShowJob(job); _tabs.SelectedIndex = 1;
+    }
+
+    private async Task PollAutoRecoveryAsync()
+    {
+        if (_recovering || !_autoRecover.Checked || _autoRecoveryJobs.Length == 0) return;
+        _recovering = true;
+        try
+        {
+            var jobs = await Task.WhenAll(_autoRecoveryJobs.Select(id => _client.ReplayStatusAsync(id, _lifetime.Token)));
+            if (jobs.Any(j => j.State is not ("Completed" or "Failed" or "Cancelled" or "Interrupted"))) return;
+            _autoRecoveryJobs = [];
+            var completed = jobs.Where(j => j.State == "Completed").Select(j => j.AttemptId).ToArray();
+            if (completed.Length > 1) await RecoverSourcesAsync(completed, _lifetime.Token);
+        }
+        finally { _recovering = false; }
     }
 }
