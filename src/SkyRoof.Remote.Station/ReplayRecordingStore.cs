@@ -174,6 +174,7 @@ public sealed class ReplayRecordingStore
             "raw-frames" => "raw-frames.jsonl",
             "products" => "products.jsonl",
             "spectrum" => "spectrum.jsonl",
+            _ when IsDerivedName(request.Stream) => request.Stream,
             _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "Unknown result stream."))
         };
         string path = Path.Combine(ArchivePath(request.AttemptId), filename);
@@ -200,6 +201,10 @@ public sealed class ReplayRecordingStore
             throw new InvalidDataException("A result line exceeds the page byte budget.");
         return page;
     }
+
+    internal static bool IsDerivedName(string name) =>
+        name.Length == 47 && name.StartsWith("reparsed-", StringComparison.Ordinal) && name.EndsWith(".jsonl", StringComparison.Ordinal) &&
+        Guid.TryParseExact(name[9..^6], "N", out _) && Path.GetFileName(name) == name;
 
     internal string ArtifactPath(ReplayArtifactRequest request)
     {
