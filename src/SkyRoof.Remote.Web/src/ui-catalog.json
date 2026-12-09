@@ -1,5 +1,10 @@
 {
   "zh": {
+    "Pin frame": "固定当前帧",
+    "Show failed frames": "显示失败及未验证帧",
+    "Time span (s)": "时间范围 (s)",
+    "Frequency span ±Hz": "频偏范围 ±Hz",
+    "Click to add; drag to move; right-click to remove": "单击添加；拖动调整；右键删除",
     "Telemetry overview": "遥测概览",
     "Signal quality": "信号质量",
     "Data trends": "数据趋势",
@@ -1183,6 +1188,11 @@
     "Select transmitter": "选择转发器"
   },
   "en": {
+    "Pin frame": "Pin frame",
+    "Show failed frames": "Show failed frames",
+    "Time span (s)": "Time span (s)",
+    "Frequency span ±Hz": "Frequency span ±Hz",
+    "Click to add; drag to move; right-click to remove": "Click to add; drag to move; right-click to remove",
     "Telemetry overview": "Telemetry overview",
     "Signal quality": "Signal quality",
     "Data trends": "Data trends",
