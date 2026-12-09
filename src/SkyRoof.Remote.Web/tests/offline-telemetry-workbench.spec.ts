@@ -95,6 +95,11 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
   await expect(replay.getByText('HADES',{exact:true})).toBeVisible();
   await replay.getByRole('button',{name:'0.50',exact:true}).click();
   await expect(replay.getByText('Test field')).toBeVisible();
+  await expect(replay.getByLabel('Frame details')).toBeVisible();
+  await expect(replay.getByLabel('Recording waterfall')).toBeVisible();
+  await replay.getByRole('button',{name:'Raw frame',exact:true}).click();
+  await expect(replay.getByLabel('HEX / ASCII')).toHaveValue(/01 02/);
+  await replay.getByRole('button',{name:'Parsed fields',exact:true}).click();
   await replay.getByRole('button',{name:'Resume',exact:true}).click();
   await replay.getByRole('button',{name:'Stop',exact:true}).click();
   await expect(replay.getByRole('button',{name:'Stop',exact:true})).toBeDisabled();
