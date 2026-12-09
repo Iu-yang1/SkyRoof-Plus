@@ -42,6 +42,7 @@ Test("Dedicated monotonic PCM wait respects deadline and cancellation", () =>
 Test("Opt-in archive retention preserves unfinished and foreign data", ArchiveRetentionTests.Run);
 Test("IC-9700 radio parameters and scope readback", RadioParameterTests.Run);
 Test("SDR rational complex channelizer anti-aliasing", IqChannelizerProbe.Run);
+Test("Offline IQ recording reader", ReplayIqReaderProbe.Run);
 
 Test("FT4 automatic exchange locks peer, rejects unrelated and stale progression, completes after TX", () =>
 {

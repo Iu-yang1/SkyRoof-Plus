@@ -1,0 +1,139 @@
+using System.Buffers.Binary;
+
+namespace SkyRoof.Remote.Foundation.Signals;
+
+public enum ReplayIqEncoding { Cf32, Cs16, Cu8 }
+
+public sealed record ReplayIqFormat(int SampleRate, ReplayIqEncoding Encoding,
+    bool BigEndian = false, bool SwapIq = false)
+{
+    public int BytesPerSample => Encoding switch
+    {
+        ReplayIqEncoding.Cf32 => 8,
+        ReplayIqEncoding.Cs16 => 4,
+        ReplayIqEncoding.Cu8 => 2,
+        _ => throw new ArgumentOutOfRangeException(nameof(Encoding))
+    };
+}
+
+/// <summary>Reads complex samples from a seekable recording without buffering its contents.</summary>
+public sealed class ReplayIqReader : IDisposable
+{
+    private readonly FileStream _stream;
+    private readonly long _dataOffset;
+    private readonly byte[] _buffer = new byte[32768];
+    public ReplayIqFormat Format { get; }
+    public long SampleCount { get; }
+    public long Position { get; private set; }
+
+    private ReplayIqReader(FileStream stream, ReplayIqFormat format, long offset, long bytes)
+    {
+        if (format.SampleRate <= 0 || bytes < 0 || bytes % format.BytesPerSample != 0)
+            throw new InvalidDataException("Invalid IQ recording geometry.");
+        _stream = stream;
+        Format = format;
+        _dataOffset = offset;
+        SampleCount = bytes / format.BytesPerSample;
+        stream.Position = offset;
+    }
+
+    public static ReplayIqReader OpenRaw(string path, ReplayIqFormat format)
+    {
+        var stream = File.OpenRead(path);
+        try { return new ReplayIqReader(stream, format, 0, stream.Length); }
+        catch { stream.Dispose(); throw; }
+    }
+
+    public static ReplayIqReader OpenWave(string path, bool swapIq = false)
+    {
+        var stream = File.OpenRead(path);
+        try
+        {
+            using var header = new BinaryReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
+            if (FourCc(header) != "RIFF") throw new InvalidDataException("Expected RIFF IQ WAV.");
+            long end = 8L + header.ReadUInt32();
+            if (end > stream.Length || end < 12 || FourCc(header) != "WAVE")
+                throw new InvalidDataException("Invalid RIFF extent.");
+            ReplayIqFormat? format = null;
+            long dataOffset = -1, dataBytes = 0;
+            while (stream.Position + 8 <= end)
+            {
+                string tag = FourCc(header);
+                long size = header.ReadUInt32();
+                long start = stream.Position;
+                long next = start + size + (size & 1);
+                if (next > end) throw new InvalidDataException("Truncated WAV chunk.");
+                if (tag == "fmt ")
+                {
+                    if (size < 16) throw new InvalidDataException("Truncated WAV format.");
+                    int codec = header.ReadUInt16(), channels = header.ReadUInt16();
+                    int rate = header.ReadInt32();
+                    uint byteRate = header.ReadUInt32();
+                    int alignment = header.ReadUInt16(), bits = header.ReadUInt16();
+                    var encoding = (codec, bits) switch
+                    {
+                        (3, 32) => ReplayIqEncoding.Cf32,
+                        (1, 16) => ReplayIqEncoding.Cs16,
+                        _ => throw new InvalidDataException("Expected Float32 or PCM16 stereo IQ WAV.")
+                    };
+                    format = new ReplayIqFormat(rate, encoding, SwapIq: swapIq);
+                    if (channels != 2 || rate <= 0 || alignment != format.BytesPerSample ||
+                        byteRate != (long)rate * alignment)
+                        throw new InvalidDataException("Invalid stereo IQ WAV geometry.");
+                }
+                else if (tag == "data" && dataOffset < 0)
+                {
+                    dataOffset = start;
+                    dataBytes = size;
+                }
+                if (format is not null && dataOffset >= 0)
+                    return new ReplayIqReader(stream, format, dataOffset, dataBytes);
+                stream.Position = next;
+            }
+            throw new InvalidDataException("WAV format or data chunk is missing.");
+        }
+        catch { stream.Dispose(); throw; }
+    }
+
+    private static string FourCc(BinaryReader reader) =>
+        System.Text.Encoding.ASCII.GetString(reader.ReadBytes(4));
+
+    public void Seek(long sample)
+    {
+        if (sample < 0 || sample > SampleCount) throw new ArgumentOutOfRangeException(nameof(sample));
+        _stream.Position = checked(_dataOffset + sample * Format.BytesPerSample);
+        Position = sample;
+    }
+
+    /// <returns>Complex sample count; destination contains interleaved Float32 I/Q.</returns>
+    public int Read(Span<float> destination)
+    {
+        if ((destination.Length & 1) != 0) throw new ArgumentException("Expected I/Q pairs.", nameof(destination));
+        int width = Format.BytesPerSample;
+        int count = (int)Math.Min(Math.Min(destination.Length / 2, _buffer.Length / width), SampleCount - Position);
+        if (count == 0) return 0;
+        _stream.ReadExactly(_buffer.AsSpan(0, count * width));
+        int component = width / 2;
+        for (int n = 0; n < count; n++)
+        {
+            float i = Decode(_buffer.AsSpan(n * width, component));
+            float q = Decode(_buffer.AsSpan(n * width + component, component));
+            destination[2 * n] = Format.SwapIq ? q : i;
+            destination[2 * n + 1] = Format.SwapIq ? i : q;
+        }
+        Position += count;
+        return count;
+    }
+
+    private float Decode(ReadOnlySpan<byte> bytes) => Format.Encoding switch
+    {
+        ReplayIqEncoding.Cf32 => BitConverter.Int32BitsToSingle(Format.BigEndian
+            ? BinaryPrimitives.ReadInt32BigEndian(bytes) : BinaryPrimitives.ReadInt32LittleEndian(bytes)),
+        ReplayIqEncoding.Cs16 => (Format.BigEndian
+            ? BinaryPrimitives.ReadInt16BigEndian(bytes) : BinaryPrimitives.ReadInt16LittleEndian(bytes)) / 32768f,
+        ReplayIqEncoding.Cu8 => (bytes[0] - 127.5f) / 127.5f,
+        _ => throw new InvalidOperationException()
+    };
+
+    public void Dispose() => _stream.Dispose();
+}
