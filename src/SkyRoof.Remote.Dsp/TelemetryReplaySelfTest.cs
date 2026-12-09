@@ -251,7 +251,7 @@ internal static class TelemetryReplaySelfTest
         var asrtu = new TelemetryRxConfiguration { NoradId = 61781, Framing = "CCSDS" };
         AssertMapped(TelemetryFrameFields.Read(asrtu, new Frame { Bytes = tm, Framing = Framing.CCSDS, CrcValid = true }, false), tm, ["Protocol"]);
         var packet = new byte[] { 0x08, 0x02, 0xC0, 0x01, 0, 0, 0 };
-        AssertMapped(TelemetryFrameFields.Read(asrtu, new Frame { Bytes = packet, Framing = Framing.CCSDS }, true), packet, ["Protocol"]);
+        AssertMapped(TelemetryFrameFields.Read(asrtu, new Frame { Bytes = packet, Framing = Framing.CCSDS, CrcValid = null }, true), packet, ["Protocol"]);
         var image = new byte[100]; image[0] = 1; image[2] = 32;
         AssertMapped(TelemetryFrameFields.Read(new() { NoradId = 68796, Framing = "AX25G3RUH" },
             new Frame { Bytes = image, Framing = Framing.AX25G3RUH, CrcValid = true }, false), image, []);
