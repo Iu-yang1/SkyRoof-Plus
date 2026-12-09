@@ -37,6 +37,11 @@ public sealed class RemoteDesktopUiSmokeTests
                 var replayTabs = Assert.Single(Descendants<TabControl>(replay));
                 Assert.Equal(new[] { "Signal and decode", "Replay results", "Advanced settings", "Analysis tools" }, replayTabs.TabPages.Cast<TabPage>().Select(t => t.Text));
                 Assert.Empty(Descendants<TextBox>(replayTabs.TabPages[0]).Where(t => t.Multiline));
+                Assert.Empty(Descendants<TextBox>(replayTabs.TabPages[2]).Where(t => t.Multiline));
+                Assert.Empty(Descendants<TextBox>(replayTabs.TabPages[3]).Where(t => t.Multiline));
+                Assert.Contains(Descendants<CheckBox>(replayTabs.TabPages[0]), c => c.Text == "Automatic tuning" && c.Checked);
+                Assert.Contains(Descendants<CheckedListBox>(replayTabs.TabPages[3]), c => c.CheckOnClick);
+                Assert.Contains(Descendants<ListView>(replayTabs.TabPages[3]), c => c.CheckBoxes && c.Columns.Count == 4);
                 Assert.Contains(Descendants<ListView>(replayTabs.TabPages[1]), list => list.Columns.Count == 6);
                 Assert.Contains("Scan selected range", replayButtons);
                 Assert.Contains("Stop", replayButtons);
