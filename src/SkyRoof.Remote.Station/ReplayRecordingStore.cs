@@ -1,0 +1,182 @@
+using System.Text;
+using System.Text.Json;
+using Google.Protobuf;
+using Grpc.Core;
+using SkyRoof.Remote.Foundation.Signals;
+using SkyRoof.Remote.Ipc;
+
+namespace SkyRoof.Remote.Station;
+
+internal sealed class ReplayRecordingStore
+{
+    private readonly SemaphoreSlim _uploadGate = new(1, 1);
+    internal string Root { get; } = Path.GetFullPath(Environment.GetEnvironmentVariable("SKYROOF_REPLAY_DIRECTORY") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyRoof", "Remote", "telemetry-replay"));
+
+    internal static string Id(string value) => Guid.TryParse(value, out var id) && id != Guid.Empty ? id.ToString("N") :
+        throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid replay identifier."));
+
+    private string UploadPath(string id) => Path.Combine(Root, "recordings", Id(id) + ".iq");
+
+    internal async Task<ReplayUploadReceipt> UploadAsync(ReplayUpload request, CancellationToken token)
+    {
+        if (request.TotalBytes <= 0 || request.Offset < 0 || request.Offset > request.TotalBytes ||
+            request.Data.Length > 1024 * 1024 || request.Data.Length > request.TotalBytes - request.Offset)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid recording upload chunk."));
+        string path = UploadPath(request.RecordingId);
+        await _uploadGate.WaitAsync(token);
+        try { return await WriteChunkAsync(path, request, token); }
+        finally { _uploadGate.Release(); }
+    }
+
+    private static async Task<ReplayUploadReceipt> WriteChunkAsync(string path, ReplayUpload request, CancellationToken token)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new IOException("Invalid recording directory."));
+        long total = request.TotalBytes;
+        if (File.Exists(path))
+        {
+            if (new FileInfo(path).Length != total) throw Conflict();
+            return Receipt(total, total);
+        }
+        string part = path + ".part", lengthPath = path + ".length";
+        if (File.Exists(lengthPath))
+        {
+            if (!long.TryParse(await File.ReadAllTextAsync(lengthPath, token), out long expected) || expected != total)
+                throw Conflict();
+        }
+        else
+        {
+            await File.WriteAllTextAsync(lengthPath, total.ToString(System.Globalization.CultureInfo.InvariantCulture), token);
+        }
+        long received;
+        await using (var stream = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 65536, true))
+        {
+            received = stream.Length;
+            if (received > total) throw Conflict();
+            if (received == request.Offset && request.Data.Length > 0)
+            {
+                stream.Position = received;
+                await stream.WriteAsync(request.Data.Memory, token);
+                await stream.FlushAsync(token);
+                received = stream.Length;
+            }
+        }
+        if (received == total)
+        {
+            File.Move(part, path);
+            File.Delete(lengthPath);
+        }
+        return Receipt(received, total);
+    }
+
+    private static ReplayUploadReceipt Receipt(long received, long total) =>
+        new() { ReceivedBytes = received, TotalBytes = total, Complete = received == total };
+
+    private static RpcException Conflict() => new(new Status(StatusCode.FailedPrecondition, "Recording ID already has a different length."));
+
+    internal string Resolve(ReplayInput input)
+    {
+        if (input.StationRecording.Length > 0)
+        {
+            string name = input.StationRecording;
+            if (Path.GetFileName(name) != name) throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid station recording name."));
+            string path = Path.Combine(StationRecordingFiles.DirectoryPath, name);
+            if (!File.Exists(path) || !StationRecordingFiles.IsStationFile(path))
+                throw new RpcException(new Status(StatusCode.NotFound, "Station recording unavailable."));
+            return path;
+        }
+        string uploaded = UploadPath(input.RecordingId);
+        if (!File.Exists(uploaded)) throw new RpcException(new Status(StatusCode.NotFound, "Complete recording upload first."));
+        return uploaded;
+    }
+
+    internal ReplayRecordingInfo Inspect(ReplayInput input)
+    {
+        using var reader = ReplayIqReader.Open(Resolve(input), input.Format, input.SampleRate, input.BigEndian, input.SwapIq);
+        return new()
+        {
+            Input = input.Clone(), SampleCount = reader.SampleCount, SampleRate = reader.Format.SampleRate,
+            MetadataJson = JsonSerializer.Serialize(reader.Metadata, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+        };
+    }
+
+    private string StatusPath(string id) => Path.Combine(Root, "jobs", Id(id) + ".status.json");
+
+    internal void CreateAttempt(ReplayJob job, ReplayStart request)
+    {
+        string path = StatusPath(job.AttemptId);
+        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new IOException("Invalid job directory."));
+        File.WriteAllText(Path.Combine(Root, "jobs", job.AttemptId + ".request.json"), JsonFormatter.Default.Format(request));
+        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        using var output = new StreamWriter(stream);
+        output.Write(JsonFormatter.Default.Format(job));
+    }
+
+    internal ReplayJob Status(string id)
+    {
+        string path = StatusPath(id);
+        if (!File.Exists(path)) throw new RpcException(new Status(StatusCode.NotFound, "Replay attempt not found."));
+        return JsonParser.Default.Parse<ReplayJob>(File.ReadAllText(path));
+    }
+
+    internal ReplayJobList List()
+    {
+        var result = new ReplayJobList();
+        string jobs = Path.Combine(Root, "jobs");
+        if (!Directory.Exists(jobs)) return result;
+        foreach (string path in Directory.EnumerateFiles(jobs, "*.status.json")
+            .OrderByDescending(File.GetLastWriteTimeUtc).Take(200))
+            result.Jobs.Add(JsonParser.Default.Parse<ReplayJob>(File.ReadAllText(path)));
+        return result;
+    }
+
+    internal string ArchivePath(string attempt) 
+    {
+        var job = Status(attempt);
+        return Path.Combine(Root, "OfflineReplay", Id(job.SessionId), Id(job.RecordingId), Id(job.AttemptId));
+    }
+
+    internal ReplayPage Results(ReplayPageRequest request)
+    {
+        string filename = request.Stream switch
+        {
+            "frames" => "frames.jsonl",
+            "products" => "products.jsonl",
+            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "Unknown result stream."))
+        };
+        string path = Path.Combine(ArchivePath(request.AttemptId), filename);
+        var page = new ReplayPage { NextCursor = request.Cursor };
+        if (!File.Exists(path)) return page;
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (request.Cursor < 0 || request.Cursor > file.Length)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid result cursor."));
+        file.Position = request.Cursor;
+        byte[] bytes = new byte[(int)Math.Min(262144, file.Length - file.Position)];
+        file.ReadExactly(bytes);
+        int start = 0;
+        while (page.Lines.Count < 100)
+        {
+            int end = Array.IndexOf(bytes, (byte)10, start);
+            if (end < 0) break; // Never advance past a partially written JSON line.
+            string line = Encoding.UTF8.GetString(bytes, start, end - start).TrimEnd('\r');
+            if (line.Length > 0) page.Lines.Add(line);
+            start = end + 1;
+            page.NextCursor = request.Cursor + start;
+            if (start == bytes.Length) break;
+        }
+        if (bytes.Length == 262144 && page.NextCursor == request.Cursor)
+            throw new InvalidDataException("A result line exceeds the page byte budget.");
+        return page;
+    }
+
+    internal string ArtifactPath(ReplayArtifactRequest request)
+    {
+        string name = request.Name;
+        if (Path.GetFileName(name) != name || Path.GetExtension(name).ToLowerInvariant() is not
+            (".jpg" or ".png" or ".wav" or ".txt" or ".jsonl" or ".log" or ".json"))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid replay artifact name."));
+        string path = Path.Combine(ArchivePath(request.AttemptId), name);
+        if (!File.Exists(path)) throw new RpcException(new Status(StatusCode.NotFound, "Replay artifact not found."));
+        return path;
+    }
+}
