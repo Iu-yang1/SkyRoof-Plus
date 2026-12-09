@@ -359,6 +359,22 @@ internal static class TelemetryReplaySelfTest
             """);
         var failure = TelemetryFrameFields.Read(profile, new Frame { Bytes = bytes, CrcValid = true, Framing = Framing.AO40FEC }, false, invalid);
         Check(failure.Status == "parser-error" && failure.Fields.Length == 0, "Unsupported field must not abort raw archive processing.");
+        var routed = profile.Clone();
+        routed.Framing = "AO40FEC";
+        routed.Transmitter = "channel-A";
+        routed.DownlinkHz = 437000000;
+        routed.PayloadProtocolVersion = "2";
+        routed.PayloadDefinitionJson = """
+            {"id":"route-fixture","norad":[999999],"default":"data",
+             "skyroofRoute":{"framing":"AO40FEC","transmitter":"channel-A","downlinkHz":437000000,"version":"2"},
+             "layouts":{"data":{"fields":[{"name":"Header","bits":4},{"name":"Signed","type":"int","bits":4}]}}}
+            """;
+        var valid = new Frame { Bytes = new byte[] { 0x1F }, CrcValid = true, Framing = Framing.AO40FEC };
+        var routeResult = TelemetryFrameFields.Read(routed, valid, false);
+        Check(routeResult.Status == "fields-available" && routeResult.ProtocolVersion == "2" &&
+            routeResult.Fields.Any(field => field.Name == "Signed" && field.RawValue == "-1" && field.BitOffset == 4 && field.BitLength == 4));
+        routed.Transmitter = "channel-B";
+        Check(TelemetryFrameFields.Read(routed, valid, false).Status == "route-mismatch");
         Console.WriteLine("PASS: historical reparse, definition provenance, engineering units and parser error isolation.");
         Console.WriteLine("PASS: unknown telemetry, nullable CRC and independent raw frame archive.");
     }
