@@ -9,6 +9,7 @@ export type TelemetryConfig = {
   sstvFilterPreset?: number; sstvBlackOffsetHz?: number; sstvWhiteOffsetHz?: number;
   sstvAutoRestart?: boolean; sstvAutoStop?: boolean; sstvManagedNative?: boolean; sstvSaveAudio?: boolean;
   differentialMode: string; rsMode: string; scramblerMode: string; decoderProtocol: string;
+  payloadDefinitionJson?: string; payloadProtocolVersion?: string;
 };
 const base: TelemetryConfig = { enabled: false, noradId: 39444, satellite: 'AO-73', transmitter: 'Telemetry',
   modulation: 'BPSK', framing: 'AO40FEC', baud: 1200, input: 'tone-audio', centerHz: 1700,
