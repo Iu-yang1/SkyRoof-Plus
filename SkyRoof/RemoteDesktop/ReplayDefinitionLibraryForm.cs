@@ -41,7 +41,9 @@ internal sealed class ReplayDefinitionLibraryForm : RemoteLocalizedForm
         create.Click += (_, _) => Perform(() => EditDefinition(null));
         var edit = new Button { Text = "Edit definition", AutoSize = true };
         edit.Click += (_, _) => Perform(() => { if (Selected() is { } entry) EditDefinition(entry.Path); });
-        bar.Controls.AddRange([import, create, edit, use, current, export, close]);
+        var coverage = new Button { Text = "Protocol coverage", AutoSize = true };
+        coverage.Click += (_, _) => Perform(ShowCoverage);
+        bar.Controls.AddRange([import, create, edit, use, current, export, coverage, close]);
         Controls.Add(_list); Controls.Add(_status); Controls.Add(bar);
         CancelButton = close;
         Reload();
@@ -108,6 +110,18 @@ internal sealed class ReplayDefinitionLibraryForm : RemoteLocalizedForm
         Reload();
         foreach (ListViewItem item in _list.Items)
             if (item.Tag is Entry entry && entry.Path == target) { item.Selected = true; item.EnsureVisible(); break; }
+    }
+
+    private void ShowCoverage()
+    {
+        using var window = new RemoteLocalizedForm { Text = "Protocol coverage", Size = new Size(960, 580), StartPosition = FormStartPosition.CenterParent };
+        var list = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true };
+        foreach (var (title, width) in new[] { ("Parser", 180), ("NORAD", 180), ("Packet layouts", 240), ("Evidence", 300) })
+            list.Columns.Add(RemoteUi.Text(title), width);
+        foreach (var item in SkyRoof.Remote.Dsp.TelemetryFrameFields.Coverage())
+            list.Items.Add(new ListViewItem([item.Parser, item.Norad, item.Layouts, RemoteUi.Text(item.Evidence)]));
+        window.Controls.Add(list);
+        window.ShowDialog(this);
     }
 
     private void Export()
