@@ -17,7 +17,8 @@ internal sealed record ReplayFrame(ReplayIdentity Identity, Frame Frame, bool In
     long SamplesConsumed, DateTimeOffset DecodedUtc, double? RecordingSeconds = null);
 
 internal sealed record ReplayProduct(ReplayIdentity Identity, TelemetryMediaProduct Product,
-    long SamplesConsumed, DateTimeOffset DecodedUtc);
+    long SamplesConsumed, DateTimeOffset DecodedUtc, double? RecordingStartSeconds = null,
+    bool MayIncludePreRoll = false);
 
 internal sealed record ReplayDecodeOptions(double OffsetHz = 0, double? BandwidthHz = null,
     bool Conjugate = false, long FirstSample = 0, long? EndSample = null, double PreRollSeconds = 2, int BlockSamples = 4096);
@@ -134,8 +135,13 @@ internal sealed class TelemetryReplaySession
             },
             value =>
             {
-                if (publish && consumed > first)
-                    Emit(() => product(new(identity, value, consumed, DateTimeOffset.UtcNow)));
+                if (!publish || consumed <= first) return;
+                double? start = value.StartSeconds is double time && double.IsFinite(time)
+                    ? Math.Max(0, origin / (double)rate + time - delay) : null;
+                // Media assembly can depend on pre-roll; do not misrepresent
+                // a product's completion coordinate as its capture start.
+                bool usesContext = origin < first && (start is null || start < first / (double)rate);
+                Emit(() => product(new(identity, value, consumed, DateTimeOffset.UtcNow, start, usesContext)));
             }, offlineReplay: true);
         var input = new float[options.BlockSamples * 2];
         try
@@ -146,7 +152,8 @@ internal sealed class TelemetryReplaySession
                 if (beforeBlock is not null)
                     await beforeBlock(Math.Max(0, reader.Position - first) / (double)rate, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
-                int length = (int)Math.Min(input.Length / 2, end - reader.Position);
+                long boundary = reader.Position < first ? first : end;
+                int length = (int)Math.Min(input.Length / 2, boundary - reader.Position);
                 int count = Read(reader, input, length);
                 if (count == 0) throw new EndOfStreamException("Recording ended before selected sample range.");
                 consumed = reader.Position;
