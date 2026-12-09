@@ -217,7 +217,7 @@ public sealed class ReplayRecordingStore
             return frozen;
         }
         if (Path.GetFileName(name) != name || Path.GetExtension(name).ToLowerInvariant() is not
-            (".jpg" or ".png" or ".wav" or ".txt" or ".jsonl" or ".log" or ".json"))
+            (".jpg" or ".png" or ".wav" or ".txt" or ".jsonl" or ".log" or ".json" or ".csv" or ".kiss" or ".pcap"))
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid replay artifact name."));
         string path = Path.Combine(ArchivePath(request.AttemptId), name);
         if (!File.Exists(path)) throw new RpcException(new Status(StatusCode.NotFound, "Replay artifact not found."));
