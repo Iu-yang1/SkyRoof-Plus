@@ -19,18 +19,116 @@ internal sealed partial class OfflineTelemetryWorkspace
     private bool _updatingSeek;
 
     private SplitContainer _inspectorSplit = null!;
+    private double _signalFraction = .64;
+    private int _inspectorLogicalWidth = 360;
+    private bool _layoutInitialized;
+    private string LayoutPreference => Path.Combine(VE3NEA.Utils.GetUserDataFolder(), _localFiles ? "OfflineReplayLayout.local.json" : "OfflineReplayLayout.remote.json");
+
+    private void LoadWorkbenchLayout()
+    {
+        try
+        {
+            if (!File.Exists(LayoutPreference)) return;
+            using var doc = JsonDocument.Parse(File.ReadAllText(LayoutPreference));
+            var root = doc.RootElement;
+            if (root.TryGetProperty("signalFraction", out var fraction) && fraction.TryGetDouble(out double value) && double.IsFinite(value))
+                _signalFraction = Math.Clamp(value, .35, .85);
+            if (root.TryGetProperty("inspectorWidth", out var width) && width.TryGetInt32(out int pixels))
+                _inspectorLogicalWidth = Math.Clamp(pixels, 300, 520);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        { Serilog.Log.Warning(error, "Could not load replay workbench layout"); }
+    }
+
+    private void SaveWorkbenchLayout()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LayoutPreference)!);
+            File.WriteAllText(LayoutPreference, JsonSerializer.Serialize(new { signalFraction = _signalFraction, inspectorWidth = _inspectorLogicalWidth }));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { Serilog.Log.Warning(error, "Could not save replay workbench layout"); }
+    }
+
     private readonly Button _primaryPlayback = new() { Text = "Start decoding", AutoSize = true, MinimumSize = new Size(120, 32) };
     private readonly Button _details = new() { Text = "Frame details", AutoSize = true };
     private readonly ReplayBufferedPlot _eventTrack = new() { Name = "ReplayEventTrack", Dock = DockStyle.Fill, Height = 18, BackColor = Color.FromArgb(20, 29, 41) };
 
     private void BuildWorkbench()
     {
+        LoadWorkbenchLayout();
         SuspendLayout();
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
+        root.Controls.Add(BuildSessionHeader(), 0, 0);
+
+        _inspectorSplit = new SplitContainer { Name = "ReplayInspectorSplit", Dock = DockStyle.Fill, Size = new Size(1200, 640),
+            SplitterWidth = 6, FixedPanel = FixedPanel.Panel2, SplitterDistance = 834, Panel2Collapsed = true };
+        var main = new SplitContainer { Name = "ReplayMainSplit", Dock = DockStyle.Fill, Orientation = Orientation.Horizontal,
+            Size = new Size(1000, 640), SplitterWidth = 6, SplitterDistance = 400 };
+        var signal = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        signal.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        signal.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        signal.Controls.Add(BuildSignal(), 0, 0);
+
+        signal.Controls.Add(BuildTransport(), 0, 1);
+        main.Panel1.Controls.Add(signal);
+
+        _tabs.Name = "ReplayResultTabs";
+        _tabs.TabPages.Add(BuildResults());
+        var trends = new TabPage("Data trends");
+        _qualityPlot.Dock = DockStyle.Fill;
+        _qualityPlot.Paint += (_, args) => PaintQuality(args.Graphics);
+        trends.Controls.Add(_qualityPlot);
+        _tabs.TabPages.Add(trends);
+        _tabs.TabPages.Add(BuildAdvanced());
+        _tabs.TabPages.Add(BuildTools());
+        var media = new TabPage("Media products");
+        var mediaFlow = ScrollPage(media);
+        mediaFlow.Controls.Add(Row(_products, ButtonFor("Save artifact", SaveArtifactAsync)));
+        mediaFlow.Controls.Add(Row(ButtonFor("Export attempt details", () => SaveAsync("attempt.json"))));
+        _tabs.TabPages.Add(media);
+        var overview = new TabPage("Telemetry overview");
+        _overviewFields.Columns.Add("Field", 240);
+        _overviewFields.Columns.Add("Value", 300);
+        overview.Controls.Add(_overviewFields);
+        _tabs.TabPages.Add(overview);
+        main.Panel2.Controls.Add(_tabs);
+        main.SizeChanged += (_, _) =>
+        {
+            if (_layoutInitialized || main.Height < 360) return;
+            int available = main.Height - main.SplitterWidth;
+            main.SplitterDistance = Math.Clamp((int)(available * _signalFraction), main.Panel1MinSize, available - main.Panel2MinSize);
+            _layoutInitialized = true;
+        };
+        main.SplitterMoved += (_, _) =>
+        {
+            if (!_layoutInitialized || main.Height <= main.SplitterWidth) return;
+            _signalFraction = Math.Clamp(main.SplitterDistance / (double)(main.Height - main.SplitterWidth), .35, .85);
+            SaveWorkbenchLayout();
+        };
+        _inspectorSplit.SplitterMoved += (_, _) =>
+        {
+            if (!_layoutInitialized || _inspectorSplit.Panel2Collapsed) return;
+            int width = (int)Math.Round(_inspectorSplit.Panel2.Width * 96.0 / DeviceDpi);
+            if (width < 300 || width > 520) return;
+            _inspectorLogicalWidth = width;
+            SaveWorkbenchLayout();
+        };
+        _inspectorSplit.Panel1.Controls.Add(main);
+        _inspectorSplit.Panel2.Controls.Add(BuildInspector());
+        root.Controls.Add(_inspectorSplit, 0, 1);
+        root.Controls.Add(_status, 0, 2);
+        Controls.Add(root);
+        ResumeLayout(true);
+    }
+
+    private Control BuildSessionHeader()
+    {
         _open.Click += async (_, _) => await RunUiAsync(ChooseFileAsync);
         _station.Click += async (_, _) => await RunUiAsync(ListFilesAsync);
         var header = new TableLayoutPanel { Name = "ReplaySessionHeader", Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 1 };
@@ -58,17 +156,11 @@ internal sealed partial class OfflineTelemetryWorkspace
         selection.SetColumnSpan(search, 2);
         header.Controls.Add(source, 0, 0);
         header.Controls.Add(selection, 1, 0);
-        root.Controls.Add(header, 0, 0);
+        return header;
+    }
 
-        _inspectorSplit = new SplitContainer { Name = "ReplayInspectorSplit", Dock = DockStyle.Fill, Size = new Size(1200, 640),
-            SplitterWidth = 6, FixedPanel = FixedPanel.Panel2, SplitterDistance = 834, Panel2Collapsed = true };
-        var main = new SplitContainer { Name = "ReplayMainSplit", Dock = DockStyle.Fill, Orientation = Orientation.Horizontal,
-            Size = new Size(1000, 640), SplitterWidth = 6, SplitterDistance = 400 };
-        var signal = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
-        signal.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        signal.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        signal.Controls.Add(BuildSignal(), 0, 0);
-
+    private Control BuildTransport()
+    {
         var transport = new TableLayoutPanel { Name = "ReplayTransport", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 3 };
         _primaryPlayback.BackColor = Color.FromArgb(22, 104, 164);
         _primaryPlayback.ForeColor = Color.White;
@@ -90,42 +182,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         _seek.Scroll += (_, _) => SeekSelection();
         _first.ValueChanged += (_, _) => RefreshSeek();
         _end.ValueChanged += (_, _) => RefreshSeek();
-        signal.Controls.Add(transport, 0, 1);
-        main.Panel1.Controls.Add(signal);
-
-        _tabs.Name = "ReplayResultTabs";
-        _tabs.TabPages.Add(BuildResults());
-        var trends = new TabPage("Data trends");
-        _qualityPlot.Dock = DockStyle.Fill;
-        _qualityPlot.Paint += (_, args) => PaintQuality(args.Graphics);
-        trends.Controls.Add(_qualityPlot);
-        _tabs.TabPages.Add(trends);
-        _tabs.TabPages.Add(BuildAdvanced());
-        _tabs.TabPages.Add(BuildTools());
-        var media = new TabPage("Media products");
-        var mediaFlow = ScrollPage(media);
-        mediaFlow.Controls.Add(Row(_products, ButtonFor("Save artifact", SaveArtifactAsync)));
-        mediaFlow.Controls.Add(Row(ButtonFor("Export attempt details", () => SaveAsync("attempt.json"))));
-        _tabs.TabPages.Add(media);
-        var overview = new TabPage("Telemetry overview");
-        _overviewFields.Columns.Add("Field", 240);
-        _overviewFields.Columns.Add("Value", 300);
-        overview.Controls.Add(_overviewFields);
-        _tabs.TabPages.Add(overview);
-        main.Panel2.Controls.Add(_tabs);
-        bool initialized = false;
-        main.SizeChanged += (_, _) =>
-        {
-            if (initialized || main.Height < 360) return;
-            main.SplitterDistance = (int)(main.Height * .64);
-            initialized = true;
-        };
-        _inspectorSplit.Panel1.Controls.Add(main);
-        _inspectorSplit.Panel2.Controls.Add(BuildInspector());
-        root.Controls.Add(_inspectorSplit, 0, 1);
-        root.Controls.Add(_status, 0, 2);
-        Controls.Add(root);
-        ResumeLayout(true);
+        return transport;
     }
 
     private Control BuildSignal()
@@ -223,7 +280,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         int width = _inspectorSplit.ClientSize.Width - _inspectorSplit.SplitterWidth;
         if (width >= _inspectorSplit.Panel1MinSize + _inspectorSplit.Panel2MinSize)
         {
-            int preferred = Math.Min(width / 2, (int)Math.Round(360 * DeviceDpi / 96.0));
+            int preferred = Math.Min(width / 2, (int)Math.Round(_inspectorLogicalWidth * DeviceDpi / 96.0));
             _inspectorSplit.SplitterDistance = Math.Clamp(width - preferred, _inspectorSplit.Panel1MinSize, width - _inspectorSplit.Panel2MinSize);
         }
     }
