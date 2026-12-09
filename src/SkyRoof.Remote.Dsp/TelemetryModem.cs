@@ -7,6 +7,7 @@ namespace SkyRoof.Remote.Dsp;
 internal sealed class TelemetryModem : IDisposable
 {
     private readonly StreamingPipeline? _pipeline;
+    private readonly Ax25DiscriminatorRecovery? _direct;
     private readonly TelemetryMediaAssembler? _media;
     private readonly TelemetrySstvAssembler? _sstv;
     private delegate Complex32[] ConvertPcm(ReadOnlySpan<float> pcm);
@@ -33,6 +34,13 @@ internal sealed class TelemetryModem : IDisposable
             _media = new TelemetryMediaAssembler(signal, config.NoradId, product, _unne, offlineReplay);
         if (config.NoradId == 61781 && signal.Framing == Framing.CCSDS && config.DownlinkHz == 435400000)
             _asrtu = new AsrtuTmShortKissTransport();
+        if (config.Input == "fm-discriminator-direct")
+        {
+            if (signal.Framing != Framing.AX25G3RUH || signal.Modulation != Modulation.FSK)
+                throw new ArgumentException("Direct discriminator input requires FSK AX.25.");
+            _direct = new(signal, OnFrame);
+            return;
+        }
         if (config.Input == "iq-cf32") _convert = null;
         else if (config.Input == "fm-discriminator" || signal.Modulation == Modulation.AFSK && config.Input == "tone-audio")
             {
@@ -73,7 +81,7 @@ internal sealed class TelemetryModem : IDisposable
             !Enum.TryParse<Framing>(c.Framing, true, out var framing) || !Enum.IsDefined(framing) || framing == Framing.Unknown ||
             !double.IsFinite(c.Baud) || c.Baud <= 0 || c.Baud >= 24000 ||
             !double.IsFinite(c.DeviationHz) || c.DeviationHz < 0 ||
-            c.Input is not ("tone-audio" or "fm-discriminator" or "real-if" or "iq-cf32") ||
+            c.Input is not ("tone-audio" or "fm-discriminator" or "fm-discriminator-direct" or "real-if" or "iq-cf32") ||
             (c.Input != "iq-cf32" && c.CenterHz is <= 0 or >= 24000))
             throw new ArgumentException("Invalid telemetry modem profile.");
         return new SignalParams(c.Baud, modulation, framing, 48000, c.DeviationHz > 0 ? c.DeviationHz : null)
@@ -107,6 +115,7 @@ internal sealed class TelemetryModem : IDisposable
     public void Push(ReadOnlySpan<float> pcm, DateTime sampleEndUtc = default)
     {
         _sstv?.PushAudio(pcm, sampleEndUtc);
+        _direct?.Push(pcm);
         if (_pipeline is null) return;
         Complex32[] iq = (_convert ?? throw new InvalidOperationException("PCM cannot feed complex IQ mode."))(pcm);
         _pipeline.Push(iq);
@@ -128,6 +137,7 @@ internal sealed class TelemetryModem : IDisposable
 
     public void Flush()
     {
+        _direct?.Flush();
         _pipeline?.Flush();
         _media?.Flush();
         _sstv?.Flush();
