@@ -6,12 +6,7 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class OfflineTelemetryWorkspace
 {
-    private TelemetryRxConfiguration CurrentProfile()
-    {
-        try { return JsonParser.Default.Parse<TelemetryRxConfiguration>(_profile.Text); }
-        catch (Exception e) when (e is InvalidJsonException or InvalidProtocolBufferException or ArgumentException)
-        { return new TelemetryRxConfiguration(); }
-    }
+    private TelemetryRxConfiguration CurrentProfile() => _profile.Clone();
 
     private void SetProfile(TelemetryRxConfiguration config, bool clearCatalog = false)
     {
@@ -21,7 +16,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             config.Input = "iq-cf32";
             config.KissPort = 0;
             config.UploadSatnogs = false;
-            _profile.Text = JsonFormatter.Default.Format(config);
+            _profile = config.Clone();
             if (clearCatalog) _catalog.SelectedIndex = -1;
             _preset.SelectedIndex = 0;
             for (int index = 1; index < _preset.Items.Count; index++)
@@ -71,8 +66,9 @@ internal sealed partial class OfflineTelemetryWorkspace
                 var selections = events.EnumerateArray().Where(e => e.TryGetProperty("noradId", out var n) &&
                     n.ValueKind == JsonValueKind.Number && n.GetInt32() > 0).ToArray();
                 ids = selections.Select(e => e.GetProperty("noradId").GetInt32()).Distinct().ToArray();
-                var txIds = selections.Select(e => ReadText(e, "transmitterId")).OfType<string>().Where(x => x.Length > 0).Distinct().ToArray();
-                var names = selections.Select(e => ReadText(e, "transmitter")).OfType<string>().Where(x => x.Length > 0).Distinct().ToArray();
+                var txEvents = events.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToArray();
+                var txIds = txEvents.Select(e => ReadText(e, "transmitterId")).OfType<string>().Where(x => x.Length > 0).Distinct().ToArray();
+                var names = txEvents.Select(e => ReadText(e, "transmitter")).OfType<string>().Where(x => x.Length > 0).Distinct().ToArray();
                 if (txIds.Length == 1) transmitterId = txIds[0];
                 if (names.Length == 1) transmitterName = names[0];
                 ambiguousTransmitter = txIds.Length > 1 || (txIds.Length == 0 && names.Length > 1);
