@@ -373,6 +373,7 @@
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayRunControl.cs" Link="RemoteDesktop/ReplayShared/ReplayRunControl.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayFrequencyTrack.cs" Link="RemoteDesktop/ReplayShared/ReplayFrequencyTrack.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplaySpectrum.cs" Link="RemoteDesktop/ReplayShared/ReplaySpectrum.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayFrameExport.cs" Link="RemoteDesktop/ReplayShared/ReplayFrameExport.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/TelemetryProductStore.cs" Link="RemoteDesktop/ReplayShared/TelemetryProductStore.cs" />
     <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryReplaySession.cs" Link="RemoteDesktop/ReplayShared/TelemetryReplaySession.cs" />
     <Compile Include="../src/SkyRoof.Remote.Dsp/ReplayDecodeWorker.cs" Link="RemoteDesktop/ReplayShared/ReplayDecodeWorker.cs" />
