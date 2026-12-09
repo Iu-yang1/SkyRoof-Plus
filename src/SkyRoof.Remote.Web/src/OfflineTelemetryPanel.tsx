@@ -19,6 +19,8 @@ function load(): Saved {
 const terminal = (s: string) => ['Completed', 'Failed', 'Cancelled', 'Interrupted'].includes(s);
 type Page = { lines?: string[]; nextCursor?: string };
 type StationFile = { name: string; finalized?: boolean };
+type ReplayComparison = { job: ReplayJob; offsetHz?: number; bandwidthHz?: number; verifiedCount?: string;
+  failedCrcCount?: string; unverifiedCount?: string; productCount?: string; meanVerifiedSnrDb?: number; };
 
 export function OfflineTelemetryPanel() {
   const active = useContext(WorkspaceActiveContext);
@@ -34,6 +36,9 @@ export function OfflineTelemetryPanel() {
   const [job, setJob] = useState<ReplayJob>();
   const [attempt, setAttempt] = useState(saved.attempt ?? '');
   const [history, setHistory] = useState<ReplayJob[]>([]);
+  const [batchOffsets, setBatchOffsets] = useState('');
+  const [batchIds, setBatchIds] = useState<string[]>([]);
+  const [comparison, setComparison] = useState<ReplayComparison[]>([]);
   const [first, setFirst] = useState(0);
   const [end, setEnd] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -128,14 +133,36 @@ export function OfflineTelemetryPanel() {
       throw new Error('Expected [{sampleIndex,offsetHz},…].');
     setTrack(points); return points;
   }
-  async function start(signal: AbortSignal) {
-    const next = await replayApi<ReplayJob>('/start', replayJson({
+  function buildRequest() {
+    return {
       input, profile: { ...config, enabled: true, input: 'iq-cf32', kissPort: 0, uploadSatnogs: false },
       ...range(), offsetHz: offset, ...(bandwidth > 0 ? { bandwidthHz: bandwidth } : {}),
       conjugate, speed, recordingStartUtc: utc, frequencyTrack: parseTrack(),
       ...(historical.trim() ? { historicalDoppler: JSON.parse(historical) as unknown } : {})
-    }, signal));
+    };
+  }
+  async function start(signal: AbortSignal) {
+    const next = await replayApi<ReplayJob>('/start', replayJson(buildRequest(), signal));
     setAttempt(next.attemptId); setJob(next);
+  }
+  async function startBatch(signal: AbortSignal) {
+    const offsets = batchOffsets.split(',').map(s => s.trim()).filter(Boolean).map(Number);
+    if (!offsets.length || offsets.some(v => !Number.isFinite(v))) throw new Error('Enter comma-separated offsets in Hz.');
+    const base = buildRequest();
+    const reply = await replayApi<{entries?: {index?: number; job?: ReplayJob; error?: string}[]}>('/batch',
+      replayJson({sessionId: newRecordingId(), attempts: offsets.map(offsetHz => ({...base, offsetHz}))}, signal));
+    const entries = reply.entries ?? [];
+    const jobs = entries.flatMap(entry => entry.job ? [entry.job] : []);
+    setBatchIds(jobs.map(j => j.attemptId));
+    setHistory(old => [...jobs, ...old]);
+    if (jobs.length) setAttempt(jobs[0].attemptId);
+    setDetail(entries.filter(e => e.error).map(e => (e.index ?? 0) + ': ' + e.error).join('\n'));
+  }
+  async function compare(signal: AbortSignal) {
+    const ids = batchIds.length ? [...batchIds] : history.filter(j => j.sessionId === job?.sessionId).map(j => j.attemptId);
+    if (attempt && !ids.includes(attempt)) ids.push(attempt);
+    const reply = await replayApi<{ comparisons?: ReplayComparison[] }>('/compare', replayJson({ attemptIds: ids }, signal));
+    setComparison(reply.comparisons ?? []);
   }
   async function control(operationName: string) {
     try { setJob(await replayApi<ReplayJob>('/jobs/' + attempt + '/control/' + operationName, { method: 'POST' })); }
@@ -211,6 +238,14 @@ export function OfflineTelemetryPanel() {
       {history.map(j => <option key={j.attemptId} value={j.attemptId}>{j.satellite} · {j.state} · {j.attemptId.slice(0,8)}</option>)}</select>
     {job && <p role="status">{job.state} · {(100*progress).toFixed(1)}% · {job.detail}<progress max={1} value={progress}/></p>}
     {(error || detail) && <p role={error ? 'alert' : 'status'}>{error || detail}</p>}
+    <details><summary>{tr('Batch / parameter comparison', '批量解码／参数比较')}</summary>
+      <label>{tr('Offset sweep (Hz, comma-separated)', '频偏扫描（Hz，逗号分隔）')} <input value={batchOffsets} onChange={e => setBatchOffsets(e.target.value)} placeholder="-800,0,800"/></label>
+      <button disabled={!info || busy} onClick={() => void run(startBatch)}>{tr('Start grouped attempts','启动同组尝试')}</button>
+      <button disabled={busy || (!attempt && !batchIds.length)} onClick={() => void run(compare)}>{tr('Compare attempts','比较解码结果')}</button>
+      <table><thead><tr><th>{tr('Attempt','尝试')}</th><th>Hz</th><th>CRC OK</th><th>CRC FAIL</th><th>?</th><th>SNR dB</th><th>{tr('Products','产物')}</th></tr></thead>
+        <tbody>{comparison.map(c => <tr key={c.job.attemptId}><td><button onClick={() => setAttempt(c.job.attemptId)}>{c.job.attemptId.slice(0,8)} · {c.job.state}</button></td>
+          <td>{c.offsetHz ?? 0}</td><td>{c.verifiedCount ?? 0}</td><td>{c.failedCrcCount ?? 0}</td><td>{c.unverifiedCount ?? 0}</td><td>{c.meanVerifiedSnrDb?.toFixed(2) ?? '—'}</td><td>{c.productCount ?? 0}</td></tr>)}</tbody></table>
+    </details>
     <details open><summary>{tr('Frames (latest 500; complete archive retained)','遥测帧（最近 500 条；完整归档保留）')}</summary>
       <div className="digital-messages">{frames.map((f,i) => <button key={i} onClick={() => setSelected(f)}>
         {f.recordingSeconds?.toFixed(2)} s · {f.framing} · {f.crcValid === true ? 'CRC OK' : f.crcValid === false ? 'CRC FAIL' : 'UNVERIFIED'} · {f.snrDb?.toFixed(1)} dB
