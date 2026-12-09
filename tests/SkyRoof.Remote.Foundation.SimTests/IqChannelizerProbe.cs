@@ -40,6 +40,32 @@ internal static class IqChannelizerProbe
         }
     }
 
+    internal static void RunMultistage()
+    {
+        foreach (int rate in new[] { 50000, 192000, 384000, 1000000 })
+        {
+            const double center = 15000, desired = 2500, bandwidth = 12000;
+            var tone = Tone(rate, center + desired);
+            var channel = new ReplayChannelizer(rate, center, bandwidth);
+            var whole = channel.Process(tone);
+            var chunked = new List<float>();
+            var converter = new ReplayChannelizer(rate, center, bandwidth);
+            for (int at = 0; at < tone.Length; at += 206)
+                chunked.AddRange(converter.Process(tone.AsSpan(at, Math.Min(206, tone.Length - at))));
+            if (whole.Length != 96000 || !whole.SequenceEqual(chunked))
+                throw new InvalidDataException("Multistage block or sample count mismatch at " + rate);
+            double wanted = Measure(whole, desired);
+            if (wanted < .98 || wanted > 1.02) throw new InvalidDataException("Multistage amplitude: " + wanted);
+            if (rate >= 192000)
+            {
+                double alias = Measure(new ReplayChannelizer(rate, center, bandwidth).Process(Tone(rate, center + desired + 48000)), desired);
+                if (channel.StageCount == 0 || alias > .001)
+                    throw new InvalidDataException("Multistage alias rejection: " + alias);
+                Console.WriteLine($"PASS: {rate} -> 48k, {channel.StageCount} halfband stages, alias {20 * Math.Log10(Math.Max(1e-12, alias / wanted)):F1} dB.");
+            }
+        }
+    }
+
     private static float[] Tone(int rate, double frequency)
     {
         var data = new float[2 * rate];
