@@ -53,7 +53,7 @@ public sealed class DspReplayJobs : IDisposable
     private readonly CancellationTokenSource _shutdown = new();
 
     internal static ReplayIqReader Open(string path, ReplayInput input) =>
-        ReplayIqReader.Open(path, input.Format, input.SampleRate, input.BigEndian, input.SwapIq);
+        ReplayIqReader.Open(path, input.Format, input.SampleRate, input.BigEndian, input.SwapIq, input.MetadataJson);
 
     internal ReplayJob Start(DspReplayStart input)
     {
