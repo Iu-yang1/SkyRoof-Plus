@@ -258,7 +258,8 @@ internal sealed partial class OfflineTelemetryWorkspace
             ButtonFor("Start grouped attempts", () => RunOperationAsync(StartBatchAsync)),
             ButtonFor("Compare attempts", () => RunOperationAsync(CompareAsync)),
             ButtonFor("Export merged verified frames", () => RunOperationAsync(ExportMergedFramesAsync))));
-        flow.Controls.Add(Row(ButtonFor("Reparse archived frames", ReparseSelectedAttemptAsync)));
+        flow.Controls.Add(Row(ButtonFor("Telemetry definition library", OpenDefinitionLibraryAsync),
+            ButtonFor("Reparse archived frames", ReparseSelectedAttemptAsync), ButtonFor("Open derived results", OpenDerivedResultsAsync)));
         BuildRecoveryControls(flow);
         BuildSegmentControls(flow);
         return page;
