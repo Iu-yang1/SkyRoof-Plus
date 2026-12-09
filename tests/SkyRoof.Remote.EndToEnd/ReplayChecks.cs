@@ -37,6 +37,7 @@ internal static class ReplayChecks
         };
         var job = await PostAsync<ReplayJob>(admin, "/start", request, ct);
         await VerifyControlAsync(local, remote, job, ct);
+        await VerifyRestartAtAsync(local, request, job, ct);
         request.Speed = 0;
         request.OffsetHz = 0;
         request.RecordingStartUtc = "2026-10-04T12:00:00Z";
@@ -225,6 +226,24 @@ internal static class ReplayChecks
         await WaitAsync(local, job.AttemptId, "Running", ct);
         await local.ControlReplayAsync(new ReplayControl { AttemptId = job.AttemptId, Operation = "stop" }, ct);
         await WaitAsync(local, job.AttemptId, "Cancelled", ct);
+    }
+
+    private static async Task VerifyRestartAtAsync(StationIpcClient local, ReplayStart template, ReplayJob original, CancellationToken ct)
+    {
+        var request = template.Clone();
+        request.SessionId = original.SessionId;
+        request.FirstSample = original.EndSample / 2;
+        request.EndSample = original.EndSample;
+        request.PreRollSeconds = 2;
+        request.Speed = 0;
+        var restarted = await local.StartReplayAsync(request, ct);
+        var completed = await WaitAsync(local, restarted.AttemptId, "Completed", ct);
+        Require(restarted.AttemptId != original.AttemptId && restarted.SessionId == original.SessionId &&
+            restarted.RecordingId == original.RecordingId, "Playback jump did not preserve recording/session identity.");
+        Require(completed.FirstSample == request.FirstSample && completed.SamplesConsumed == original.EndSample,
+            "Playback jump selected the wrong sample range.");
+        Require((await local.ReplayStatusAsync(original.AttemptId, ct)).State == "Cancelled",
+            "Playback jump overwrote original attempt.");
     }
 
     private static async Task VerifyArchiveAsync(StationIpcClient local, HttpClient admin, ReplayJob job, CancellationToken ct)
