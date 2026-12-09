@@ -42,6 +42,9 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
         return result;
     }
 
+    public Task<ReplayJob> RecoverAricaAsync(ReplayAricaRecoveryRequest request, CancellationToken token) =>
+        Task.Run(() => ReplayAricaRecovery.Recover(_store, request, token), token);
+
     public Task<ReplayJob> ReplayStatusAsync(string attempt, CancellationToken token)
     {
         var saved = _store.Status(attempt);
