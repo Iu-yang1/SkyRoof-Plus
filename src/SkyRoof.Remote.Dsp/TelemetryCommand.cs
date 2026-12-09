@@ -12,6 +12,7 @@ internal static class TelemetryCommand
     private sealed record Evidence(string File, int Norad, string Sha256, int Verified, Dictionary<string, int> PacketTypes, string? Error = null)
     {
         public string? Modulation { get; init; }
+        public string? Input { get; init; }
         public double? DeviationHz { get; init; }
     }
 
@@ -61,12 +62,12 @@ internal static class TelemetryCommand
             return Verify(directory, fixture);
         var trials = new[] { fixture, fixture with { Deviation = fixture.Baud / 2 },
             fixture with { Deviation = fixture.Baud / 8 }, fixture with { Modulation = "GFSK" },
-            fixture with { Modulation = "GMSK" } };
+            fixture with { Modulation = "GMSK" }, fixture with { Input = "fm-discriminator-direct" } };
         foreach (var trial in trials)
         {
             var evidence = Verify(directory, trial, requireVerified: false);
             if (evidence.Verified > 0) return evidence;
-            Console.WriteLine($"NO CRC: {trial.File} {trial.Modulation} deviation={trial.Deviation}");
+            Console.WriteLine($"NO CRC: {trial.File} {trial.Modulation} deviation={trial.Deviation} input={trial.Input}");
         }
         string path = Path.Combine(directory, fixture.File);
         using var input = File.OpenRead(path);
@@ -88,6 +89,8 @@ internal static class TelemetryCommand
         using var modem = new TelemetryModem(config, (frame, inner) =>
         {
             if (inner || frame.CrcValid != true || (fixture.Length != 0 && frame.Bytes.Length != fixture.Length)) return;
+            if (fixture.File == "quetzal1.wav" && fixture.Input == "fm-discriminator-direct" &&
+                (frame.Bytes.Length != 157 || frame.Fcs != 0x2a8d || frame.CorrectedBits != 0)) return;
             verified++;
             var parsed = TelemetryFrameFields.Read(config, frame, inner);
             string key = $"{parsed.ParserId}/{parsed.PacketLayout}/{parsed.PacketType}/{parsed.Status}";
@@ -101,6 +104,6 @@ internal static class TelemetryCommand
         if (verified > 0) Console.WriteLine($"PASS: Remote telemetry original RF recording {fixture.File}: {verified} CRC/FEC verified frames.");
         using var input = File.OpenRead(path);
         return new(fixture.File, fixture.Norad, Convert.ToHexString(SHA256.HashData(input)), verified, packetTypes)
-        { Modulation = fixture.Modulation, DeviationHz = fixture.Deviation };
+        { Modulation = fixture.Modulation, DeviationHz = fixture.Deviation, Input = fixture.Input };
     }
 }
