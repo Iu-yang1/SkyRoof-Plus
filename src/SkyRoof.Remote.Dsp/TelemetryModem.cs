@@ -49,9 +49,14 @@ internal sealed class TelemetryModem : IDisposable
             _pipeline.BurstDecoded += report =>
             {
                 foreach (var packet in nativeUnne ? report.Frames : Unne1bDeframer.Decode(report.Soft))
+                {
+                    // Native frames already have per-frame coordinates from the pipeline.
+                    // The fallback has only the burst coordinate.
+                    var decoded = nativeUnne ? packet : packet with
                     {
-                    var decoded = packet with { BurstIndex = report.Index, TimeSeconds = report.TimeSeconds,
-                        CfoHz = report.Burst.CfoHz, SnrDb = report.Burst.SnrDb };
+                        BurstIndex = report.Index, TimeSeconds = report.TimeSeconds,
+                        CfoHz = report.Burst.CfoHz, SnrDb = report.Burst.SnrDb
+                    };
                     _frame(decoded, false);
                     _media?.Push(decoded);
                 }
