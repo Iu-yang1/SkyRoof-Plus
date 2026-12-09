@@ -178,8 +178,8 @@ internal static class NativeTelemetryWireMap
     private static TelemetryBitSpan[] Arica(string name, byte[] bytes) => name switch
     {
         "Command ID" => [S(0, 1, 7)], "Image packet ID" => [S(1, 0, 11)],
-        "Image data" => [B(3, 97)], "Destination" => [B(0, 6)],
-        "Message text" when bytes.Length > 16 => [B(16, bytes.Length - 16)], _ => []
+        "Image data" => [B(3, 97)],
+        _ => Arica2MessageDecoder.DescribeWire(bytes).Where(field => field.Name == name).Select(field => B(field.Offset, field.Length)).ToArray()
     };
 
     internal static IEnumerable<(string Name, string Value)> DescribeArica(byte[] bytes)
@@ -190,10 +190,7 @@ internal static class NativeTelemetryWireMap
             yield return ("Image packet ID", packet.ToString());
             yield return ("Image data", Convert.ToHexString(bytes.AsSpan(3)));
         }
-        else if (Arica2MessageDecoder.Decode(bytes) is { } message)
-        {
-            yield return ("Destination", message.Destination);
-            yield return ("Message text", message.Text);
-        }
+        else
+            foreach (var field in Arica2MessageDecoder.DescribeWire(bytes)) yield return (field.Name, field.Value);
     }
 }
