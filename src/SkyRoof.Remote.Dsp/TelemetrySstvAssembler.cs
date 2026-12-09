@@ -12,6 +12,9 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     private readonly SstvDecoder _decoder = new();
     private readonly TelemetryAfskFmIqConverter _audio = new(3300);
     private bool _flushed;
+    private readonly bool _offlineReplay;
+    private Complex32 _priorIq;
+    private bool _hasPriorIq;
     private readonly SstvLiveRasterReceiver _raster = new();
     private readonly SstvAfFrequencyShifter _shift = new();
     private readonly SstvReceiveSpectrum _spectrum = new();
@@ -28,9 +31,13 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     private readonly Dictionary<int, long> _lastPreview = new();
 
     internal TelemetrySstvAssembler(Action<TelemetryMediaProduct> publish, TelemetryRxConfiguration? config = null,
-        Action<object>? status = null)
+        Action<object>? status = null, bool offlineReplay = false)
     {
+        _offlineReplay = offlineReplay;
         _config = config?.Clone() ?? new();
+        // The managed raster needs AF, not complex RF samples. Only an offline
+        // attempt opts into this route; the existing live IQ path is unchanged.
+        if (_offlineReplay && RequiresManagedIq(_config)) _config.SstvManagedNative = true;
         _status = status;
         _raster.FrameStarted += anchor =>
         {
@@ -159,7 +166,39 @@ internal sealed class TelemetrySstvAssembler : IDisposable
             rawOffsetHz = observation.ShiftedOffsetHz - _config.SstvAfShiftHz };
     }
 
-    internal void PushIq(ReadOnlySpan<Complex32> samples) => _decoder.Process(samples);
+    private static bool RequiresManagedIq(TelemetryRxConfiguration c) =>
+        c.SstvManagedNative || c.SstvManualMode.Length > 0 || c.SstvAutoStartSync ||
+        c.SstvAfShiftHz != 0 || c.SstvClockPpm != 0 || c.SstvAutoSlant ||
+        c.SstvAutoResync || c.SstvAutoRestart || c.SstvAutoStop ||
+        c.SstvFilterPreset != 0 || c.SstvBlackOffsetHz != 0 ||
+        c.SstvWhiteOffsetHz != 0 || c.SstvSaveAudio;
+
+    internal void PushIq(ReadOnlySpan<Complex32> samples)
+    {
+        if (!_offlineReplay || !_config.SstvManagedNative)
+        {
+            _decoder.Process(samples);
+            return;
+        }
+
+        // Phase-difference FM discriminator, continuous across blocks.
+        // 3300 Hz matches the existing AF -> FM bridge's normalization.
+        var af = new float[samples.Length];
+        for (int n = 0; n < samples.Length; n++)
+        {
+            var x = samples[n];
+            if (_hasPriorIq)
+            {
+                double re = x.Real * _priorIq.Real + x.Imaginary * _priorIq.Imaginary;
+                double im = x.Imaginary * _priorIq.Real - x.Real * _priorIq.Imaginary;
+                double value = Math.Atan2(im, re) * 48000 / (2 * Math.PI * 3300);
+                af[n] = double.IsFinite(value) ? (float)Math.Clamp(value, -1, 1) : 0;
+            }
+            _priorIq = x;
+            _hasPriorIq = true;
+        }
+        PushAudio(af);
+    }
 
     internal void Flush()
     {
