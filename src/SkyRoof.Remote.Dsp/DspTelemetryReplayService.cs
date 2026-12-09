@@ -28,7 +28,7 @@ public sealed class DspTelemetryReplayService(DspReplayJobs jobs) : DspTelemetry
         { throw new RpcException(new Status(StatusCode.InvalidArgument, error.Message)); }
     }
 
-    private static ReplaySpectrumReply Scan(DspReplayViewport request, CancellationToken token)
+    internal static ReplaySpectrumReply Scan(DspReplayViewport request, CancellationToken token)
     {
         var v = request.Viewport;
         using var reader = DspReplayJobs.Open(request.SourcePath, v.Input);
