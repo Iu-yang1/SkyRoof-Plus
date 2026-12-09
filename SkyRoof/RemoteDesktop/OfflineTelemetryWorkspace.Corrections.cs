@@ -54,7 +54,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         using var editor = new ReplayHistoricalEditor(h, _historicalConfig is not null);
         if (editor.ShowDialog(this) == DialogResult.OK)
         {
-            _historicalConfig = editor.Result;
+            _historicalConfig = editor.SelectedCorrection;
             if (_historicalConfig is not null)
             {
                 _frequencyKnots.Clear();
