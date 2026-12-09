@@ -96,13 +96,14 @@ public sealed class ReplayReadPool : IDisposable
             }
             hit = false;
             int size = (int)Math.Min(BlockSamples, SampleCount - first);
-            float[] data = new float[BlockSamples * 2];
+            float[] data;
             if (_cache.Count == capacity && _lru.Last is { } last)
             {
                 data = last.Value.Data;
                 _cache.Remove(last.Value.First);
                 _lru.RemoveLast();
             }
+            else data = new float[BlockSamples * 2];
             source.Seek(first);
             int filled = 0;
             while (filled < size)
