@@ -10,8 +10,14 @@ namespace SkyRoof.Remote.Station;
 public sealed class ReplayRecordingStore
 {
     private readonly SemaphoreSlim _uploadGate = new(1, 1);
-    internal string Root { get; } = Path.GetFullPath(Environment.GetEnvironmentVariable("SKYROOF_REPLAY_DIRECTORY") ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyRoof", "Remote", "telemetry-replay"));
+    internal string Root { get; }
+    private readonly Func<string, string> _resolveRecording;
+
+    internal ReplayRecordingStore(string root, Func<string, string> resolveRecording)
+    {
+        Root = Path.GetFullPath(root);
+        _resolveRecording = resolveRecording;
+    }
 
     internal static string Id(string value) => Guid.TryParse(value, out var id) && id != Guid.Empty ? id.ToString("N") :
         throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid replay identifier."));
@@ -77,14 +83,7 @@ public sealed class ReplayRecordingStore
     internal string Resolve(ReplayInput input)
     {
         if (input.StationRecording.Length > 0)
-        {
-            string name = input.StationRecording;
-            if (Path.GetFileName(name) != name) throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid station recording name."));
-            string path = Path.Combine(StationRecordingFiles.DirectoryPath, name);
-            if (!File.Exists(path) || !StationRecordingFiles.IsStationFile(path))
-                throw new RpcException(new Status(StatusCode.NotFound, "Station recording unavailable."));
-            return path;
-        }
+            return _resolveRecording(input.StationRecording);
         string uploaded = UploadPath(input.RecordingId);
         if (!File.Exists(uploaded)) throw new RpcException(new Status(StatusCode.NotFound, "Complete recording upload first."));
         return uploaded;
