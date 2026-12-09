@@ -1,4 +1,4 @@
-import { useEffect, useRef, useMemo } from 'react';
+import { useEffect, useRef, useMemo, type MouseEvent } from 'react';
 import type { ReplaySpectrum, ReplayKnot } from './offlineReplayApi';
 
 export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjugate = false, samplePosition, onTune }: {
@@ -76,7 +76,7 @@ export function ReplayWaterfall({ spectrum, offset, bandwidth = 0, track, conjug
     context.strokeStyle='#ffce54';context.beginPath();context.moveTo(x,0);context.lineTo(x,height);context.stroke();
   },[rows,width,spectrum.sampleRate,offset,bandwidth,conjugate]);
   if (!rows?.length) return null;
-  const tune = (event: React.MouseEvent<HTMLCanvasElement>) => {
+  const tune = (event: MouseEvent<HTMLCanvasElement>) => {
     const bounds=event.currentTarget.getBoundingClientRect();
     onTune(Math.round(sign*((event.clientX-bounds.left)/bounds.width-.5)*spectrum.sampleRate));
   };
