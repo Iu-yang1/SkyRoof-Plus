@@ -29,6 +29,10 @@ jobs:
         run: ./scripts/fetch-unne1b-real-iq.ps1
       - run: dotnet publish src/SkyRoof.Remote.Dsp -c Release -r win-x64 --self-contained false -o artifacts/telemetry-iq -warnaserror
       - run: dotnet build tests/SkyRoof.Remote.Dsp.Integration -c Release -warnaserror
+      - name: Offline replay through production modem and independent archive
+        shell: pwsh
+        run: |
+          dotnet artifacts/telemetry-iq/SkyRoof.Remote.Dsp.dll --telemetry-replay-test (Join-Path $PWD 'artifacts/unne1b-real-iq')
       - name: Real off-air CF32 via named-pipe client stream
         shell: pwsh
         run: |
