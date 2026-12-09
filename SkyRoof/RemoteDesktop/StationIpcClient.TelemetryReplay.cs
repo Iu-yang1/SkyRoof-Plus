@@ -8,6 +8,7 @@ internal interface IOfflineReplayClient
     Task<ReplayUploadReceipt> UploadReplayAsync(ReplayUpload request, CancellationToken token);
     Task<ReplayRecordingInfo> InspectReplayAsync(ReplayInput request, CancellationToken token);
     Task<ReplayJob> StartReplayAsync(ReplayStart request, CancellationToken token);
+    Task<ReplayBatchReply> StartReplaySegmentsAsync(ReplayStart request, CancellationToken token);
     Task<ReplayBatchReply> StartReplayBatchAsync(ReplayBatchRequest request, CancellationToken token);
     Task<ReplayCompareReply> CompareReplayAsync(ReplayCompareRequest request, CancellationToken token);
     Task<ReplayJob> RecoverAricaAsync(ReplayAricaRecoveryRequest request, CancellationToken token);
@@ -33,6 +34,9 @@ internal sealed partial class StationIpcClient : IOfflineReplayClient
 
     public Task<ReplayJob> StartReplayAsync(ReplayStart request, CancellationToken token) =>
         Replay.StartAsync(request, cancellationToken: token).ResponseAsync;
+
+    public Task<ReplayBatchReply> StartReplaySegmentsAsync(ReplayStart request, CancellationToken token) =>
+        Replay.StartSegmentsAsync(request, cancellationToken: token).ResponseAsync;
 
     public Task<ReplayBatchReply> StartReplayBatchAsync(ReplayBatchRequest request, CancellationToken token) =>
         Replay.StartBatchAsync(request, cancellationToken: token).ResponseAsync;
