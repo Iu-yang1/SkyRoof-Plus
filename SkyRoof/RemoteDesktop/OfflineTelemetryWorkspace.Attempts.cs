@@ -173,9 +173,13 @@ internal sealed partial class OfflineTelemetryWorkspace
         {
             var job = await _client.ReplayStatusAsync(id, _lifetime.Token);
             if (id != _attempt || _disposed) return;
-            if (_transportIds.Length > 0)
-                _transportJobs = await Task.WhenAll(_transportIds.Select(key => key == id ? Task.FromResult(job) : _client.ReplayStatusAsync(key, _lifetime.Token)));
-            if (id != _attempt || _disposed) return;
+            var transportIds = _transportIds;
+            if (transportIds.Length > 0)
+            {
+                var polled = await Task.WhenAll(transportIds.Select(key => key == id ? Task.FromResult(job) : _client.ReplayStatusAsync(key, _lifetime.Token)));
+                if (id != _attempt || _disposed || !ReferenceEquals(transportIds, _transportIds)) return;
+                _transportJobs = polled;
+            }
             ShowJob(job);
             await PollResultsAsync(id);
             await PollAutoRecoveryAsync();
