@@ -8,6 +8,7 @@ import { artifactUrl,replayApi,replayJson,type ReplayJob,type ReplaySpectrum } f
 import { presets,initialInput } from './useReplayRecording';
 import { exportMergedReplayFrames } from './replayFrameMerge';
 import { ReplayResultPlots } from './ReplayResultPlots';
+import { ReplayFrameInspector } from './ReplayFrameInspector';
 import { ReplayWaterfall } from './ReplayWaterfall';
 import { ReplayCorrections,ReplaySegmentList,ReplayRecoveryList } from './ReplayAdvancedControls';
 type ReplayWorkbench=ReturnType<typeof useReplayWorkbench>;
@@ -112,21 +113,34 @@ export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSe
 }
 
 export function ReplayResults({tr,job,attempt,setAttempt,history,setHistory,frames,products,selected,setSelected,busy,run}: Pick<ReplayWorkbench, 'tr'|'job'|'attempt'|'setAttempt'|'history'|'setHistory'|'frames'|'products'|'selected'|'setSelected'|'busy'|'run'>) {
+  const [pinned,setPinned]=useState(false);
+  const [olderPage,setOlderPage]=useState<number>();
+  const pages=Math.max(1,Math.ceil(frames.length/200));
+  const page=Math.min(olderPage??pages-1,pages-1);
+  useEffect(()=>{setPinned(false);setOlderPage(undefined);},[attempt]);
+  const displayed=frames.slice(page*200,page*200+200);
   return <div className="replay-results">
+    <div className="replay-result-header">
     <button disabled={busy} onClick={() => void run(async signal => setHistory((await replayApi<{jobs?: ReplayJob[]}>('/jobs', {signal})).jobs ?? []))}>{tr('History','历史任务')}</button>
     <select value={attempt} onChange={e => setAttempt(e.target.value)}><option value="">{tr('Select attempt','选择解码尝试')}</option>
       {job && !history.some(j => j.attemptId === job.attemptId) && <option value={job.attemptId}>{job.satellite} · {job.attemptId.slice(0,8)}</option>}
       {history.map(j => <option key={j.attemptId} value={j.attemptId}>{j.satellite} · {j.state} · {j.attemptId.slice(0,8)}</option>)}</select>
-
-        <ReplayResultPlots frames={frames} tr={tr}/>
+      <span>{frames.length.toLocaleString()} {tr('frames','帧')}</span>
+      <button disabled={page===0} onClick={()=>setOlderPage(page-1)}>{tr('Previous page','上一页')}</button>
+      <span>{page+1} / {pages}</span>
+      <button disabled={page>=pages-1} onClick={()=>setOlderPage(page+1===pages-1?undefined:page+1)}>{tr('Next page','下一页')}</button>
+      <button disabled={olderPage===undefined} onClick={()=>setOlderPage(undefined)}>{tr('Latest','最新')}</button>
+    </div>
+    <div className={selected?'replay-result-split has-inspector':'replay-result-split'}>
+      <div className="replay-frame-browser">
         <table className="replay-frame-table"><thead><tr><th>{tr('Time (s)','时间（秒）')}</th><th>{tr('Framing','帧协议')}</th><th>CRC</th><th>SNR (dB)</th><th>CFO (Hz)</th><th>{tr('Bytes','字节')}</th></tr></thead><tbody>
-        {frames.map((f,i)=><tr key={i} onClick={()=>setSelected(f)}><td><button onClick={()=>setSelected(f)}>{f.recordingSeconds?.toFixed(2) ?? '—'}</button></td><td>{f.framing}</td><td>{f.crcValid===true?'OK':f.crcValid===false?'FAIL':'?'}</td><td>{f.snrDb?.toFixed(1)??'—'}</td><td>{f.cfoHz?.toFixed(1)??'—'}</td><td>{(f.hex?.length??0)/2}</td></tr>)}
+        {displayed.map((f,i)=><tr key={f.frameIndex??page*200+i} aria-selected={selected===f} onClick={()=>{if(!pinned)setSelected(f);}}><td><button onClick={()=>{if(!pinned)setSelected(f);}}>{f.recordingSeconds?.toFixed(2) ?? '—'}</button></td><td>{f.framing}</td><td>{f.crcValid===true?'OK':f.crcValid===false?'FAIL':'?'}</td><td>{f.snrDb?.toFixed(1)??'—'}</td><td>{f.cfoHz?.toFixed(1)??'—'}</td><td>{(f.hex?.length??0)/2}</td></tr>)}
         </tbody></table>
         {!frames.length && <p>{tr('Decoded frames appear here.','解码后的遥测帧将显示在这里。')}</p>}
-        {selected && <div><p>{selected.capturedUtc || tr('UTC unknown','UTC 未知')} · {selected.note}</p>
-        <p>{tr("Payload status","业务解析状态")}: {selected.payloadStatus === "parser-error" ? tr("Parser error","解析异常") : selected.crcValid === false ? tr("CRC failed","CRC 失败") : selected.payloadStatus === "header-only" ? tr("Header only","仅识别协议头") : selected.payloadStatus === "unknown-packet" ? tr("Unknown packet type","未知数据包类型") : selected.fields?.length ? tr("Fields available","存在已解析字段") : tr("Unparsed — raw frame retained","业务未解析 — 已保留原始帧")}</p>
-        {selected.parserId && <p>{selected.parserId} {selected.packetLayout ?? ""}</p>}
-        <table><tbody>{selected.fields?.map((f,i)=><tr key={i}><th>{f.name}</th><td>{f.value}</td></tr>)}</tbody></table><textarea readOnly rows={4} value={selected.hex??''}/>{Boolean(selected.aricaMessage)&&<pre>{JSON.stringify(selected.aricaMessage,null,2)}</pre>}</div>}
+        <details><summary>{tr('Data trends','数据趋势')}</summary><ReplayResultPlots frames={displayed} tr={tr}/></details>
+      </div>
+      {selected&&<ReplayFrameInspector key={frames.indexOf(selected)} frame={selected} tr={tr} pinned={pinned} setPinned={setPinned} close={()=>{setPinned(false);setSelected(undefined);}}/>}
+    </div>
     <details open><summary>{tr('Products and exports','媒体与导出')}</summary>
       {products.map((p,i) => <div key={i}>{p.label ?? tr("Recovered media","恢复媒体")} {p.received ?? ""}{p.expected ? "/"+p.expected : ""} {p.complete ? "✓" : ""}
         {[p.file,p.contiguous,p.partial].filter((name): name is string => !!name).map(name => <div key={name}><a href={artifactUrl(attempt,name)} target="_blank" rel="noreferrer">{name}</a>{/\.(png|jpe?g)$/i.test(name)&&<img src={artifactUrl(attempt,name)} alt={name} loading="lazy" style={{display:'block',maxWidth:'100%',maxHeight:360,objectFit:'contain'}}/>}{/\.wav$/i.test(name)&&<audio controls preload="none" src={artifactUrl(attempt,name)}/>}</div>)}</div>)}
