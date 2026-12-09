@@ -34,3 +34,11 @@
 顺序 3–6：Station/DSP/Host replay API、录制库及分块上传、Legacy/Station/Remote/Web 独立工作台、频谱瀑布及区间选择、任务持久化、多信道/批量/参数比较、多录制 ARICA-2 联合恢复、真实 IQ/性能/完整 CI/发布。
 
 本台账仅记录代码实施及验证证据，不将未经执行的回归视为通过，不修改 master 或历史 release。
+
+## 顺序 3–5 增量实施检查点
+
+- PR #264 的 3b59780 验收：Compile、Foundation、集成打包等 7 项成功，Recorded IQ 的 Type 1/14、ARICA-2 成功，但 Type 15 六分包 WAV 失败；aislop 6 项新增告警。修复 UNNE 离线编号组装、拆分 ReplayDecodeWorker、移除暂停门空值断言和 IQ 循环告警，待复测。
+- 独立 telemetry_replay.proto：Station 导入、文件检查、任务/状态/控制、结果页、频谱和 artifact 流；私有 DSP 接口只接收 Station 解析的本地路径。Station 上传块为 1 MiB，按录制 ID 和 offset 续传，原文件不覆盖；任务 manifest/status 和独立 archive 持久化。
+- Web Dockview 独立 Offline Telemetry 工作台：复用目录/协议 editor、录制库和上传、区间/速度/手动频移、暂停/停止、历史/结果/媒体下载、可点击频谱调谐；与实时控制隔离。
+- ReplayFrequencyTrack/Mixer 支持样本索引线性频率轨迹及连续相位校正；ReplaySpectrum 对完整选定区间逐 FFT 扫描、峰值时间聚合；Foundation 加入扫频与短突发回归。
+- 待验证：IPC/Host/Web/Windows 编译和真实运行、两进程共享文件目录权限、SSTV/UNNE WAV、质量门禁。轨迹自动 Orekit 生成、AFC、多格式/多分段、SIMD、多信道批量比较及其余客户端仍需后续实现，不声称已完成。
