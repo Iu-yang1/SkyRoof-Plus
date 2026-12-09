@@ -46,3 +46,18 @@ dotnet .\Dsp\SkyRoof.Remote.Dsp.dll --telemetry-replay-benchmark .\request.json 
 请保留：当前构建 SHA、四端运行形态、录制格式/Fs/中心/UTC、attempt.json、frames.jsonl、products.jsonl、benchmark.json（如有）、截图/错误日志以及实时接收 drop/epoch 对照。ARICA-2 恢复应同时保留联合恢复源列表。无可信 UTC 时保持未知，不使用文件修改时间替代。
 
 当前实现的限制：离线 AFC 是频谱估计不是协议级锁定；共享缓存滞后时允许读盘；不连续/异采样率段分为同一 Session 的独立尝试；历史 TLE 需操作者提供对应历元，不自动获取历史 OMM/OEM；尚未证明 1 GiB 实录性能或实时并行零丢帧。测试候选不等于正式发布。
+
+
+## 5. SDRangel 风格工作台（UI 重构）
+
+设计参考：https://github.com/f4exb/sdrangel/blob/master/plugins/samplesource/fileinput/readme.md 与 https://github.com/f4exb/sdrangel/blob/master/sdrgui/gui/spectrum.md 。借鉴固定回放控制和时间轴、频谱主视图，不复制设备控制或实时发射逻辑。
+
+常规流程：打开 IQ 录制 → 自动检查文件头及可用元数据 → 确认卫星/协议 → 点击峰值频谱或瀑布图调谐 → 开始解码 → 查看遥测结果。文件名匹配仅推荐预设；元数据有多卫星/多个转发器时不自动选第一项。Raw IQ 需先确认格式和采样率。Web 可以同时选择一个数据文件和元数据 sidecar。
+
+- 固定顶部回放区：开始解码、暂停、恢复、停止、取消当前导入/扫描、下次任务速度、实际进度、起止时间、拖动起点。拖动起点修改下一 Attempt 的范围，不冒充正在运行任务的即时 seek。
+- 信号页：峰值频谱与瀑布、中心频偏/带宽/AFC、可用时实际解码位置叠加。导入后先扫描最多 2,000,000 个复样本，显式扫描选定区间才计算完整瀑布；预览时间范围可见。
+- 结果页：时间、帧协议、CRC 状态、SNR、CFO、字节数及解析字段；媒体导出、历史与原始归档。
+- 高级页：录制格式、sidecar、IQ 修正、结构化协议编辑与可选 JSON 配置；分析工具页：批量、分段与联合恢复。现阶段高级轨迹/分段 manifest 和联合恢复仍保留 JSON/ID 输入。
+- 实机专项：打开旧截图中的 UNNE-1B IQ WAV，确认未手动搜索目录时不会被 UOSAT 2 覆盖；点击实际信号调谐，开始按钮在四个页签均可见；切换语言、缩小浮动面板、暂停/恢复、结果页选帧。确认选择下一次速度或区间不会偷偷改变正在运行的冻结任务。
+
+Windows UI smoke 校验固定按钮不在 TabPage 内、主信号页无多行 JSON、结果表列和双语；Chromium 专项使用模拟 replay API 校验真实 UI 请求、调谐和控制逻辑（真实 DSP/IPC 仍由原 E2E 负责）。最新构建和实际视觉/交互效果待 CI 与实机验收，不将设计示意作为运行截图。
