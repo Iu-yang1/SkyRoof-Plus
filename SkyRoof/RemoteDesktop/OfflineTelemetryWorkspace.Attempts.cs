@@ -123,11 +123,13 @@ internal sealed partial class OfflineTelemetryWorkspace
         var result = await _client.ListReplayJobsAsync(_lifetime.Token);
         _history.Items.Clear();
         foreach (var job in result.Jobs) _history.Items.Add(new JobChoice(job));
+        _history.SelectedItem = _history.Items.Cast<JobChoice>().FirstOrDefault(item => item.Job.AttemptId == _attempt);
     }
 
     private void SelectAttempt(string id)
     {
         _attempt = id;
+        _history.SelectedItem = _history.Items.Cast<JobChoice>().FirstOrDefault(item => item.Job.AttemptId == id);
         _currentJob = null;
         _validFrames = _invalidFrames = _unverifiedFrames = 0;
         UpdateFrameCount();
