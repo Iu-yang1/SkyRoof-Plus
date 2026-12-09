@@ -51,6 +51,8 @@ internal static class ReplayChecks
         await VerifyArchiveAsync(local, admin, completed, ct);
         await VerifyHistoricalAsync(local, request, ct);
         await VerifyBatchAsync(local, remote, request, ct);
+        await VerifySegmentsAsync(local, remote, request, ct);
+        await VerifyAfcAsync(local, request, ct);
         Require(txBefore == radio.Count("T 1") && rxBefore == radio.Count("T 0"),
             "Offline replay changed the real radio PTT.");
         Console.WriteLine("PASS: actual Host HTTP / Native WAN / Station pipe / DSP replay, upload resume, spectrum, pause/stop, attempt isolation and archive.");
@@ -95,16 +97,58 @@ internal static class ReplayChecks
         Require(batch.Entries.Count == 2 && batch.Entries.All(e => e.Job is not null && e.Error.Length == 0),
             "Grouped attempts did not start.");
         var compare = new ReplayCompareRequest();
+        long physical = 0, hits = 0;
         foreach (var item in batch.Entries)
         {
             var job = await WaitAsync(local, item.Job.AttemptId, "Completed", ct);
             Require(job.SessionId == request.SessionId, "Batch session identity lost.");
             compare.AttemptIds.Add(job.AttemptId);
+            physical += job.SourceReadSamples; hits += job.SharedCacheHitSamples;
         }
+        Require(physical == 48000 * 8 && hits >= 48000 * 8, "Grouped 8-second source should be read physically only once.");
         var result = await remote.CompareReplayAsync(compare, ct);
         Require(result.Comparisons.Count == 2 && result.Comparisons.Select(c => c.OffsetHz).SequenceEqual(new[] { -500.0, 500.0 }) &&
             result.Comparisons.All(c => c.Job.State == "Completed" && c.FrameCount == c.VerifiedCount + c.FailedCrcCount + c.UnverifiedCount),
             "Batch comparison lost frozen parameters or counts.");
+    }
+
+    private static async Task VerifySegmentsAsync(StationIpcClient local, StationIpcClient remote, ReplayStart template, CancellationToken ct)
+    {
+        var request = template.Clone();
+        request.HistoricalDoppler = null;
+        request.RecordingStartUtc = "";
+        request.SessionId = Guid.NewGuid().ToString("N");
+        request.Input = new ReplayInput { Format = "segments" };
+        request.Input.Segments.Add(new ReplaySegmentInput { Input = template.Input.Clone(), StartUtc = "2026-10-04T12:00:00Z" });
+        request.Input.Segments.Add(new ReplaySegmentInput { Input = template.Input.Clone(), StartUtc = "2026-10-04T12:00:08Z", ContinuousWithPrevious = true });
+        var changed = template.Input.Clone(); changed.SampleRate = 50000;
+        request.Input.Segments.Add(new ReplaySegmentInput { Input = changed, StartUtc = "2026-10-04T12:00:30Z", ContinuousWithPrevious = true });
+        var batch = await remote.StartReplaySegmentsAsync(request, ct);
+        Require(batch.Entries.Count == 2 && batch.Entries.All(x => x.Job is not null && x.Error.Length == 0),
+            "Segments were not partitioned at sample-rate/gap discontinuity.");
+        var first = await WaitAsync(local, batch.Entries[0].Job.AttemptId, "Completed", ct);
+        var second = await WaitAsync(local, batch.Entries[1].Job.AttemptId, "Completed", ct);
+        Require(first.EndSample == 2L * 48000 * 8 && second.EndSample == 48000 * 8 &&
+            first.SampleRate == 48000 && second.SampleRate == 50000 && first.SessionId == second.SessionId,
+            "Wrong segment timeline or session identity.");
+    }
+
+    private static async Task VerifyAfcAsync(StationIpcClient local, ReplayStart template, CancellationToken ct)
+    {
+        var request = template.Clone();
+        request.HistoricalDoppler = null;
+        request.OffsetHz = 5600;
+        request.AfcSearchHz = 800;
+        request.BandwidthHz = 300;
+        var next = await local.StartReplayAsync(request, ct);
+        await WaitAsync(local, next.AttemptId, "Completed", ct);
+        using var output = new MemoryStream();
+        await local.CopyReplayArtifactAsync(new ReplayArtifactRequest { AttemptId = next.AttemptId, Name = "attempt.json" }, output, ct);
+        using var doc = System.Text.Json.JsonDocument.Parse(output.ToArray());
+        var options = doc.RootElement.GetProperty("options");
+        Require(options.GetProperty("afcReport").GetProperty("lockedRows").GetInt32() == 8 &&
+            Math.Abs(options.GetProperty("frequencyTrack")[1].GetProperty("offsetHz").GetDouble() - 400) < 20,
+            "AFC did not apply measured 400 Hz residual.");
     }
 
     private static byte[] Tone()
