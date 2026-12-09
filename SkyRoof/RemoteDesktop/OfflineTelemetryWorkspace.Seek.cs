@@ -43,6 +43,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     private async Task JumpPlaybackAsync(CancellationToken token)
     {
         if (SeekableJob() is not { } previous || _pendingSeekSeconds is not double seconds) return;
+        var originalGroup = TransportTargets.ToArray();
         var request = await FrozenRequestAsync(previous, token);
         if (request.HistoricalDoppler is not null) request.FrequencyTrack.Clear();
         request.FirstSample = Math.Clamp((long)Math.Round(seconds * previous.SampleRate), 0, Math.Max(0, previous.EndSample - 1));
@@ -63,7 +64,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         RememberSeekRequest(request, next);
         _history.Items.Add(new JobChoice(next));
         SelectAttempt(next.AttemptId);
-        var group = TransportTargets.Select(job => job.AttemptId == previous.AttemptId ? next : job).ToArray();
+        var group = originalGroup.Select(job => job.AttemptId == previous.AttemptId ? next : job).ToArray();
         _batchIds = _batchIds.Select(id => id == previous.AttemptId ? next.AttemptId : id).ToArray();
         _autoRecoveryJobs = _autoRecoveryJobs.Select(id => id == previous.AttemptId ? next.AttemptId : id).ToArray();
         SetTransport(group.Any(job => job.AttemptId == next.AttemptId) ? group : [next]);
