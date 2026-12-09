@@ -363,6 +363,7 @@
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/IqChannelizer.cs" Link="RemoteDesktop/IqChannelizer.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayIqReader.cs" Link="RemoteDesktop/ReplayShared/ReplayIqReader.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayIqSource.cs" Link="RemoteDesktop/ReplayShared/ReplayIqSource.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayReadPool.cs" Link="RemoteDesktop/ReplayShared/ReplayReadPool.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayRecordingMetadata.cs" Link="RemoteDesktop/ReplayShared/ReplayRecordingMetadata.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplaySigMf.cs" Link="RemoteDesktop/ReplayShared/ReplaySigMf.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayRealIf.cs" Link="RemoteDesktop/ReplayShared/ReplayRealIf.cs" />
