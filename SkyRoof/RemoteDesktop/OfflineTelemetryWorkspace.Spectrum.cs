@@ -82,7 +82,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     private void RefreshVisibleSpectrum()
     {
         if (ActiveSpectrum is not { } spectrum || spectrum.Rows.Count == 0) return;
-        bool playback = _followPlayback.Checked && _playbackSpectrum is not null;
+        bool playback = _followPlayback.Checked && ReferenceEquals(spectrum, _playbackSpectrum);
         long now = Environment.TickCount64;
         if (!playback || now - _lastPlotLabel >= 250)
         {
@@ -111,7 +111,6 @@ internal sealed partial class OfflineTelemetryWorkspace
             var page = await _client.ReplayResultsAsync(new ReplayPageRequest
             { AttemptId = attempt, Stream = "spectrum", Cursor = _spectrumCursor }, _lifetime.Token);
             if (_disposed || _info != info || _attempt != attempt) return;
-            _spectrumCursor = page.NextCursor;
             if (page.Lines.Count == 0)
             {
                 _spectrumDrained = !ActiveReplay(job);
@@ -119,6 +118,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             }
             var rows = await Task.Run(() => ParseSpectrumRows(page.Lines), _lifetime.Token);
             if (_disposed || _info != info || _attempt != attempt) return;
+            _spectrumCursor = page.NextCursor;
             _playbackSpectrum ??= new ReplaySpectrumReply { SampleRate = job.SampleRate, FftSize = 1024 };
             foreach (var row in rows) _pendingSpectrum.Enqueue(row);
             // A long-hidden or overloaded display catches up to the newest real rows.
@@ -185,7 +185,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         }
         var peak = new float[reply.FftSize];
         Array.Fill(peak, -180f);
-        if (_followPlayback.Checked && _playbackSpectrum is not null)
+        if (_followPlayback.Checked && ReferenceEquals(reply, _playbackSpectrum))
         {
             var row = reply.Rows[^1];
             for (int i = 0; i < Math.Min(peak.Length, row.Dbfs.Count); i++) peak[i] = row.Dbfs[i];

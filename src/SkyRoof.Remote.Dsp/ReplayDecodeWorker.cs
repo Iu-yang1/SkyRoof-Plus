@@ -52,10 +52,10 @@ internal sealed class ReplayDecodeWorker : IDisposable
         _reader.Seek(_origin);
         _consumed = _origin;
         _input = new float[options.BlockSamples * 2];
-        if (output.Spectrum is { } publish) _spectrum = new ReplaySpectrumTap(_rate, publish);
         _modem = new TelemetryModem(profile, OnFrame, OnProduct, offlineReplay: true,
             softBurst: output.SoftBurst is null ? null : (seconds, soft) =>
                 output.SoftBurst(new(_origin / (double)_rate + seconds - Delay, (float[])soft.Clone())));
+        if (output.Spectrum is { } publish) _spectrum = new ReplaySpectrumTap(_rate, publish);
     }
 
     private double Delay => _channelizer?.GroupDelaySeconds ?? 0;

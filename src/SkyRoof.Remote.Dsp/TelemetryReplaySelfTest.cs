@@ -44,6 +44,7 @@ internal static class TelemetryReplaySelfTest
             tap.Push(iq, 0);
             Check(entered.Wait(TimeSpan.FromSeconds(5)), "Spectrum consumer did not start.");
             // While the consumer is deliberately blocked, the producer must return.
+            await Task.Delay(70); // Pass the FFT publication deadline, so the second row must be queued.
             await Task.Run(() => tap.Push(iq, 4096)).WaitAsync(TimeSpan.FromSeconds(2));
         }
         finally
@@ -51,7 +52,8 @@ internal static class TelemetryReplaySelfTest
             release.Set();
             tap.Dispose();
         }
-        Check(frames.Count > 0 && frames[0].Dbfs.Length == 1024, "Spectrum queue failed to drain.");
+        Check(frames.Count == 2 && frames.All(f => f.Dbfs.Length == 1024) &&
+            frames[1].EndSample == 8192, "Spectrum queue failed to drain both actual rows.");
     }
 
     private static async Task VerifyRecording(string root, string path, double offset, int type, uint clock)
