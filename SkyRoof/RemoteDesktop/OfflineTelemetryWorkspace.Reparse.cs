@@ -14,16 +14,11 @@ internal sealed partial class OfflineTelemetryWorkspace
             return;
         }
         string attempt = _attempt;
-        string? definition = null;
-        var choice = MessageBox.Show(this, RemoteUi.Text("Use an imported telemetry definition?"), RemoteUi.Text("Reparse archived frames"),
-            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-        if (choice == DialogResult.Cancel) return;
-        if (choice == DialogResult.Yes)
-        {
-            using var open = new OpenFileDialog { Filter = "Telemetry definition|*.json" };
-            if (open.ShowDialog(this) != DialogResult.OK) return;
-            definition = open.FileName;
-        }
+        var job = await _client.ReplayStatusAsync(attempt, _lifetime.Token);
+        if (ActiveReplay(job)) throw new InvalidOperationException("Complete or stop the selected attempt before reparsing.");
+        using var library = new ReplayDefinitionLibraryForm(job.NoradId);
+        if (library.ShowDialog(this) != DialogResult.OK) return;
+        string? definition = library.SelectedDefinition;
         using var save = new SaveFileDialog { FileName = $"reparsed-{DateTime.UtcNow:yyyyMMdd-HHmmss}.jsonl",
             Filter = "JSON Lines|*.jsonl" };
         if (save.ShowDialog(this) != DialogResult.OK) return;
@@ -58,6 +53,13 @@ internal sealed partial class OfflineTelemetryWorkspace
         await using var stream = new FileStream(Path.Combine(folder, name), FileMode.CreateNew, FileAccess.Write);
         await _client.CopyReplayArtifactAsync(new ReplayArtifactRequest { AttemptId = attempt, Name = name }, stream, token);
     }
+    private Task OpenDefinitionLibraryAsync()
+    {
+        using var library = new ReplayDefinitionLibraryForm();
+        library.ShowDialog(this);
+        return Task.CompletedTask;
+    }
+
     private async Task OpenDerivedResultsAsync()
     {
         using var dialog = new OpenFileDialog { Filter = "JSON Lines|*.jsonl" };
