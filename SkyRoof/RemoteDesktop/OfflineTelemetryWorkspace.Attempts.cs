@@ -48,7 +48,9 @@ internal sealed partial class OfflineTelemetryWorkspace
         _followPlayback.Checked = true;
         if (_segmentsList.Items.Count > 0) { await StartSegmentsAsync(token); return; }
         if (_info is null) await InspectAsync(token);
-        var job = await _client.StartReplayAsync(BuildRequest(), token);
+        var request = BuildRequest();
+        var job = await _client.StartReplayAsync(request, token);
+        RememberSeekRequest(request, job);
         _history.Items.Add(new JobChoice(job));
         SelectAttempt(job.AttemptId);
         SetTransport([job]);
@@ -145,6 +147,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void SelectAttempt(string id)
     {
+        if (_attempt != id) _pendingSeekSeconds = null;
         _attempt = id;
         _history.SelectedItem = _history.Items.Cast<JobChoice>().FirstOrDefault(item => item.Job.AttemptId == id);
         _currentJob = null;
