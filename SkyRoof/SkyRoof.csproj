@@ -381,6 +381,7 @@
     <Compile Include="../src/SkyRoof.Remote.Dsp/ReplaySourceFactory.cs" Link="RemoteDesktop/ReplayShared/ReplaySourceFactory.cs" />
     <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryReplayArchive.cs" Link="RemoteDesktop/ReplayShared/TelemetryReplayArchive.cs" />
     <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryFrameFields.cs" Link="RemoteDesktop/ReplayShared/TelemetryFrameFields.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryWireTrace.cs" Link="RemoteDesktop/ReplayShared/TelemetryWireTrace.cs" />
     <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryFrameReparse.cs" Link="RemoteDesktop/ReplayShared/TelemetryFrameReparse.cs" />
     <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryModem.cs" Link="RemoteDesktop/ReplayShared/TelemetryModem.cs" />
     <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryMediaAssembler.cs" Link="RemoteDesktop/ReplayShared/TelemetryMediaAssembler.cs" />
