@@ -104,6 +104,29 @@ public sealed class StationTelemetryReplayService : StationTelemetryReplay.Stati
             return await Dsp.SpectrumAsync(viewport, cancellationToken: context.CancellationToken);
         });
 
+    public override Task<ReplayDerivedResult> Reparse(ReplayReparseRequest request, ServerCallContext context) =>
+        TranslateAsync(async () =>
+        {
+            var job = await StatusAsync(new ReplayJobKey { AttemptId = request.AttemptId }, context.CancellationToken);
+            if (!IsTerminal(job.State))
+                throw new RpcException(new Status(StatusCode.FailedPrecondition, "Complete or stop the selected attempt before reparsing."));
+            return await Dsp.ReparseAsync(new DspReplayReparseRequest
+            {
+                ArchiveDirectory = store.ArchivePath(request.AttemptId), DefinitionJson = request.DefinitionJson
+            }, cancellationToken: context.CancellationToken);
+        });
+
+    public override Task<ReplayDerivedList> Derived(ReplayJobKey request, ServerCallContext context) =>
+        TranslateAsync(() =>
+        {
+            string folder = store.ArchivePath(request.AttemptId);
+            var result = new ReplayDerivedList();
+            if (Directory.Exists(folder))
+                result.Names.AddRange(Directory.EnumerateFiles(folder, "reparsed-*.jsonl")
+                    .Select(path => Path.GetFileName(path)).OrderBy(name => name, StringComparer.Ordinal));
+            return Task.FromResult(result);
+        });
+
     public override async Task Artifact(ReplayArtifactRequest request, IServerStreamWriter<ReplayArtifactChunk> response,
         ServerCallContext context)
     {
