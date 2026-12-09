@@ -23,6 +23,8 @@ internal static class TelemetryReplayEndpoints
         group.MapGet("/jobs/{id}/results", ResultsAsync);
         group.MapPost("/spectrum", SpectrumAsync);
         group.MapGet("/jobs/{id}/artifact/{name}", ArtifactAsync);
+        group.MapPost("/reparse", ReparseAsync);
+        group.MapGet("/jobs/{id}/derived", DerivedAsync);
     }
 
     private static StationTelemetryReplay.StationTelemetryReplayClient Client(StationDeviceBridge bridge) =>
@@ -82,6 +84,12 @@ internal static class TelemetryReplayEndpoints
     private static Task<IResult> ResultsAsync(string id, string stream, long? cursor, HttpContext context, StationDeviceBridge bridge) =>
         InvokeAsync(context, async token => await Client(bridge).ResultsAsync(new ReplayPageRequest
         { AttemptId = id, Stream = stream, Cursor = cursor ?? 0 }, cancellationToken: token));
+
+    private static Task<IResult> ReparseAsync(HttpContext context, StationDeviceBridge bridge) =>
+        InvokeAsync(context, async token => await Client(bridge).ReparseAsync(await ParseAsync<ReplayReparseRequest>(context, token), cancellationToken: token));
+
+    private static Task<IResult> DerivedAsync(string id, HttpContext context, StationDeviceBridge bridge) =>
+        InvokeAsync(context, async token => await Client(bridge).DerivedAsync(new ReplayJobKey { AttemptId = id }, cancellationToken: token));
 
     private static Task<IResult> SpectrumAsync(HttpContext context, StationDeviceBridge bridge) =>
         InvokeAsync(context, async token => await Client(bridge).SpectrumAsync(await ParseAsync<ReplayViewport>(context, token),
