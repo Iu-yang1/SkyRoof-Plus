@@ -105,17 +105,17 @@ export function OfflineTelemetryPanel() {
     const id = fp === fingerprint && input.recordingId ? input.recordingId : newRecordingId();
     setFingerprint(fp);
     changeInput({ ...input, recordingId: id, stationRecording: '',
-      format: /\.(wav|rf64)$/i.test(next.name) ? 'wave' : 'cf32' });
+      metadataJson: '', format: /\.sigmf-data$/i.test(next.name) ? 'sigmf' : /\.(wav|rf64)$/i.test(next.name) ? 'wave' : 'cf32' });
   }
   async function inspect(signal: AbortSignal) {
     if (file && !input.stationRecording) await uploadReplay(file, input.recordingId, bytes => setDetail(bytes + ' / ' + file.size + ' bytes'), signal);
     const next = await replayApi<ReplayInfo>('/inspect', replayJson(input, signal));
-    setInfo(next); setFirst(0); setEnd(Number(next.sampleCount) / next.sampleRate);
+    setInfo(next); if (next.input) setInput(next.input); setFirst(0); setEnd(Number(next.sampleCount) / next.sampleRate);
     if (next.metadataJson) {
       const metadata = JSON.parse(next.metadataJson) as { startUtc?: string };
       if (metadata.startUtc) setUtc(metadata.startUtc);
     }
-    setDetail(''); setSpectrum(undefined);
+    setDetail(next.metadataJson ? ((JSON.parse(next.metadataJson) as { warning?: string }).warning ?? '') : ''); setSpectrum(undefined);
   }
   function range() {
     if (!info) throw new Error('Inspect recording first.');
@@ -156,18 +156,22 @@ export function OfflineTelemetryPanel() {
     <header>{tr('OFFLINE TELEMETRY DECODER', '离线遥测解码')}</header>
     <small>{tr('Independent recording / attempt; no live radio or KISS control.', '独立录制与解码尝试；不控制实时电台或 KISS。')}</small>
     <details open><summary>{tr('Recording', '录制文件')}</summary>
-      <input type="file" accept=".wav,.rf64,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => pickFile(e.target.files?.[0])}/>
+      <input type="file" accept=".wav,.rf64,.sigmf-data,.iq,.cf32,.cs16,.cu8,.raw,.bin" onChange={e => pickFile(e.target.files?.[0])}/>
       <button disabled={busy} onClick={() => void run(async () => {
         const result = await stationApi<{ files?: StationFile[] }>('recording/list', { limit: 100, beforeName: '' });
         setStationFiles((result.files ?? []).filter(f => f.finalized));
       })}>{tr('Station recordings', '台站录制库')}</button>
-      <select value={input.stationRecording} onChange={e => { setFile(undefined); changeInput({ ...input, stationRecording: e.target.value, recordingId: '', format: 'wave' }); }}>
+      <select value={input.stationRecording} onChange={e => { setFile(undefined); changeInput({ ...input, stationRecording: e.target.value, recordingId: '', metadataJson: '', format: 'wave' }); }}>
         <option value="">{tr('Uploaded file', '上传文件')}</option>{stationFiles.map(f => <option key={f.name}>{f.name}</option>)}
       </select>
       <label>{tr('Format', '格式')} <select value={input.format} onChange={e => changeInput({ ...input, format: e.target.value })}>
-        {['wave','cf32','cs16','cu8'].map(v => <option key={v}>{v}</option>)}</select></label>
-      {input.format !== 'wave' && <><label>Fs <input type="number" value={input.sampleRate} onChange={e => changeInput({ ...input, sampleRate: Number(e.target.value) })}/></label>
+        {['wave','sigmf','cf32','cs16','cu8'].map(v => <option key={v}>{v}</option>)}</select></label>
+      {!['wave','sigmf'].includes(input.format) && <><label>Fs <input type="number" value={input.sampleRate} onChange={e => changeInput({ ...input, sampleRate: Number(e.target.value) })}/></label>
       <label><input type="checkbox" checked={input.bigEndian} onChange={e => changeInput({ ...input, bigEndian: e.target.checked })}/> Big endian</label></>}
+      <label>{tr('Recording metadata (.json / .sigmf-meta)', '录制元数据（.json / .sigmf-meta）')} <input type="file" accept=".json,.sigmf-meta" onChange={e => {
+        const sidecar = e.target.files?.[0];
+        if (sidecar) void sidecar.text().then(metadataJson => changeInput({ ...input, metadataJson })).catch(error => setError(String(error)));
+      }}/></label>
       <label><input type="checkbox" checked={input.swapIq} onChange={e => changeInput({ ...input, swapIq: e.target.checked })}/> {tr('Swap IQ','交换 IQ')}</label>
       <button disabled={busy || (!input.recordingId && !input.stationRecording)} onClick={() => void run(inspect)}>{tr('Import / inspect', '导入／检查')}</button>
       {busy && <button onClick={() => operation.current?.abort()}>{tr('Cancel operation','取消操作')}</button>}
