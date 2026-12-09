@@ -16,6 +16,11 @@ internal static class TelemetryCommand
         public double? DeviationHz { get; init; }
     }
 
+    private const string QuetzalReferenceHex = "404040404040604040404040406103F002026600515545545A414C31030C1B000000015396535300" +
+            "0000000044B95302BB0995000F09DA53E103AFDE00EDDD00020000004400000000101F1F668C8380" +
+            "0080008000252315B61314242514B3110C0000000F000003CD0000000A183C1E32461E0101013C04" +
+            "1E1E01051E010301030055564720612047756174656D616C612C205349207365207075646F";
+
     private static readonly Fixture[] Existing =
     [
         new("ao73.wav", 39444, "BPSK", "AO40FEC", 1200, "tone-audio", 0, 256),
@@ -90,7 +95,7 @@ internal static class TelemetryCommand
         {
             if (inner || frame.CrcValid != true || (fixture.Length != 0 && frame.Bytes.Length != fixture.Length)) return;
             if (fixture.File == "quetzal1.wav" && fixture.Input == "fm-discriminator-direct" &&
-                (frame.Bytes.Length != 157 || frame.Fcs != 0x2a8d || frame.CorrectedBits != 0)) return;
+                (frame.Hex != QuetzalReferenceHex || frame.Fcs != 0x2a8d || frame.CorrectedBits != 0)) return;
             verified++;
             var parsed = TelemetryFrameFields.Read(config, frame, inner);
             string key = $"{parsed.ParserId}/{parsed.PacketLayout}/{parsed.PacketType}/{parsed.Status}";
