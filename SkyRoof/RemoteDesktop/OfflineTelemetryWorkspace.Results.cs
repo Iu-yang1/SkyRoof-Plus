@@ -12,22 +12,33 @@ internal sealed partial class OfflineTelemetryWorkspace
     private string? _inspectedFrame;
     private readonly ComboBox _trendField = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly Dictionary<string, List<(double Time, double Value)>> _fieldTrends = new(StringComparer.Ordinal);
-    private void AddTrendPoint(JsonElement field, double time)
+    private void AddTrendPoint(JsonElement frame, JsonElement field, double time)
     {
         string name = ReadText(field, "name") ?? "";
-        string value = ReadText(field, "value") ?? (field.TryGetProperty("value", out var raw) ? raw.ToString() : "");
-        int split = value.IndexOf(' ');
-        string numeric = split < 0 ? value : value[..split];
-        if (name.Length == 0 || !double.TryParse(numeric, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) || !double.IsFinite(number)) return;
-        string unit = split < 0 ? "" : value[(split + 1)..].Trim();
-        string key = unit.Length == 0 ? name : $"{name} ({unit})";
+        string id = ReadText(field, "fieldId") ?? name;
+        string source = ReadText(field, "source") ?? ReadText(frame, "parserId") ?? "legacy";
+        string packet = ReadText(frame, "packetLayout") ?? FormatNumber(frame, "packetType", "F0");
+        string unit = ReadText(field, "unit") ?? "";
+        double? numeric = FrameNumber(field, "numericValue");
+        if (numeric is null && !field.TryGetProperty("numericValue", out _))
+        {
+            // Old archives contain display strings rather than typed values.
+            string value = ReadText(field, "value") ?? "";
+            int split = value.IndexOf(' ');
+            string number = split < 0 ? value : value[..split];
+            if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double legacy) || !double.IsFinite(legacy)) return;
+            numeric = legacy;
+            unit = split < 0 ? "" : value[(split + 1)..].Trim();
+        }
+        if (name.Length == 0 || numeric is not double point) return;
+        string key = $"{source}/{packet}/{id}" + (unit.Length > 0 ? $" ({unit})" : "");
         if (!_fieldTrends.TryGetValue(key, out var points))
         {
             points = [];
             _fieldTrends.Add(key, points);
             _trendField.Items.Add(key);
         }
-        points.Add((time, number));
+        points.Add((time, point));
     }
     private readonly CheckBox _pinFrame = new() { Text = "Pin frame", AutoSize = true };
     private readonly CheckBox _showFailedEvents = new() { Text = "Show failed frames", AutoSize = true };
@@ -120,7 +131,7 @@ internal sealed partial class OfflineTelemetryWorkspace
                 {
                     _overviewFields.Items.Add(new ListViewItem([ReadText(field, "name") ?? "",
                         ReadText(field, "value") ?? (field.TryGetProperty("value", out var v) ? v.ToString() : "")]));
-                    if (_frameRows[^1].Time is double at) AddTrendPoint(field, at);
+                    if (_frameRows[^1].Time is double at) AddTrendPoint(root, field, at);
                 }
             }
             finally { _overviewFields.EndUpdate(); }
@@ -167,9 +178,11 @@ internal sealed partial class OfflineTelemetryWorkspace
         if (!string.IsNullOrWhiteSpace(note)) text.AppendLine(note);
         string payloadStatus = ReadText(root, "payloadStatus") ?? (_fieldGrid.Items.Count > 0 ? "fields-available" : "unparsed");
         text.AppendLine(RemoteUi.Text("Payload status") + ": " + RemoteUi.Text(payloadStatus));
+        if (ReadText(root, "parserId") is { } parser) text.AppendLine("Parser: " + parser);
+        if (ReadText(root, "packetLayout") is { } layout) text.AppendLine("Layout: " + layout);
         text.AppendLine().AppendLine("HEX / ASCII").AppendLine(FormatHexDump(ReadText(root, "hex")));
         _frameDetails.Text = text.ToString();
-        if (_fieldGrid.Items.Count == 0 || payloadStatus is "crc-failed" or "parser-error" or "unparsed") _inspectorTabs.SelectedIndex = 1;
+        if (_fieldGrid.Items.Count == 0 || payloadStatus is "crc-failed" or "parser-error" or "unparsed" or "unknown-packet" or "header-only") _inspectorTabs.SelectedIndex = 1;
         else _inspectorTabs.SelectedIndex = 0;
     }
     private static string FormatHexDump(string? hex)
