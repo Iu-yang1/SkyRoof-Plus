@@ -30,7 +30,7 @@ internal static class TelemetryReplayBenchmark
             request.FirstSample, request.HasEndSample ? request.EndSample : null,
             request.HasPreRollSeconds ? request.PreRollSeconds : 2,
             FrequencyTrack: request.FrequencyTrack.Select(p => new ReplayFrequencyPoint(p.SampleIndex, p.OffsetHz)).ToArray(),
-            AfcSearchHz: request.AfcSearchHz, AfcMinPeakDb: request.AfcMinPeakDb == 0 ? 8 : request.AfcMinPeakDb);
+            AfcSearchHz: request.AfcSearchHz, AfcMinPeakDb: request.AfcMinPeakDb == 0 ? 8 : request.AfcMinPeakDb, AutoTune: request.AutoTune);
         using var control = new ReplayRunControl();
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, args) => { args.Cancel = true; cancellation.Cancel(); };
