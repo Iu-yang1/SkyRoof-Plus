@@ -50,6 +50,17 @@ public sealed class NativeStationTelemetryReplay(StationDeviceBridge bridge) : S
         NativeRpcContext.WithLeaseAsync(context, token => Client.SpectrumAsync(request,
             deadline: NativeRpcContext.Deadline(context), cancellationToken: token).ResponseAsync);
 
+    public override Task<ReplayDerivedResult> Reparse(ReplayReparseRequest request, ServerCallContext context) =>
+        NativeRpcContext.WithLeaseAsync(context, token => Client.ReparseAsync(request,
+            deadline: NativeRpcContext.Deadline(context), cancellationToken: token).ResponseAsync);
+
+    public override Task<ReplayDerivedList> Derived(ReplayJobKey request, ServerCallContext context) =>
+        Client.DerivedAsync(request, deadline: NativeRpcContext.Deadline(context), cancellationToken: context.CancellationToken).ResponseAsync;
+
+    public override Task<ReplayExportReply> ExportFrames(ReplayExportRequest request, ServerCallContext context) =>
+        NativeRpcContext.WithLeaseAsync(context, token => Client.ExportFramesAsync(request,
+            deadline: NativeRpcContext.Deadline(context), cancellationToken: token).ResponseAsync);
+
     public override Task Artifact(ReplayArtifactRequest request, IServerStreamWriter<ReplayArtifactChunk> response,
         ServerCallContext context) => NativeRpcContext.WithLeaseAsync(context, async token =>
         {
