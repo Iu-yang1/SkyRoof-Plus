@@ -80,13 +80,14 @@ internal sealed class TelemetryReplaySession
 
     public async Task<string> RunArchivedAsync(IReplayIqSource reader, ReplayDecodeOptions options,
         ReplayRunControl control, string archiveRoot, Action<long, long>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Action<ReplayDecodeOptions>? resolved = null)
     {
         if (options.AfcSearchHz > 0 || options.AutoTune)
         {
             using var acquisition = CancellationTokenSource.CreateLinkedTokenSource(control.Token, cancellationToken);
             options = await Task.Run(() => Acquire(reader, options, acquisition.Token), acquisition.Token).ConfigureAwait(false);
         }
+        resolved?.Invoke(options);
         using var archive = new TelemetryReplayArchive(archiveRoot, ResolveIdentity(reader), _profile, options,
             reader.Format.SampleRate, reader.Metadata);
         await RunAsync(reader, options, control, new(archive.AcceptFrame, archive.AcceptProduct, progress, archive.Complete),
