@@ -4,7 +4,7 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
   test.setTimeout(60000);
   let recordingId='', state='Running', startRequest: Record<string, unknown> | undefined;
   let starts=0, playbackScans=0;
-  const attemptId='45c2beacb26844488714d093126d78be';
+  let attemptId='45c2beacb26844488714d093126d78be';
   await page.route('**/api/v1/telemetry-replay/**',async route=>{
     const url=new URL(route.request().url());
     const path=url.pathname.replace('/api/v1/telemetry-replay','');
@@ -19,8 +19,8 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
       firstSample:String(i*6000),endSample:String((i+1)*6000),dbfs:Array.from({length:64},(_,x)=>x===24?-35:-95)
     }))}});
     }
-    const job=()=>({attemptId,sessionId:'session',recordingId,state,sampleRate:48000,firstSample:'0',endSample:'48000',samplesConsumed:'24000',satellite:'UNNE-1B'});
-    if(path==='/start'){starts++;state='Running';startRequest=route.request().postDataJSON();return route.fulfill({json:job()});}
+    const job=()=>({attemptId,sessionId:'session',recordingId,state,sampleRate:48000,firstSample:String(startRequest?.firstSample??0),endSample:'48000',samplesConsumed:'24000',satellite:'UNNE-1B'});
+    if(path==='/start'){starts++;attemptId=starts.toString(16).padStart(32,'0');state='Running';startRequest=route.request().postDataJSON();return route.fulfill({json:job()});}
     if(path.endsWith('/control/pause')){state='Paused';return route.fulfill({json:job()});}
     if(path.endsWith('/control/resume')){state='Running';return route.fulfill({json:job()});}
     if(path.endsWith('/control/stop')){state='Cancelled';return route.fulfill({json:job()});}
@@ -101,6 +101,17 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
   await expect(replay.getByLabel('HEX / ASCII')).toHaveValue(/01 02/);
   await replay.getByRole('button',{name:'Parsed fields',exact:true}).click();
   await replay.getByRole('button',{name:'Resume',exact:true}).click();
+  const slider=replay.getByLabel('Decode start position',{exact:true});
+  await expect(slider).toBeEnabled();
+  await slider.press('Home');
+  await slider.press('ArrowRight');
+  await expect(replay.getByRole('button',{name:'Jump playback',exact:true})).toBeEnabled();
+  await replay.getByRole('button',{name:'Jump playback',exact:true}).click();
+  await expect.poll(()=>starts).toBe(3);
+  expect(startRequest?.firstSample).toBe(480);
+  expect(startRequest?.sessionId).toBe('session');
+  expect(startRequest?.profile).toMatchObject({noradId:101101,framing:'HADES',baud:200});
+  await expect(replay.getByRole('button',{name:'Stop',exact:true})).toBeEnabled();
   await replay.getByRole('button',{name:'Stop',exact:true}).click();
   await expect(replay.getByRole('button',{name:'Stop',exact:true})).toBeDisabled();
   await replay.getByRole('button',{name:'Advanced',exact:true}).click();
