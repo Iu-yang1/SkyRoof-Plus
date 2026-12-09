@@ -9,6 +9,14 @@ public sealed class Arica2CaptureSession
 {
     private readonly Dictionary<int, Arica2ImagePackets> candidates = new();
     private readonly List<byte[]> evidence = new();
+    private readonly Action<byte[]>? evidenceSink;
+
+    public Arica2CaptureSession() { }
+
+    // An external sink owns durable evidence instead of keeping an unbounded
+    // duplicate/conflict history in memory during long offline recordings.
+    public Arica2CaptureSession(Action<byte[]> evidenceSink) =>
+        this.evidenceSink = evidenceSink ?? throw new ArgumentNullException(nameof(evidenceSink));
     public IReadOnlyList<int> CommandIds => candidates.Keys.Order().ToArray();
 
     public Arica2PacketResult Accept(ReadOnlySpan<byte> frame)
@@ -19,7 +27,11 @@ public sealed class Arica2CaptureSession
             candidates.Add(command, candidate = new Arica2ImagePackets(command));
         var result = candidate.Add(frame);
         if (result is Arica2PacketResult.Added or Arica2PacketResult.Conflict)
-            evidence.Add(frame.ToArray());
+        {
+            byte[] copy = frame.ToArray();
+            if (evidenceSink is null) evidence.Add(copy);
+            else evidenceSink(copy);
+        }
         return result;
     }
 
@@ -60,6 +72,7 @@ public sealed class Arica2CaptureSession
     // Text format compatible with the official Python decoder: one space-delimited KISS frame per line.
     public void WriteKissLog(TextWriter writer)
     {
+        if (evidenceSink is not null) throw new InvalidOperationException("Evidence is owned by the external sink.");
         foreach (var frame in evidence)
             writer.WriteLine(string.Join(" ", Arica2Protocol.EncodeKiss(frame).Select(b => b.ToString("X2"))));
     }
