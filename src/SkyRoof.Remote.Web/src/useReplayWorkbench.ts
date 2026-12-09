@@ -7,6 +7,7 @@ import { useReplayRecording,load } from './useReplayRecording';
 import { useReplayPolling } from './useReplayPolling';
 import { useReplayAutoRecovery } from './useReplayAutoRecovery';
 import { newSegment } from './ReplayAdvancedControls';
+import { restartReplay,seekableReplay } from './replayJump';
 
 const key = 'skyroof.offline-telemetry.v2';
 type ReplayComparison = { job: ReplayJob; offsetHz?: number; bandwidthHz?: number; verifiedCount?: string;
@@ -36,6 +37,8 @@ export function useReplayWorkbench() {
   const [error, setError] = useState('');
   const [detail, setDetail] = useState('');
   const operation = useRef<AbortController | null>(null);
+  const seekRequest = useRef<{attemptId:string;request:object}|undefined>(undefined);
+  const [jumpTarget,setJumpTarget] = useState<number>();
 
   const recording=useReplayRecording({saved,run,busy,setTab,setDetail,tr});
   const {config,input,fingerprint,file,info,segments,setSegments,first,end,offset,afcSearch,afcConfidence,bandwidth,conjugate,speed,utc,historical,autoTune,track}=recording;
@@ -44,6 +47,7 @@ export function useReplayWorkbench() {
     localStorage.setItem(key, JSON.stringify({ config, input, attempt, fingerprint }));
   }, [config, input, attempt, fingerprint]);
   useEffect(() => () => operation.current?.abort(), []);
+  useEffect(()=>setJumpTarget(undefined),[attempt]);
   useReplayPolling({attempt,active:Boolean(active),transportIds,setJob,setFrames,setProducts,setSelected,setTransportJobs,setError});
 
   useReplayAutoRecovery({ids:autoRecoveryJobs,enabled:autoRecover&&Boolean(active),onComplete:job=>{setHistory(old=>[job,...old]);setAttempt(job.attemptId);setJob(job);setTransportJobs([job]);setTab('results');},onFinished:()=>setAutoRecoveryJobs([]),onError:setError});
@@ -78,7 +82,10 @@ export function useReplayWorkbench() {
   async function start(signal: AbortSignal) {
     setAutoRecoveryJobs([]);
     if (segments.length) { await startSegments(signal); return; }
-    const next = await replayApi<ReplayJob>('/start', replayJson(buildRequest(), signal));
+    const request=buildRequest();
+    const next = await replayApi<ReplayJob>('/start', replayJson(request, signal));
+    seekRequest.current={attemptId:next.attemptId,request:structuredClone(request)};
+    setJumpTarget(undefined);
     setHistory(old=>[next,...old.filter(j=>j.attemptId!==next.attemptId)]);
     setAttempt(next.attemptId); setJob(next);setTransportJobs([next]);
   }
@@ -146,6 +153,17 @@ export function useReplayWorkbench() {
   const hasSource = Boolean(input.recordingId || input.stationRecording);
   const duration = info ? Number(info.sampleCount) / info.sampleRate : 0;
   const selectedJobCurrent = job && job.recordingId === info?.input?.recordingId;
-  return {...recording,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,running,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs:transport,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
+  const canJump=Boolean(job&&transport.length===1&&transport[0].attemptId===job.attemptId&&
+    selectedJobCurrent&&seekableReplay(job)&&seekRequest.current?.attemptId===job.attemptId&&!segments.length);
+  async function jump(signal:AbortSignal){
+    const frozen=seekRequest.current;
+    if(!canJump||!job||!frozen||jumpTarget===undefined)return;
+    const next=await restartReplay(frozen.request,job,jumpTarget,signal);
+    seekRequest.current={attemptId:next.attemptId,request:frozen.request};
+    setJumpTarget(undefined);
+    setHistory(old=>[next,...old.filter(j=>j.attemptId!==next.attemptId)]);
+    setAttempt(next.attemptId);setJob(next);setTransportJobs([next]);
+  }
+  return {...recording,canJump,jumpTarget,setJumpTarget,jump,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,running,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs:transport,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
 }
 
