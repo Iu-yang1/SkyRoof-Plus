@@ -12,7 +12,6 @@ import { useReplayAutoRecovery } from './useReplayAutoRecovery';
 import { ReplayCorrections, ReplaySegmentList, ReplayRecoveryList, newSegment } from './ReplayAdvancedControls';
 
 const key = 'skyroof.offline-telemetry.v2';
-const terminal = (s: string) => ['Completed', 'Failed', 'Cancelled', 'Interrupted'].includes(s);
 type Page = { lines?: string[]; nextCursor?: string };
 type ReplayComparison = { job: ReplayJob; offsetHz?: number; bandwidthHz?: number; verifiedCount?: string;
   failedCrcCount?: string; unverifiedCount?: string; productCount?: string; meanVerifiedSnrDb?: number; };
@@ -28,6 +27,8 @@ function useReplayWorkbench() {
   const [history, setHistory] = useState<ReplayJob[]>([]);
   const [batchOffsets, setBatchOffsets] = useState('');
   const [batchIds, setBatchIds] = useState<string[]>([]);
+  const [transportJobs,setTransportJobs]=useState<ReplayJob[]>([]);
+  const transportIds=transportJobs.map(j=>j.attemptId).join(',');
   const [aricaIds, setAricaIds] = useState<string[]>([]);
   const [autoRecover,setAutoRecover]=useState(true);
   const [autoRecoveryJobs,setAutoRecoveryJobs]=useState<string[]>([]);
@@ -77,7 +78,25 @@ function useReplayWorkbench() {
     return () => { abort.abort(); window.clearInterval(timer); };
   }, [attempt, active]);
 
-  useReplayAutoRecovery({ids:autoRecoveryJobs,enabled:autoRecover&&Boolean(active),onComplete:job=>{setHistory(old=>[job,...old]);setAttempt(job.attemptId);setJob(job);setTab('results');},onFinished:()=>setAutoRecoveryJobs([]),onError:setError});
+  useEffect(()=>{
+    if(!transportIds||!active)return;
+    const abort=new AbortController();
+    let pending=false;
+    async function pollGroup(){
+      if(pending||abort.signal.aborted)return;
+      pending=true;
+      try{
+        const jobs=await Promise.all(transportIds.split(',').map(id=>replayApi<ReplayJob>('/jobs/'+id,{signal:abort.signal})));
+        if(!abort.signal.aborted)setTransportJobs(jobs);
+      }catch(e){if(!abort.signal.aborted)setError(String(e));}
+      finally{pending=false;}
+    }
+    void pollGroup();
+    const timer=window.setInterval(()=>void pollGroup(),900);
+    return()=>{abort.abort();window.clearInterval(timer);};
+  },[transportIds,active]);
+
+  useReplayAutoRecovery({ids:autoRecoveryJobs,enabled:autoRecover&&Boolean(active),onComplete:job=>{setHistory(old=>[job,...old]);setAttempt(job.attemptId);setJob(job);setTransportJobs([job]);setTab('results');},onFinished:()=>setAutoRecoveryJobs([]),onError:setError});
 
   async function run(action: (signal: AbortSignal) => Promise<void>) {
     if (operation.current) return;
@@ -110,7 +129,7 @@ function useReplayWorkbench() {
     if (segments.length) { await startSegments(signal); return; }
     const next = await replayApi<ReplayJob>('/start', replayJson(buildRequest(), signal));
     setHistory(old=>[next,...old.filter(j=>j.attemptId!==next.attemptId)]);
-    setAttempt(next.attemptId); setJob(next);
+    setAttempt(next.attemptId); setJob(next);setTransportJobs([next]);
   }
   async function startBatch(signal: AbortSignal) {
     const offsets = batchOffsets.split(',').map(s => s.trim()).filter(Boolean).map(Number);
@@ -120,7 +139,7 @@ function useReplayWorkbench() {
       replayJson({sessionId: newRecordingId(), attempts: offsets.map(offsetHz => ({...base, offsetHz, autoTune:false}))}, signal));
     const entries = reply.entries ?? [];
     const jobs = entries.flatMap(entry => entry.job ? [entry.job] : []);
-    setBatchIds(jobs.map(j => j.attemptId));
+    setBatchIds(jobs.map(j => j.attemptId));setTransportJobs(jobs);
     setHistory(old => [...jobs, ...old]);
     if (jobs.length) setAttempt(jobs[0].attemptId);
     setDetail(entries.filter(e => e.error).map(e => (e.index ?? 0) + ': ' + e.error).join('\n'));
@@ -142,7 +161,7 @@ function useReplayWorkbench() {
       replayJson({...buildRequest(true), input: {format: 'segments', segments:manifest}}, signal));
     const entries = result.entries ?? [];
     const jobs = entries.flatMap(entry => entry.job ? [entry.job] : []);
-    setBatchIds(jobs.map(j => j.attemptId)); setHistory(old => [...jobs, ...old]);
+    setBatchIds(jobs.map(j => j.attemptId));setTransportJobs(jobs); setHistory(old => [...jobs, ...old]);
     setAutoRecoveryJobs(autoRecover&&config.noradId===68796&&jobs.length>1?jobs.map(j=>j.attemptId):[]);
     if (jobs.length) {setAttempt(jobs[0].attemptId);setJob(jobs[0]);}
     setDetail(entries.filter(e => e.error).map(e => e.error).join('\n'));
@@ -152,18 +171,28 @@ function useReplayWorkbench() {
   }
   async function recoverArica(signal: AbortSignal) {
     const next = await replayApi<ReplayJob>('/recover-arica', replayJson({attemptIds:aricaIds}, signal));
-    setHistory(old => [next, ...old]); setAttempt(next.attemptId); setJob(next);setTab('results');
+    setHistory(old => [next, ...old]); setAttempt(next.attemptId); setJob(next);setTransportJobs([next]);setTab('results');
   }
   async function control(operationName: string) {
-    try { setJob(await replayApi<ReplayJob>('/jobs/' + attempt + '/control/' + operationName, { method: 'POST' })); }
-    catch (e) { setError(String(e)); }
+    try {
+      const targets=(transportJobs.length?transportJobs:job?[job]:[]).filter(j=>operationName==='pause'?j.state==='Running':
+        operationName==='resume'?j.state==='Paused':['Ready','Running','Paused'].includes(j.state));
+      const updated=await Promise.all(targets.map(j=>replayApi<ReplayJob>('/jobs/'+j.attemptId+'/control/'+operationName,{method:'POST'})));
+      setTransportJobs(old=>old.map(j=>updated.find(v=>v.attemptId===j.attemptId)??j));
+      const selected=updated.find(j=>j.attemptId===attempt);if(selected)setJob(selected);
+    } catch (e) { setError(String(e)); }
   }
-  const current = Number(job?.samplesConsumed ?? 0), jobFirst = Number(job?.firstSample ?? 0);
-  const progress = job ? Math.max(0, Math.min(1, (current - jobFirst) / Math.max(1, Number(job.endSample) - jobFirst))) : 0;
+  const current = Number(job?.samplesConsumed ?? 0);
+  const transport=transportJobs.length?transportJobs:job?[job]:[];
+  const groupDuration=transport.reduce((sum,j)=>sum+Math.max(0,Number(j.endSample??0)-Number(j.firstSample??0))/Math.max(1,j.sampleRate),0);
+  const groupConsumed=transport.reduce((sum,j)=>sum+Math.max(0,Math.min(Number(j.samplesConsumed??0),Number(j.endSample??0))-Number(j.firstSample??0))/Math.max(1,j.sampleRate),0);
+  const progress=groupDuration>0?Math.min(1,groupConsumed/groupDuration):0;
+  const canPause=transport.some(j=>j.state==='Running'),canResume=transport.some(j=>j.state==='Paused'),
+    canStop=transport.some(j=>['Ready','Running','Paused'].includes(j.state));
   const hasSource = Boolean(input.recordingId || input.stationRecording);
   const duration = info ? Number(info.sampleCount) / info.sampleRate : 0;
   const selectedJobCurrent = job && job.recordingId === info?.input?.recordingId;
-  return {...recording,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
+  return {...recording,active,tr,tab,setTab,job,attempt,setAttempt,history,setHistory,batchOffsets,setBatchOffsets,batchIds,aricaIds,setAricaIds,autoRecover,setAutoRecover,comparison,frames,products,selected,setSelected,busy,error,setError,detail,operation,current,progress,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
 }
 
 export function OfflineTelemetryPanel() {
@@ -184,12 +213,12 @@ export function OfflineTelemetryPanel() {
     <div className="replay-transport">
       <div className="replay-actions">
         <button className="replay-primary" disabled={!info || busy || config.noradId <= 0} onClick={() => void run(start)}>{tr('Start decoding','开始解码')}</button>
-        <button disabled={job?.state !== 'Running'} onClick={() => void control('pause')}>{tr('Pause','暂停')}</button>
-        <button disabled={job?.state !== 'Paused'} onClick={() => void control('resume')}>{tr('Resume','恢复')}</button>
-        <button disabled={!job || terminal(job.state)} onClick={() => void control('stop')}>{tr('Stop','停止')}</button>
+        <button disabled={!canPause} onClick={() => void control('pause')}>{tr('Pause','暂停')}</button>
+        <button disabled={!canResume} onClick={() => void control('resume')}>{tr('Resume','恢复')}</button>
+        <button disabled={!canStop} onClick={() => void control('stop')}>{tr('Stop','停止')}</button>
         {busy && <button onClick={() => operation.current?.abort()}>{tr('Cancel operation','取消操作')}</button>}
         <label>{tr('Next run speed','下次解码速度')} <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0,1,2,4,8].map(v => <option key={v} value={v}>{v ? v+'×' : 'MAX'}</option>)}</select></label>
-        <progress max={1} value={progress}/><span>{selectedJobCurrent && job?.sampleRate ? (current/job.sampleRate).toFixed(1) : first.toFixed(1)} / {duration.toFixed(1)} s</span>
+        <progress max={1} value={progress}/><span>{transportJobs.length>1?groupConsumed.toFixed(1):selectedJobCurrent && job?.sampleRate ? (current/job.sampleRate).toFixed(1) : first.toFixed(1)} / {(transportJobs.length>1?groupDuration:duration).toFixed(1)} s {transportJobs.length>1&&`(${transportJobs.length} files)`}</span>
       </div>
       <div className="replay-range">
         <label>{tr('Decode from (s)','解码起点（秒）')} <input type="number" min="0" max={duration} step=".1" value={first} onChange={e => setFirst(Number(e.target.value))}/></label>
