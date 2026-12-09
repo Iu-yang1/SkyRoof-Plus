@@ -1064,7 +1064,15 @@
     "Historical orbit Doppler JSON": "历史轨道多普勒 JSON",
     "Offset sweep (Hz)": "频偏扫描（Hz）",
     "Start grouped attempts": "启动同组尝试",
-    "Compare attempts": "比较解码结果"
+    "Compare attempts": "比较解码结果",
+    "Spectral AFC search ±Hz (0 off)": "频谱 AFC 搜索 ±Hz（0 关闭）",
+    "AFC peak/noise threshold dB": "AFC 峰值／噪声阈值 dB",
+    "ARICA-2 source attempt IDs": "ARICA-2 源尝试 ID",
+    "Add selected attempt": "添加当前尝试",
+    "Recover images": "联合恢复图像",
+    "Segmented recording session": "多分段录制会话",
+    "Add inspected recording": "添加已检查录制",
+    "Start segment session": "启动分段会话"
   },
   "en": {
     "PLAY RX 使用无损 PCM；PLAY VOICE 使用 Opus，失败时回退 PCM WSS。公网 ICE/FRP 仍需验收。": "PLAY RX uses lossless PCM; PLAY VOICE uses Opus with PCM WSS fallback. Public-network ICE/FRP requires field acceptance.",
@@ -1105,7 +1113,15 @@
     "Historical orbit Doppler JSON": "Historical orbit Doppler JSON",
     "Offset sweep (Hz)": "Offset sweep (Hz)",
     "Start grouped attempts": "Start grouped attempts",
-    "Compare attempts": "Compare attempts"
+    "Compare attempts": "Compare attempts",
+    "Spectral AFC search ±Hz (0 off)": "Spectral AFC search ±Hz (0 off)",
+    "AFC peak/noise threshold dB": "AFC peak/noise threshold dB",
+    "ARICA-2 source attempt IDs": "ARICA-2 source attempt IDs",
+    "Add selected attempt": "Add selected attempt",
+    "Recover images": "Recover images",
+    "Segmented recording session": "Segmented recording session",
+    "Add inspected recording": "Add inspected recording",
+    "Start segment session": "Start segment session"
   },
   "prefixZh": {
     "SignalR unavailable · retrying: ": "SignalR 不可用 · 正在重试：",
