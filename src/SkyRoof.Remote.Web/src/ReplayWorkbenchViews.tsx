@@ -23,10 +23,10 @@ export function ReplaySource({input,file,stationFiles,setStationFiles,info,segme
     </div>;
 }
 
-export function ReplayTransport({config,info,segments,first,setFirst,end,setEnd,speed,setSpeed,tr,job,busy,operation,current,progress,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs,duration,selectedJobCurrent,run,start,control}: Pick<ReplayWorkbench, 'config'|'info'|'segments'|'first'|'setFirst'|'end'|'setEnd'|'speed'|'setSpeed'|'tr'|'job'|'busy'|'operation'|'current'|'progress'|'canPause'|'canResume'|'canStop'|'groupDuration'|'groupConsumed'|'transportJobs'|'duration'|'selectedJobCurrent'|'run'|'start'|'control'>) {
+export function ReplayTransport({config,info,segments,running,first,setFirst,end,setEnd,speed,setSpeed,tr,job,busy,operation,current,progress,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs,duration,selectedJobCurrent,run,start,control}: Pick<ReplayWorkbench, 'config'|'info'|'segments'|'running'|'first'|'setFirst'|'end'|'setEnd'|'speed'|'setSpeed'|'tr'|'job'|'busy'|'operation'|'current'|'progress'|'canPause'|'canResume'|'canStop'|'groupDuration'|'groupConsumed'|'transportJobs'|'duration'|'selectedJobCurrent'|'run'|'start'|'control'>) {
   return <div className="replay-transport">
       <div className="replay-actions">
-        <button className="replay-primary" disabled={!info || busy || config.noradId <= 0} onClick={() => void run(start)}>{tr('Start decoding','开始解码')}</button>
+        <button className="replay-primary" disabled={!info || busy || running || config.noradId <= 0} onClick={() => void run(start)}>{tr('Start decoding','开始解码')}</button>
         <button disabled={!canPause} onClick={() => void control('pause')}>{tr('Pause','暂停')}</button>
         <button disabled={!canResume} onClick={() => void control('resume')}>{tr('Resume','恢复')}</button>
         <button disabled={!canStop} onClick={() => void control('stop')}>{tr('Stop','停止')}</button>
