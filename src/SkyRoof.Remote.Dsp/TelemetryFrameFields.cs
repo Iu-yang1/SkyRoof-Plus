@@ -60,7 +60,8 @@ internal static class TelemetryFrameFields
         if (def?.Id == "usp" && frame.Framing != Framing.USP) def = null;
         def ??= frame.Framing == Framing.USP ? Registry.Value.ById("usp") : null;
         if (def is not null) return InterpretDefinition(def, frame, fields);
-        return new(fields.Length > 0 ? "fields-available" : "unparsed", fields, source, NativeRevision, PacketType: type);
+        bool headerOnly = source is "ax25-header" or "geoscan-header" or "asrtu1-transfer";
+        return new(fields.Length == 0 ? "unparsed" : headerOnly ? "header-only" : "fields-available", fields, source, NativeRevision, PacketType: type);
     }
 
     private static string? NativeRevision => typeof(TelemetryFrameFields).Assembly.GetName().Version?.ToString();
