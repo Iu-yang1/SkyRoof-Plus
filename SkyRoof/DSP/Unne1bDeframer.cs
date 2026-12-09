@@ -168,7 +168,7 @@ namespace SkyRoof
         if ((header & 15) != 12 || !PacketLengths.TryGetValue(header >> 4, out int length) ||
             start + length * 8 > soft.Length) continue;
         var values = soft.AsSpan(start, length * 8).ToArray();
-        if (invert == 1) for (int j = 0; j < values.Length; j++) values[j] = -values[j];
+        if (invert == 1) values = Array.ConvertAll(values, value => -value);
         yield return new(start - SyncBits, values, ReadPacket(soft, start, length, invert));
       }
     }
