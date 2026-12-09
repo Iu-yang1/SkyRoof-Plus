@@ -14,7 +14,7 @@ internal sealed class ReplayDefinitionEditorForm : RemoteLocalizedForm
     private readonly TextBox _newLayout = new() { Width = 100 };
     private readonly DataGridView _fields = new() { Dock = DockStyle.Fill, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
     private readonly Label _status = new() { Dock = DockStyle.Bottom, AutoSize = true };
-    private readonly string[] _keys = ["name", "type", "bits", "pos", "scale", "offset", "unit", "endian"];
+    private readonly string[] _keys = ["name", "type", "bits", "pos", "scale", "offset", "units", "endian"];
     private string? _activeLayout;
     internal string? DefinitionJson { get; private set; }
 
