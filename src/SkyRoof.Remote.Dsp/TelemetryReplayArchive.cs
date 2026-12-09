@@ -144,8 +144,9 @@ internal sealed class TelemetryReplayArchive : IDisposable
                 }, Json));
             }
         }
-        _frames.Flush();
-        _products.Flush();
+        // Close the evidence and result streams before publishing completion.
+        // Windows readers can then open the finalized archive with ordinary sharing.
+        Dispose();
         File.WriteAllText(Path.Combine(DirectoryPath, "completed.json"),
             JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }, Json));
         _complete = true;
