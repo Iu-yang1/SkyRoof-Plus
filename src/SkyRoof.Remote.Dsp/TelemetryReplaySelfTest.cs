@@ -342,7 +342,16 @@ internal static class TelemetryReplaySelfTest
         var voltage = p0.GetProperty("fields")[0];
         Check(voltage.GetProperty("unit").GetString() == "V" &&
             Math.Abs(voltage.GetProperty("numericValue").GetDouble() - 5.13) < .00001 &&
-            voltage.GetProperty("rawValue").ValueKind == JsonValueKind.Null);
+            voltage.GetProperty("rawValue").GetString() == "513" &&
+            voltage.GetProperty("bitOffset").GetInt32() == 0 && voltage.GetProperty("bitLength").GetInt32() == 16);
+        var truncated = VE3NEA.SkyTlm.Telemetry.TelemetryDefinition.Parse("""
+            {"id":"short-fixture","norad":[999999],"default":"data",
+             "layouts":{"data":{"fields":[{"name":"Header","bits":8},{"name":"Voltage","bits":64}]}}}
+            """);
+        var shortResult = TelemetryFrameFields.Read(profile, new Frame { Bytes = bytes, CrcValid = true, Framing = Framing.AO40FEC }, false, truncated);
+        Check(shortResult.Status == "partial" && shortResult.Fields.Length == 1 &&
+            shortResult.Fields[0].RawValue == "1" && shortResult.Fields[0].BitOffset == 0,
+            "Partial packet must preserve only fields actually available on wire.");
         var invalid = VE3NEA.SkyTlm.Telemetry.TelemetryDefinition.Parse("""
             {"id":"invalid-fixture","norad":[999999],"default":"bad",
              "layouts":{"bad":{"fields":[{"name":"Bad","type":"unsupported","bits":8}]}}}
