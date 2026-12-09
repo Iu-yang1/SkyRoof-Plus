@@ -215,9 +215,9 @@ internal sealed class DspReplayJob : IDisposable
 
             var session = new TelemetryReplaySession(_input.Request.Profile, _identity);
             await session.RunArchivedAsync(_reader, _options, _control, _input.ArchiveRoot,
-                (position, _) => Interlocked.Exchange(ref _consumed, position), token,
-                resolved => { Volatile.Write(ref _resolved, resolved); Volatile.Write(ref _detail, ""); },
-                detail => Volatile.Write(ref _detail, detail));
+                new((position, _) => Interlocked.Exchange(ref _consumed, position),
+                    resolved => { Volatile.Write(ref _resolved, resolved); Volatile.Write(ref _detail, ""); },
+                    detail => Volatile.Write(ref _detail, detail)), token);
         }
         catch (Exception error)
         {
