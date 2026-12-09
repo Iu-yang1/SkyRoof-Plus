@@ -28,13 +28,15 @@ export function ReplaySource({input,file,stationFiles,setStationFiles,info,segme
     </div>;
 }
 
-export function ReplayTransport({config,info,segments,running,first,setFirst,end,setEnd,speed,setSpeed,tr,job,busy,operation,current,progress,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs,duration,selectedJobCurrent,run,start,control}: Pick<ReplayWorkbench, 'config'|'info'|'segments'|'running'|'first'|'setFirst'|'end'|'setEnd'|'speed'|'setSpeed'|'tr'|'job'|'busy'|'operation'|'current'|'progress'|'canPause'|'canResume'|'canStop'|'groupDuration'|'groupConsumed'|'transportJobs'|'duration'|'selectedJobCurrent'|'run'|'start'|'control'>) {
+export function ReplayTransport({config,info,segments,running,first,setFirst,end,setEnd,speed,setSpeed,tr,job,busy,operation,current,progress,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs,duration,selectedJobCurrent,run,start,control,canJump,jumpTarget,setJumpTarget,jump}: Pick<ReplayWorkbench, 'config'|'info'|'segments'|'running'|'first'|'setFirst'|'end'|'setEnd'|'speed'|'setSpeed'|'tr'|'job'|'busy'|'operation'|'current'|'progress'|'canPause'|'canResume'|'canStop'|'groupDuration'|'groupConsumed'|'transportJobs'|'duration'|'selectedJobCurrent'|'run'|'start'|'control'|'canJump'|'jumpTarget'|'setJumpTarget'|'jump'>) {
   return <div className="replay-transport">
       <div className="replay-actions">
         <button className="replay-primary" disabled={!info || busy || running || config.noradId <= 0} onClick={() => void run(start)}>{tr('Start decoding','开始解码')}</button>
         <button disabled={!canPause} onClick={() => void control('pause')}>{tr('Pause','暂停')}</button>
         <button disabled={!canResume} onClick={() => void control('resume')}>{tr('Resume','恢复')}</button>
         <button disabled={!canStop} onClick={() => void control('stop')}>{tr('Stop','停止')}</button>
+        <button disabled={busy||!canJump||jumpTarget===undefined} onClick={()=>void run(jump)}>{tr('Jump playback','跳转播放')}</button>
+        {jumpTarget!==undefined&&canJump&&<span>{tr('Jump target','跳转目标')}: {jumpTarget.toFixed(3)} s</span>}
         {busy && <button onClick={() => operation.current?.abort()}>{tr('Cancel operation','取消操作')}</button>}
         <label>{tr('Next run speed','下次解码速度')} <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0,1,2,4,8].map(v => <option key={v} value={v}>{v ? v+'×' : 'MAX'}</option>)}</select></label>
         <progress max={1} value={progress}/><span>{transportJobs.length>1?groupConsumed.toFixed(1):selectedJobCurrent && job?.sampleRate ? (current/job.sampleRate).toFixed(1) : first.toFixed(1)} / {(transportJobs.length>1?groupDuration:duration).toFixed(1)} s {transportJobs.length>1&&`(${transportJobs.length} files)`}</span>
@@ -44,7 +46,7 @@ export function ReplayTransport({config,info,segments,running,first,setFirst,end
 
         <label>{tr('End (s)','终点（秒）')} <input type="number" min="0" step=".1" value={end} disabled={running} onChange={e => setEnd(Number(e.target.value))}/></label>
         <button disabled={!info || running} onClick={() => {setFirst(0);setEnd(duration);}}>{tr('Whole recording','整段录制')}</button></details>
-        <input aria-label={tr('Decode start position','解码起点位置')} type="range" min={0} max={Math.max(.001,duration)} step={.01} value={running && selectedJobCurrent && job?.sampleRate ? current/job.sampleRate : first} disabled={!info || busy || running} onChange={e => {const value=Math.min(Number(e.target.value), Math.max(0,duration-1/(info?.sampleRate??48000))); setFirst(value); if(value>=end)setEnd(duration);}}/>
+        <input aria-label={tr('Decode start position','解码起点位置')} type="range" min={0} max={Math.max(.001,duration)} step={.01} value={canJump&&jumpTarget!==undefined?jumpTarget:running && selectedJobCurrent && job?.sampleRate ? current/job.sampleRate : first} disabled={!info || busy || running&&!canJump} onChange={e => {const value=Math.min(Number(e.target.value), Math.max(0,duration-1/(info?.sampleRate??48000))); if(canJump){setJumpTarget(Math.min(value,Math.max(0,(Number(job?.endSample??0)-1)/(job?.sampleRate??48000))));return;} setFirst(value); if(value>=end)setEnd(duration);}}/>
       </div> : <small>{tr('Playback uses the whole selected file queue.','播放整个已选文件队列。')} · {segments.length} {tr('recordings','份录制')}</small>}
     </div>;
 }
