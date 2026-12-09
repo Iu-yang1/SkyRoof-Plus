@@ -32,6 +32,21 @@ public sealed class StationTelemetryReplayService : StationTelemetryReplay.Stati
     private async Task<ReplayJob> StartAsync(ReplayStart request, CancellationToken token) =>
         await Dsp.StartAsync(ReplayAttemptFactory.Prepare(store, request, orbit), cancellationToken: token);
 
+    public override Task<ReplayBatchReply> StartBatch(ReplayBatchRequest request, ServerCallContext context) =>
+        TranslateAsync(() => ReplayBatchCoordinator.StartAsync(request, StartAsync, context.CancellationToken));
+
+    public override Task<ReplayCompareReply> Compare(ReplayCompareRequest request, ServerCallContext context) =>
+        TranslateAsync(async () =>
+        {
+            var result = new ReplayCompareReply();
+            foreach (string id in request.AttemptIds.Distinct(StringComparer.Ordinal))
+            {
+                var job = await StatusAsync(new ReplayJobKey { AttemptId = id }, context.CancellationToken);
+                result.Comparisons.Add(ReplayComparisonReader.Read(store, job, context.CancellationToken));
+            }
+            return result;
+        });
+
     public override Task<ReplayJob> Status(ReplayJobKey request, ServerCallContext context) =>
         TranslateAsync(() => StatusAsync(request, context.CancellationToken));
 
