@@ -14,6 +14,7 @@ internal static class TelemetryReplayEndpoints
         group.MapPost("/inspect", InspectAsync);
         group.MapPost("/start", StartAsync);
         group.MapPost("/batch", BatchAsync);
+        group.MapPost("/segments", SegmentsAsync);
         group.MapPost("/compare", CompareAsync);
         group.MapPost("/recover-arica", RecoverAricaAsync);
         group.MapGet("/jobs", ListAsync);
@@ -49,6 +50,10 @@ internal static class TelemetryReplayEndpoints
 
     private static Task<IResult> StartAsync(HttpContext context, StationDeviceBridge bridge) =>
         InvokeAsync(context, async token => await Client(bridge).StartAsync(await ParseAsync<ReplayStart>(context, token),
+            cancellationToken: token));
+
+    private static Task<IResult> SegmentsAsync(HttpContext context, StationDeviceBridge bridge) =>
+        InvokeAsync(context, async token => await Client(bridge).StartSegmentsAsync(await ParseAsync<ReplayStart>(context, token),
             cancellationToken: token));
 
     private static Task<IResult> BatchAsync(HttpContext context, StationDeviceBridge bridge) =>
