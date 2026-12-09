@@ -1,5 +1,7 @@
 {
   "zh": {
+    "Telemetry overview": "遥测概览",
+    "Signal quality": "信号质量",
     "Data trends": "数据趋势",
     "Frame details": "遥测帧详情",
     "Locate frame": "定位遥测帧",
@@ -1181,6 +1183,8 @@
     "Select transmitter": "选择转发器"
   },
   "en": {
+    "Telemetry overview": "Telemetry overview",
+    "Signal quality": "Signal quality",
     "Data trends": "Data trends",
     "Frame details": "Frame details",
     "Locate frame": "Locate frame",
