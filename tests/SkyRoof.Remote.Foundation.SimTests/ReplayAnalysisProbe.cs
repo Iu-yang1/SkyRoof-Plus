@@ -6,6 +6,7 @@ internal static class ReplayAnalysisProbe
     {
         VerifyTrack();
         VerifySpectrum();
+        VerifyAfc();
     }
 
     private static void VerifyTrack()
@@ -57,6 +58,38 @@ internal static class ReplayAnalysisProbe
             Check(rows[0].FirstSample == 0 && rows[1].EndSample == count);
             Check(Math.Abs(rows[0].Dbfs[fft / 2 + 128] + 6.0206) < 0.02);
             Check(rows[1].Dbfs.Max() < -100);
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void VerifyAfc()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            const int rate = 48000;
+            using (var writer = new BinaryWriter(File.Create(path)))
+            {
+                double phase = 0;
+                for (int n = 0; n < rate * 3; n++)
+                {
+                    double hz = n < rate ? 1300 : 1500;
+                    var (sin, cos) = Math.SinCos(phase);
+                    float amplitude = n < rate * 2 ? .4f : 0;
+                    writer.Write(amplitude * (float)cos); writer.Write(amplitude * (float)sin);
+                    phase += 2 * Math.PI * hz / rate;
+                }
+            }
+            using var reader = ReplayIqReader.OpenRaw(path, new(rate, ReplayIqEncoding.Cf32));
+            var result = ReplayAfcEstimator.Estimate(reader, 0, reader.SampleCount, 1000, null, false, 800, 300, 8);
+            Check(result.LockedRows == 2 && result.TotalRows == 3);
+            var track = new ReplayFrequencyTrack(result.Points);
+            Check(Math.Abs(track.At(rate / 2) - 300) < 15);
+            Check(Math.Abs(track.At(rate + rate / 2) - 500) < 15);
+            var mirrored = ReplayAfcEstimator.Estimate(reader, 0, reader.SampleCount, -1000, null, true, 800, 300, 8);
+            Check(mirrored.LockedRows == 2 && Math.Abs(mirrored.Points[1].OffsetHz + 300) < 15);
+            var quiet = ReplayAfcEstimator.Estimate(reader, rate * 2, reader.SampleCount, 1000, null, false, 800, 300, 8);
+            Check(quiet.LockedRows == 0 && quiet.Points.All(p => p.OffsetHz == 0));
         }
         finally { File.Delete(path); }
     }
