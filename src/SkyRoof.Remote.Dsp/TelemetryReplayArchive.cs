@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SkyRoof.Remote.Foundation.Signals;
 using SkyRoof.Remote.Ipc;
 using SkyRoof.Telemetry;
@@ -13,6 +14,8 @@ internal sealed class TelemetryReplayArchive : IDisposable
     private readonly ReplayIdentity _identity;
     private readonly TelemetryRxConfiguration _profile;
     private readonly StreamWriter _frames;
+    private readonly StreamWriter _rawFrames;
+    private long _frameIndex;
     private readonly StreamWriter _products;
     private StreamWriter? _spectrum;
     private readonly Arica2CaptureSession? _arica;
@@ -60,6 +63,14 @@ internal sealed class TelemetryReplayArchive : IDisposable
             }
             catch { _products.Dispose(); _frames.Dispose(); throw; }
         }
+        try { _rawFrames = OpenNew("raw-frames.jsonl"); }
+        catch
+        {
+            _aricaEvidence?.Dispose();
+            _products.Dispose();
+            _frames.Dispose();
+            throw;
+        }
     }
 
     private StreamWriter OpenNew(string name) => new(new FileStream(Path.Combine(DirectoryPath, name),
@@ -82,9 +93,12 @@ internal sealed class TelemetryReplayArchive : IDisposable
     {
         if (result.Identity != _identity || _complete) throw new InvalidOperationException("Replay archive identity mismatch or already complete.");
         var frame = result.Frame;
+        var raw = CreateFrameRecord(result);
+        // Persist link-layer evidence before any business parser or media handler.
+        _rawFrames.WriteLine(raw.ToJsonString(Json));
+        _frameIndex++;
         if (frame.CrcValid == true && result.RecordingSeconds is double at) RememberVerified(result, at);
-        var fields = TelemetryFrameFields.Describe(_profile, frame, result.InnerTransport)
-            .Select(x => new { name = x.Name, value = x.Value }).ToArray();
+        var parsed = TelemetryFrameFields.Read(_profile, frame, result.InnerTransport);
         Arica2MessageResponse? message = null;
         Arica2PacketResult? packet = null;
         if (_arica is not null && frame.CrcValid == true && !result.InnerTransport)
@@ -92,19 +106,29 @@ internal sealed class TelemetryReplayArchive : IDisposable
             packet = _arica.Accept(frame.Bytes);
             if (packet == Arica2PacketResult.NotImage) message = Arica2MessageDecoder.Decode(frame.Bytes);
         }
+        raw["payloadStatus"] = parsed.Status;
+        raw["fields"] = JsonSerializer.SerializeToNode(parsed.Fields, Json);
+        raw["aricaPacket"] = packet?.ToString();
+        raw["aricaMessage"] = JsonSerializer.SerializeToNode(message, Json);
+        _frames.WriteLine(raw.ToJsonString(Json));
+    }
+
+    private JsonObject CreateFrameRecord(ReplayFrame result)
+    {
+        var frame = result.Frame;
         DateTimeOffset? capturedUtc = result.RecordingSeconds is double seconds &&
             _identity.RecordingStartUtc is DateTimeOffset start ? start.AddSeconds(seconds) : null;
-        _frames.WriteLine(JsonSerializer.Serialize(new
+        return JsonSerializer.SerializeToNode(new
         {
             sourceKind = _identity.SourceKind, _identity.SessionId, _identity.RecordingId, _identity.AttemptId,
-            _identity.NoradId, result.SamplesConsumed, result.RecordingSeconds, capturedUtc, result.DecodedUtc,
+            _identity.NoradId, frameIndex = _frameIndex, result.SamplesConsumed, result.RecordingSeconds, capturedUtc, result.DecodedUtc,
             timestampBasis = "decoder-relative estimate; not a verified RF frame start",
-            result.InnerTransport, result.RecoverySource, hex = Convert.ToHexString(frame.Bytes), frame.CrcValid,
-            framing = frame.Framing.ToString(),
+            result.InnerTransport, result.RecoverySource, hex = Convert.ToHexString(frame.Bytes), length = frame.Bytes.Length,
+            byteRepresentation = "decoded-link-layer", frame.CrcValid, framing = frame.Framing.ToString(),
             cfoHz = double.IsFinite(frame.CfoHz) ? (double?)frame.CfoHz : null,
             snrDb = double.IsFinite(frame.SnrDb) ? (double?)frame.SnrDb : null,
-            frame.CorrectedBits, frame.ErasedBytes, frame.Note, fields, aricaPacket = packet?.ToString(), aricaMessage = message
-        }, Json));
+            frame.CorrectedBits, frame.ErasedBytes, frame.Note
+        }, Json) as JsonObject ?? throw new InvalidOperationException("Frame record must be a JSON object.");
     }
 
     private static string FrameKey(ReplayFrame frame) =>
@@ -194,6 +218,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
     {
         _spectrum?.Dispose();
         _aricaEvidence?.Dispose();
+        _rawFrames.Dispose();
         _frames.Dispose();
         _products.Dispose();
     }
