@@ -16,7 +16,12 @@ internal sealed partial class OfflineTelemetryWorkspace
         string attempt = _attempt;
         var job = await _client.ReplayStatusAsync(attempt, _lifetime.Token);
         if (ActiveReplay(job)) throw new InvalidOperationException("Complete or stop the selected attempt before reparsing.");
-        using var library = new ReplayDefinitionLibraryForm(job.NoradId);
+        using var manifest = new MemoryStream();
+        await _client.CopyReplayArtifactAsync(new ReplayArtifactRequest { AttemptId = attempt, Name = "attempt.json" }, manifest, _lifetime.Token);
+        manifest.Position = 0;
+        using var document = await System.Text.Json.JsonDocument.ParseAsync(manifest, cancellationToken: _lifetime.Token);
+        int norad = document.RootElement.GetProperty("identity").GetProperty("noradId").GetInt32();
+        using var library = new ReplayDefinitionLibraryForm(norad);
         if (library.ShowDialog(this) != DialogResult.OK) return;
         string? definition = library.SelectedDefinition;
         using var save = new SaveFileDialog { FileName = $"reparsed-{DateTime.UtcNow:yyyyMMdd-HHmmss}.jsonl",
