@@ -52,3 +52,15 @@
 - RF64 stereo IQ WAV：读取 ds64 的 64 位 RIFF/data 大小，支持 PCM16/Float32 和样本定位，增加小型合成 RF64 夹具回归。实际大于 4 GiB 文件、其他扩展 chunk 尚未验收。
 - 最终新增桌面/Standalone、RF64、共享工厂和 Native RPC 改动尚未通过 CI，不将中间检查点结果等同于最终验收。
 - 未完成：真实离线 RPC/Web/WinForms 全链路专项用例；历史 Orekit 自动轨迹、离线 AFC、SigMF、Real IF、跨分段、多信道、批量与参数对比、多录制 ARICA-2 联合恢复、SIMD 多级抽取、实录长时间性能与完整发布验收。保持原计划，不降低验收范围。
+
+
+## 顺序 3–5 第二次收敛检查点
+
+- 21ea287 的真实 Recorded IQ、RF64 Foundation 回归、Web 构建和 aislop 已通过；Windows Compile Check 编译通过，2287/2289 项测试通过，两项 RemoteDesktopUiSmokeTests 因旧断言为 11 面板、新实现为 12 面板失败。更新面板数量和唯一 layout key 验收，新增离线按钮、双语、无 PTT 控件断言，未删除原有业务测试。
+- Station 录制身份由文件路径/长度/最后写入时刻稳定生成，上传仍使用客户端 recording ID。状态原子写入、读端 FileShare.Delete，DSP 终态状态写入后才返回终态，避免历史与实时状态竞争。
+- 独立 ReplayChecks 接入真实四进程 Host/Station/Device/DSP E2E。测试混合本地 IPC 与 HTTP 分块上传和重复块、Native WAN 检查、频谱、暂停/恢复/停止、共享 Session 下独立 Attempt、终态历史/归档导出及无 PTT 变化；合成 6 kHz 复数 tone 用于服务与频谱，不代替已通过的真实 UNNE IQ 解码回归。
+- ReplayHistoricalDoppler: 明确提供历史 TLE、录制 UTC、地面站、载频和固定或样本索引中心频率轨迹。调用现有 IOrbitBackend 生成冻结频偏，默认 1 s 结点，使用 f_rx = f0(1-v_r/c)；已补偿录制仅计算名义载频与录制中心差，禁止同时提交显式频偏轨迹。共享 Factory 用于 Standalone 和 Station；Web/WinForms 配置入口。E2E 使用已存在的历史 NORAD 5 TLE 夹具验证轨迹变化及已补偿路径。当前支持历史 TLE，不自动选择历史 OMM/OEM。
+- 支持显式导入 SkyRoof RecordingEvents .json 及 SigMF .sigmf-meta；SigMF cf32_le/be、ci16_le/be、cu8 单通道连续数据，整数采样率、UTC 与 capture 频率。参考 https://github.com/sigmf/SigMF 。多 capture 信息保留；存在 global_index 不连续的数据当前需拆成连续段，避免错误时间坐标。非 conforming header/trailing bytes、多通道交织暂不支持。
+- Real IF：48 kHz mono PCM16/Float32 WAV，12 kHz 中频，复数重建使用与既有实时转换器相同的 129-tap Hilbert 系数，离线文件前后样本对齐避免 64 样本群延迟；读块大小和 seek 不改变结果。新增 SigMF/Real IF 合成夹具。Web、桌面已暴露格式入口。
+- StartBatch 和 Compare 跨四端：同一 Session 下多个独立配置/录制尝试，失败按条目返回；比较使用分页 JSONL，给出 CRC valid/failed/unverified、平均有效帧 SNR、媒体数及冻结调谐参数。两端提供频偏 sweep；服务契约支持多录制或不同协议组合。E2E 新增两条并行尝试及比较断言。当前每尝试独立读文件，不等同于单次读取共享通道化或有持久调度队列的批任务。
+- 尚未闭合：最新构建、专项 E2E、aislop 验收；跨缺口/不同采样率/中心变更的连续分段状态机；离线 AFC；单次读多信道共享通道化、多录制 ARICA-2 联合恢复；SIMD、多级抽取和 GB 长录制吞吐/并行实时接收性能。历史轨迹 JSON UI 仍需更完整的结构化输入和预览。不得在这些完成前宣称 P0–P2 完整验收、合并或发布。
