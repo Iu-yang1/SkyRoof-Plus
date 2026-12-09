@@ -23,13 +23,16 @@ internal static class ReplayRunControlProbe
         catch (OperationCanceledException) when (control.Token.IsCancellationRequested) { }
         control.Finish(ReplayRunState.Cancelled);
         Check(control.State == ReplayRunState.Cancelled);
-        Check(!control.Resume());
+        Check(!control.Resume() && !control.TryBeginFinalize());
 
         using var paced = new ReplayRunControl(2);
         paced.Start();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         await paced.WaitAsync(0.2, timeout.Token);
         Check(clock.Elapsed >= TimeSpan.FromMilliseconds(75));
+        Check(paced.TryBeginFinalize());
+        Check(paced.State == ReplayRunState.Finalizing);
+        Check(!paced.Cancel() && !paced.Pause());
         paced.Finish(ReplayRunState.Completed);
         Check(paced.State == ReplayRunState.Completed);
     }
