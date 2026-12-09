@@ -11,30 +11,26 @@ internal sealed partial class OfflineTelemetryWorkspace
     private ReplayStart BuildRequest(bool segments = false)
     {
         var range = segments ? (First: 0L, End: 0L) : Range();
-        var profile = JsonParser.Default.Parse<TelemetryRxConfiguration>(_profile.Text);
+        var profile = CurrentProfile();
         if (profile.NoradId <= 0) throw new ArgumentException("Choose a satellite or preset");
         profile.Input = "iq-cf32"; profile.KissPort = 0; profile.UploadSatnogs = false;
         var request = new ReplayStart
         {
             Input = Input(), Profile = profile, FirstSample = range.First, EndSample = range.End,
             AfcSearchHz = (double)_afcSearch.Value, AfcMinPeakDb = (double)_afcConfidence.Value,
-            OffsetHz = (double)_offset.Value, Conjugate = _conjugate.Checked, RecordingStartUtc = _utc.Text.Trim(),
+            AutoTune = _autoTune.Checked, OffsetHz = (double)_offset.Value, Conjugate = _conjugate.Checked, RecordingStartUtc = _utc.Text.Trim(),
             Speed = _speed.Text == "MAX" ? 0 : double.Parse(_speed.Text, CultureInfo.InvariantCulture)
         };
         if (segments) request.ClearEndSample();
         if (_bandwidth.Value > 0) request.BandwidthHz = (double)_bandwidth.Value;
-        if (_track.Text.Trim().Length > 0)
-        {
-            var knots = JsonParser.Default.Parse<ReplayStart>("{\"frequencyTrack\":" + _track.Text + "}");
-            request.FrequencyTrack.AddRange(knots.FrequencyTrack);
-        }
-        if (_historical.Text.Trim().Length > 0)
-            request.HistoricalDoppler = JsonParser.Default.Parse<ReplayHistoricalDoppler>(_historical.Text);
+        request.FrequencyTrack.AddRange(_frequencyKnots.Select(k => k.Clone()));
+        if (_historicalConfig is not null) request.HistoricalDoppler = _historicalConfig.Clone();
         return request;
     }
 
     private async Task StartAsync(CancellationToken token)
     {
+        if (_segmentsList.Items.Count > 1) { await StartSegmentsAsync(token); return; }
         if (_info is null) await InspectAsync(token);
         var job = await _client.StartReplayAsync(BuildRequest(), token);
         _history.Items.Add(new JobChoice(job));
@@ -50,6 +46,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         {
             var attempt = template.Clone();
             attempt.OffsetHz = double.Parse(item, CultureInfo.InvariantCulture);
+            attempt.AutoTune = false;
             request.Attempts.Add(attempt);
         }
         var reply = await _client.StartReplayBatchAsync(request, token);
@@ -70,46 +67,6 @@ internal sealed partial class OfflineTelemetryWorkspace
             Text = JsonFormatter.Default.Format(result) };
         dialog.Controls.Add(text);
         dialog.ShowDialog(this);
-    }
-
-    private Task AddSegmentAsync()
-    {
-        if (_info is null) throw new InvalidOperationException("Inspect recording first.");
-        var manifest = JsonParser.Default.Parse<ReplayInput>("{\"segments\":" + _segments.Text + "}");
-        manifest.Segments.Add(new ReplaySegmentInput { Input = Input(), StartUtc = _utc.Text.Trim() });
-        using var json = JsonDocument.Parse(JsonFormatter.Default.Format(manifest));
-        _segments.Text = JsonSerializer.Serialize(json.RootElement.GetProperty("segments"), new JsonSerializerOptions { WriteIndented = true });
-        return Task.CompletedTask;
-    }
-
-    private async Task StartSegmentsAsync(CancellationToken token)
-    {
-        var request = BuildRequest(segments: true);
-        request.Input = JsonParser.Default.Parse<ReplayInput>("{\"format\":\"segments\",\"segments\":" + _segments.Text + "}");
-        var reply = await _client.StartReplaySegmentsAsync(request, token);
-        var jobs = reply.Entries.Where(e => e.Job is not null).Select(e => e.Job).ToArray();
-        _batchIds = jobs.Select(j => j.AttemptId).ToArray();
-        foreach (var job in jobs) _history.Items.Add(new JobChoice(job));
-        if (_batchIds.Length > 0) SelectAttempt(_batchIds[0]);
-        _status.Text = string.Join("; ", reply.Entries.Where(e => e.Error.Length > 0).Select(e => e.Error));
-    }
-
-    private Task AddAricaAttemptAsync()
-    {
-        if (_attempt.Length > 0)
-            _aricaIds.Text = string.Join(",", _aricaIds.Text.Split(',', StringSplitOptions.RemoveEmptyEntries |
-                StringSplitOptions.TrimEntries).Append(_attempt).Distinct(StringComparer.Ordinal));
-        return Task.CompletedTask;
-    }
-
-    private async Task RecoverAricaAsync(CancellationToken token)
-    {
-        var request = new ReplayAricaRecoveryRequest();
-        request.AttemptIds.AddRange(_aricaIds.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        var job = await _client.RecoverAricaAsync(request, token);
-        _history.Items.Add(new JobChoice(job));
-        SelectAttempt(job.AttemptId);
-        ShowJob(job);
     }
 
     private async Task ControlAsync(string operation)
