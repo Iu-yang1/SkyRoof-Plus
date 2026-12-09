@@ -115,34 +115,41 @@ export function ReplaySignal({config,setConfig,input,info,offset,setOffset,afcSe
       </div>;
 }
 
-export function ReplayResults({tr,job,attempt,setAttempt,history,setHistory,frames,products,selected,setSelected,busy,run}: Pick<ReplayWorkbench, 'tr'|'job'|'attempt'|'setAttempt'|'history'|'setHistory'|'frames'|'products'|'selected'|'setSelected'|'busy'|'run'>) {
+export function ReplayResults({tr,job,attempt,setAttempt,history,setHistory,frames,framePages,frameCounts,readFramePage,products,selected,setSelected,busy,run}: Pick<ReplayWorkbench, 'tr'|'job'|'attempt'|'setAttempt'|'history'|'setHistory'|'frames'|'framePages'|'frameCounts'|'readFramePage'|'products'|'selected'|'setSelected'|'busy'|'run'>) {
   const [pinned,setPinned]=useState(false);
   const [olderPage,setOlderPage]=useState<number>();
-  const pages=Math.max(1,Math.ceil(frames.length/200));
+  const [olderFrames,setOlderFrames]=useState<typeof frames>([]);
+  const pages=Math.max(1,framePages.length);
   const page=Math.min(olderPage??pages-1,pages-1);
-  useEffect(()=>{setPinned(false);setOlderPage(undefined);},[attempt]);
-  const displayed=frames.slice(page*200,page*200+200);
+  const total=frameCounts.verified+frameCounts.failed+frameCounts.unverified;
+  useEffect(()=>{setPinned(false);setOlderPage(undefined);setOlderFrames([]);},[attempt]);
+  const displayed=olderPage===undefined?frames:olderFrames;
+  function showPage(index:number){
+    if(index>=pages-1){setOlderPage(undefined);setOlderFrames([]);return;}
+    const entry=framePages[index];if(!entry)return;
+    void run(async signal=>{const rows=await readFramePage(entry,signal);setOlderFrames(rows);setOlderPage(index);});
+  }
   return <div className="replay-results">
     <div className="replay-result-header">
     <button disabled={busy} onClick={() => void run(async signal => setHistory((await replayApi<{jobs?: ReplayJob[]}>('/jobs', {signal})).jobs ?? []))}>{tr('History','历史任务')}</button>
     <select value={attempt} onChange={e => setAttempt(e.target.value)}><option value="">{tr('Select attempt','选择解码尝试')}</option>
       {job && !history.some(j => j.attemptId === job.attemptId) && <option value={job.attemptId}>{job.satellite} · {job.attemptId.slice(0,8)}</option>}
       {history.map(j => <option key={j.attemptId} value={j.attemptId}>{j.satellite} · {j.state} · {j.attemptId.slice(0,8)}</option>)}</select>
-      <span>{frames.length.toLocaleString()} {tr('frames','帧')}</span>
-      <button disabled={page===0} onClick={()=>setOlderPage(page-1)}>{tr('Previous page','上一页')}</button>
+      <span>{total.toLocaleString()} {tr('frames','帧')}</span>
+      <button disabled={busy||page===0} onClick={()=>showPage(page-1)}>{tr('Previous page','上一页')}</button>
       <span>{page+1} / {pages}</span>
-      <button disabled={page>=pages-1} onClick={()=>setOlderPage(page+1===pages-1?undefined:page+1)}>{tr('Next page','下一页')}</button>
-      <button disabled={olderPage===undefined} onClick={()=>setOlderPage(undefined)}>{tr('Latest','最新')}</button>
+      <button disabled={busy||page>=pages-1} onClick={()=>showPage(page+1)}>{tr('Next page','下一页')}</button>
+      <button disabled={olderPage===undefined} onClick={()=>showPage(pages-1)}>{tr('Latest','最新')}</button>
     </div>
     <div className={selected?'replay-result-split has-inspector':'replay-result-split'}>
       <div className="replay-frame-browser">
         <table className="replay-frame-table"><thead><tr><th>{tr('Time (s)','时间（秒）')}</th><th>{tr('Framing','帧协议')}</th><th>CRC</th><th>SNR (dB)</th><th>CFO (Hz)</th><th>{tr('Bytes','字节')}</th></tr></thead><tbody>
-        {displayed.map((f,i)=><tr key={f.frameIndex??page*200+i} aria-selected={selected===f} onClick={()=>{if(!pinned)setSelected(f);}}><td><button onClick={()=>{if(!pinned)setSelected(f);}}>{f.recordingSeconds?.toFixed(2) ?? '—'}</button></td><td>{f.framing}</td><td>{f.crcValid===true?'OK':f.crcValid===false?'FAIL':'?'}</td><td>{f.snrDb?.toFixed(1)??'—'}</td><td>{f.cfoHz?.toFixed(1)??'—'}</td><td>{(f.hex?.length??0)/2}</td></tr>)}
+        {displayed.map((f,i)=><tr key={f.frameIndex??page*100+i} aria-selected={selected===f} onClick={()=>{if(!pinned)setSelected(f);}}><td><button onClick={()=>{if(!pinned)setSelected(f);}}>{f.recordingSeconds?.toFixed(2) ?? '—'}</button></td><td>{f.framing}</td><td>{f.crcValid===true?'OK':f.crcValid===false?'FAIL':'?'}</td><td>{f.snrDb?.toFixed(1)??'—'}</td><td>{f.cfoHz?.toFixed(1)??'—'}</td><td>{(f.hex?.length??0)/2}</td></tr>)}
         </tbody></table>
         {!frames.length && <p>{tr('Decoded frames appear here.','解码后的遥测帧将显示在这里。')}</p>}
         <details><summary>{tr('Data trends','数据趋势')}</summary><ReplayResultPlots frames={displayed} tr={tr}/></details>
       </div>
-      {selected&&<ReplayFrameInspector key={frames.indexOf(selected)} frame={selected} tr={tr} pinned={pinned} setPinned={setPinned} close={()=>{setPinned(false);setSelected(undefined);}}/>}
+      {selected&&<ReplayFrameInspector key={selected.frameIndex??selected.recordingSeconds??selected.hex} frame={selected} tr={tr} pinned={pinned} setPinned={setPinned} close={()=>{setPinned(false);setSelected(undefined);}}/>}
     </div>
     <details open><summary>{tr('Products and exports','媒体与导出')}</summary>
       {products.map((p,i) => <div key={i}>{p.label ?? tr("Recovered media","恢复媒体")} {p.received ?? ""}{p.expected ? "/"+p.expected : ""} {p.complete ? "✓" : ""}
