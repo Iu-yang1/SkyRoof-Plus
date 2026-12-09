@@ -1,4 +1,5 @@
 using SkyRoof.Remote.Foundation.Signals;
+using SkyRoof.Telemetry;
 
 internal static class ReplayAnalysisProbe
 {
@@ -7,6 +8,7 @@ internal static class ReplayAnalysisProbe
         VerifyTrack();
         VerifySpectrum();
         VerifyAfc();
+        VerifyCrossCapture();
     }
 
     private static void VerifyTrack()
@@ -92,6 +94,31 @@ internal static class ReplayAnalysisProbe
             Check(quiet.LockedRows == 0 && quiet.Points.All(p => p.OffsetHz == 0));
         }
         finally { File.Delete(path); }
+    }
+
+    private static void VerifyCrossCapture()
+    {
+        var capture = new Arica2CrossCapture();
+        static byte[] Packet(int command, int index, int seed)
+        {
+            var packet = new byte[100];
+            packet[0] = (byte)command;
+            packet[1] = (byte)(index >> 3);
+            packet[2] = (byte)(index << 5);
+            var random = new Random(seed);
+            random.NextBytes(packet.AsSpan(3));
+            return packet;
+        }
+        foreach (int index in new[] { 1, 2, 3 }) capture.Accept("first", Packet(0x76, index, index));
+        foreach (int index in new[] { 1, 2, 4 }) capture.Accept("second", Packet(0x76, index, index));
+        foreach (int index in new[] { 1, 2, 5 }) capture.Accept("different-image", Packet(0x76, index, index + 10));
+        var recovered = capture.Recover().ToArray();
+        var merged = recovered.Single(x => x.Sources.Count == 2);
+        Check(merged.Progress.Received == 4 && merged.Sources.All(s => s.AttemptId != "different-image"));
+        Check(recovered.Any(x => x.Sources.Count == 1 && x.Anchor.AttemptId == "different-image"));
+        // A conflicting duplicate revokes the cross-recording association.
+        capture.Accept("second", Packet(0x76, 2, 1234));
+        Check(capture.Recover().All(x => x.Sources.Count == 1));
     }
 
     private static void Check(bool ok)
