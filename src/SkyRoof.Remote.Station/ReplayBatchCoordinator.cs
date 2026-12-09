@@ -48,7 +48,7 @@ internal static class ReplayComparisonReader
         var request = store.Request(job.AttemptId);
         var result = new ReplayComparison
         {
-            Job = job, OffsetHz = request.OffsetHz, Speed = request.Speed,
+            Job = job, OffsetHz = job.HasAppliedOffsetHz ? job.AppliedOffsetHz : request.OffsetHz, Speed = request.Speed,
             Modulation = request.Profile.Modulation, Framing = request.Profile.Framing, Baud = request.Profile.Baud,
             TrajectoryKnots = request.FrequencyTrack.Count, Conjugate = request.Conjugate
         };
