@@ -36,7 +36,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly Button _cancel = new() { Text = "Cancel operation", AutoSize = true };
     private ReplayJob? _currentJob;
     private bool _applyingProfile, _inspecting;
-    private readonly TextBox _profile = new() { Multiline = true, Width = 700, Height = 100, ScrollBars = ScrollBars.Both };
+    private TelemetryRxConfiguration _profile = new();
     private readonly NumericUpDown _first = Number(0, 1_000_000_000, 0, 3);
     private readonly NumericUpDown _end = Number(0, 1_000_000_000, 0, 3);
     private readonly NumericUpDown _afcSearch = Number(0, 10000000, 0, 1);
@@ -45,11 +45,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly NumericUpDown _bandwidth = Number(0, 48000, 0, 1);
     private readonly ComboBox _speed = Choice("MAX", "1", "2", "4", "8");
     private readonly TextBox _utc = new() { Width = 220 };
-    private readonly TextBox _segments = new() { Width = 700, Height = 100, Multiline = true, Text = "[]", ScrollBars = ScrollBars.Both };
-    private readonly TextBox _aricaIds = new() { Width = 400 };
     private readonly TextBox _batchOffsets = new() { Width = 160, PlaceholderText = "-800,0,800" };
-    private readonly TextBox _historical = new() { Width = 700, Height = 64, Multiline = true, PlaceholderText = "{\"tleLine1\":\"\",\"tleLine2\":\"\",\"carrierHz\":145935000,\"centerHz\":145935000,\"latitudeDegrees\":0,\"longitudeDegrees\":0}" };
-    private readonly TextBox _track = new() { Width = 700, Height = 48, Multiline = true };
     private readonly PictureBox _waterfall = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 20, 34), SizeMode = PictureBoxSizeMode.StretchImage };
     private readonly ComboBox _history = new() { Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ListView _frames = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
@@ -83,10 +79,10 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _rate.ValueChanged += (_, _) => InvalidateInspection();
         _swap.CheckedChanged += (_, _) => InvalidateInspection();
         _bigEndian.CheckedChanged += (_, _) => InvalidateInspection();
-        _profile.TextChanged += (_, _) => { if (!_applyingProfile) { _catalog.SelectedIndex = -1; RefreshProfileSummary(); } };
         _history.SelectionChangeCommitted += (_, _) => { if (_history.SelectedItem is JobChoice item) SelectAttempt(item.Job.AttemptId); };
         _frames.SelectedIndexChanged += (_, _) => ShowSelectedFrame();
         _waterfall.MouseDown += (_, e) => TuneWaterfall(e.X);
+        _offset.ValueChanged += (_, _) => { if (!_resettingTune) _autoTune.Checked = false; };
         _start.Click += async (_, _) => await RunOperationAsync(StartAsync);
         _pause.Click += async (_, _) => await ControlSafelyAsync("pause");
         _resume.Click += async (_, _) => await ControlSafelyAsync("resume");
@@ -148,10 +144,21 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
 
     private async Task ChooseFileAsync()
     {
-        using var dialog = new OpenFileDialog { Filter = "IQ recordings|*.wav;*.rf64;*.sigmf-data;*.iq;*.cf32;*.cs16;*.cu8;*.raw;*.bin|All files|*.*" };
+        using var dialog = new OpenFileDialog { Multiselect = true, Filter = "IQ recordings|*.wav;*.rf64;*.sigmf-data;*.iq;*.cf32;*.cs16;*.cu8;*.raw;*.bin|All files|*.*" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (_file != dialog.FileName) _recordingId = Guid.NewGuid().ToString("N");
-        _file = dialog.FileName;
+        _segmentsList.Items.Clear();
+        if (dialog.FileNames.Length > 1)
+        {
+            await RunOperationAsync(token => ImportSegmentsAsync(dialog.FileNames, token));
+            return;
+        }
+        await OpenRecordingAsync(dialog.FileName);
+    }
+
+    private async Task OpenRecordingAsync(string path)
+    {
+        if (_file != path) _recordingId = Guid.NewGuid().ToString("N");
+        _file = path;
         _stationFiles.SelectedIndex = -1;
         ResetRecording(_file);
         string extension = Path.GetExtension(_file).ToLowerInvariant();
@@ -189,6 +196,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
 
     private void SelectStationRecording()
     {
+        _segmentsList.Items.Clear();
         _file = ""; _recordingId = "";
         ResetRecording(_stationFiles.Text);
         _format.SelectedItem = _stationFiles.Text.EndsWith(".if.wav", StringComparison.OrdinalIgnoreCase) ? "real-if" : "wave";
