@@ -63,7 +63,7 @@ internal sealed class ReplayDefinitionEditorForm : RemoteLocalizedForm
         SaveRows();
         _activeLayout = name;
         _fields.Rows.Clear();
-        foreach (var field in Layouts[name]?["fields"]?.AsArray() ?? [])
+        foreach (var field in Layouts[name]?["fields"]?.AsArray() ?? new JsonArray())
         {
             var node = field?.AsObject() ?? throw new InvalidDataException("Invalid field.");
             int row = _fields.Rows.Add(_keys.Select(key => (object?)(node[key]?.ToString() ?? "")).ToArray());
@@ -84,7 +84,7 @@ internal sealed class ReplayDefinitionEditorForm : RemoteLocalizedForm
                 SetValue(node, _keys[i], Convert.ToString(row.Cells[i].Value, CultureInfo.InvariantCulture) ?? "");
             fields.Add(node);
         }
-        Layouts[_activeLayout]!["fields"] = fields;
+        (Layouts[_activeLayout]?.AsObject() ?? throw new InvalidDataException("Missing layout."))["fields"] = fields;
     }
 
     private static void SetValue(JsonObject node, string key, string value)
