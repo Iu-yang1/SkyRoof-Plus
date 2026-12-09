@@ -63,7 +63,7 @@ public static class ReplayFrameExport
             !row.TryGetProperty("crcValid", out var crc) || crc.ValueKind != JsonValueKind.True ||
             (row.TryGetProperty("innerTransport", out var inner) && inner.ValueKind == JsonValueKind.True)) return false;
         if (format == "kiss") { WriteKiss(writer, bytes); return true; }
-        if (!DateTimeOffset.TryParse(Value(row, "capturedUtc"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var utc)) return false;
+        if (!DateTimeOffset.TryParse(Value(row, "capturedUtc"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var utc)) return false;
         long seconds = utc.ToUnixTimeSeconds();
         if (seconds < 0 || seconds > uint.MaxValue || bytes.Length > 65535) return false;
         writer.Write((uint)seconds);
