@@ -8,9 +8,9 @@ namespace SkyRoof.RemoteDesktop;
 
 internal sealed partial class OfflineTelemetryWorkspace
 {
-    private ReplayStart BuildRequest()
+    private ReplayStart BuildRequest(bool segments = false)
     {
-        var range = Range();
+        var range = segments ? (First: 0L, End: 0L) : Range();
         var profile = JsonParser.Default.Parse<TelemetryRxConfiguration>(_profile.Text);
         profile.Input = "iq-cf32"; profile.KissPort = 0; profile.UploadSatnogs = false;
         var request = new ReplayStart
@@ -20,6 +20,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             OffsetHz = (double)_offset.Value, Conjugate = _conjugate.Checked, RecordingStartUtc = _utc.Text.Trim(),
             Speed = _speed.Text == "MAX" ? 0 : double.Parse(_speed.Text, CultureInfo.InvariantCulture)
         };
+        if (segments) request.ClearEndSample();
         if (_bandwidth.Value > 0) request.BandwidthHz = (double)_bandwidth.Value;
         if (_track.Text.Trim().Length > 0)
         {
@@ -66,6 +67,28 @@ internal sealed partial class OfflineTelemetryWorkspace
             Text = JsonFormatter.Default.Format(result) };
         dialog.Controls.Add(text);
         dialog.ShowDialog(this);
+    }
+
+    private Task AddSegmentAsync()
+    {
+        if (_info is null) throw new InvalidOperationException("Inspect recording first.");
+        var manifest = JsonParser.Default.Parse<ReplayInput>("{\"segments\":" + _segments.Text + "}");
+        manifest.Segments.Add(new ReplaySegmentInput { Input = Input(), StartUtc = _utc.Text.Trim() });
+        using var json = JsonDocument.Parse(JsonFormatter.Default.Format(manifest));
+        _segments.Text = JsonSerializer.Serialize(json.RootElement.GetProperty("segments"), new JsonSerializerOptions { WriteIndented = true });
+        return Task.CompletedTask;
+    }
+
+    private async Task StartSegmentsAsync(CancellationToken token)
+    {
+        var request = BuildRequest(segments: true);
+        request.Input = JsonParser.Default.Parse<ReplayInput>("{\"format\":\"segments\",\"segments\":" + _segments.Text + "}");
+        var reply = await _client.StartReplaySegmentsAsync(request, token);
+        var jobs = reply.Entries.Where(e => e.Job is not null).Select(e => e.Job).ToArray();
+        _batchIds = jobs.Select(j => j.AttemptId).ToArray();
+        foreach (var job in jobs) _history.Items.Add(new JobChoice(job));
+        if (_batchIds.Length > 0) SelectAttempt(_batchIds[0]);
+        _status.Text = string.Join("; ", reply.Entries.Where(e => e.Error.Length > 0).Select(e => e.Error));
     }
 
     private Task AddAricaAttemptAsync()
