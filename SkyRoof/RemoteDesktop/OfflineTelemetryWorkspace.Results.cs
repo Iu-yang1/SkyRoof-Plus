@@ -7,6 +7,31 @@ namespace SkyRoof.RemoteDesktop;
 internal sealed partial class OfflineTelemetryWorkspace
 {
     private long _validFrames, _invalidFrames, _unverifiedFrames;
+    private sealed record ReplayFrameRow(string Raw, string[] Columns, double? Time, double? Snr, double? Cfo, bool? Verified);
+    private readonly List<ReplayFrameRow> _frameRows = [];
+    private string? _inspectedFrame;
+    private readonly CheckBox _pinFrame = new() { Text = "Pin frame", AutoSize = true };
+    private readonly CheckBox _showFailedEvents = new() { Text = "Show failed frames", AutoSize = true };
+
+    private static double? FrameNumber(JsonElement root, string key) =>
+        root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number &&
+        v.TryGetDouble(out double n) && double.IsFinite(n) ? n : null;
+
+    private string? SelectedFrameRaw() => _frames.SelectedIndices.Count == 0 ? null :
+        _frameRows[_frames.SelectedIndices[0]].Raw;
+
+    private void ClearFrameIndex()
+    {
+        _frames.SelectedIndices.Clear();
+        _frames.VirtualListSize = 0;
+        _frameRows.Clear();
+        _pinFrame.Checked = false;
+        _inspectedFrame = null;
+        _frameDetails.Clear();
+        _frameSignalDetails.Clear();
+        _fieldGrid.Items.Clear();
+    }
+
     private readonly ListView _fieldGrid = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true };
     private readonly PictureBox _qualityPlot = new() { Dock = DockStyle.Top, Height = 112, BackColor = Color.FromArgb(12, 20, 34) };
     private readonly Label _resultSummary = new() { AutoSize = true };
@@ -16,15 +41,8 @@ internal sealed partial class OfflineTelemetryWorkspace
     private void PaintQuality(Graphics g)
     {
         g.Clear(_qualityPlot.BackColor);
-        var rows = new List<(double Time, double? Snr, double? Cfo)>();
-        foreach (ListViewItem item in _frames.Items)
-        {
-            if (item.Tag is not string raw) continue;
-            using var doc = JsonDocument.Parse(raw);
-            var root = doc.RootElement;
-            double? Read(string key) => root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double n) && double.IsFinite(n) ? n : null;
-            if (Read("recordingSeconds") is double t) rows.Add((t, Read("snrDb"), Read("cfoHz")));
-        }
+        var rows = _frameRows.Where(row => row.Time.HasValue).Select(row =>
+            (Time: row.Time.GetValueOrDefault(), row.Snr, row.Cfo)).ToArray();
         int width = _qualityPlot.Width / 2;
         Draw("SNR (dB)", rows.Where(r => r.Snr.HasValue).Select(r => (r.Time, r.Snr.GetValueOrDefault())).ToArray(), 0, Color.Turquoise);
         Draw("CFO (Hz)", rows.Where(r => r.Cfo.HasValue).Select(r => (r.Time, r.Cfo.GetValueOrDefault())).ToArray(), width, Color.Gold);
@@ -59,10 +77,11 @@ internal sealed partial class OfflineTelemetryWorkspace
             case JsonValueKind.False: _invalidFrames++; status = "CRC FAIL"; break;
             default: _unverifiedFrames++; status = "UNVERIFIED"; break;
         }
-        var item = new ListViewItem([FormatNumber(root, "recordingSeconds", "F2"), ReadText(root, "framing") ?? "",
+        string[] columns = [FormatNumber(root, "recordingSeconds", "F2"), ReadText(root, "framing") ?? "",
             status, FormatNumber(root, "snrDb", "F1"), FormatNumber(root, "cfoHz", "F1"),
-            ((ReadText(root, "hex")?.Length ?? 0) / 2).ToString(CultureInfo.InvariantCulture)]) { Tag = line };
-        _frames.Items.Add(item);
+            ((ReadText(root, "hex")?.Length ?? 0) / 2).ToString(CultureInfo.InvariantCulture)];
+        _frameRows.Add(new(line, columns, FrameNumber(root, "recordingSeconds"), FrameNumber(root, "snrDb"), FrameNumber(root, "cfoHz"),
+            crc == JsonValueKind.True ? true : crc == JsonValueKind.False ? false : null));
         if (crc == JsonValueKind.True && root.TryGetProperty("fields", out var verifiedFields) && verifiedFields.ValueKind == JsonValueKind.Array && verifiedFields.GetArrayLength() > 0)
         {
             _overviewFields.BeginUpdate();
@@ -75,7 +94,6 @@ internal sealed partial class OfflineTelemetryWorkspace
             }
             finally { _overviewFields.EndUpdate(); }
         }
-        if (_frames.Items.Count > 500) _frames.Items.RemoveAt(0);
     }
 
     private void UpdateFrameCount()
@@ -92,8 +110,10 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void ShowSelectedFrame()
     {
+        if (_pinFrame.Checked && _inspectedFrame is not null) return;
         _fieldGrid.Items.Clear();
-        if (_frames.SelectedItems.Count == 0 || _frames.SelectedItems[0].Tag is not string raw)
+        _inspectedFrame = SelectedFrameRaw();
+        if (_inspectedFrame is not string raw)
         { _frameDetails.Clear(); _frameSignalDetails.Clear(); return; }
         ShowInspector(true);
         using var doc = JsonDocument.Parse(raw);
