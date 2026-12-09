@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 test('offline telemetry uses recording-first SDR transport, actual tuning and persistent controls', async ({page})=>{
+  test.setTimeout(60000);
   let recordingId='', state='Running', startRequest: Record<string, unknown> | undefined;
+  let starts=0;
   const attemptId='45c2beacb26844488714d093126d78be';
   await page.route('**/api/v1/telemetry-replay/**',async route=>{
     const url=new URL(route.request().url());
@@ -15,7 +17,7 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
       firstSample:String(i*6000),endSample:String((i+1)*6000),dbfs:Array.from({length:64},(_,x)=>x===24?-35:-95)
     }))}});
     const job=()=>({attemptId,sessionId:'session',recordingId,state,sampleRate:48000,firstSample:'0',endSample:'48000',samplesConsumed:'24000',satellite:'UNNE-1B'});
-    if(path==='/start'){startRequest=route.request().postDataJSON();return route.fulfill({json:job()});}
+    if(path==='/start'){starts++;state='Running';startRequest=route.request().postDataJSON();return route.fulfill({json:job()});}
     if(path.endsWith('/control/pause')){state='Paused';return route.fulfill({json:job()});}
     if(path.endsWith('/control/resume')){state='Running';return route.fulfill({json:job()});}
     if(path.endsWith('/control/stop')){state='Cancelled';return route.fulfill({json:job()});}
@@ -29,7 +31,7 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
   await page.getByLabel('PASSWORD').fill('BrowserSmokeTestP@ssw0rd!');
   await page.getByRole('button',{name:'SIGN IN'}).click();
   await expect(page.getByText('SignalR/MessagePack connected')).toBeVisible();
-  await page.getByLabel('Open workspace panel').selectOption('offline-telemetry');
+  await page.getByRole('button',{name:'OFFLINE TELEMETRY',exact:true}).click();
   const replay=page.locator('.replay-workbench');
   const start=replay.getByRole('button',{name:'Start decoding',exact:true});
   await expect(start).toBeVisible();
@@ -39,6 +41,15 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
   await expect(start).toBeEnabled();
   await expect(replay.getByRole('checkbox',{name:'Automatic tuning'})).toBeChecked();
   await expect(replay.getByText(/UNNE-1B · 101101 · FSK \/ HADES · 200 Bd/)).toBeVisible();
+  await test.step('Play immediately after importing a recognized WAV',async()=>{
+    await start.click();
+    await expect.poll(()=>starts).toBe(1);
+    expect(startRequest?.autoTune).toBe(true);
+    expect(startRequest?.profile).toMatchObject({noradId:101101,framing:'HADES',baud:200});
+    await expect(replay.getByRole('button',{name:'Stop',exact:true})).toBeEnabled();
+    await replay.getByRole('button',{name:'Stop',exact:true}).click();
+    await expect(start).toBeEnabled();
+  });
   const waterfall=replay.getByLabel('Recording waterfall');
   await expect(waterfall).toBeVisible();
   const box=await waterfall.boundingBox();
@@ -46,7 +57,8 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
   await waterfall.click({position:{x:box.width*.375,y:box.height*.5}});
   await expect(replay.getByRole('checkbox',{name:'Automatic tuning'})).not.toBeChecked();
   await start.click();
-  await expect.poll(()=>startRequest?.offsetHz).toBeCloseTo(-6000,-2);
+  await expect.poll(()=>starts).toBe(2);
+  await expect.poll(()=>Number(startRequest?.offsetHz)).toBeCloseTo(-6000,-2);
   expect(startRequest?.autoTune).toBe(false);
   expect(startRequest?.profile).toMatchObject({noradId:101101,framing:'HADES',baud:200,input:'iq-cf32',kissPort:0,uploadSatnogs:false});
   await expect(replay.getByRole('button',{name:'Pause',exact:true})).toBeEnabled();
