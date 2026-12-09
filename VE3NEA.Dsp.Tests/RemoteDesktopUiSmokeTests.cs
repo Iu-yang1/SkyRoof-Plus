@@ -61,6 +61,9 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Contains("Scan selected range", replayButtons);
                 Assert.Contains("Browse all telemetry", replayButtons);
                 Assert.Contains("Reparse archived frames", replayButtons);
+                Assert.Contains("Jump playback", replayButtons);
+                Assert.Contains("Telemetry definition library", replayButtons);
+                Assert.Contains("Open derived results", replayButtons);
                 Assert.Contains("Save frame BIN", replayButtons);
                 Assert.Contains("Copy HEX", replayButtons);
                 Assert.Contains("Export raw frames", replayButtons);
