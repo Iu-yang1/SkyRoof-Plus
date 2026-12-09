@@ -99,6 +99,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         var media = new TabPage("Media products");
         var mediaFlow = ScrollPage(media);
         mediaFlow.Controls.Add(Row(_products, ButtonFor("Save artifact", SaveArtifactAsync)));
+        mediaFlow.Controls.Add(Row(ButtonFor("Export HEX", () => ExportFramesFormatAsync("hex")), ButtonFor("Export CSV", () => ExportFramesFormatAsync("csv")), ButtonFor("Export KISS", () => ExportFramesFormatAsync("kiss")), ButtonFor("Export PCAP", () => ExportFramesFormatAsync("pcap"))));
         mediaFlow.Controls.Add(Row(ButtonFor("Export attempt details", () => SaveAsync("attempt.json")), ButtonFor("Export raw frames", () => SaveAsync("raw-frames.jsonl"))));
         _tabs.TabPages.Add(media);
         var overview = new TabPage("Telemetry overview");
