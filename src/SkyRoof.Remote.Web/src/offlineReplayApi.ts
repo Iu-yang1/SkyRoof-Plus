@@ -1,8 +1,8 @@
 export type ReplayInput = {
   recordingId: string; stationRecording: string; format: string; sampleRate: number;
-  bigEndian: boolean; swapIq: boolean;
+  bigEndian: boolean; swapIq: boolean; metadataJson?: string;
 };
-export type ReplayInfo = { sampleCount: string; sampleRate: number; metadataJson?: string };
+export type ReplayInfo = { input?: ReplayInput; sampleCount: string; sampleRate: number; metadataJson?: string };
 export type ReplayJob = {
   attemptId: string; sessionId: string; recordingId: string; state: string; detail?: string;
   firstSample?: string; samplesConsumed?: string; endSample?: string; sampleRate: number; satellite?: string;
