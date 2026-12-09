@@ -178,6 +178,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         var reply = await _client.StartReplaySegmentsAsync(request, token);
         var jobs = reply.Entries.Where(e => e.Job is not null).Select(e => e.Job).ToArray();
         _batchIds = jobs.Select(j => j.AttemptId).ToArray();
+        SetTransport(jobs);
         _autoRecoveryJobs = _autoRecover.Checked && request.Profile.NoradId == 68796 && jobs.Length > 1 ? _batchIds.ToArray() : [];
         foreach (var job in jobs) _history.Items.Add(new JobChoice(job));
         if (jobs.Length > 0) { SelectAttempt(jobs[0].AttemptId); ShowJob(jobs[0]); }
@@ -221,7 +222,7 @@ internal sealed partial class OfflineTelemetryWorkspace
         request.AttemptIds.AddRange(ids);
         var job = await _client.RecoverAricaAsync(request, token);
         _history.Items.Add(new JobChoice(job));
-        SelectAttempt(job.AttemptId); ShowJob(job); _tabs.SelectedIndex = 1;
+        SelectAttempt(job.AttemptId); SetTransport([job]); ShowJob(job); _tabs.SelectedIndex = 1;
     }
 
     private async Task PollAutoRecoveryAsync()
