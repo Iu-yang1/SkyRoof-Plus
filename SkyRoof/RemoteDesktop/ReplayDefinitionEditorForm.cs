@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SkyRoof.Remote.Dsp;
@@ -101,7 +100,7 @@ internal sealed class ReplayDefinitionEditorForm : RemoteLocalizedForm
     private static string Caption(Entry entry) => entry.Key + " : " + entry.Kind +
         (entry.Kind is "object" or "array" or "null" ? "" : " = " + entry.Value);
 
-    private static Entry Data(TreeNode node) => (Entry)node.Tag;
+    private static Entry Data(TreeNode node) => node.Tag as Entry ?? throw new InvalidDataException("Missing tree node metadata.");
 
     private void LoadSelection()
     {
