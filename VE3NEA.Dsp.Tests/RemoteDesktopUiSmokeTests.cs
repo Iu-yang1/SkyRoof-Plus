@@ -23,6 +23,17 @@ public sealed class RemoteDesktopUiSmokeTests
                     ? new StationIpcForm(StationIpcClient.ConnectRemote(new Uri("https://station.example"), "offline-test-token"),
                         "remote-ui", "https://station.example", false)
                     : new StationIpcForm("skyroof-offline-ui-" + Guid.NewGuid().ToString("N"));
+                const string schema = """
+                    {"id":"fixture","norad":[12345],"default":"data","dispatch":{"field":"type","cases":{"1":"data"}},
+                     "layouts":{"_header":{"fields":[{"name":"type","bits":8}]},
+                     "data":{"extends":"_header","fields":[{"name":"group","repeat":{"count":3},"fields":[
+                     {"name":"Voltage","bits":12,"if":"type == 1","expr":"x * 0.1","enum":{"0":"off"},"hidden":false}]}]}},
+                     "skyroofRoute":{"version":"2","innerTransport":false}}
+                    """;
+                using var editor = new ReplayDefinitionEditorForm(12345, schema);
+                Assert.NotEmpty(Descendants<TreeView>(editor));
+                Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(schema),
+                    System.Text.Json.Nodes.JsonNode.Parse(editor.SnapshotDefinition())));
                 var workspace = form.Controls.OfType<RemoteDockWorkspace>().Single();
                 Assert.Equal(12, workspace.Panes.Count);
                 var replay = Assert.Single(workspace.Panes, pane => pane.Text == "Offline Telemetry");
