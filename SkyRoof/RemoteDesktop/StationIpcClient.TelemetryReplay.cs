@@ -8,6 +8,8 @@ internal interface IOfflineReplayClient
     Task<ReplayUploadReceipt> UploadReplayAsync(ReplayUpload request, CancellationToken token);
     Task<ReplayRecordingInfo> InspectReplayAsync(ReplayInput request, CancellationToken token);
     Task<ReplayJob> StartReplayAsync(ReplayStart request, CancellationToken token);
+    Task<ReplayBatchReply> StartReplayBatchAsync(ReplayBatchRequest request, CancellationToken token);
+    Task<ReplayCompareReply> CompareReplayAsync(ReplayCompareRequest request, CancellationToken token);
     Task<ReplayJob> ReplayStatusAsync(string attempt, CancellationToken token);
     Task<ReplayJob> ControlReplayAsync(ReplayControl request, CancellationToken token);
     Task<ReplayPage> ReplayResultsAsync(ReplayPageRequest request, CancellationToken token);
@@ -30,6 +32,12 @@ internal sealed partial class StationIpcClient : IOfflineReplayClient
 
     public Task<ReplayJob> StartReplayAsync(ReplayStart request, CancellationToken token) =>
         Replay.StartAsync(request, cancellationToken: token).ResponseAsync;
+
+    public Task<ReplayBatchReply> StartReplayBatchAsync(ReplayBatchRequest request, CancellationToken token) =>
+        Replay.StartBatchAsync(request, cancellationToken: token).ResponseAsync;
+
+    public Task<ReplayCompareReply> CompareReplayAsync(ReplayCompareRequest request, CancellationToken token) =>
+        Replay.CompareAsync(request, cancellationToken: token).ResponseAsync;
 
     public Task<ReplayJob> ReplayStatusAsync(string attempt, CancellationToken token) =>
         Replay.StatusAsync(new ReplayJobKey { AttemptId = attempt }, cancellationToken: token).ResponseAsync;
