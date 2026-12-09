@@ -17,6 +17,7 @@ internal static class TelemetryReplaySelfTest
         {
             VerifyAricaArchive(root);
             VerifySoftCombination();
+            VerifyLongFrames();
             await VerifySpectrumConsumerAsync();
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
@@ -208,6 +209,24 @@ internal static class TelemetryReplaySelfTest
         }
         Check(wav, "No archived 8 kHz CODEC2 voice for six real subframes.");
         Console.WriteLine("PASS: real UNNE type 15, no-CRC identity and CODEC2 WAV.");
+    }
+
+    private static void VerifyLongFrames()
+    {
+        foreach (var (type, length) in new[] { (6, 135), (9, 123), (12, 64) })
+        {
+            var wire = new byte[length];
+            wire[0] = (byte)((type << 4) | 12);
+            for (int i = 1; i < length - 2; i++) wire[i] = (byte)(17 * i + 31);
+            ushort crc = Crc16CcittFalse.Compute(wire.AsSpan(0, length - 2));
+            BinaryPrimitives.WriteUInt16BigEndian(wire.AsSpan(length - 2), crc);
+            var frame = Unne1bDeframer.TryParsePacket(wire);
+            Check(frame?.CrcValid == true && frame.Bytes.Length == length - 2, "Long telemetry CRC or length regression.");
+            var profile = new TelemetryRxConfiguration { NoradId = 101101, Modulation = "FSK", Framing = "HADES", Baud = 200 };
+            Check(TelemetryFrameFields.Describe(profile, frame!, false).Any(), "Long telemetry field parsing missing.");
+            wire[length / 2] ^= 1;
+            Check(Unne1bDeframer.TryParsePacket(wire) is null, "Corrupted long frame accepted.");
+        }
     }
 
     private static void VerifySoftCombination()

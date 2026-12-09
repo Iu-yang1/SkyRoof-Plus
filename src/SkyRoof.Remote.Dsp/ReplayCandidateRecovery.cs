@@ -24,7 +24,7 @@ internal static class ReplayCandidateRecovery
         int rate = reader.Format.SampleRate;
         double step = Math.Max(80, profile.Baud * .5);
         var choices = new List<ReplayAutoTuneResult> { primary };
-        foreach (var candidate in alternatives.Concat(new[]
+        foreach (var candidate in new[] { new ReplayAutoTuneResult(0, "recorded-baseband", null) }.Concat(alternatives).Concat(new[]
         {
             new ReplayAutoTuneResult(primary.OffsetHz - step, "frequency-refinement", null),
             new ReplayAutoTuneResult(primary.OffsetHz + step, "frequency-refinement", null)
@@ -70,7 +70,7 @@ internal static class ReplayCandidateRecovery
         int rate = reader.Format.SampleRate;
         long first = options.FirstSample, end = options.EndSample ?? reader.SampleCount;
         long duration = end - first;
-        long span = Math.Min(duration, (duration > 60L * rate ? 4L : 12L) * rate);
+        long span = Math.Min(duration, (duration > 60L * rate ? TelemetryModem.IsUnne(profile) ? 9L : 4L : 12L) * rate);
         int windows = (int)Math.Min(duration > 60L * rate ? 2 : 3, Math.Max(1, duration / Math.Max(1, span)));
         for (int i = 0; i < windows; i++)
         {

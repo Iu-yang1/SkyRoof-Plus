@@ -35,6 +35,39 @@ namespace SkyRoof
     private const int MaxSoftBitRepairs = 3;
     private const int WeakestBitCandidates = 16;
 
+    internal static StreamingOptions StreamingSettings(SignalParams signalParams, out bool nativeDeframer)
+    {
+      bool knownDeviation = signalParams.Deviation is > 0;
+      var options = new StreamingOptions
+      {
+        GateByShape = knownDeviation,
+        DecodeRejected = !knownDeviation,
+        HangoverMs = 250, GuardMs = 160, MaxBurstSeconds = 16
+      };
+      // Keep compatibility with the older vendored SkyTlm in ordinary
+      // Windows builds; production Release stages the pinned native fork.
+      var native = typeof(StreamingPipeline).Assembly.GetType(
+        "VE3NEA.SkyTlm.Deframing.Unne1bDeframer");
+      var overrideProperty = typeof(StreamingOptions).GetProperty("DeframerOverride");
+      nativeDeframer = native != null && overrideProperty != null;
+      if (native != null && overrideProperty != null)
+      {
+        overrideProperty.SetValue(options, Activator.CreateInstance(native));
+        typeof(StreamingOptions).GetProperty("RecoverFadedTail")?.SetValue(options, true);
+      }
+      return options;
+    }
+
+    // Share the native/managed compatibility decision with the live receiver.
+    internal static IEnumerable<Frame> ResolveBurst(SoftSymbols soft, IEnumerable<Frame> frames, bool native)
+    {
+      if (!native) return Decode(soft);
+      var original = frames.ToArray();
+      if (original.Any(f => f.CrcValid == true)) return original;
+      var recovered = Decode(soft).Where(f => f.CrcValid == true).ToArray();
+      return recovered.Length == 0 ? original : original.Where(f => f.CrcValid is null).Concat(recovered);
+    }
+
     internal static IEnumerable<Frame> Decode(SoftSymbols symbols)
     {
       float[] soft = symbols.Soft;

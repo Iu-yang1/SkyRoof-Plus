@@ -131,25 +131,7 @@ namespace SkyRoof
     internal static StreamingOptions BuildUnne1bStreamingOptions(
       SignalParams signalParams, out bool nativeDeframer)
     {
-      bool knownDeviation = signalParams.Deviation is > 0;
-      var options = new StreamingOptions
-      {
-        GateByShape = knownDeviation,
-        DecodeRejected = !knownDeviation,
-        HangoverMs = 250, GuardMs = 160, MaxBurstSeconds = 16
-      };
-      // Keep compatibility with the older vendored SkyTlm in ordinary
-      // Windows builds; production Release stages the pinned native fork.
-      var native = typeof(StreamingPipeline).Assembly.GetType(
-        "VE3NEA.SkyTlm.Deframing.Unne1bDeframer");
-      var overrideProperty = typeof(StreamingOptions).GetProperty("DeframerOverride");
-      nativeDeframer = native != null && overrideProperty != null;
-      if (native != null && overrideProperty != null)
-      {
-        overrideProperty.SetValue(options, Activator.CreateInstance(native));
-        typeof(StreamingOptions).GetProperty("RecoverFadedTail")?.SetValue(options, true);
-      }
-      return options;
+      return Unne1bDeframer.StreamingSettings(signalParams, out nativeDeframer);
     }
 
     protected override void Process(DataEventArgs<Complex32> args)

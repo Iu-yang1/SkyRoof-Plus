@@ -45,16 +45,16 @@ internal sealed class TelemetryModem : IDisposable
             _convert = samples => tone.Convert(samples);
         }
         bool nativeUnne = false;
-        _pipeline = _unne ? new StreamingPipeline(signal, BuildUnneOptions(signal, out nativeUnne)) : new StreamingPipeline(signal);
+        _pipeline = _unne ? new StreamingPipeline(signal, Unne1bDeframer.StreamingSettings(signal, out nativeUnne)) : new StreamingPipeline(signal);
         if (_unne)
             _pipeline.BurstDecoded += report =>
             {
                 softBurst?.Invoke(report.TimeSeconds, report.Soft.Soft);
-                foreach (var packet in nativeUnne ? report.Frames : Unne1bDeframer.Decode(report.Soft))
+                foreach (var packet in Unne1bDeframer.ResolveBurst(report.Soft, report.Frames, nativeUnne))
                 {
                     // Native frames already have per-frame coordinates from the pipeline.
                     // The fallback has only the burst coordinate.
-                    var decoded = nativeUnne ? packet : packet with
+                    var decoded = nativeUnne && packet.TimeSeconds > 0 && double.IsFinite(packet.TimeSeconds) ? packet : packet with
                     {
                         BurstIndex = report.Index, TimeSeconds = report.TimeSeconds,
                         CfoHz = report.Burst.CfoHz, SnrDb = report.Burst.SnrDb
@@ -116,21 +116,6 @@ internal sealed class TelemetryModem : IDisposable
     {
         _pipeline?.Push(iq);
         _sstv?.PushIq(iq);
-    }
-
-    private static StreamingOptions BuildUnneOptions(SignalParams signal, out bool native)
-    {
-        var options = new StreamingOptions { GateByShape = signal.Deviation is > 0,
-            DecodeRejected = signal.Deviation is null, HangoverMs = 250, GuardMs = 160, MaxBurstSeconds = 16 };
-        var type = typeof(StreamingPipeline).Assembly.GetType("VE3NEA.SkyTlm.Deframing.Unne1bDeframer");
-        var property = typeof(StreamingOptions).GetProperty("DeframerOverride");
-        native = type is not null && property is not null;
-        if (type is not null && property is not null)
-        {
-            property.SetValue(options, Activator.CreateInstance(type));
-            typeof(StreamingOptions).GetProperty("RecoverFadedTail")?.SetValue(options, true);
-        }
-        return options;
     }
 
     private void OnFrame(Frame frame)
