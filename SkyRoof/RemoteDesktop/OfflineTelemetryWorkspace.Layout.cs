@@ -195,10 +195,9 @@ internal sealed partial class OfflineTelemetryWorkspace
     private void RefreshCommands()
     {
         bool busy = _operation is not null;
-        string state = _currentJob?.State ?? "";
-        _start.Enabled = (HasSource || _segmentsList.Items.Count > 0) && !busy && CurrentProfile().NoradId > 0;
+        _start.Enabled = (HasSource || _segmentsList.Items.Count > 0) && !busy && CurrentProfile().NoradId > 0 && !TransportTargets.Any(ActiveReplay);
         _autoTune.Enabled = _historicalConfig is null && _frequencyKnots.Count == 0;
-        var jobs = _transportJobs.Length > 0 ? _transportJobs : _currentJob is { } current ? new[] { current } : [];
+        var jobs = TransportTargets;
         _pause.Enabled = jobs.Any(j => j.State == "Running");
         _resume.Enabled = jobs.Any(j => j.State == "Paused");
         _stop.Enabled = jobs.Any(j => j.State is "Ready" or "Running" or "Paused");
@@ -206,7 +205,8 @@ internal sealed partial class OfflineTelemetryWorkspace
         _open.Enabled = _station.Enabled = _stationFiles.Enabled = !busy;
         _format.Enabled = _rate.Enabled = _swap.Enabled = _bigEndian.Enabled = !busy;
         _preset.Enabled = _catalog.Enabled = !busy;
-        _seek.Enabled = _info is not null && !busy;
+        _seek.Enabled = _info is not null && !busy && _segmentsList.Items.Count == 0;
+        _first.Enabled = _end.Enabled = _segmentsList.Items.Count == 0 && !busy;
         RefreshSeek();
     }
 
