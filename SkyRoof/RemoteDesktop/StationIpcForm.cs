@@ -30,7 +30,10 @@ internal sealed partial class StationIpcForm : RemoteLocalizedForm
         client = stationClient;
         if (hostOrigin is not null) autoHost.Text = hostOrigin;
         Text = "SkyRoof Remote · " + name;
-        ClientSize = new Size(1000, 730);
+        var workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(Math.Min(1440, Math.Max(760, workArea.Width - 40)),
+            Math.Min(860, Math.Max(520, workArea.Height - 80)));
         MinimumSize = new Size(760, 520);
         var layout = new FlowLayoutPanel
         {
