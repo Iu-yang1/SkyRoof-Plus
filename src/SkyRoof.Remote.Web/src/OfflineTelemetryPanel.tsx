@@ -42,6 +42,7 @@ export function OfflineTelemetryPanel() {
   const [speed, setSpeed] = useState(0);
   const [utc, setUtc] = useState('');
   const [trackText, setTrackText] = useState('');
+  const [historical, setHistorical] = useState('');
   const [track, setTrack] = useState<ReplayKnot[]>([]);
   const [spectrum, setSpectrum] = useState<ReplaySpectrum>();
   const [frames, setFrames] = useState<ReplayResult[]>([]);
@@ -110,6 +111,10 @@ export function OfflineTelemetryPanel() {
     if (file && !input.stationRecording) await uploadReplay(file, input.recordingId, bytes => setDetail(bytes + ' / ' + file.size + ' bytes'), signal);
     const next = await replayApi<ReplayInfo>('/inspect', replayJson(input, signal));
     setInfo(next); setFirst(0); setEnd(Number(next.sampleCount) / next.sampleRate);
+    if (next.metadataJson) {
+      const metadata = JSON.parse(next.metadataJson) as { startUtc?: string };
+      if (metadata.startUtc) setUtc(metadata.startUtc);
+    }
     setDetail(''); setSpectrum(undefined);
   }
   function range() {
@@ -127,7 +132,8 @@ export function OfflineTelemetryPanel() {
     const next = await replayApi<ReplayJob>('/start', replayJson({
       input, profile: { ...config, enabled: true, input: 'iq-cf32', kissPort: 0, uploadSatnogs: false },
       ...range(), offsetHz: offset, ...(bandwidth > 0 ? { bandwidthHz: bandwidth } : {}),
-      conjugate, speed, recordingStartUtc: utc, frequencyTrack: parseTrack()
+      conjugate, speed, recordingStartUtc: utc, frequencyTrack: parseTrack(),
+      ...(historical.trim() ? { historicalDoppler: JSON.parse(historical) as unknown } : {})
     }, signal));
     setAttempt(next.attemptId); setJob(next);
   }
@@ -183,6 +189,11 @@ export function OfflineTelemetryPanel() {
       {spectrum && <ReplayWaterfall spectrum={spectrum} offset={offset} track={track} onTune={setOffset}/>}
       <details><summary>{tr('Frequency trajectory (recording sample coordinates)','频率轨迹（录制样本坐标）')}</summary>
         <textarea rows={3} value={trackText} onChange={e => setTrackText(e.target.value)} placeholder='[{"sampleIndex":0,"offsetHz":-1000}]'/>
+      </details>
+      <details><summary>{tr('Historical orbit Doppler','历史轨道多普勒')}</summary>
+        <small>{tr('Use recorded TLE, UTC, site and recording center; leave explicit frequency track empty. Already corrected recordings must set alreadyDopplerCorrected.', '填写录制历元对应 TLE、UTC、台站与录制中心频率；手动轨迹留空。已补偿的录制请设置 alreadyDopplerCorrected。')}</small>
+        <textarea rows={5} value={historical} onChange={e => setHistorical(e.target.value)}
+          placeholder='{"tleLine1":"","tleLine2":"","latitudeDegrees":0,"longitudeDegrees":0,"heightMetres":0,"carrierHz":145935000,"centerHz":145935000,"stepSeconds":1}'/>
       </details>
     </details>
     <label>{tr('Speed','速度')} <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0,1,2,4,8].map(v => <option key={v} value={v}>{v ? v+'×' : 'MAX'}</option>)}</select></label>
