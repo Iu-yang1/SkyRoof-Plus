@@ -37,7 +37,11 @@ internal sealed class ReplayDefinitionLibraryForm : RemoteLocalizedForm
         export.Click += (_, _) => Perform(Export);
         var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.Cancel };
         _list.SelectedIndexChanged += (_, _) => { use.Enabled = norad.HasValue && Selected() is not null; export.Enabled = Selected() is not null; };
-        bar.Controls.AddRange([import, use, current, export, close]);
+        var create = new Button { Text = "New definition", AutoSize = true };
+        create.Click += (_, _) => Perform(() => EditDefinition(null));
+        var edit = new Button { Text = "Edit definition", AutoSize = true };
+        edit.Click += (_, _) => Perform(() => { if (Selected() is { } entry) EditDefinition(entry.Path); });
+        bar.Controls.AddRange([import, create, edit, use, current, export, close]);
         Controls.Add(_list); Controls.Add(_status); Controls.Add(bar);
         CancelButton = close;
         Reload();
@@ -86,7 +90,19 @@ internal sealed class ReplayDefinitionLibraryForm : RemoteLocalizedForm
         var definition = ReadDefinition(dialog.FileName);
         if (_norad is int norad && !definition.Norad.Contains(norad))
             throw new InvalidDataException("Definition does not include the selected satellite.");
-        byte[] bytes = File.ReadAllBytes(dialog.FileName);
+        Store(File.ReadAllBytes(dialog.FileName));
+    }
+
+    private void EditDefinition(string? path)
+    {
+        using var editor = new ReplayDefinitionEditorForm(_norad, path is null ? null : File.ReadAllText(path));
+        if (editor.ShowDialog(this) == DialogResult.OK && editor.DefinitionJson is { } json) Store(System.Text.Encoding.UTF8.GetBytes(json));
+    }
+
+    private void Store(byte[] bytes)
+    {
+        var definition = SkyRoof.Remote.Dsp.TelemetryPayloadRoute.Parse(System.Text.Encoding.UTF8.GetString(bytes)).Definition;
+        if (_norad is int norad && !definition.Norad.Contains(norad)) throw new InvalidDataException("Definition does not include the selected satellite.");
         string target = Path.Combine(_folder, Convert.ToHexString(SHA256.HashData(bytes)) + ".json");
         if (!File.Exists(target)) File.WriteAllBytes(target, bytes);
         Reload();
