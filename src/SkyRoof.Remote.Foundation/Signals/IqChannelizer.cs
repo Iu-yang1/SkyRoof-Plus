@@ -13,14 +13,24 @@ public sealed class IqChannelizer
     private long _inputIndex, _outputTime;
     private int _head;
 
-    public IqChannelizer(int inputRate, double offsetHz)
+    public IqChannelizer(int inputRate, double offsetHz) : this(inputRate, offsetHz, 36000, true) { }
+
+    public IqChannelizer(int inputRate, double offsetHz, double bandwidthHz)
+        : this(inputRate, offsetHz, bandwidthHz, false) { }
+
+    private IqChannelizer(int inputRate, double offsetHz, double bandwidthHz, bool legacy)
     {
-        if (inputRate < OutputRate || !double.IsFinite(offsetHz) || Math.Abs(offsetHz) + 18000 > inputRate / 2.0)
-            throw new ArgumentException("Input must contain the selected 36 kHz complex passband.");
+        if (inputRate <= 0 || (legacy && inputRate < OutputRate) || !double.IsFinite(offsetHz) ||
+            !double.IsFinite(bandwidthHz) || bandwidthHz <= 0 || bandwidthHz >= OutputRate ||
+            Math.Abs(offsetHz) + bandwidthHz / 2 > inputRate / 2.0)
+            throw new ArgumentException("Input must contain the selected complex passband.");
         _inputRate = inputRate;
         // Blackman-windowed sinc: 18 kHz passband, 24 kHz stopband, 21 kHz midpoint.
-        _length = checked(((int)Math.Ceiling(5.5 * inputRate / 6000.0) | 1));
-        _phases = CreatePhases(inputRate, _length);
+        double pass = bandwidthHz / 2;
+        double stop = legacy ? OutputRate / 2.0 : Math.Min(OutputRate / 2.0, inputRate / 2.0 - Math.Abs(offsetHz));
+        if (stop <= pass) throw new ArgumentException("Channel requires a nonzero transition band.");
+        _length = checked(((int)Math.Ceiling(5.5 * inputRate / (stop - pass)) | 1));
+        _phases = CreatePhases(inputRate, _length, (pass + stop) / 2);
         _real = new float[checked(2 * _length)];
         _imaginary = new float[_real.Length];
         (_stepIm, _stepRe) = Math.SinCos(-2 * Math.PI * offsetHz / inputRate);
@@ -84,10 +94,10 @@ public sealed class IqChannelizer
         return (re, im);
     }
 
-    private static float[][] CreatePhases(int rate, int length)
+    private static float[][] CreatePhases(int rate, int length, double cutoffHz)
     {
         var phases = new float[PhaseCount][];
-        double cutoff = 21000.0 / rate;
+        double cutoff = cutoffHz / rate;
         for (int phase = 0; phase < PhaseCount; phase++)
         {
             var coefficients = new float[length];
