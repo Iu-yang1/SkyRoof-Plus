@@ -81,10 +81,13 @@ internal sealed partial class OfflineTelemetryWorkspace
         plots.Controls.Add(_spectrumPlot, 0, 0);
         plots.Controls.Add(_waterfall, 0, 1);
         layout.Controls.Add(plots, 0, 2);
+        _frequencyScale.Dock = DockStyle.Fill;
+        _frequencyScale.TextAlign = ContentAlignment.MiddleCenter;
         layout.Controls.Add(_frequencyScale, 0, 3);
         layout.Controls.Add(Row(LabelFor("Offset Hz"), _offset, LabelFor("Bandwidth Hz (0 auto)"), _bandwidth,
             LabelFor("Spectral AFC search ±Hz (0 off)"), _afcSearch,
-            ButtonFor("Scan selected range", () => RunOperationAsync(ScanReadyAsync)), _frameCount), 0, 4);
+            ButtonFor("Scan selected range", () => RunOperationAsync(ScanReadyAsync)), _frameCount,
+            ButtonFor("View results", () => { _tabs.SelectedIndex = 1; return Task.CompletedTask; })), 0, 4);
         _spectrumPlot.Paint += (_, e) => PaintSpectrum(e.Graphics);
         _spectrumPlot.MouseDown += (_, e) => TunePlot(e.X, _spectrumPlot.Width);
         _waterfall.Paint += (_, e) => PaintTuning(e.Graphics, _waterfall.ClientSize);
@@ -234,7 +237,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         if (_updatingSeek || _info is null) return;
         decimal seconds = (decimal)_info.SampleCount / _info.SampleRate;
-        _first.Value = Math.Min(_first.Maximum, seconds * _seek.Value / 1000);
+        _first.Value = Math.Min(_first.Maximum, Math.Max(0, Math.Min(seconds - 1m / _info.SampleRate, seconds * _seek.Value / 1000)));
         if (_first.Value >= _end.Value) _end.Value = Math.Min(_end.Maximum, seconds);
     }
 
