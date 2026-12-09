@@ -38,9 +38,9 @@ foreach ($channels in @(1,2)) {
   if ($report.channels.Count -ne $channels -or $report.channels.Where({$_.samples -ne $report.sourceBytes / 8 -or $_.verified -le 0}).Count -gt 0) {
     throw "Missing EOF consumption or verified off-air frames."
   }
-  if ($channels -eq 1) { $baseline = $report.channels[0].verified }
-  elseif ($report.channels.Where({$_.verified -ne $baseline}).Count -gt 0) {
-    throw "Concurrent decoding changed verified frame counts."
+  if ($channels -eq 1) { $baseline = $report.channels[0].verified; $digest = $report.channels[0].verifiedSha256 }
+  elseif ($report.channels.Where({$_.verified -ne $baseline -or $_.verifiedSha256 -ne $digest}).Count -gt 0) {
+    throw "Concurrent decoding changed verified frame count or ordered payload digest."
   }
   Write-Host "GB_REPLAY channels=$channels bytes=$($report.sourceBytes) wall=$($report.wallSeconds) aggregateRealtime=$($report.aggregateRealtimeMultiplier) peakWS=$($report.peakWorkingSetBytes)"
 }
