@@ -89,10 +89,13 @@ public sealed class StationTelemetryReplayService : StationTelemetryReplay.Stati
         TranslateAsync(() => Task.FromResult(store.List()));
 
     public override Task<ReplaySpectrumReply> Spectrum(ReplayViewport request, ServerCallContext context) =>
-        TranslateAsync(async () => await Dsp.SpectrumAsync(new DspReplayViewport
+        TranslateAsync(async () =>
         {
-            Viewport = request, SourcePath = store.Resolve(request.Input)
-        }, cancellationToken: context.CancellationToken));
+            var paths = store.ResolveSources(request.Input);
+            var viewport = new DspReplayViewport { Viewport = request, SourcePath = paths[0] };
+            viewport.SourcePaths.AddRange(paths);
+            return await Dsp.SpectrumAsync(viewport, cancellationToken: context.CancellationToken);
+        });
 
     public override async Task Artifact(ReplayArtifactRequest request, IServerStreamWriter<ReplayArtifactChunk> response,
         ServerCallContext context)
