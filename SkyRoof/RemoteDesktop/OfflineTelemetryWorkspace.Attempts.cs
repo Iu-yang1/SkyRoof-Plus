@@ -12,6 +12,7 @@ internal sealed partial class OfflineTelemetryWorkspace
     {
         var range = segments ? (First: 0L, End: 0L) : Range();
         var profile = JsonParser.Default.Parse<TelemetryRxConfiguration>(_profile.Text);
+        if (profile.NoradId <= 0) throw new ArgumentException("Choose a satellite or preset");
         profile.Input = "iq-cf32"; profile.KissPort = 0; profile.UploadSatnogs = false;
         var request = new ReplayStart
         {
@@ -34,7 +35,9 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private async Task StartAsync(CancellationToken token)
     {
+        if (_info is null) await InspectAsync(token);
         var job = await _client.StartReplayAsync(BuildRequest(), token);
+        _history.Items.Add(new JobChoice(job));
         SelectAttempt(job.AttemptId);
         ShowJob(job);
     }
@@ -125,6 +128,10 @@ internal sealed partial class OfflineTelemetryWorkspace
     private void SelectAttempt(string id)
     {
         _attempt = id;
+        _currentJob = null;
+        _validFrames = _invalidFrames = _unverifiedFrames = 0;
+        UpdateFrameCount();
+        RefreshCommands();
         _frameCursor = _productCursor = 0;
         _frames.Items.Clear(); _products.Items.Clear(); _frameDetails.Clear();
     }
@@ -154,11 +161,10 @@ internal sealed partial class OfflineTelemetryWorkspace
         { AttemptId = id, Stream = "products", Cursor = _productCursor }, _lifetime.Token);
         if (_disposed || id != _attempt) return;
         _frameCursor = frames.NextCursor; _productCursor = products.NextCursor;
-        foreach (string line in frames.Lines)
-        {
-            _frames.Items.Add(line);
-            if (_frames.Items.Count > 500) _frames.Items.RemoveAt(0);
-        }
+        _frames.BeginUpdate();
+        try { foreach (string line in frames.Lines) AddFrame(line); }
+        finally { _frames.EndUpdate(); }
+        UpdateFrameCount();
         foreach (string line in products.Lines) AddProduct(line);
     }
 
@@ -173,7 +179,12 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private void ShowJob(ReplayJob job)
     {
-        _status.Text = $"{job.Satellite} · {job.State} · {job.SamplesConsumed:N0}/{job.EndSample:N0} · disk {job.SourceReadSamples:N0} / cache {job.SharedCacheHitSamples:N0} · {job.Detail}";
+        _currentJob = job;
+        string state = RemoteUi.Text(job.State);
+        _status.Text = $"{job.Satellite} · {state}" + (job.Detail.Length > 0 ? " · " + job.Detail : "");
+        if (job.SampleRate > 0) _timeDisplay.Text = $"{job.SamplesConsumed / (double)job.SampleRate:F1} / {job.EndSample / (double)job.SampleRate:F1} s";
+        RefreshCommands();
+        InvalidatePlots();
         _progress.Value = (int)(1000 * Math.Clamp((job.SamplesConsumed - job.FirstSample) /
             (double)Math.Max(1, job.EndSample - job.FirstSample), 0, 1));
     }
