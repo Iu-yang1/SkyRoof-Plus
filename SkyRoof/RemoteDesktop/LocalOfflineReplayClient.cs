@@ -78,10 +78,13 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
         Task.Run(_store.List, token);
 
     public Task<ReplaySpectrumReply> ReplaySpectrumAsync(ReplayViewport request, CancellationToken token) =>
-        Task.Run(() => DspTelemetryReplayService.Scan(new DspReplayViewport
+        Task.Run(() =>
         {
-            Viewport = request, SourcePath = _store.Resolve(request.Input)
-        }, token), token);
+            var paths = _store.ResolveSources(request.Input);
+            var viewport = new DspReplayViewport { Viewport = request, SourcePath = paths[0] };
+            viewport.SourcePaths.AddRange(paths);
+            return DspTelemetryReplayService.Scan(viewport, token);
+        }, token);
 
     public async Task CopyReplayArtifactAsync(ReplayArtifactRequest request, Stream output, CancellationToken token)
     {
