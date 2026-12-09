@@ -120,3 +120,17 @@
 - 异步整改：CRC 候选试验不再同步阻塞 ProcessAsync，ReplayDecodeWorker 和 ReplaySpectrumTap 采用 IAsyncDisposable 并等待显示队列排空。归档回调、候选证据、FSK 搜索与 AFC 几何参数聚合；清除历史编辑器 Result 命名误报、FFT 行索引循环；桌面轮询在 transportIds 变更时不回写过期任务。未修改数值估计阈值和既有回归断言。
 - 新增四进程停止/重启区间与历史 Attempt 关联验证，浏览器常驻频谱、右侧详情、HEX 和运行中 Jump playback 操作验证，桌面新增控件 smoke。此批代码尚未经 CI，签名状态未核实；不宣称全部质量告警已关闭。
 - 剩余：完整多频道/版本路由、业务定义覆盖率与字段原始值/位范围/截断状态、可视化定义编辑、Web 业务重新解析与派生文件管理、协议适配 KISS/PCAP 导出、独立高级分析工作区和多录制跳转、Web Hooks 拆分及剩余 aislop、长时间吞吐和 DPI 实机验收。最终所有功能、质量与发布验收仍属于本主线。
+
+
+### V2 剩余代码集中交付与统一验收（2026-12-09）
+
+- 基线 e3527b8：20 项 CI 已全部结束，18 通过，2 失败。Windows Compile、Recorded IQ/RF、四进程 E2E 和集成打包通过；浏览器 smoke 60 s 超时，trace 显示时间轴遮挡 Scan selected range；aislop 剩余 3 项告警（两个 Web Hook 过长、UNNE 索引循环），0 errors。此次修复实际布局溢出，未强制点击或延长测试超时；拆分 Hook 职责，保持 UNNE 软判决符号翻转数学等价，不变更质量基线。
+- TelemetryWireTrace：使用 SkyTlm 位读取及表达式语义追踪原始值、位位置、位宽及数值标定，处理继承、条件、分派和重复字段，短包报告 partial。计算字段和没有可追踪证据的原生业务字段保留 null，不冒充空口位位置。原始帧归档独立于业务及 ARICA 解析异常。
+- 显式定义路由：payloadDefinitionJson 与 payloadProtocolVersion 随 ReplayStart 冻结；skyroofRoute 可指定 framing、transmitter、downlinkHz、version、innerTransport。NORAD、封装及显式频道/版本不匹配时报告 route-mismatch；多个 Registry 候选不能唯一选择时报告 ambiguous-definition。原 Registry 的未附频道元数据定义仍是声明式支持，不代表全部频道或包型已实录验证。
+- 桌面协议库新增可视化新建/编辑布局及字段表格，支持名称、类型、位长度、位置、标定、单位、字节序；导入定义的其他属性保留，复杂表达式、分派映射、嵌套重复组仍以原定义 JSON 表达。协议覆盖清单读取运行时 Registry 并区分原生解析、仅帧头和已声明定义；不能把定义存在等同于实录业务覆盖。
+- 桌面及 Web Inspector 增加字段原始值、位范围及字段与 HEX 双向定位；定位采用实际位范围覆盖的字节，合成字段不提供伪造位置。独立分析窗口复用既有分析、分段及恢复控件。Web 频谱与播放控制保持常驻，避免窄视口重叠；多录制/同组跳转仅替换所选活动 Attempt，保留其他成员，使用持久化冻结 request.json 恢复请求，历史轨迹重新生成。不是 modem 原地 seek。
+- 历史重解析：新增 Station/DSP RPC 与认证 HTTP 接口，Web 按 Attempt 保存独立派生 JSONL、列表、字节游标分页、Inspector 与下载，原始证据不修改；Native WAN 转发同步完善。桌面保留既有本地派生结果查看入口。
+- ReplayFrameExport：流式 HEX/TXT、CSV、KISS 与 PCAP，暂存后原子移动，报告写入/跳过数。KISS 与 PCAP 仅导出 CRC 有效的外层 AX.25G3RUH 链路帧；PCAP 使用 LINKTYPE_AX25=3 和已有录制 UTC 估计值，不制造 FCS 或缺失时间；CSV 保留原始值/位范围。参考 https://www.iana.org/assignments/pcap/ 。其他封装保留 HEX/JSONL，不冒充 AX.25。新增桌面和 Web 导出入口及 Native RPC。
+- 新增合成回归：原始整数/工程标定、截断、协议版本及频道匹配、非字节对齐有符号字段、KISS 转义、PCAP 字节与时间戳；四进程 E2E 新增 reparse/derived/paged results/export/download。上一轮原有真实 IQ 及浏览器验收不删减。
+- 本次所有实现中间提交均使用 [skip ci]；最终文档检查点提交不使用该标记，由同一 PR head 触发统一 CI。尚未执行该 head 的编译、动态测试及 aislop，提交签名未核实，不提前宣称通过。
+- 实机剩余验收：逐卫星及逐业务包型真实录制验证（公开定义不足时继续保留原始帧）、长时 GB 录制并发吞吐、桌面与 Web 高 DPI/窄屏真实操作、同时实时接收不丢帧。当前已读结果仍驻留内存，虚拟列表及派生流分页不等于活动帧列表严格有界内存；以实测决定后续磁盘索引优化。未合并 master、未发布 Release。
