@@ -99,10 +99,19 @@ internal sealed class TelemetryReplayArchive : IDisposable
         var parsed = TelemetryFrameFields.Read(_profile, frame, result.InnerTransport);
         Arica2MessageResponse? message = null;
         Arica2PacketResult? packet = null;
+        string? mediaError = null;
         if (_arica is not null && frame.CrcValid == true && !result.InnerTransport)
         {
-            packet = _arica.Accept(frame.Bytes);
-            if (packet == Arica2PacketResult.NotImage) message = Arica2MessageDecoder.Decode(frame.Bytes);
+            try
+            {
+                packet = _arica.Accept(frame.Bytes);
+                if (packet == Arica2PacketResult.NotImage) message = Arica2MessageDecoder.Decode(frame.Bytes);
+            }
+            catch (Exception error) when (error is ArgumentException or InvalidDataException or IndexOutOfRangeException or FormatException or OverflowException)
+            {
+                Serilog.Log.Warning(error, "ARICA replay payload interpretation failed at frame {FrameIndex}", _frameIndex - 1);
+                mediaError = error.Message;
+            }
         }
         raw["payloadStatus"] = parsed.Status;
         raw["parserId"] = parsed.ParserId;
@@ -111,6 +120,7 @@ internal sealed class TelemetryReplayArchive : IDisposable
         raw["packetLayout"] = parsed.PacketLayout;
         raw["packetType"] = JsonSerializer.SerializeToNode(parsed.PacketType, Json);
         raw["fields"] = JsonSerializer.SerializeToNode(parsed.Fields, Json);
+        raw["mediaError"] = mediaError;
         raw["aricaPacket"] = packet?.ToString();
         raw["aricaMessage"] = JsonSerializer.SerializeToNode(message, Json);
         _frames.WriteLine(raw.ToJsonString(Json));
