@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace SkyRoof.Remote.Foundation.Signals;
 
 /// <summary>Continuous complex mixer and fractional-delay FIR resampler to 48 kHz.</summary>
@@ -6,6 +8,7 @@ public sealed class IqChannelizer
     public const int OutputRate = 48000;
     private const int PhaseCount = 128;
     private readonly int _inputRate, _length;
+    private readonly bool _vectorized;
     private readonly float[][] _phases;
     private readonly float[] _real, _imaginary;
     private readonly double _stepRe, _stepIm;
@@ -13,24 +16,29 @@ public sealed class IqChannelizer
     private long _inputIndex, _outputTime;
     private int _head;
 
-    public IqChannelizer(int inputRate, double offsetHz) : this(inputRate, offsetHz, 36000, true) { }
+    public IqChannelizer(int inputRate, double offsetHz) : this(inputRate, offsetHz, 36000, true, false) { }
 
     public IqChannelizer(int inputRate, double offsetHz, double bandwidthHz)
-        : this(inputRate, offsetHz, bandwidthHz, false) { }
+        : this(inputRate, offsetHz, bandwidthHz, false, false) { }
 
-    private IqChannelizer(int inputRate, double offsetHz, double bandwidthHz, bool legacy)
+    internal IqChannelizer(int inputRate, double offsetHz, double bandwidthHz, bool vectorized)
+        : this(inputRate, offsetHz, bandwidthHz, false, vectorized) { }
+
+    private IqChannelizer(int inputRate, double offsetHz, double bandwidthHz, bool legacy, bool vectorized)
     {
         if (inputRate <= 0 || (legacy && inputRate < OutputRate) || !double.IsFinite(offsetHz) ||
             !double.IsFinite(bandwidthHz) || bandwidthHz <= 0 || bandwidthHz >= OutputRate ||
             Math.Abs(offsetHz) + bandwidthHz / 2 > inputRate / 2.0)
             throw new ArgumentException("Input must contain the selected complex passband.");
         _inputRate = inputRate;
+        _vectorized = vectorized && Vector.IsHardwareAccelerated;
         // Blackman-windowed sinc: 18 kHz passband, 24 kHz stopband, 21 kHz midpoint.
         double pass = bandwidthHz / 2;
         double stop = legacy ? OutputRate / 2.0 : Math.Min(OutputRate / 2.0, inputRate / 2.0 - Math.Abs(offsetHz));
         if (stop <= pass) throw new ArgumentException("Channel requires a nonzero transition band.");
         _length = checked(((int)Math.Ceiling(5.5 * inputRate / (stop - pass)) | 1));
         _phases = CreatePhases(inputRate, _length, (pass + stop) / 2);
+        if (_vectorized) foreach (var phase in _phases) Array.Reverse(phase);
         _real = new float[checked(2 * _length)];
         _imaginary = new float[_real.Length];
         (_stepIm, _stepRe) = Math.SinCos(-2 * Math.PI * offsetHz / inputRate);
@@ -84,6 +92,8 @@ public sealed class IqChannelizer
 
     private (float Re, float Im) Convolve(float[] coefficients)
     {
+        if (_vectorized) return (ReplayFir.Dot(_real.AsSpan(_head + 1, _length), coefficients),
+            ReplayFir.Dot(_imaginary.AsSpan(_head + 1, _length), coefficients));
         float re = 0, im = 0;
         int sample = _head + _length;
         foreach (float coefficient in coefficients)
