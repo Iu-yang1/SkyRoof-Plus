@@ -128,7 +128,7 @@ export function useReplayWorkbench() {
   }, [config, input, attempt, fingerprint]);
   useEffect(() => () => operation.current?.abort(), []);
   useEffect(()=>setJumpTarget(undefined),[attempt]);
-  useReplayPolling({attempt,active:Boolean(active),transportIds,setJob,setFrames,setProducts,setSelected,setTransportJobs,setError});
+  const frameIndex=useReplayPolling({attempt,active:Boolean(active),transportIds,setJob,setFrames,setProducts,setSelected,setTransportJobs,setError});
 
   useReplayAutoRecovery({ids:autoRecoveryJobs,enabled:autoRecover&&Boolean(active),onComplete:job=>{setHistory(old=>[job,...old]);setAttempt(job.attemptId);setJob(job);setTransportJobs([job]);setTab('results');},onFinished:()=>setAutoRecoveryJobs([]),onError:setError});
 
@@ -186,6 +186,6 @@ export function useReplayWorkbench() {
     state.setBatchIds(old=>old.map(id=>id===job.attemptId?next.attemptId:id));
     setAutoRecoveryJobs(old=>old.map(id=>id===job.attemptId?next.attemptId:id));
   }
-  return {...recording,...state,canJump,jump,active,tr,current,progress,running,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs:transport,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
+  return {...recording,...state,...frameIndex,canJump,jump,active,tr,current,progress,running,canPause,canResume,canStop,groupDuration,groupConsumed,transportJobs:transport,hasSource,duration,selectedJobCurrent,run,range,parseTrack,start,startBatch,compare,startSegments,addSegment,recoverArica,control};
 }
 
