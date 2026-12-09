@@ -62,19 +62,27 @@ public sealed class ReplayIqReader : IDisposable
         try
         {
             using var header = new BinaryReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
-            if (FourCc(header) != "RIFF") throw new InvalidDataException("Expected RIFF IQ WAV.");
-            long end = 8L + header.ReadUInt32();
-            if (end > stream.Length || end < 12 || FourCc(header) != "WAVE")
-                throw new InvalidDataException("Invalid RIFF extent.");
+            string container = FourCc(header);
+            if (container is not ("RIFF" or "RF64")) throw new InvalidDataException("Expected RIFF or RF64 IQ WAV.");
+            uint size32 = header.ReadUInt32();
+            if (FourCc(header) != "WAVE") throw new InvalidDataException("Invalid WAVE header.");
+            long data64 = -1;
+            long end = container == "RF64" ? ReadRf64Extent(header, size32, out data64) : 8L + size32;
+            if (end > stream.Length || end < stream.Position)
+                throw new InvalidDataException("Invalid WAV extent.");
             ReplayIqFormat? format = null;
             long dataOffset = -1, dataBytes = 0;
             while (stream.Position + 8 <= end)
             {
                 string tag = FourCc(header);
-                long size = header.ReadUInt32();
+                uint chunkSize = header.ReadUInt32();
+                long size = chunkSize == uint.MaxValue && container == "RF64"
+                    ? tag == "data" && data64 >= 0 ? data64 : throw new InvalidDataException("Unsupported RF64 extended chunk.")
+                    : chunkSize;
                 long start = stream.Position;
+                if (size > end - start || (size & 1) > end - start - size)
+                    throw new InvalidDataException("Truncated WAV chunk.");
                 long next = start + size + (size & 1);
-                if (next > end) throw new InvalidDataException("Truncated WAV chunk.");
                 if (tag == "fmt ")
                 {
                     if (size < 16) throw new InvalidDataException("Truncated WAV format.");
@@ -105,6 +113,24 @@ public sealed class ReplayIqReader : IDisposable
             throw new InvalidDataException("WAV format or data chunk is missing.");
         }
         catch { stream.Dispose(); throw; }
+    }
+
+    // EBU RF64: ds64 precedes fmt/data, with 64-bit RIFF and data extents.
+    private static long ReadRf64Extent(BinaryReader header, uint size32, out long dataSize)
+    {
+        if (size32 != uint.MaxValue || FourCc(header) != "ds64")
+            throw new InvalidDataException("RF64 requires a ds64 chunk.");
+        long size = header.ReadUInt32(), start = header.BaseStream.Position;
+        if (size < 28 || size > header.BaseStream.Length - start)
+            throw new InvalidDataException("Invalid RF64 ds64 chunk.");
+        ulong riff = header.ReadUInt64(), data = header.ReadUInt64();
+        _ = header.ReadUInt64(); // Optional sample count; data geometry is authoritative.
+        uint entries = header.ReadUInt32();
+        if (28L + 12L * entries > size || riff > long.MaxValue - 8UL || data > long.MaxValue)
+            throw new InvalidDataException("Invalid RF64 64-bit sizes.");
+        dataSize = (long)data;
+        header.BaseStream.Position = checked(start + size + (size & 1));
+        return 8 + (long)riff;
     }
 
     private static string FourCc(BinaryReader reader) =>
