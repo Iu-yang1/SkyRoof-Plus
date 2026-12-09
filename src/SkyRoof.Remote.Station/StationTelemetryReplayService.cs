@@ -1,4 +1,5 @@
 using Google.Protobuf;
+using SkyRoof.Remote.Foundation.Signals;
 using SkyRoof.Orbit.Contracts;
 using Grpc.Core;
 using SkyRoof.Remote.Ipc;
@@ -123,8 +124,22 @@ public sealed class StationTelemetryReplayService : StationTelemetryReplay.Stati
             var result = new ReplayDerivedList();
             if (Directory.Exists(folder))
                 result.Names.AddRange(Directory.EnumerateFiles(folder, "reparsed-*.jsonl")
-                    .Select(path => Path.GetFileName(path)).OrderBy(name => name, StringComparer.Ordinal));
+                    .Select(path => Path.GetFileName(path)).Where(ReplayRecordingStore.IsDerivedName).OrderBy(name => name, StringComparer.Ordinal));
             return Task.FromResult(result);
+        });
+
+    public override Task<ReplayExportReply> ExportFrames(ReplayExportRequest request, ServerCallContext context) =>
+        TranslateAsync(async () =>
+        {
+            var job = await StatusAsync(new ReplayJobKey { AttemptId = request.AttemptId }, context.CancellationToken);
+            if (!IsTerminal(job.State)) throw new RpcException(new Status(StatusCode.FailedPrecondition, "Complete or stop the attempt before exporting."));
+            string folder = store.ArchivePath(request.AttemptId);
+            string stream = request.Stream.Length > 0 ? request.Stream : request.Format == "csv" ? "frames" : "raw-frames";
+            string source = stream switch { "frames" => "frames.jsonl", "raw-frames" => "raw-frames.jsonl", _ when ReplayRecordingStore.IsDerivedName(stream) => stream, _ => throw new ArgumentException("Invalid frame stream.") };
+            if (source == "raw-frames.jsonl" && !File.Exists(Path.Combine(folder, source))) source = "frames.jsonl";
+            string name = "export-" + Guid.NewGuid().ToString("N") + ReplayFrameExport.Extension(request.Format);
+            var count = await ReplayFrameExport.RunAsync(Path.Combine(folder, source), Path.Combine(folder, name), request.Format, context.CancellationToken);
+            return new ReplayExportReply { Name = name, Written = count.Written, Skipped = count.Skipped };
         });
 
     public override async Task Artifact(ReplayArtifactRequest request, IServerStreamWriter<ReplayArtifactChunk> response,
