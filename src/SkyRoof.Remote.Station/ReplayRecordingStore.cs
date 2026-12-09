@@ -171,6 +171,7 @@ public sealed class ReplayRecordingStore
         string filename = request.Stream switch
         {
             "frames" => "frames.jsonl",
+            "raw-frames" => "raw-frames.jsonl",
             "products" => "products.jsonl",
             "spectrum" => "spectrum.jsonl",
             _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "Unknown result stream."))
