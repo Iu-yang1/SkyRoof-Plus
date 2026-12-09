@@ -98,3 +98,14 @@
 - ReplayCandidateRecovery、TelemetryReplaySession、ReplayAfcEstimator、ReplayAutoTune 参数数量：用实际领域参数类型收敛，保持数值和候选行为。
 - Web useReplayRecording/useReplayWorkbench 过长、replayFrameMerge 冗余展开：拆职责并保留浏览器交互验收。
 - ReplayCandidateRecovery、ReplaySpectrumTap 同步等待；Corrections 误报或同步调用需逐项核对；Unne1bDeframer、TelemetryReplayArchive 循环；Layout、CatalogTelemetryResolver、SatyamlReplayProfiles 空值断言；候选恢复注释。区分真正缺陷与风格告警，不能通过更改基线隐藏。
+
+### V2 业务解析第一批集成检查点
+
+- 9001668 最终 19/20 工作流通过，Compile、真实 UNNE IQ FSK、四进程 E2E、Integrated Multi-Process Package 均成功；仅 aislop 19 项新增告警未通过。保持原质量基线。
+- 原始流先于解析写入 raw-frames.jsonl；保留 frames.jsonl、关联 frameIndex、卫星及频道元数据、解码链路层 HEX、三态 CRC。新增原始流分页及 artifact，桌面 HEX/ASCII、复制、BIN 导出，Web 解析状态及原始归档入口。业务字段异常隔离不等于所有媒体状态机异常隔离。
+- TelemetryFrameFields.Read 为远程实时/离线共享解释接口：专用 UNNE、FUNcube、ASRTU 与通用链路头来源标识；Registry 按已登记 NORAD 选择，USP 不再仅按 framing 猜测未登记卫星的业务结构，且避免已识别封装不匹配时套用定义。显式导入的定义必须匹配归档 NORAD；当前尚不具备完整的多频道/多协议版本注册表。
+- 业务状态增加 unknown-packet 和 header-only；fields-available 不声称完整。定义内容的序列化 SHA-256 为定义指纹，专用解析器记录当前程序集版本（不等同于卫星协议文档版本）。兼容 name/value，附加 fieldId/source/unit/numericValue/rawValue，后者在底层未提供时为 null；原生适配器从明确数值文本提取数值，不宣称原始 ADC。趋势按解析器、包型、字段及单位隔离；完整字段位范围、原始线值和截断状态待 SkyTlm 进一步扩展。
+- 历史业务重解析：桌面 Analysis tools -> Reparse archived frames，选择已结束的任务、使用当前定义或导入匹配 NORAD 的 JSON，读取 raw-frames.jsonl（旧归档回退 frames.jsonl），以独立 JSONL 输出。读取归档 profile，不重新解调、不重建媒体，不覆盖现有文件；临时文件完整写入后原子移动，失败/取消不发布部分结果。远程桌面通过已有 artifact API 下载到本地临时目录，以客户端解析器重新解释。DSP CLI: --telemetry-reparse <archive-directory> <new-output.jsonl> [definition.json]。Web 历史重解析入口、派生归档导入/管理及长期协议定义管理待完成。
+- 新增合成未知 NORAD、CRC 三态、归档实时可读、原始/结果索引和 HEX 等价、导入标定定义重解析、原始文件不变、定义异常隔离测试；E2E 新增 raw-frames RPC/HTTP，桌面 smoke 新增重解析及原始导出控件。以上新增测试尚未执行。
+- 质量整改：将 Inspector/目录逻辑拆为 partial，去除布局两处空值断言、SatYAML 目录空值断言、Web Set 冗余展开。其他已知告警及本次新增告警待完整 aislop 结果逐项整改，不更新 baseline。
+- 未完成：完整按频道/版本/包型匹配及协议覆盖率，原始字段值/位范围/部分解析准确状态、KISS/PCAP 条件导出、派生结果工作台、定义编辑器、媒体异常隔离、运行中明确重启型 seek、独立高级分析区、Web 布局统一、实机 DPI/长录制验收。不能以本检查点宣称 V2 交付完成。
