@@ -12,8 +12,9 @@ internal sealed class TelemetryMediaAssembler : IDisposable
     private readonly IImageAssembler? _image;
     private IAudioAssembler? _voice;
     private readonly bool _unne;
+    private readonly UnneReplayVoiceAssembler? _unneVoice;
 
-    internal TelemetryMediaAssembler(SignalParams signal, int norad, Action<TelemetryMediaProduct> publish, bool unne = false)
+    internal TelemetryMediaAssembler(SignalParams signal, int norad, Action<TelemetryMediaProduct> publish, bool unne = false, bool offlineReplay = false)
     {
         _unne = unne && signal.Framing == Framing.HADES;
         // UNNE Type 15 uses the same CODEC2 700C payload, but not the HADES-SA image protocol.
@@ -23,6 +24,11 @@ internal sealed class TelemetryMediaAssembler : IDisposable
         {
             _image.ImageCompleted += product => PublishImage(product, true, publish);
             _image.ImageUpdated += product => PublishImage(product, false, publish);
+        }
+        if (_unne && offlineReplay)
+        {
+            _unneVoice = new(publish);
+            return;
         }
         try
         {
@@ -53,6 +59,7 @@ internal sealed class TelemetryMediaAssembler : IDisposable
     internal void Push(Frame frame)
     {
         _image?.Push(frame);
+        if (_unneVoice is not null) { _unneVoice.Push(frame); return; }
         if (_unne)
         {
             // N6RFM/HADESx-Decoder docs/voice.md at 2383869 confirms the same 35-byte
@@ -71,6 +78,7 @@ internal sealed class TelemetryMediaAssembler : IDisposable
     {
         _image?.Flush();
         _voice?.Flush();
+        _unneVoice?.Flush();
     }
 
     public void Dispose()
