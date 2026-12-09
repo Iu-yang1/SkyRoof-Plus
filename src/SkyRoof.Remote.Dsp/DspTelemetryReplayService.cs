@@ -97,6 +97,7 @@ internal sealed class DspReplayJob : IDisposable
     private readonly ReplayDecodeOptions _options;
     private long _consumed;
     private string _detail = "";
+    private int _persisted;
 
     internal DspReplayJob(DspReplayStart input)
     {
@@ -114,10 +115,13 @@ internal sealed class DspReplayJob : IDisposable
         _consumed = job.FirstSample;
     }
 
-    internal ReplayJob Snapshot()
+    internal ReplayJob Snapshot(bool durableWrite = false)
     {
         var result = _input.Job.Clone();
-        result.State = _control.State.ToString();
+        var state = _control.State;
+        result.State = !durableWrite && Volatile.Read(ref _persisted) == 0 &&
+            state is ReplayRunState.Completed or ReplayRunState.Cancelled or ReplayRunState.Failed
+            ? ReplayRunState.Finalizing.ToString() : state.ToString();
         result.SamplesConsumed = Interlocked.Read(ref _consumed);
         result.Detail = Volatile.Read(ref _detail);
         result.UpdatedUtc = DateTimeOffset.UtcNow.ToString("O");
@@ -160,8 +164,9 @@ internal sealed class DspReplayJob : IDisposable
         string part = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(part, JsonFormatter.Default.Format(Snapshot()));
+            File.WriteAllText(part, JsonFormatter.Default.Format(Snapshot(durableWrite: true)));
             File.Move(part, path, true);
+            Volatile.Write(ref _persisted, 1);
         }
         finally { File.Delete(part); }
     }
