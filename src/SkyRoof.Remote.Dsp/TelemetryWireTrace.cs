@@ -12,10 +12,11 @@ internal static class TelemetryWireTrace
 {
     private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
     private sealed class ShortFrame : Exception { }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TelemetryDefinition, object> Validated = new();
 
     internal static TelemetryWireResult Read(TelemetryDefinition definition, byte[] bytes)
     {
-        Validate(definition);
+        _ = Validated.GetValue(definition, value => { Validate(value); return new object(); });
         var cursor = new Cursor(definition, bytes);
         string? layout;
         try { layout = cursor.SelectLayout(); }
@@ -63,7 +64,7 @@ internal static class TelemetryWireTrace
         }
         if (field.IsComputed) return;
         int bits = field.WidthBits;
-        string type = field.Type.ToLowerInvariant();
+        string type = field.Type?.ToLowerInvariant() ?? throw new InvalidDataException("Missing field type.");
         if (type is not ("uint" or "int" or "bool" or "float" or "str" or "bytes") ||
             bits <= 0 || (type is "str" or "bytes" ? bits % 8 != 0 : bits > 64) ||
             (type == "float" && bits is not (32 or 64)))
