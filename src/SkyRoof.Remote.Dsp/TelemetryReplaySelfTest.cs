@@ -19,6 +19,7 @@ internal static class TelemetryReplaySelfTest
             VerifySoftCombination();
             VerifyLongFrames();
             VerifySharedFields();
+            VerifySupplementalIndex();
             VerifyNativeWireRanges();
             await VerifyRawFrameArchiveAsync(root);
             await VerifyExportAsync(root);
@@ -216,6 +217,21 @@ internal static class TelemetryReplaySelfTest
         }
         Check(wav, "No archived 8 kHz CODEC2 voice for six real subframes.");
         Console.WriteLine("PASS: real UNNE type 15, no-CRC identity and CODEC2 WAV.");
+    }
+
+    private static void VerifySupplementalIndex()
+    {
+        var identity = new ReplayIdentity(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 101101, null);
+        ReplayFrame At(double time, byte value) => new(identity,
+            new Frame { Bytes = [value], Framing = Framing.HADES, CrcValid = true },
+            false, (long)(time * 48000), DateTimeOffset.UtcNow, time);
+        var index = new ReplaySupplementalIndex([At(1, 1), At(1.4, 1), At(4, 1), At(4.1, 1), At(1, 2)]);
+        index.Observe(At(1.15, 1), 1.15);
+        var accepted = new List<ReplayFrame>();
+        index.Drain(accepted.Add);
+        Check(accepted.Select(frame => (frame.RecordingSeconds, frame.Frame.Bytes[0]))
+            .SequenceEqual(new (double?, byte)[] { (1, 2), (4, 1) }),
+            "Supplemental deduplication lost independent RF times or retained duplicate candidates.");
     }
 
     private static void VerifySharedFields()
