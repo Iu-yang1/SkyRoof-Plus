@@ -23,6 +23,7 @@ public sealed class ReplayIqReader : IDisposable
     private readonly long _dataOffset;
     private readonly byte[] _buffer = new byte[32768];
     public ReplayIqFormat Format { get; }
+    public ReplayRecordingMetadata Metadata { get; }
     public long SampleCount { get; }
     public long Position { get; private set; }
 
@@ -32,6 +33,7 @@ public sealed class ReplayIqReader : IDisposable
             throw new InvalidDataException("Invalid IQ recording geometry.");
         _stream = stream;
         Format = format;
+        Metadata = ReplayRecordingMetadata.Read(stream.Name);
         _dataOffset = offset;
         SampleCount = bytes / format.BytesPerSample;
         stream.Position = offset;
