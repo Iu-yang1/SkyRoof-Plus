@@ -40,6 +40,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             ? $"{config.Satellite} · NORAD {config.NoradId} · {config.Modulation} / {config.Framing} · {config.Baud:G} Bd" +
                 (config.Transmitter.Length > 0 ? $" · {config.Transmitter}" : "")
             : "Choose a satellite or preset";
+        if (config.PayloadDefinitionJson.Length > 0) _profileSummary.Text += " · " + RemoteUi.Text("Custom payload definition");
         RefreshCommands();
     }
 
@@ -117,6 +118,20 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private static string? ReadText(JsonElement e, string name) =>
         e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private Task SelectPayloadDefinitionAsync()
+    {
+        var config = CurrentProfile();
+        using var library = new ReplayDefinitionLibraryForm(config.NoradId > 0 ? config.NoradId : null);
+        if (library.ShowDialog(this) == DialogResult.OK)
+        {
+            config.PayloadDefinitionJson = library.SelectedDefinition is { } path ? File.ReadAllText(path) : "";
+            config.PayloadProtocolVersion = config.PayloadDefinitionJson.Length > 0
+                ? SkyRoof.Remote.Dsp.TelemetryPayloadRoute.Parse(config.PayloadDefinitionJson).Version ?? "" : "";
+            SetProfile(config, clearCatalog: true);
+        }
+        return Task.CompletedTask;
+    }
 
     private Task EditProfileAsync()
     {
