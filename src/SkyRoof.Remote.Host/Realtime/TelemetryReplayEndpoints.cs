@@ -24,6 +24,7 @@ internal static class TelemetryReplayEndpoints
         group.MapPost("/spectrum", SpectrumAsync);
         group.MapGet("/jobs/{id}/artifact/{name}", ArtifactAsync);
         group.MapPost("/reparse", ReparseAsync);
+        group.MapPost("/export", ExportAsync);
         group.MapGet("/jobs/{id}/derived", DerivedAsync);
     }
 
@@ -87,6 +88,9 @@ internal static class TelemetryReplayEndpoints
 
     private static Task<IResult> ReparseAsync(HttpContext context, StationDeviceBridge bridge) =>
         InvokeAsync(context, async token => await Client(bridge).ReparseAsync(await ParseAsync<ReplayReparseRequest>(context, token), cancellationToken: token));
+
+    private static Task<IResult> ExportAsync(HttpContext context, StationDeviceBridge bridge) =>
+        InvokeAsync(context, async token => await Client(bridge).ExportFramesAsync(await ParseAsync<ReplayExportRequest>(context, token), cancellationToken: token));
 
     private static Task<IResult> DerivedAsync(string id, HttpContext context, StationDeviceBridge bridge) =>
         InvokeAsync(context, async token => await Client(bridge).DerivedAsync(new ReplayJobKey { AttemptId = id }, cancellationToken: token));
