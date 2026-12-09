@@ -29,10 +29,12 @@ internal sealed class LocalOfflineReplayClient : IOfflineReplayClient, IDisposab
         Task.Run(() => _jobs.Start(ReplayAttemptFactory.Prepare(_store, request, OrbitBackendRegistry.Capture().Backend)), token);
 
     public Task<ReplayBatchReply> StartReplaySegmentsAsync(ReplayStart request, CancellationToken token) =>
-        ReplayBatchCoordinator.StartAsync(ReplaySegmentPlanner.Plan(_store, request), StartReplayAsync, token);
+        StartReplayBatchAsync(ReplaySegmentPlanner.Plan(_store, request), token);
 
     public Task<ReplayBatchReply> StartReplayBatchAsync(ReplayBatchRequest request, CancellationToken token) =>
-        ReplayBatchCoordinator.StartAsync(request, StartReplayAsync, token);
+        Task.Run(() => ReplayBatchCoordinator.StartPreparedAsync(request,
+            item => ReplayAttemptFactory.Prepare(_store, item, OrbitBackendRegistry.Capture().Backend),
+            (group, _) => Task.FromResult(_jobs.StartGroup(group)), token), token);
 
     public async Task<ReplayCompareReply> CompareReplayAsync(ReplayCompareRequest request, CancellationToken token)
     {
