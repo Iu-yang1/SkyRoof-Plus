@@ -13,6 +13,8 @@ public sealed partial class StationDeviceService
     public override Task<TimedTxProgress> ReadTimedTxProgress(TimedTxProgressRequest request, ServerCallContext context) =>
         Task.FromResult(waveformProgress.Read(request));
     private static readonly TimeSpan KeyLead = TimeSpan.FromMilliseconds(800);
+    // CAT frequency/mode/LAN configuration can require multiple acknowledged transactions.
+    private static readonly TimeSpan PreparationLead = TimeSpan.FromMilliseconds(1500);
     private static readonly TimeSpan Tail = TimeSpan.FromMilliseconds(100);
     private const long MaxLatenessNs = 80_000_000;
 
