@@ -30,7 +30,7 @@ function saveBytes(hex:string){
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 export function ReplayFrameInspector({frame,tr,pinned,setPinned,close}:{frame:ReplayResult;tr:Translate;pinned:boolean;setPinned:(v:boolean)=>void;close:()=>void}){
-  const [tab,setTab]=useState(frame.fields?.length&& !['unknown-packet','header-only','parser-error','unparsed','crc-failed'].includes(frame.payloadStatus??'')?'fields':'raw');
+  const [tab,setTab]=useState(frame.crcValid!==false&&frame.fields?.length&& !['unknown-packet','header-only','parser-error','unparsed','crc-failed'].includes(frame.payloadStatus??'')?'fields':'raw');
   const [message,setMessage]=useState('');
   const hex=frame.hex??'';
   return <aside className="replay-inspector" aria-label={tr('Frame details','遥测帧详情')}>
