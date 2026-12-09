@@ -21,6 +21,25 @@ internal static class IqChannelizerProbe
         Console.WriteLine($"PASS: rational 250k->48k CF32, exact chunk continuity, desired amplitude {passed:F6}, alias rejection {20 * Math.Log10(rejected / passed):F1} dB.");
     }
 
+    internal static void RunReplay()
+    {
+        foreach (int rate in new[] { 12000, 44100, 48000, 50000, 192000 })
+        {
+            const double center = 1000, desired = 500;
+            var tone = Tone(rate, center + desired);
+            var whole = new IqChannelizer(rate, center, 4000).Process(tone);
+            var converter = new IqChannelizer(rate, center, 4000);
+            var chunked = new List<float>();
+            for (int offset = 0; offset < tone.Length; offset += 206)
+                chunked.AddRange(converter.Process(tone.AsSpan(offset, Math.Min(206, tone.Length - offset))));
+            if (whole.Length != 96000 || !whole.SequenceEqual(chunked))
+                throw new InvalidDataException($"Replay channelizer timing at {rate} Hz.");
+            double amplitude = Measure(whole, desired);
+            if (amplitude < 0.98 || amplitude > 1.02)
+                throw new InvalidDataException($"Replay channelizer amplitude at {rate} Hz: {amplitude}.");
+        }
+    }
+
     private static float[] Tone(int rate, double frequency)
     {
         var data = new float[2 * rate];
