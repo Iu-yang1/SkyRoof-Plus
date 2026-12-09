@@ -64,3 +64,16 @@
 - Real IF：48 kHz mono PCM16/Float32 WAV，12 kHz 中频，复数重建使用与既有实时转换器相同的 129-tap Hilbert 系数，离线文件前后样本对齐避免 64 样本群延迟；读块大小和 seek 不改变结果。新增 SigMF/Real IF 合成夹具。Web、桌面已暴露格式入口。
 - StartBatch 和 Compare 跨四端：同一 Session 下多个独立配置/录制尝试，失败按条目返回；比较使用分页 JSONL，给出 CRC valid/failed/unverified、平均有效帧 SNR、媒体数及冻结调谐参数。两端提供频偏 sweep；服务契约支持多录制或不同协议组合。E2E 新增两条并行尝试及比较断言。当前每尝试独立读文件，不等同于单次读取共享通道化或有持久调度队列的批任务。
 - 尚未闭合：最新构建、专项 E2E、aislop 验收；跨缺口/不同采样率/中心变更的连续分段状态机；离线 AFC；单次读多信道共享通道化、多录制 ARICA-2 联合恢复；SIMD、多级抽取和 GB 长录制吞吐/并行实时接收性能。历史轨迹 JSON UI 仍需更完整的结构化输入和预览。不得在这些完成前宣称 P0–P2 完整验收、合并或发布。
+
+
+## 第三次收敛：实机验收候选
+
+- d2cdc24 的 Windows Compile Check、四进程 E2E、Foundation、Recorded IQ/RF、Web 和浏览器 smoke 已通过；aislop 仅 OfflineTelemetryWorkspace.cs 488 行告警，已拆为布局/录制与 Attempt 生命周期 partial。
+- AFC：可选离线频谱预扫描，围绕手动偏移/历史频率轨迹在指定搜索区间计算超噪声功率中心、置信度、短时保持与回退；报告与实际应用的频率结点写入 attempt.json。不是协议同步锁定或 CRC 保证，强邻频可能影响估计。默认关闭。
+- 分段：相同采样率、中心与显式连续性组成同一 IQ 源，跨文件保持 modem、NCO、FIR 状态；缺口、重调谐、采样率变化在同一 Session 内创建新 Attempt，分别保存 UTC，不补造样本。新增真实 UNNE 分割前后 CRC 帧等价测试。
+- 共享读源：同组所有 cursor 先注册再运行，256 × 4096 CF32 样本的 LRU（约 8 MiB/活动录制源）；锁步时共享物理读取，滞后超过缓存范围允许重新读取，避免暂停任一信道阻塞其他信道。状态记录 sourceReadSamples/sharedCacheHitSamples，新增基础及真实四进程测试。不宣称任意进度差均严格一次读盘。
+- ARICA-2：选定已完成归档，按 Attempt+command 分离候选，仅 CRC 有效外层图像包进入恢复；要求两个高多样性重叠包且无冲突，输出新派生归档和源证据索引。原归档不变；JPEG 候选/部分恢复不得标为独立验证通过。
+- 离线专用 SIMD FIR 和 2:1 多级半带抽取，累加源时间群延迟；实时路径保留原构造参数及标量行为。新增 192/384 kS/s、1 MS/s 块边界与混叠测试。
+- 新增 --telemetry-replay-benchmark，实际生产 modem/归档测速，包含录制时长、wall/CPU、实时倍数、峰值工作集、堆/分配量、物理读取与 CRC 有效帧数；不将合成或未执行数据当作实测。
+- 最新 CI 与实机仍未验收；不合并、不发布 v.2.0.4。单次读取共享缓存不等同于严格锁步的通道化流水线，自动 AFC 不等同于弱信号协议级锁定；同一录制的异采样率/断续段用独立 Attempt 保留真实时间边界。长文件、真实信号条件下的吞吐、同时实时接收不丢帧需测量。
+- 实机操作见 [离线遥测实机验收指南](offline-telemetry-hardware-acceptance.zh-CN.md)。
