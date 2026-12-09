@@ -1170,7 +1170,10 @@
     "Loading telemetry presets...": "正在加载遥测预设…",
     "decoder profiles": "个目录解码预设",
     "Catalog unavailable — retry presets": "目录暂不可用，重新打开预设列表重试",
-    "Select satellite": "选择卫星"
+    "Select satellite": "选择卫星",
+    "satellites": "颗卫星",
+    "Telemetry transmitter": "遥测转发器",
+    "Select transmitter": "选择转发器"
   },
   "en": {
     "PLAY RX 使用无损 PCM；PLAY VOICE 使用 Opus，失败时回退 PCM WSS。公网 ICE/FRP 仍需验收。": "PLAY RX uses lossless PCM; PLAY VOICE uses Opus with PCM WSS fallback. Public-network ICE/FRP requires field acceptance.",

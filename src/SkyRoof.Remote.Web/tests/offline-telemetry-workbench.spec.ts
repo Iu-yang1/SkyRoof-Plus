@@ -48,7 +48,11 @@ test('offline telemetry uses recording-first SDR transport, actual tuning and pe
   const start=replay.getByRole('button',{name:'Start decoding',exact:true});
   await expect(start).toBeVisible();
   await expect(start).toBeDisabled();
-  await expect(replay.getByLabel('Preset',{exact:true}).locator('option').filter({hasText:'FO-29'})).toHaveCount(1);
+  await expect(replay.getByLabel('Satellite',{exact:true}).locator('option').filter({hasText:'FO-29'})).toHaveCount(1);
+  await replay.getByLabel('Satellite',{exact:true}).selectOption('24278');
+  await expect(replay.getByLabel('Telemetry transmitter',{exact:true}).locator('option').filter({hasText:'Test telemetry fixture'})).toHaveCount(1);
+  await replay.getByLabel('Satellite',{exact:true}).selectOption('101101');
+  await expect(replay.getByLabel('Telemetry transmitter',{exact:true}).locator('option').filter({hasText:'Test telemetry fixture'})).toHaveCount(0);
   await expect(replay.locator('textarea')).toHaveCount(0);
   await replay.getByLabel('Open IQ recording').setInputFiles({name:'2026-11-18_UNNE-1B.iq.wav',mimeType:'audio/wav',buffer:Buffer.alloc(64)});
   await expect(start).toBeEnabled();

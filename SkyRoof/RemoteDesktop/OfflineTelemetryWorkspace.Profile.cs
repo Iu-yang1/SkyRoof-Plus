@@ -17,17 +17,19 @@ internal sealed partial class OfflineTelemetryWorkspace
             config.KissPort = 0;
             config.UploadSatnogs = false;
             _profile = config.Clone();
-            if (clearCatalog) _catalog.SelectedIndex = -1;
-            _preset.SelectedIndex = 0;
-            for (int index = 1; index < _preset.Items.Count; index++)
+            string? name = _satellitePresets.FirstOrDefault(pair => pair.Value.Any(c => c.Satellite.Norad == config.NoradId)).Key;
+            if (name is not null && !_preset.Items.Contains(name)) _preset.Items.Add(name);
+            _preset.SelectedItem = name;
+            if (_preset.SelectedIndex < 0) _preset.SelectedIndex = 0;
+            FillTransmitters(name ?? "");
+            for (int i = 0; i < _catalog.Items.Count; i++)
             {
-                string name = _preset.Items[index]?.ToString() ?? "";
-                var preset = Preset(name);
-                if (preset.NoradId == config.NoradId && preset.Modulation == config.Modulation &&
-                    preset.Framing == config.Framing && preset.Baud == config.Baud &&
-                    preset.DecoderProtocol == config.DecoderProtocol &&
-                    (!_catalogPresets.ContainsKey(name) || (preset.Transmitter == config.Transmitter && preset.DownlinkHz == config.DownlinkHz)))
-                { _preset.SelectedIndex = index; break; }
+                var p = CatalogConfig((CatalogChoice)_catalog.Items[i]);
+                if (p.Modulation == config.Modulation && p.Framing == config.Framing && p.Baud == config.Baud &&
+                    p.DecoderProtocol == config.DecoderProtocol &&
+                    (config.DownlinkHz == 0 || p.DownlinkHz == config.DownlinkHz) &&
+                    (config.Transmitter.Length == 0 || p.Transmitter == config.Transmitter))
+                { _catalog.SelectedIndex = i; break; }
             }
         }
         finally { _applyingProfile = false; }
@@ -41,13 +43,6 @@ internal sealed partial class OfflineTelemetryWorkspace
             ? $"{config.Satellite} · NORAD {config.NoradId} · {config.Modulation} / {config.Framing} · {config.Baud:G} Bd" +
                 (config.Transmitter.Length > 0 ? $" · {config.Transmitter}" : "")
             : "Choose a satellite or preset";
-        if (!_applyingProfile && _preset.SelectedIndex > 0)
-        {
-            var preset = Preset(_preset.Text);
-            if (preset.NoradId != config.NoradId || preset.Modulation != config.Modulation ||
-                preset.Framing != config.Framing || preset.Baud != config.Baud ||
-                preset.DecoderProtocol != config.DecoderProtocol) _preset.SelectedIndex = 0;
-        }
         RefreshCommands();
     }
 
@@ -84,21 +79,25 @@ internal sealed partial class OfflineTelemetryWorkspace
             _query.Text = ids[0].ToString(System.Globalization.CultureInfo.InvariantCulture);
             try
             {
-                await SearchAsync();
-                var candidates = _catalog.Items.Cast<CatalogChoice>().Where(c => c.Satellite.Norad == ids[0]).ToArray();
+                await RefreshPresetCatalogAsync();
+                var matches = await _client.SearchCatalogAsync("@telemetry:" + ids[0], token);
+                var candidates = matches.Satellites.Where(s => s.Norad == ids[0]).SelectMany(s => s.Transmitters.Where(t => t.Telemetry is not null).Select(t => new CatalogChoice(s, t))).ToArray();
                 var exact = candidates.Where(c => transmitterId is not null
                     ? string.Equals(c.Transmitter.Id, transmitterId, StringComparison.OrdinalIgnoreCase)
                     : transmitterName is not null && string.Equals(c.Transmitter.Description, transmitterName, StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (CurrentProfile().NoradId > 0) return;
                 if (exact.Length == 1 || (transmitterId is null && transmitterName is null && candidates.Length == 1))
                 {
-                    _catalog.SelectedItem = exact.Length == 1 ? exact[0] : candidates[0];
-                    LoadCatalogProfile();
+                    SetProfile(CatalogConfig(exact.Length == 1 ? exact[0] : candidates[0]));
                     _status.Text = "Decoder selected from recording metadata";
                     return;
                 }
                 if (candidates.Length > 0 && (transmitterId is not null || transmitterName is not null || candidates.Length > 1))
-                { _status.Text = "Select a matching transmitter"; return; }
+                {
+                    string? group = _satellitePresets.FirstOrDefault(p => p.Value.Any(c => c.Satellite.Norad == ids[0])).Key;
+                    if (group is not null) { if (!_preset.Items.Contains(group)) _preset.Items.Add(group); _preset.SelectedItem = group; FillTransmitters(group); }
+                    _status.Text = "Select a matching transmitter"; return;
+                }
             }
             catch (Grpc.Core.RpcException e) when (!token.IsCancellationRequested)
             { _status.Text = e.Status.Detail; }

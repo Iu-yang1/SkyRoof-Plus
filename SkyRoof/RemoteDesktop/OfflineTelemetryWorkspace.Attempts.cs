@@ -259,7 +259,7 @@ internal sealed partial class OfflineTelemetryWorkspace
 
     private sealed record CatalogChoice(CatalogSatellite Satellite, CatalogTransmitter Transmitter)
     {
-        public override string ToString() => $"{Satellite.Name} · {Satellite.Norad} · {CatalogDisplayName(Transmitter)}";
+        public override string ToString() => $"{CatalogDisplayName(Transmitter)} · {Transmitter.Link?.DownlinkLowHz / 1e6:F5} MHz · {Transmitter.Telemetry?.Modulation} {Transmitter.Telemetry?.Baud:G} Bd";
     }
     private sealed record JobChoice(ReplayJob Job)
     {

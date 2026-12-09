@@ -69,11 +69,11 @@ internal sealed partial class OfflineTelemetryWorkspace
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _catalog.Width = 270;
+        _catalog.Width = 380;
         var selection = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-        selection.Controls.Add(Row(LabelFor("PRESET"), _preset, LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync),
+        selection.Controls.Add(Row(LabelFor("Satellite"), _preset, LabelFor("Satellite / NORAD"), _query, ButtonFor("SEARCH", SearchAsync),
             ButtonFor("Browse all telemetry", BrowseCatalogAsync), _presetCount), 0, 0);
-        selection.Controls.Add(Row(_catalog, _frameCount, ButtonFor("View results", () => { _tabs.SelectedIndex = 1; return Task.CompletedTask; })), 0, 1);
+        selection.Controls.Add(Row(LabelFor("Telemetry transmitter"), _catalog, _frameCount, ButtonFor("View results", () => { _tabs.SelectedIndex = 1; return Task.CompletedTask; })), 0, 1);
         layout.Controls.Add(selection, 0, 0);
         layout.Controls.Add(Row(_profileSummary, _followPlayback, _plotRange, LabelFor("Zoom"), _zoom,
             ButtonFor("Reset view", () => { ResetSpectrumView(); return Task.CompletedTask; }), LabelFor("Right drag to pan")), 0, 1);
@@ -238,8 +238,8 @@ internal sealed partial class OfflineTelemetryWorkspace
     private async Task BrowseCatalogAsync()
     {
         _query.Clear();
-        await SearchAsync();
         await RefreshPresetCatalogAsync(force: true);
+        ApplySatelliteFilter("");
     }
 
     private Task ControlSafelyAsync(string operation) => RunUiAsync(() => ControlAsync(operation));

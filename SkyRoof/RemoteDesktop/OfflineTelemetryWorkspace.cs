@@ -28,7 +28,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
     private readonly ComboBox _catalog = new() { Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
     private static readonly string[] BuiltInPresets = ["AO-73", "UNNE-1B", "ARICA-2"];
     private readonly ComboBox _preset = Choice("Select satellite", "AO-73", "UNNE-1B", "ARICA-2");
-    private readonly Dictionary<string, TelemetryRxConfiguration> _catalogPresets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<CatalogChoice>> _satellitePresets = new(StringComparer.Ordinal);
     private readonly Label _presetCount = new() { AutoSize = true };
     private bool _loadingPresets;
     private DateTime _presetsLoadedUtc;
@@ -71,10 +71,11 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         _localFiles = localFiles;
         Dock = DockStyle.Fill;
         BuildWorkbench();
+        RebuildSatellitePresets([]);
         SetProfile(new TelemetryRxConfiguration { Input = "iq-cf32", DecodeMedia = true });
         _preset.SelectionChangeCommitted += (_, _) =>
         {
-            if (_preset.SelectedIndex > 0) SetProfile(Preset(_preset.Text), clearCatalog: true);
+            SelectSatellite();
         };
         _preset.Width = 205;
         _preset.DropDownWidth = 620;
@@ -285,13 +286,101 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
 
     private async Task SearchAsync()
     {
-        var matches = await _client.SearchCatalogAsync(string.IsNullOrWhiteSpace(_query.Text) ? "@telemetry" : "@telemetry:" + _query.Text.Trim(), _lifetime.Token);
-        _catalog.Items.Clear();
-        foreach (var sat in matches.Satellites)
-            foreach (var tx in sat.Transmitters.Where(t => t.Telemetry is not null))
-                _catalog.Items.Add(new CatalogChoice(sat, tx));
-        _catalog.SelectedIndex = -1;
-        _status.Text = _catalog.Items.Count == 0 ? "No matching telemetry transmitters" : $"{matches.Satellites.Count} satellites · {_catalog.Items.Count} decoder profiles";
+        await RefreshPresetCatalogAsync(force: true);
+        ApplySatelliteFilter(_query.Text.Trim());
+        if (_preset.Items.Count == 2)
+        {
+            _preset.SelectedIndex = 1;
+            SelectSatellite();
+        }
+        _status.Text = $"{Math.Max(0, _preset.Items.Count - 1)} {RemoteUi.Text("satellites")}";
+    }
+
+    private void SelectSatellite()
+    {
+        string name = _preset.Text;
+        FillTransmitters(name);
+        if (_catalog.Items.Count == 1)
+        {
+            _catalog.SelectedIndex = 0;
+            LoadCatalogProfile();
+        }
+        else
+        {
+            _profile = new TelemetryRxConfiguration { Input = "iq-cf32", DecodeMedia = true };
+            _catalog.SelectedIndex = -1;
+            RefreshProfileSummary();
+            if (_catalog.Items.Count > 1) _status.Text = RemoteUi.Text("Select a matching transmitter");
+        }
+    }
+
+    private void FillTransmitters(string name)
+    {
+        _catalog.BeginUpdate();
+        try
+        {
+            _catalog.Items.Clear();
+            if (_satellitePresets.TryGetValue(name, out var choices))
+                _catalog.Items.AddRange(choices.ToArray());
+            _catalog.SelectedIndex = -1;
+        }
+        finally { _catalog.EndUpdate(); }
+    }
+
+    private void ApplySatelliteFilter(string query)
+    {
+        var profile = CurrentProfile();
+        string previous = _preset.Text;
+        _preset.BeginUpdate();
+        try
+        {
+            _preset.Items.Clear();
+            _preset.Items.Add(RemoteUi.Text("Select satellite"));
+            _preset.Items.AddRange(_satellitePresets.Where(pair =>
+                pair.Key.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                pair.Value.Any(c => c.Satellite.Norad.ToString(System.Globalization.CultureInfo.InvariantCulture) == query))
+                .Select(p => p.Key).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray());
+            SetProfile(profile);
+            if (profile.NoradId == 0 && _preset.Items.Contains(previous))
+            {
+                _preset.SelectedItem = previous;
+                FillTransmitters(previous);
+            }
+        }
+        finally { _preset.EndUpdate(); }
+    }
+
+    private void RebuildSatellitePresets(IEnumerable<CatalogSatellite> satellites)
+    {
+        _satellitePresets.Clear();
+        foreach (var group in satellites.Where(s => s.Norad > 0).GroupBy(s => s.Norad))
+        {
+            string name = BuiltInPresets.FirstOrDefault(n => Preset(n).NoradId == group.Key)
+                ?? $"{group.First().Name} · {group.Key}";
+            var choices = group.SelectMany(s => s.Transmitters.Where(t => t.Telemetry is not null)
+                .Select(t => new CatalogChoice(s, t))).DistinctBy(c => c.Transmitter.Id).ToList();
+            if (choices.Count > 0) _satellitePresets[name] = choices;
+        }
+        foreach (string name in BuiltInPresets)
+        {
+            var p = Preset(name);
+            if (_satellitePresets.ContainsKey(name)) continue;
+            var satellite = new CatalogSatellite { SatelliteId = "builtin:" + name, Name = name, Norad = p.NoradId };
+            var tx = new CatalogTransmitter
+            {
+                Id = "builtin:" + name, Description = $"{p.Modulation} {p.Baud:G} Bd {p.Framing}",
+                Link = new RadioLinkProfile { DownlinkLowHz = p.DownlinkHz },
+                Telemetry = new CatalogTelemetryProfile
+                {
+                    Source = "Built-in", Modulation = p.Modulation, Framing = p.Framing, Baud = p.Baud,
+                    DeviationHz = p.DeviationHz, DifferentialMode = p.DifferentialMode, Manchester = p.Manchester,
+                    AfCarrierHz = p.AfCarrierHz, DecoderProtocol = p.DecoderProtocol
+                }
+            };
+            satellite.Transmitters.Add(tx);
+            _satellitePresets[name] = [new(satellite, tx)];
+        }
+        ApplySatelliteFilter(_query.Text.Trim());
     }
 
     private void LoadCatalogProfile()
@@ -325,28 +414,10 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         {
             var result = await _client.SearchCatalogAsync("@telemetry", _lifetime.Token);
             if (_disposed) return;
-            _catalogPresets.Clear();
-            foreach (var sat in result.Satellites)
-            foreach (var tx in sat.Transmitters.Where(t => t.Telemetry is not null))
-            {
-                var profile = CatalogConfig(new(sat, tx));
-                string label = $"{sat.Name} · {sat.Norad} · {profile.Modulation}/{profile.Framing} {profile.Baud:G} Bd · {profile.DownlinkHz / 1e6:F5} MHz";
-                if (profile.Transmitter.Length > 0) label += " · " + profile.Transmitter;
-                _catalogPresets.TryAdd(label, profile);
-            }
-            var selection = CurrentProfile();
-            _preset.BeginUpdate();
-            try
-            {
-                _preset.Items.Clear();
-                _preset.Items.Add(RemoteUi.Text("Select satellite"));
-                _preset.Items.AddRange(BuiltInPresets);
-                _preset.Items.AddRange(_catalogPresets.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray());
-                SetProfile(selection);
-            }
-            finally { _preset.EndUpdate(); }
-            _presetCount.Text = $"{_catalogPresets.Count} {RemoteUi.Text("decoder profiles")} + {BuiltInPresets.Length}";
-            if (_catalogPresets.Count > 0) _presetsLoadedUtc = DateTime.UtcNow;
+            RebuildSatellitePresets(result.Satellites);
+            int count = _satellitePresets.Values.Sum(list => list.Count);
+            _presetCount.Text = $"{_satellitePresets.Count} {RemoteUi.Text("satellites")} · {count} {RemoteUi.Text("decoder profiles")}";
+            if (result.Satellites.Count > 0) _presetsLoadedUtc = DateTime.UtcNow;
         }
         catch (Exception error) when (error is RpcException or IOException or ArgumentException or InvalidOperationException or OperationCanceledException or JsonException)
         {
@@ -355,7 +426,7 @@ internal sealed partial class OfflineTelemetryWorkspace : UserControl
         finally { _loadingPresets = false; }
     }
 
-    private TelemetryRxConfiguration Preset(string name) => _catalogPresets.TryGetValue(name, out var profile) ? profile.Clone() : name switch
+    private static TelemetryRxConfiguration Preset(string name) => name switch
     {
         "UNNE-1B" => new() { Enabled = true, Satellite = name, NoradId = 101101, Input = "iq-cf32",
             Modulation = "FSK", Framing = "HADES", Baud = 200, DeviationHz = 820, DecoderProtocol = "unne1b", DownlinkHz = 436888000, DecodeMedia = true },
