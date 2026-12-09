@@ -53,7 +53,7 @@ internal static class TelemetryReplaySelfTest
         finally
         {
             release.Set();
-            tap.Dispose();
+            await tap.DisposeAsync();
         }
         Check(frames.Count == 2 && frames.All(f => f.Dbfs.Length == 1024) &&
             frames[1].EndSample == 8192, "Spectrum queue failed to drain both actual rows.");
