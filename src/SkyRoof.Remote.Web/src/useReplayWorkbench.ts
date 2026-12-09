@@ -176,7 +176,7 @@ export function useReplayWorkbench() {
   async function jump(signal:AbortSignal){
     const frozen=seekRequest.current;
     if(!canJump||!job||jumpTarget===undefined)return;
-    const request=frozen?.attemptId===job.attemptId?frozen.request:undefined;
+    const request=frozen&&frozen.attemptId===job.attemptId?frozen.request:undefined;
     const next=await restartReplay(request,job,jumpTarget,signal);
     seekRequest.current=request?{attemptId:next.attemptId,request}:undefined;
     setJumpTarget(undefined);
