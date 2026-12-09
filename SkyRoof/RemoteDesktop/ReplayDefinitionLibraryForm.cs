@@ -80,7 +80,7 @@ internal sealed class ReplayDefinitionLibraryForm : RemoteLocalizedForm
     {
         _list.Items.Clear();
         int invalid = 0;
-        foreach (string path in Directory.EnumerateFiles(_folder, "*.json"))
+        foreach (string path in Directory.EnumerateFiles(_folder, "*.json").OrderBy(path => path, StringComparer.Ordinal))
         {
             try
             {
