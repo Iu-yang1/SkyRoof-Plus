@@ -6,13 +6,13 @@ export function OfflineTelemetryPanel() {
   const {tr,tab,setTab,error,detail,busy,job,progress,hasSource,info,frames}=workbench;
   return <section className="replay-workbench" aria-label={tr('Offline telemetry decoder','离线遥测解码')}>
     <ReplaySource {...workbench}/>
+    <div className="replay-signal-region"><ReplaySignal {...workbench}/></div>
     <ReplayTransport {...workbench}/>
     <nav className="replay-tabs" aria-label={tr('Replay views','回放视图')}>
       {[['signal',tr('Signal & decode','信号与解码')],['results',tr('Results','遥测结果')],['advanced',tr('Advanced','高级设置')],['tools',tr('Analysis tools','分析工具')]].map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
     </nav>
     <div className="replay-content">
-      {tab === 'signal' && <ReplaySignal {...workbench}/>}
-      {tab === 'results' && <ReplayResults {...workbench}/>}
+      {(tab === 'signal' || tab === 'results') && <ReplayResults {...workbench}/>}
       {tab === 'advanced' && <ReplaySettings {...workbench}/>}
       {tab === 'tools' && <ReplayTools {...workbench}/>}
     </div>
