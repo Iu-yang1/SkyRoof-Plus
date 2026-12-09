@@ -17,6 +17,7 @@ internal static class TelemetryReplaySelfTest
             VerifyAricaArchive(root);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"), -5289, 1, 192304);
             await VerifyRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"), -3087, 14, 192124);
+            await VerifyAutomaticRecording(root, Path.Combine(corpus, "pass_t032s_type14.iq"));
             await VerifyVoice(root, Path.Combine(corpus, "pass_t122s_voice.iq"));
             await VerifySegmentedRecording(root, Path.Combine(corpus, "pass_t211s_type01.iq"));
         }
@@ -65,6 +66,35 @@ internal static class TelemetryReplaySelfTest
             else Check(reference.SequenceEqual(verified), "Different valid frames at different block sizes.");
         }
         Console.WriteLine($"PASS: replay recorded Type {type}, CRC, fields, archive, block invariance.");
+    }
+
+    private static async Task VerifyAutomaticRecording(string root, string path)
+    {
+        var profile = new TelemetryRxConfiguration
+        {
+            Enabled = true, NoradId = 101101, Satellite = "UNNE-1B", DecoderProtocol = "unne1b",
+            Modulation = "FSK", Framing = "HADES", Baud = 200, DeviationHz = 820, Input = "iq-cf32"
+        };
+        using var reader = ReplayIqReader.OpenRaw(path, new(50000, ReplayIqEncoding.Cf32));
+        using var control = new ReplayRunControl();
+        var identity = new ReplayIdentity(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), profile.NoradId, null);
+        string folder = await new TelemetryReplaySession(profile, identity)
+            .RunArchivedAsync(reader, new(AutoTune: true), control, root);
+        bool found = false;
+        foreach (string line in File.ReadLines(Path.Combine(folder, "frames.jsonl")))
+        {
+            using var doc = JsonDocument.Parse(line);
+            if (doc.RootElement.GetProperty("crcValid").ValueKind != JsonValueKind.True) continue;
+            string? hex = doc.RootElement.GetProperty("hex").GetString();
+            if (hex is null) continue;
+            byte[] bytes = Convert.FromHexString(hex);
+            if (bytes.Length >= 5 && bytes[0] >> 4 == 14 &&
+                BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == 192124) found = true;
+        }
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "attempt.json")));
+        var report = manifest.RootElement.GetProperty("options").GetProperty("autoTuneReport");
+        Console.WriteLine("Automatic real IQ acquisition: " + report.ToString());
+        Check(found, "One-click automatic tuning failed to decode the known real UNNE-1B Type 14 frame.");
     }
 
     private static async Task VerifySegmentedRecording(string root, string path)
