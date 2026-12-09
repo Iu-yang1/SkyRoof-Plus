@@ -33,6 +33,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     private readonly NumericUpDown _bandwidth = Number(0, 48000, 0, 1);
     private readonly ComboBox _speed = Choice("MAX", "1", "2", "4", "8");
     private readonly TextBox _utc = new() { Width = 220 };
+    private readonly TextBox _batchOffsets = new() { Width = 160, PlaceholderText = "-800,0,800" };
     private readonly TextBox _historical = new() { Width = 700, Height = 64, Multiline = true, PlaceholderText = "{\"tleLine1\":\"\",\"tleLine2\":\"\",\"carrierHz\":145935000,\"centerHz\":145935000,\"latitudeDegrees\":0,\"longitudeDegrees\":0}" };
     private readonly TextBox _track = new() { Width = 700, Height = 48, Multiline = true };
     private readonly PictureBox _waterfall = new() { Width = 700, Height = 180, SizeMode = PictureBoxSizeMode.StretchImage };
@@ -43,6 +44,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
     private readonly ProgressBar _progress = new() { Width = 300, Maximum = 1000 };
     private string _file = "", _recordingId = "", _attempt = "", _metadataJson = "";
     private long _frameCursor, _productCursor;
+    private string[] _batchIds = [];
     private ReplayRecordingInfo? _info;
     private bool _polling, _disposed;
 
@@ -95,6 +97,9 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
         flow.Controls.Add(Row(LabelFor("Speed"), _speed, ButtonFor("New decode attempt", () => RunOperationAsync(StartAsync)),
             ButtonFor("Pause", () => ControlAsync("pause")), ButtonFor("Resume", () => ControlAsync("resume")),
             ButtonFor("Stop", () => ControlAsync("stop")), _progress));
+        flow.Controls.Add(Row(LabelFor("Offset sweep (Hz)"), _batchOffsets,
+            ButtonFor("Start grouped attempts", () => RunOperationAsync(StartBatchAsync)),
+            ButtonFor("Compare attempts", () => RunOperationAsync(CompareAsync))));
         page.Controls.Add(flow);
         return page;
     }
@@ -318,7 +323,7 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
         _offset.Value = Math.Clamp(hz, _offset.Minimum, _offset.Maximum);
     }
 
-    private async Task StartAsync(CancellationToken token)
+    private ReplayStart BuildRequest()
     {
         var range = Range();
         var profile = JsonParser.Default.Parse<TelemetryRxConfiguration>(_profile.Text);
@@ -337,9 +342,44 @@ internal sealed class OfflineTelemetryWorkspace : UserControl
         }
         if (_historical.Text.Trim().Length > 0)
             request.HistoricalDoppler = JsonParser.Default.Parse<ReplayHistoricalDoppler>(_historical.Text);
-        var job = await _client.StartReplayAsync(request, token);
+        return request;
+    }
+
+    private async Task StartAsync(CancellationToken token)
+    {
+        var job = await _client.StartReplayAsync(BuildRequest(), token);
         SelectAttempt(job.AttemptId);
         ShowJob(job);
+    }
+
+    private async Task StartBatchAsync(CancellationToken token)
+    {
+        var request = new ReplayBatchRequest { SessionId = Guid.NewGuid().ToString("N") };
+        var template = BuildRequest();
+        foreach (string item in _batchOffsets.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var attempt = template.Clone();
+            attempt.OffsetHz = double.Parse(item, CultureInfo.InvariantCulture);
+            request.Attempts.Add(attempt);
+        }
+        var reply = await _client.StartReplayBatchAsync(request, token);
+        var jobs = reply.Entries.Where(e => e.Job is not null).Select(e => e.Job).ToArray();
+        _batchIds = jobs.Select(j => j.AttemptId).ToArray();
+        foreach (var job in jobs) _history.Items.Add(new JobChoice(job));
+        if (_batchIds.Length > 0) SelectAttempt(_batchIds[0]);
+        _status.Text = string.Join("; ", reply.Entries.Where(e => e.Error.Length > 0).Select(e => e.Error));
+    }
+
+    private async Task CompareAsync(CancellationToken token)
+    {
+        var request = new ReplayCompareRequest();
+        request.AttemptIds.AddRange(_batchIds.Length > 0 ? _batchIds : _attempt.Length > 0 ? new[] { _attempt } : []);
+        var result = await _client.CompareReplayAsync(request, token);
+        using var dialog = new Form { Text = RemoteUi.Text("Compare attempts"), Width = 900, Height = 450 };
+        var text = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both,
+            Text = JsonFormatter.Default.Format(result) };
+        dialog.Controls.Add(text);
+        dialog.ShowDialog(this);
     }
 
     private async Task ControlAsync(string operation)
