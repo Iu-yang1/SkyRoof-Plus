@@ -106,6 +106,7 @@ internal sealed partial class OfflineTelemetryWorkspace
             if (id != _attempt || _disposed) return;
             ShowJob(job);
             await PollResultsAsync(id);
+            await PollAutoRecoveryAsync();
         }
         catch (Exception error) when (error is RpcException or IOException or JsonException or OperationCanceledException)
         { if (!_disposed) _status.Text = error.Message; }
