@@ -60,6 +60,10 @@ public sealed class RemoteDesktopUiSmokeTests
                 Assert.Single(Descendants<DataGridView>(trajectory));
                 Assert.Contains("Scan selected range", replayButtons);
                 Assert.Contains("Browse all telemetry", replayButtons);
+                Assert.Contains("Reparse archived frames", replayButtons);
+                Assert.Contains("Save frame BIN", replayButtons);
+                Assert.Contains("Copy HEX", replayButtons);
+                Assert.Contains("Export raw frames", replayButtons);
                 Assert.Contains(Descendants<CheckBox>(replayTabs.TabPages[2]), c => c.Text == "Follow playback" && c.Checked);
                 Assert.Contains("Stop", replayButtons);
                 Assert.DoesNotContain("HOLD PTT", replayButtons);
