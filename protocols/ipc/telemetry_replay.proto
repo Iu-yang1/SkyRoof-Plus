@@ -21,6 +21,7 @@ service StationTelemetryReplay {
   rpc Artifact(ReplayArtifactRequest) returns (stream ReplayArtifactChunk);
   rpc Reparse(ReplayReparseRequest) returns (ReplayDerivedResult);
   rpc Derived(ReplayJobKey) returns (ReplayDerivedList);
+  rpc ExportFrames(ReplayExportRequest) returns (ReplayExportReply);
 }
 service DspTelemetryReplay {
   rpc Start(DspReplayStart) returns (ReplayJob);
@@ -187,3 +188,6 @@ message ReplayReparseRequest { string attempt_id = 1; string definition_json = 2
 message DspReplayReparseRequest { string archive_directory = 1; string definition_json = 2; }
 message ReplayDerivedResult { string name = 1; int64 frame_count = 2; }
 message ReplayDerivedList { repeated string names = 1; }
+
+message ReplayExportRequest { string attempt_id = 1; string format = 2; string stream = 3; }
+message ReplayExportReply { string name = 1; int64 written = 2; int64 skipped = 3; }
