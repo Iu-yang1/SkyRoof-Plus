@@ -1,3 +1,19 @@
+# SkyRoof-Plus v.2.0.5
+
+## 2026-12-10 — Q65 Console V2 / EME 与离线回放终态
+
+独立累计迭代，包含 PR #267，保留 v.2.0.4 及历史发布资产。
+
+- **Q65 工作台：** 独立会话、双解码区、Wide Graph 与 Astronomical Data 停靠窗口，分离 Monitor / Enable TX / Auto Seq，标准消息、手动接管和 QSO/ADIF 联动；修正 RR73 被误识别为网格及 73 被误识别为报告。
+- **原生 DSP：** 单期和奇偶分离的 AVG 解码、Clear Avg epoch、独立 FFT worker、有界瀑布缓存和 PCM 捕获/丢弃诊断；原生 AP/BP 分类以固定 ABI 返回值为准，具体 AP 编号和完整同步扫描曲线仍无可靠来源。
+- **EME：** Orekit 双站方向相关光行时及频率比、多个多普勒模式、共同月面窗口、变频器 LO 及 CAT 实际反馈。
+- **离线遥测：** DSP 终态独立原子落盘，避免替换被 Windows Station 读取的初始状态文件；历史旧格式仍可读取。新增持有初始文件句柄时取消、完成和历史查询的跨进程回归测试。
+- **验收：** 以最终 PR HEAD 的既有 CI、pinned aislop 和 master 集成发布流水线、资产 SHA-256 验证为准；不以旧 HEAD 测试结果替代。真实 RF/EME QSO、硬件 CAT 与 WASAPI 时序、人工视觉和长时间整机性能仍属于独立实机验收。旧版本回滚不能保证识别新格式回放终态；保留原归档和请求文件。安装器签名以发布流水线实际结果为准。
+
+**English:** Q65 Console V2 adds the shared docked workspace, isolated single-period and parity-separated averaging, bounded FFT history, explicit TX/Auto Seq control, directional Orekit EME Doppler, and ADIF integration. Offline replay publishes terminal status atomically at a separate path to avoid Windows file replacement contention. Final CI and integrated asset verification remain required; field/RF acceptance and unavailable native AP subtype/sync traces are not claimed.
+
+---
+
 # SkyRoof-Plus v.2.0.4
 
 ## 2026-12-10 — Standalone Q65 / EME、统一 MFSK 与离线遥测

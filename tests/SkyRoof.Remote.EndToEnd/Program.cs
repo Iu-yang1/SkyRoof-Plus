@@ -165,7 +165,7 @@ try
     using var tokenDoc = JsonDocument.Parse(await tokenReply.Content.ReadAsStringAsync());
     var token = tokenDoc.RootElement.GetProperty("token").GetString()!;
     var tokenId = tokenDoc.RootElement.GetProperty("id").GetGuid();
-    if (dsp is not null) await ReplayChecks.RunAsync(stationPipe, nativeUrl, token, anonymous, admin, radio);
+    if (dsp is not null) await ReplayChecks.RunAsync(stationPipe, nativeUrl, token, anonymous, admin, radio, trackingFile + "-replay");
     await StationRuntimeChecks.RunAsync(stationPipe, anonymous, admin, radio);
     var added = await admin.PostAsJsonAsync("/api/v1/admin/users", new {
         userName = "field-operator", password = "SimulationOperatorP@ssw0rd!", role = "Operator"

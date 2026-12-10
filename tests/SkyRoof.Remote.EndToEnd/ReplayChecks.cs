@@ -9,7 +9,7 @@ internal static class ReplayChecks
     private const string Root = "/api/v1/telemetry-replay";
 
     internal static async Task RunAsync(string pipe, Uri nativeUrl, string credential, HttpClient anonymous,
-        HttpClient admin, FakeRigctld radio)
+        HttpClient admin, FakeRigctld radio, string replayRoot)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var ct = timeout.Token;
@@ -36,8 +36,11 @@ internal static class ReplayChecks
             }, Speed = 1, OffsetHz = 6000
         };
         var job = await PostAsync<ReplayJob>(admin, "/start", request, ct);
-        await VerifyControlAsync(local, remote, job, ct);
-        await VerifyRestartAtAsync(local, request, job, ct);
+        // Hold the original status open without delete sharing through cancellation.
+        // A terminal commit must not depend on replacing an open file.
+        using (var initial = OpenInitialStatus(replayRoot, job.AttemptId))
+            await VerifyControlAsync(local, remote, job, ct);
+        await VerifyRestartAtAsync(local, request, job, replayRoot, ct);
         request.Speed = 0;
         request.OffsetHz = 0;
         request.RecordingStartUtc = "2026-10-04T12:00:00Z";
@@ -248,16 +251,23 @@ internal static class ReplayChecks
         await WaitAsync(local, job.AttemptId, "Cancelled", ct);
     }
 
-    private static async Task VerifyRestartAtAsync(StationIpcClient local, ReplayStart template, ReplayJob original, CancellationToken ct)
+    private static FileStream OpenInitialStatus(string replayRoot, string attempt) =>
+        new(Path.Combine(replayRoot, "jobs", attempt + ".status.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
+
+    private static async Task VerifyRestartAtAsync(StationIpcClient local, ReplayStart template, ReplayJob original, string replayRoot, CancellationToken ct)
     {
         var request = template.Clone();
         request.SessionId = original.SessionId;
         request.FirstSample = original.EndSample / 2;
         request.EndSample = original.EndSample;
         request.PreRollSeconds = 2;
-        request.Speed = 0;
+        request.Speed = 2;
         var restarted = await local.StartReplayAsync(request, ct);
+        using var initial = OpenInitialStatus(replayRoot, restarted.AttemptId);
         var completed = await WaitAsync(local, restarted.AttemptId, "Completed", ct);
+        var history = await local.ListReplayJobsAsync(ct);
+        Require(history.Jobs.Count(x => x.AttemptId == restarted.AttemptId && x.State == "Completed") == 1,
+            "Terminal replay state not durable while initial status is open.");
         Require(restarted.AttemptId != original.AttemptId && restarted.SessionId == original.SessionId &&
             restarted.RecordingId == original.RecordingId, "Playback jump did not preserve recording/session identity.");
         Require(completed.FirstSample == request.FirstSample && completed.SamplesConsumed == original.EndSample,

@@ -136,3 +136,5 @@
 2026-12-10：解码行选择修正为发信方而非第三方被呼叫方；CQ DX、向本台发来的网格/报告、相反 TX parity 和无效占位符均新增测试。显式选中实际报告时 Q65 状态机可从对应标准交换起步，不把 RRR/RR73 推断成已发送报告。实际桌面 LocalQ65Receive 48 kHz native PCM 测试模拟慢频谱消费者，要求完整 slot 解码、PCM 丢弃为零；另测 Clear Avg 过滤在途旧结果。待新 CI。
 
 2026-12-10：HEAD 1b9eeeb Windows Compile Check 48488280894 与 Integrated Package 48488280882 desktop-client 同一失败（2333/2334）：RR73 符合 Maidenhead 四字符正则，错误推进 Grid→Report。修复共享序列的保留确认词优先级、PeerGrid 写入及 Q65 解码选择/报告解析（73 不能作为 SNR 报告），保留原失败断言并新增 FT4/FT8/MSK144/Q65 跨模式回归。Native Q65 ABI、Orekit、Foundation Simulation、aislop 在原 HEAD 均通过；新提交待 CI。
+
+2026-12-10：HEAD fdc06c4 的 11/12 工作流通过，Windows 2342/2342 tests（Compile Check / Integrated Package）；Host Station Device E2E 首次 SGP.NET 对照路径在 ReplayChecks.cs:50 返回 Interrupted（DSP Status NotFound，Station 未读到终态）。源码发现原 Persist 使用覆盖式 File.Move，ExecuteAsync 即使持久化抛错也会注销任务；Windows 读句柄可能阻碍替换，原日志未捕获底层 I/O 异常，故不能断定该异常实际发生。候选修复改用独立不可变终态文件，旧状态兼容读取；新增初始状态文件拒绝删除共享下的取消/完成/历史测试，并更新 2.0.5 发布版本和说明。新 HEAD 全量 CI 待验收，不降低任何既有断言。旧版回滚不能保证识别新格式终态。
