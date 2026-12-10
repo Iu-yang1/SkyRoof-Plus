@@ -174,7 +174,9 @@ namespace SkyRoof
     private double LastAgcGainDb;
     private long AgcProcessedFrames;
     private long LastSentAudioTicks;
-    private readonly IcomLanModInputState ModInputState = new();
+    private readonly IcomLanModInputState ModInputState;
+    private bool UsesWlanModRegisters => ExpectedScopeProfile.Model == "IC-705";
+    private bool HasKnownModRegisters => UsesWlanModRegisters || ExpectedScopeProfile.Model == "IC-9700";
     private DateTime LastModInputPollUtc;
     private int NextModInputPollIndex;
     internal Func<bool>? ExternalMeterReadbackAvailable { get; init; }
@@ -309,6 +311,7 @@ namespace SkyRoof
       RadioAddress = address;
       ExpectedScopeProfile = expectedScopeProfile ?? IcomRadioProfiles.Ic9700;
       filterSurvey = new(ExpectedScopeProfile);
+      ModInputState = new(UsesWlanModRegisters);
       ControlPort = Math.Clamp(controlPort, 1, 65535);
       Username = username.Trim();
       Password = password;
@@ -1075,7 +1078,7 @@ namespace SkyRoof
     private async Task PollModInputAsync(
       UdpClient civ, DateTime now, CancellationToken token)
     {
-      if (!AudioOptions.Transmit.Enabled ||
+      if (!HasKnownModRegisters || !AudioOptions.Transmit.Enabled ||
           !AudioLinkConnected ||
           (now - LastModInputPollUtc).TotalMilliseconds < 650)
         return;
@@ -1086,7 +1089,7 @@ namespace SkyRoof
       IcomLanModRegister register =
         ModInputState.NextPoll(NextModInputPollIndex++);
       await SendCivDataAsync(civ,
-        IcomLanModCivCodec.BuildRead(RadioCivAddress, register), token);
+        IcomLanModCivCodec.BuildRead(RadioCivAddress, register, UsesWlanModRegisters), token);
       LastModInputPollUtc = now;
     }
 
@@ -1229,7 +1232,7 @@ namespace SkyRoof
     private async Task ApplyRadioModReadbackAsync(
       UdpClient civ, byte[] payload, CancellationToken token)
     {
-      if (!AudioOptions.Transmit.Enabled || payload.Length < 10)
+      if (!HasKnownModRegisters || !AudioOptions.Transmit.Enabled || payload.Length < 10)
         return;
 
       for (int offset = 0; offset + 10 <= payload.Length; offset++)
@@ -1240,12 +1243,12 @@ namespace SkyRoof
           continue;
 
         int size = offset + 11 <= payload.Length &&
-          payload[offset + 7] == (byte)IcomLanModRegister.LanLevel
+          payload[offset + 7] == IcomLanModCivCodec.WireRegister(IcomLanModRegister.LanLevel, UsesWlanModRegisters)
           ? 11 : 10;
         if (offset + size > payload.Length ||
             !IcomLanModCivCodec.TryParse(
               payload.AsSpan(offset, size), RadioCivAddress,
-              out IcomLanModReading reading))
+              out IcomLanModReading reading, UsesWlanModRegisters))
           continue;
 
         bool configuredAutoSelect = AudioOptions.Transmit.AutoSelectLanModInput;
@@ -1262,12 +1265,12 @@ namespace SkyRoof
         {
           await SendCivDataAsync(civ,
             IcomLanModCivCodec.BuildSourceWrite(
-              RadioCivAddress, register, IcomLanModCivCodec.LanSource),
+              RadioCivAddress, register, IcomLanModCivCodec.NetworkSource(UsesWlanModRegisters), UsesWlanModRegisters),
             token);
           Log.Information(
-            "Direct LAN TX auto-selected LAN for IC-9700 {Register}; " +
+            "Direct LAN TX auto-selected network modulation for {Model} {Register}; " +
             "awaiting independent CI-V readback (not proof of RF output)",
-            register);
+            ExpectedScopeProfile.Model, register);
         }
       }
     }
