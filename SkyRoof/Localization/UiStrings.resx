@@ -850,4 +850,51 @@ STOP cancels</value></data>
   <data name="Sstv.AutoRestart" xml:space="preserve"><value>Restart on new VIS</value></data>
   <data name="Sstv.AutoStop" xml:space="preserve"><value>Stop after sustained sync loss</value></data>
   <data name="Sstv.FieldOpacity" xml:space="preserve"><value>Opacity (0–255)</value></data>
+  <data name="Q65.Title" xml:space="preserve"><value>Q65 Console</value></data>
+  <data name="Q65.WideGraph" xml:space="preserve"><value>Q65 Wide Graph</value></data>
+  <data name="Q65.Astronomy" xml:space="preserve"><value>Q65 Astronomical Data</value></data>
+  <data name="Q65.Monitor" xml:space="preserve"><value>Monitor</value></data>
+  <data name="Q65.Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Q65.EnableTx" xml:space="preserve"><value>Enable TX</value></data>
+  <data name="Q65.HaltTx" xml:space="preserve"><value>Halt TX</value></data>
+  <data name="Q65.AutoSeq" xml:space="preserve"><value>Auto Seq</value></data>
+  <data name="Q65.Odd" xml:space="preserve"><value>TX Odd</value></data>
+  <data name="Q65.Eme" xml:space="preserve"><value>EME delay</value></data>
+  <data name="Q65.Cat" xml:space="preserve"><value>Q65 CAT</value></data>
+  <data name="Q65.Doppler" xml:space="preserve"><value>EME Doppler</value></data>
+  <data name="Q65.File" xml:space="preserve"><value>File</value></data>
+  <data name="Q65.Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Q65.View" xml:space="preserve"><value>View</value></data>
+  <data name="Q65.Configuration" xml:space="preserve"><value>Configuration</value></data>
+  <data name="Q65.Save" xml:space="preserve"><value>Save preferences</value></data>
+  <data name="Q65.Decode" xml:space="preserve"><value>Decode</value></data>
+  <data name="Q65.Erase" xml:space="preserve"><value>Erase</value></data>
+  <data name="Q65.Single" xml:space="preserve"><value>Single-Period Decodes</value></data>
+  <data name="Q65.Average" xml:space="preserve"><value>Average Decodes</value></data>
+  <data name="Q65.UTC" xml:space="preserve"><value>UTC</value></data>
+  <data name="Q65.SNR" xml:space="preserve"><value>dB</value></data>
+  <data name="Q65.DT" xml:space="preserve"><value>DT</value></data>
+  <data name="Q65.AF" xml:space="preserve"><value>Freq</value></data>
+  <data name="Q65.AP" xml:space="preserve"><value>AP</value></data>
+  <data name="Q65.Message" xml:space="preserve"><value>Message</value></data>
+  <data name="Q65.Dial" xml:space="preserve"><value>Dial MHz</value></data>
+  <data name="Q65.DXCall" xml:space="preserve"><value>DX Call</value></data>
+  <data name="Q65.DXGrid" xml:space="preserve"><value>DX Grid</value></data>
+  <data name="Q65.RxDevice" xml:space="preserve"><value>RX source</value></data>
+  <data name="Q65.TxDevice" xml:space="preserve"><value>TX audio</value></data>
+  <data name="Q65.RxAF" xml:space="preserve"><value>RX AF</value></data>
+  <data name="Q65.TxAF" xml:space="preserve"><value>TX AF</value></data>
+  <data name="Q65.Tolerance" xml:space="preserve"><value>F Tol</value></data>
+  <data name="Q65.Report" xml:space="preserve"><value>Report</value></data>
+  <data name="Q65.Period" xml:space="preserve"><value>T/R</value></data>
+  <data name="Q65.Submode" xml:space="preserve"><value>Submode</value></data>
+  <data name="Q65.Drift" xml:space="preserve"><value>Max drift</value></data>
+  <data name="Q65.Attempts" xml:space="preserve"><value>Attempts</value></data>
+  <data name="Q65.Gain" xml:space="preserve"><value>Gain %</value></data>
+  <data name="Q65.Delay" xml:space="preserve"><value>AF delay ms</value></data>
+  <data name="Q65.Generate" xml:space="preserve"><value>Generate Std Msgs</value></data>
+  <data name="Q65.NextTx" xml:space="preserve"><value>Next TX</value></data>
+  <data name="Q65.Stopped" xml:space="preserve"><value>RX stopped</value></data>
+  <data name="Q65.Idle" xml:space="preserve"><value>TX idle</value></data>
+  <data name="Q65.Decoded" xml:space="preserve"><value>{0} UTC: {1} decoded</value></data>
 </root>

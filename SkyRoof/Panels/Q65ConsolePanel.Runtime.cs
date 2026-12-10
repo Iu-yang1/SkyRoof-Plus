@@ -39,24 +39,22 @@ internal sealed partial class Q65ConsolePanel
     private void StopReceive()
     {
         session.StopReceive();
-        rxStatus.Text = "RX stopped";
+        rxStatus.Text = T("Stopped");
     }
 
     private void ShowDecoded(int seconds, long slot, Q65Decode[] rows)
     {
         var utc = DateTimeOffset.FromUnixTimeSeconds(slot * seconds);
         foreach (var row in rows)
-            decoded.Rows.Add(utc.ToString("HH:mm:ss"), row.SnrDb.ToString("F1"), row.DtSeconds.ToString("F2"),
-                row.FrequencyHz.ToString("F1"), row.ApType.ToString(), row.Text);
-        while (decoded.Rows.Count > 1000) decoded.Rows.RemoveAt(0);
-        if (decoded.Rows.Count > 0) decoded.FirstDisplayedScrollingRowIndex = decoded.Rows.Count - 1;
-        rxStatus.Text = $"{utc:HH:mm:ss} UTC: {rows.Length} decoded";
+            AddDecode(decoded, utc, row);
+        rxStatus.Text = UiLocalizationService.Format("Q65.Decoded", utc.ToString("HH:mm:ss"), rows.Length);
     }
 
     private async Task RefreshAstronomyAsync()
     {
         var spectrum = session.TakeSpectrum();
-        if (spectrum != null) waterfall.Push(spectrum);
+        if (spectrum != null) ctx.Q65WideGraphPanel?.Push(spectrum);
+        UpdateTimeBar();
         if (astroBusy) return;
         astroBusy = true;
         string local = ctx.Settings.User.Square, peer = dxGrid.Text.Trim();
@@ -64,9 +62,9 @@ internal sealed partial class Q65ConsolePanel
         try
         {
             string value = await Task.Run(() => Q65Astronomy.Read(local, altitude, peer, hz, DateTimeOffset.UtcNow));
-            if (!closed) astro.Text = value;
+            if (!closed) { astro.Text = value; ctx.Q65AstronomicalDataPanel?.SetData(value); }
         }
-        catch (Exception ex) { if (!closed) astro.Text = "Moon: " + ex.Message; }
+        catch (Exception ex) { if (!closed) { astro.Text = "Moon: " + ex.Message; ctx.Q65AstronomicalDataPanel?.SetData(astro.Text); } }
         try { await RefreshDopplerRxAsync(); }
         catch (Exception ex) { if (!closed) txStatus.Text = "CAT: " + ex.Message; }
         finally { astroBusy = false; }
@@ -92,12 +90,13 @@ internal sealed partial class Q65ConsolePanel
                 throw new InvalidOperationException("Set DX call and grid for two-station Doppler Auto QSO, or use CQ with CAT Doppler off.");
             if (automatic)
             {
-                StartReceive();
-                if (session.Receiver == null) throw new InvalidOperationException("Auto QSO requires a running RX source.");
+                if (!session.State.Receiving) StartReceive();
+                if (!session.State.Receiving) throw new InvalidOperationException("Auto QSO requires a running RX source.");
             }
             var rx = session.Receiver;
             cancellation = session.BeginTransmission(automatic);
             SetTxControls(false);
+            sendingMessage.Text = message.Text;
             var request = new LocalQ65Transmit.Request(geometry, message.Text.Trim(), (float)txHz.Value,
                 (float)gain.Value / 100, device.Id, odd.Checked) { DelayMs = (long)delay.Value };
             var frequency = CaptureTxDoppler(radio, request.Hz);
@@ -106,7 +105,7 @@ internal sealed partial class Q65ConsolePanel
             Task<long> Transmit(string text, long minSlot, CancellationToken token) =>
                 Task.Run(() => LocalQ65Transmit.SendAsync(request with
                     { Message = text, MinimumSlot = minSlot, TxFrequency = frequency }, radio, Conflict,
-                    value => Post(() => txStatus.Text = value), token), token);
+                    value => Post(() => { txStatus.Text = value; sendingMessage.Text = text; }), token), token);
             if (sequence != null && rx != null)
                 await LocalQ65AutoSession.RunAsync(sequence, (int)attempts.Value, Transmit,
                     rx.WaitForSlotAsync, value => { if (!closed) txStatus.Text = value; }, cancellation.Token);
@@ -119,7 +118,7 @@ internal sealed partial class Q65ConsolePanel
         {
             if (cancellation != null) session.EndTransmission(cancellation);
             if (closed || !q65Cat.Checked) ReleaseDoppler();
-            if (!closed) SetTxControls(true);
+            if (!closed) { SetTxControls(true); sendingMessage.Text = string.Empty; }
         }
     }
 

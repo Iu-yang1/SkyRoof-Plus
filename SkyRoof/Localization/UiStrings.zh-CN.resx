@@ -850,4 +850,51 @@
   <data name="Sstv.AutoRestart" xml:space="preserve"><value>新 VIS 自动重启</value></data>
   <data name="Sstv.AutoStop" xml:space="preserve"><value>持续失锁自动停止</value></data>
   <data name="Sstv.FieldOpacity" xml:space="preserve"><value>不透明度 (0–255)</value></data>
+  <data name="Q65.Title" xml:space="preserve"><value>Q65 工作台</value></data>
+  <data name="Q65.WideGraph" xml:space="preserve"><value>Q65 宽带频谱</value></data>
+  <data name="Q65.Astronomy" xml:space="preserve"><value>Q65 天文数据</value></data>
+  <data name="Q65.Monitor" xml:space="preserve"><value>监听</value></data>
+  <data name="Q65.Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="Q65.EnableTx" xml:space="preserve"><value>启用发射</value></data>
+  <data name="Q65.HaltTx" xml:space="preserve"><value>停止发射</value></data>
+  <data name="Q65.AutoSeq" xml:space="preserve"><value>自动序列</value></data>
+  <data name="Q65.Odd" xml:space="preserve"><value>奇数时隙发射</value></data>
+  <data name="Q65.Eme" xml:space="preserve"><value>月面时延</value></data>
+  <data name="Q65.Cat" xml:space="preserve"><value>Q65 CAT</value></data>
+  <data name="Q65.Doppler" xml:space="preserve"><value>EME 多普勒</value></data>
+  <data name="Q65.File" xml:space="preserve"><value>文件</value></data>
+  <data name="Q65.Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Q65.View" xml:space="preserve"><value>视图</value></data>
+  <data name="Q65.Configuration" xml:space="preserve"><value>配置</value></data>
+  <data name="Q65.Save" xml:space="preserve"><value>保存偏好</value></data>
+  <data name="Q65.Decode" xml:space="preserve"><value>解码</value></data>
+  <data name="Q65.Erase" xml:space="preserve"><value>清空</value></data>
+  <data name="Q65.Single" xml:space="preserve"><value>单周期解码</value></data>
+  <data name="Q65.Average" xml:space="preserve"><value>平均解码</value></data>
+  <data name="Q65.UTC" xml:space="preserve"><value>UTC</value></data>
+  <data name="Q65.SNR" xml:space="preserve"><value>dB</value></data>
+  <data name="Q65.DT" xml:space="preserve"><value>DT</value></data>
+  <data name="Q65.AF" xml:space="preserve"><value>频率</value></data>
+  <data name="Q65.AP" xml:space="preserve"><value>AP</value></data>
+  <data name="Q65.Message" xml:space="preserve"><value>消息</value></data>
+  <data name="Q65.Dial" xml:space="preserve"><value>基准 MHz</value></data>
+  <data name="Q65.DXCall" xml:space="preserve"><value>对方呼号</value></data>
+  <data name="Q65.DXGrid" xml:space="preserve"><value>对方网格</value></data>
+  <data name="Q65.RxDevice" xml:space="preserve"><value>接收源</value></data>
+  <data name="Q65.TxDevice" xml:space="preserve"><value>发射声卡</value></data>
+  <data name="Q65.RxAF" xml:space="preserve"><value>接收音频</value></data>
+  <data name="Q65.TxAF" xml:space="preserve"><value>发射音频</value></data>
+  <data name="Q65.Tolerance" xml:space="preserve"><value>频率容差</value></data>
+  <data name="Q65.Report" xml:space="preserve"><value>信号报告</value></data>
+  <data name="Q65.Period" xml:space="preserve"><value>收发周期</value></data>
+  <data name="Q65.Submode" xml:space="preserve"><value>子模式</value></data>
+  <data name="Q65.Drift" xml:space="preserve"><value>最大漂移</value></data>
+  <data name="Q65.Attempts" xml:space="preserve"><value>重试</value></data>
+  <data name="Q65.Gain" xml:space="preserve"><value>增益 %</value></data>
+  <data name="Q65.Delay" xml:space="preserve"><value>音频延迟 ms</value></data>
+  <data name="Q65.Generate" xml:space="preserve"><value>生成标准消息</value></data>
+  <data name="Q65.NextTx" xml:space="preserve"><value>下一条</value></data>
+  <data name="Q65.Stopped" xml:space="preserve"><value>接收已停止</value></data>
+  <data name="Q65.Idle" xml:space="preserve"><value>发射空闲</value></data>
+  <data name="Q65.Decoded" xml:space="preserve"><value>{0} UTC：解码 {1} 条</value></data>
 </root>

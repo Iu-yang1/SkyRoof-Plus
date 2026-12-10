@@ -2257,12 +2257,12 @@ namespace SkyRoof
     public void ShowFloatingPanel(DockContent panel)
     {
       RegisterDockScale(panel);
-      if (panel is OfflineTelemetryPanel or CwConsolePanel)
+      if (panel is OfflineTelemetryPanel or CwConsolePanel or Q65ConsolePanel or Q65WideGraphPanel or Q65AstronomicalDataPanel)
       {
         var area = Screen.FromControl(this).WorkingArea;
         double dpi = DeviceDpi / 96.0;
-        int width = Math.Min(area.Width, (int)Math.Round((panel is CwConsolePanel ? 1180 : 1440) * dpi));
-        int height = Math.Min(area.Height, (int)Math.Round((panel is CwConsolePanel ? 820 : 900) * dpi));
+        int width = Math.Min(area.Width, (int)Math.Round((panel is CwConsolePanel ? 1180 : panel is OfflineTelemetryPanel ? 1440 : panel.Width) * dpi));
+        int height = Math.Min(area.Height, (int)Math.Round((panel is CwConsolePanel ? 820 : panel is OfflineTelemetryPanel ? 900 : panel.Height) * dpi));
         panel.Show(DockHost, new Rectangle(area.Left + (area.Width - width) / 2,
           area.Top + (area.Height - height) / 2, width, height));
         return;
@@ -2294,6 +2294,8 @@ namespace SkyRoof
         "SkyRoof.QsoEntryPanel" => new QsoEntryPanel(ctx),
         "SkyRoof.Ft4ConsolePanel" => new Ft4ConsolePanel(ctx),
         "SkyRoof.Q65ConsolePanel" => new Q65ConsolePanel(ctx),
+        "SkyRoof.Q65WideGraphPanel" => new Q65WideGraphPanel(ctx),
+        "SkyRoof.Q65AstronomicalDataPanel" => new Q65AstronomicalDataPanel(ctx),
         "SkyRoof.CwConsolePanel" => new CwConsolePanel(ctx),
         "SkyRoof.SstvConsolePanel" => new SstvConsolePanel(ctx),
         "SkyRoof.RecorderPanel" => new RecorderPanel(ctx),

@@ -1,0 +1,290 @@
+using SkyRoof.Remote.Dsp;
+using WeifenLuo.WinFormsUI.Docking;
+
+namespace SkyRoof;
+
+internal sealed partial class Q65ConsolePanel
+{
+    private readonly Dictionary<Control, string> localized = new();
+    private readonly Dictionary<ToolStripItem, string> localizedItems = new();
+    private readonly TextBox[] txMessages = new TextBox[6];
+    private readonly RadioButton[] nextTx = new RadioButton[6];
+    private readonly ProgressBar timeBar = new() { Dock = DockStyle.Fill };
+    private readonly Label utcClock = new() { AutoSize = true };
+    private readonly Label sendingMessage = new() { AutoSize = true };
+    private readonly ComboBox period = Choice(76);
+    private readonly ComboBox submode = Choice(56);
+    private bool selectingMode;
+    private static string T(string key) => UiLocalizationService.Get("Q65." + key);
+    internal string AstronomyText => astro.Text;
+    internal int RxFrequency => (int)rxHz.Value;
+    internal int TxFrequency => (int)txHz.Value;
+
+    private void NameControl(Control control, string key)
+    {
+        localized.Add(control, key);
+        control.Text = T(key);
+    }
+
+    private Label L(string key)
+    {
+        var label = Caption(T(key));
+        localized.Add(label, key);
+        return label;
+    }
+
+    private Button B(string key, Action action)
+    {
+        var button = new Button { AutoSize = true };
+        NameControl(button, key);
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private ToolStripMenuItem Menu(string key, Action? action = null)
+    {
+        var item = new ToolStripMenuItem(T(key));
+        localizedItems.Add(item, key);
+        if (action != null) item.Click += (_, _) => action();
+        return item;
+    }
+
+    private void BuildLayout()
+    {
+        NameControl(start, "Monitor"); NameControl(stopRx, "Stop");
+        NameControl(send, "EnableTx"); NameControl(halt, "HaltTx");
+        NameControl(auto, "AutoSeq"); NameControl(odd, "Odd");
+        NameControl(eme, "Eme"); NameControl(q65Cat, "Cat"); NameControl(catDoppler, "Doppler");
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(4) };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var menu = new MenuStrip { Dock = DockStyle.Fill };
+        var file = Menu("File"); file.DropDownItems.Add(Menu("Close", Close));
+        var view = Menu("View");
+        view.DropDownItems.Add(Menu("WideGraph", OpenWideGraph));
+        view.DropDownItems.Add(Menu("Astronomy", OpenAstronomy));
+        var config = Menu("Configuration");
+        config.DropDownItems.Add(Menu("Save", SavePreferences));
+        var decode = Menu("Decode");
+        decode.DropDownItems.Add(Menu("Erase", EraseDecodes));
+        menu.Items.AddRange([file, config, view, decode]);
+        layout.Controls.Add(menu, 0, 0);
+
+        var grids = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
+        grids.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        grids.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        grids.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        grids.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        grids.Controls.Add(L("Single"), 0, 0); grids.Controls.Add(L("Average"), 1, 0);
+        foreach (var grid in new[] { decoded, averaged })
+        {
+            foreach (string key in new[] { "UTC", "SNR", "DT", "AF", "AP", "Message" })
+                grid.Columns.Add(key, T(key));
+            grid.Columns[5].FillWeight = 300;
+            grid.BackgroundColor = SystemColors.Window;
+            grid.DefaultCellStyle.BackColor = SystemColors.Window;
+            grid.DefaultCellStyle.ForeColor = SystemColors.WindowText;
+            grid.CellDoubleClick += (_, e) => SelectDecode(grid, e.RowIndex);
+            grid.CellClick += (_, e) => { if (ctx.Settings.Q65Console.SingleClick) SelectDecode(grid, e.RowIndex); };
+        }
+        grids.Controls.Add(decoded, 0, 1); grids.Controls.Add(averaged, 1, 1);
+        layout.Controls.Add(grids, 0, 1);
+        layout.Controls.Add(Row(start, stopRx, B("Erase", EraseDecodes), send, halt,
+            B("WideGraph", OpenWideGraph), B("Astronomy", OpenAstronomy)), 0, 2);
+
+        var deck = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3 };
+        deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
+        deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
+        deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
+        var left = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        left.Controls.Add(Row(L("Dial"), rfMHz));
+        left.Controls.Add(Row(L("DXCall"), dxCall));
+        left.Controls.Add(Row(L("DXGrid"), dxGrid));
+        left.Controls.Add(Row(L("RxDevice"), rxDevice));
+        left.Controls.Add(Row(L("TxDevice"), txDevice));
+        left.Controls.Add(Row(q65Cat, catDoppler));
+        left.Controls.Add(Row(utcClock));
+        deck.Controls.Add(left, 0, 0);
+
+        var middle = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        period.Items.AddRange(Q65Codec.Submodes.Select(x => x[..^1]).Distinct().Cast<object>().ToArray());
+        period.SelectedIndexChanged += (_, _) => SelectPeriod();
+        submode.SelectedIndexChanged += (_, _) => { if (!selectingMode && submode.SelectedItem != null) mode.SelectedItem = period.Text + submode.Text; };
+        mode.SelectedIndexChanged += (_, _) => UpdateModeSelectors();
+        UpdateModeSelectors();
+        middle.Controls.Add(Row(L("RxAF"), rxHz, L("TxAF"), txHz));
+        middle.Controls.Add(Row(L("Tolerance"), tolerance, L("Report"), report));
+        middle.Controls.Add(Row(L("Period"), period, L("Submode"), submode));
+        middle.Controls.Add(Row(ap, avg, eme));
+        middle.Controls.Add(Row(L("Drift"), drift, L("Attempts"), attempts));
+        middle.Controls.Add(Row(L("Gain"), gain, L("Delay"), delay));
+        middle.Controls.Add(Row(odd, auto));
+        deck.Controls.Add(middle, 1, 0);
+
+        var right = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2 };
+        right.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var generate = B("Generate", GenerateMessages);
+        right.Controls.Add(generate, 0, 0); right.SetColumnSpan(generate, 2);
+        for (int n = 0; n < 6; n++)
+        {
+            int index = n;
+            nextTx[n] = new RadioButton { AutoSize = true, Text = "Tx" + (n + 1) };
+            txMessages[n] = new TextBox { Dock = DockStyle.Fill };
+            right.Controls.Add(nextTx[n], 0, n + 1); right.Controls.Add(txMessages[n], 1, n + 1);
+            nextTx[n].CheckedChanged += (_, _) => { if (nextTx[index].Checked) message.Text = txMessages[index].Text; };
+            txMessages[n].TextChanged += (_, _) => { if (nextTx[index].Checked) message.Text = txMessages[index].Text; };
+        }
+        nextTx[5].Checked = true;
+        right.Controls.Add(L("NextTx"), 0, 7);
+        message.Dock = DockStyle.Fill;
+        right.Controls.Add(message, 1, 7);
+        deck.Controls.Add(right, 2, 0);
+        layout.Controls.Add(deck, 0, 3);
+        var status = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
+        status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 70));
+        status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
+        status.Controls.Add(Row(rxStatus, txStatus, sendingMessage), 0, 0);
+        status.Controls.Add(timeBar, 1, 0);
+        layout.Controls.Add(status, 0, 4);
+        Controls.Add(layout);
+    }
+
+    private void SelectPeriod()
+    {
+        if (selectingMode || period.SelectedItem == null) return;
+        selectingMode = true;
+        string[] values = Q65Codec.Submodes.Where(x => x[..^1] == period.Text).Select(x => x[^1..]).ToArray();
+        string previous = submode.Text;
+        submode.Items.Clear(); submode.Items.AddRange(values.Cast<object>().ToArray());
+        submode.SelectedItem = values.Contains(previous) ? previous : values[0];
+        selectingMode = false;
+        mode.SelectedItem = period.Text + submode.Text;
+    }
+
+    private void UpdateModeSelectors()
+    {
+        if (selectingMode || mode.SelectedItem is not string value) return;
+        selectingMode = true;
+        period.SelectedItem = value[..^1];
+        submode.Items.Clear();
+        submode.Items.AddRange(Q65Codec.Submodes.Where(x => x[..^1] == period.Text).Select(x => (object)x[^1..]).ToArray());
+        submode.SelectedItem = value[^1..];
+        selectingMode = false;
+    }
+
+    private void GenerateMessages()
+    {
+        string own = ctx.Settings.User.Call.Trim().ToUpperInvariant();
+        string peer = dxCall.Text.Trim().ToUpperInvariant();
+        string grid = ctx.Settings.User.Square.Trim().ToUpperInvariant();
+        grid = grid[..Math.Min(4, grid.Length)];
+        string snr = ((int)report.Value).ToString("+00;-00;+00", System.Globalization.CultureInfo.InvariantCulture);
+        string[] texts = [ $"{peer} {own} {grid}", $"{peer} {own} {snr}", $"{peer} {own} R{snr}", $"{peer} {own} RR73", $"{peer} {own} 73", $"CQ {own} {grid}" ];
+        for (int n = 0; n < texts.Length; n++) txMessages[n].Text = texts[n].Trim();
+    }
+
+    private void EraseDecodes() { decoded.Rows.Clear(); averaged.Rows.Clear(); }
+
+    private void AddDecode(DataGridView grid, DateTimeOffset utc, Q65Decode row)
+    {
+        int index = grid.Rows.Add(utc.ToString("HH:mm:ss"), row.SnrDb.ToString("F1"), row.DtSeconds.ToString("F2"),
+            row.FrequencyHz.ToString("F1"), row.ApType.ToString(), row.Text);
+        grid.Rows[index].Tag = row;
+        while (grid.Rows.Count > 1000) grid.Rows.RemoveAt(0);
+        grid.FirstDisplayedScrollingRowIndex = grid.Rows.Count - 1;
+    }
+
+    private void SelectDecode(DataGridView grid, int index)
+    {
+        if (index < 0 || grid.Rows[index].Tag is not Q65Decode row) return;
+        var fields = row.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length < 2) return;
+        string own = ctx.Settings.User.Call.Trim().ToUpperInvariant();
+        string peer = fields[0] == "CQ" || fields[0] == own ? fields[1] : fields[0];
+        if (peer == own || peer.Contains('<') || peer.Contains('?')) return;
+        dxCall.Text = peer;
+        if (fields[0] == "CQ" && fields.Length >= 3 && System.Text.RegularExpressions.Regex.IsMatch(fields[^1], "^[A-R]{2}[0-9]{2}$"))
+            dxGrid.Text = fields[^1];
+        else dxGrid.Clear();
+        rxHz.Value = Math.Clamp((decimal)row.FrequencyHz, rxHz.Minimum, rxHz.Maximum);
+        report.Value = Math.Clamp((decimal)Math.Round(row.SnrDb), report.Minimum, report.Maximum);
+        GenerateMessages();
+        nextTx[0].Checked = true;
+    }
+
+    internal void SetGraphFrequency(int hz, Keys modifiers)
+    {
+        if ((modifiers & Keys.Shift) != 0 || (modifiers & Keys.Control) != 0)
+            txHz.Value = Math.Clamp(hz, (int)txHz.Minimum, (int)txHz.Maximum);
+        if ((modifiers & Keys.Shift) == 0 || (modifiers & Keys.Control) != 0)
+            rxHz.Value = Math.Clamp(hz, (int)rxHz.Minimum, (int)rxHz.Maximum);
+    }
+
+    private void OpenWideGraph()
+    {
+        if (ctx.Q65WideGraphPanel == null && DockPanel != null)
+            new Q65WideGraphPanel(ctx).Show(DockPanel, DockState.Float);
+        else ctx.Q65WideGraphPanel?.Activate();
+    }
+
+    private void OpenAstronomy()
+    {
+        if (ctx.Q65AstronomicalDataPanel == null && DockPanel != null)
+            new Q65AstronomicalDataPanel(ctx).Show(DockPanel, DockState.Float);
+        else ctx.Q65AstronomicalDataPanel?.Activate();
+    }
+
+    private void UpdateTimeBar()
+    {
+        var utc = DateTimeOffset.UtcNow;
+        int seconds = int.TryParse(period.Text, out int value) ? value : 60;
+        timeBar.Maximum = seconds;
+        int progress = (int)(utc.ToUnixTimeSeconds() % seconds);
+        timeBar.Value = progress;
+        utcClock.Text = $"{utc:HH:mm:ss} UTC · {progress}/{seconds} s";
+    }
+
+    private void Localize()
+    {
+        Text = TabText = T("Title");
+        foreach (var pair in localized) pair.Key.Text = T(pair.Value);
+        foreach (var pair in localizedItems) pair.Key.Text = T(pair.Value);
+        foreach (var grid in new[] { decoded, averaged })
+            foreach (DataGridViewColumn column in grid.Columns) column.HeaderText = T(column.Name);
+        if (!session.State.Receiving) rxStatus.Text = T("Stopped");
+        if (!session.State.TransmissionActive) txStatus.Text = T("Idle");
+    }
+
+    private void RestorePreferences()
+    {
+        var s = ctx.Settings.Q65Console;
+        mode.SelectedItem = Q65Codec.Submodes.Contains(s.Submode) ? s.Submode : "60B";
+        void SelectDevice(ComboBox box, string id)
+        {
+            var device = box.Items.OfType<DeviceChoice>().FirstOrDefault(d => d.Id == id);
+            if (device != null) box.SelectedItem = device;
+        }
+        SelectDevice(rxDevice, s.RxDevice); SelectDevice(txDevice, s.TxDevice);
+        void Set(NumericUpDown control, decimal value) => control.Value = Math.Clamp(value, control.Minimum, control.Maximum);
+        Set(rxHz, s.RxHz); Set(txHz, s.TxHz); Set(tolerance, s.Tolerance); Set(rfMHz, s.DialMHz);
+        Set(gain, s.Gain); Set(delay, s.Delay); Set(drift, s.Drift); Set(report, s.Report); Set(attempts, s.Attempts);
+        avg.Checked = s.Average; ap.Checked = s.Ap; eme.Checked = s.Eme; odd.Checked = s.Odd; auto.Checked = s.AutoSequence;
+    }
+
+    private void SavePreferences()
+    {
+        var s = ctx.Settings.Q65Console;
+        s.Submode = mode.Text;
+        s.RxDevice = (rxDevice.SelectedItem as DeviceChoice)?.Id ?? "";
+        s.TxDevice = (txDevice.SelectedItem as DeviceChoice)?.Id ?? "";
+        s.RxHz = (int)rxHz.Value; s.TxHz = (int)txHz.Value; s.Tolerance = (int)tolerance.Value;
+        s.DialMHz = rfMHz.Value; s.Gain = (int)gain.Value; s.Delay = (int)delay.Value;
+        s.Drift = (int)drift.Value; s.Report = (int)report.Value; s.Attempts = (int)attempts.Value;
+        s.Average = avg.Checked; s.Ap = ap.Checked; s.Eme = eme.Checked; s.Odd = odd.Checked; s.AutoSequence = auto.Checked;
+    }
+}
