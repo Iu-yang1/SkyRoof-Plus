@@ -6,7 +6,7 @@ namespace SkyRoof;
 internal sealed partial class Q65ConsolePanel
 {
     private sealed record DopplerInput(string Local, double Height, string Peer, double Dial, double Af,
-        int Period, bool Eme);
+        int Period, Q65DopplerMode Mode);
     private (DopplerInput Input, long Slot, CatControlEngine Engine)? lastRxPlan;
     private bool changingCat;
 
@@ -14,10 +14,10 @@ internal sealed partial class Q65ConsolePanel
         Local: ctx.Settings.User.Square,
         Height: ctx.Settings.User.Altitude,
         Peer: dxGrid.Text.Trim(),
-        Dial: (double)rfMHz.Value * 1e6,
+        Dial: SelectedDoppler == Q65DopplerMode.CallDx && callDxDial.HasValue ? callDxDial.Value : (double)rfMHz.Value * 1e6,
         Af: af,
         Period: Geometry().Seconds,
-        Eme: catDoppler.Checked);
+        Mode: SelectedDoppler);
 
     private void ChangeDoppler()
     {
@@ -26,18 +26,25 @@ internal sealed partial class Q65ConsolePanel
         try
         {
             lastRxPlan = null;
-            if (!q65Cat.Checked) { ReleaseDoppler(); return; }
+            if (!q65Cat.Checked || SelectedDoppler == Q65DopplerMode.None) { q65Cat.Checked = false; ReleaseDoppler(); return; }
             if (!ctx.CatControl.TryAcquireQ65Cat(this))
                 throw new InvalidOperationException("CAT is owned by another transmission or Q65 workspace.");
             if (ctx.CatControl.Rx == null && ctx.CatControl.Tx == null)
                 throw new InvalidOperationException("Enable a CAT backend in station settings.");
-            txStatus.Text = catDoppler.Checked ? "EME CAT: slot-centred correction" : "Q65 CAT: nominal dial";
+            if (SelectedDoppler == Q65DopplerMode.CallDx && !callDxDial.HasValue)
+            {
+                long readback = ctx.CatControl.Rx?.LastReadRxFrequency ?? 0;
+                double dial = (double)rfMHz.Value * 1e6;
+                callDxDial = readback > 0 ? readback + CatOffset(dial, false) : dial;
+            }
+            else if (SelectedDoppler != Q65DopplerMode.CallDx) callDxDial = null;
+            SetTxStatus(new("CatActive"));
         }
         catch (Exception ex)
         {
-            q65Cat.Checked = catDoppler.Checked = false;
+            q65Cat.Checked = false;
             ReleaseDoppler();
-            txStatus.Text = ex.Message;
+            SetTxStatus(new("CatError", ex.Message));
         }
         finally { changingCat = false; }
     }
@@ -45,6 +52,7 @@ internal sealed partial class Q65ConsolePanel
     private void ReleaseDoppler()
     {
         lastRxPlan = null;
+        callDxDial = null;
         if (ctx.CatControl.ReleaseQ65Cat(this))
             ctx.FrequencyControl.RestoreAfterQ65Cat();
     }
@@ -58,12 +66,10 @@ internal sealed partial class Q65ConsolePanel
     }
 
     private static double RxRf(DopplerInput input, DateTimeOffset utc) =>
-        input.Eme ? Q65Astronomy.RxDial(input.Dial, input.Af,
-            Q65Astronomy.Predict(input.Local, input.Height, input.Peer, utc)) : input.Dial;
+        Q65Astronomy.CalculateRx(new(input.Mode, input.Local, input.Height, input.Peer, input.Dial, input.Af), utc);
 
     private static double TxRf(DopplerInput input, DateTimeOffset utc) =>
-        input.Eme ? Q65Astronomy.TxDial(input.Dial, input.Af,
-            Q65Astronomy.Predict(input.Local, input.Height, input.Peer, utc)) : input.Dial;
+        Q65Astronomy.CalculateTx(new(input.Mode, input.Local, input.Height, input.Peer, input.Dial, input.Af), utc);
 
     private async Task RefreshDopplerRxAsync()
     {
@@ -90,7 +96,7 @@ internal sealed partial class Q65ConsolePanel
         if (!ctx.CatControl.OwnsQ65Cat(this) || !radio.Q65FrequencyControl)
             throw new InvalidOperationException("Q65 CAT ownership changed.");
         var input = CaptureDoppler(af);
-        if (input.Eme && !string.IsNullOrWhiteSpace(input.Peer))
+        if (input.Mode is not (Q65DopplerMode.None or Q65DopplerMode.NominalCat) && !string.IsNullOrWhiteSpace(input.Peer))
             _ = GridSquare.ToGeoPoint(input.Peer);
         // Capture the configured LO on the UI thread; the EME calculation runs
         // on the TX worker at the actual emitted waveform midpoint.

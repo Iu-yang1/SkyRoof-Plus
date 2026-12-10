@@ -29,7 +29,11 @@ public sealed partial class OrekitCelestialTrack
         var sendMoon = Forward(date, Local(date), Moon);
         var sendPeer = Forward(sendMoon.OtherDate, Moon(sendMoon.OtherDate), Peer);
         return new(receiveMoon.Ratio * receivePeer.Ratio, sendMoon.Ratio * sendPeer.Ratio,
-            receiveMoon.Delay + receivePeer.Delay, sendMoon.Delay + sendPeer.Delay);
+            receiveMoon.Delay + receivePeer.Delay, sendMoon.Delay + sendPeer.Delay)
+        {
+            LocalReceiveRatio = receiveMoon.Ratio,
+            LocalTransmitRatio = sendMoon.Ratio
+        };
     }
 
     private static Leg Backward(AbsoluteDate receiveDate, PVCoordinates receiver,

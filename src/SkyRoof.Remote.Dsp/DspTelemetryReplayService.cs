@@ -244,12 +244,14 @@ internal sealed class DspReplayJob : IDisposable
 
     private void Persist()
     {
-        string path = Path.Combine(_input.ArchiveRoot, "jobs", _input.Job.AttemptId + ".status.json");
+        // Publish the terminal record at a fresh path: a Station reader may still hold
+        // the initial status file open on Windows, where replacing it can fail.
+        string path = Path.Combine(_input.ArchiveRoot, "jobs", _input.Job.AttemptId + ".status.terminal.json");
         string part = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             File.WriteAllText(part, JsonFormatter.Default.Format(Snapshot(durableWrite: true)));
-            File.Move(part, path, true);
+            File.Move(part, path);
             Volatile.Write(ref _persisted, 1);
         }
         finally { File.Delete(part); }

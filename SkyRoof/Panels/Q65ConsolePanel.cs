@@ -27,22 +27,19 @@ internal sealed partial class Q65ConsolePanel : DockContent
         stopRx = new() { Text = "Stop RX", AutoSize = true },
         send = new() { Text = "TX next slot", AutoSize = true },
         halt = new() { Text = "Halt TX", AutoSize = true };
-    private readonly Button auto = new() { Text = "Auto QSO", AutoSize = true };
+    private readonly CheckBox auto = new() { AutoSize = true };
     private readonly NumericUpDown attempts = Number(1, 20, 5);
-    private readonly CheckBox q65Cat = new() { Text = "Q65 CAT", AutoSize = true },
-        catDoppler = new() { Text = "EME Doppler", AutoSize = true };
-    private readonly Q65Waterfall waterfall = new() { Dock = DockStyle.Fill };
+    private readonly CheckBox q65Cat = new() { AutoSize = true };
+    private readonly DataGridView averaged = new() { Dock = DockStyle.Fill, ReadOnly = true,
+        AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
     private readonly DataGridView decoded = new() { Dock = DockStyle.Fill, ReadOnly = true,
         AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
-    private InputSoundcard<float>? input;
-    private LocalQ65Receive? receiver;
-    private bool sdr;
+    private readonly Q65ConsoleSession session = new();
     private bool astroBusy;
-    private readonly NumericUpDown report = Number(-50, 49, -20);
-    private float[]? latestSpectrum;
-    private CancellationTokenSource? tx;
+    private readonly NumericUpDown report = Number(-50, 50, -20);
     private volatile bool closed;
 
     public Q65ConsolePanel(Context ctx)
@@ -51,7 +48,8 @@ internal sealed partial class Q65ConsolePanel : DockContent
         Text = TabText = "Q65 RX / TX";
         Name = "Q65ConsolePanel";
         Width = 1060;
-        Height = 740;
+        Height = 620;
+        AutoScaleMode = AutoScaleMode.Dpi;
         mode.Items.AddRange(Q65Codec.Submodes.Cast<object>().ToArray());
         mode.SelectedItem = "60B";
         rxDevice.Items.Add(new DeviceChoice("", "SDR AF"));
@@ -65,27 +63,34 @@ internal sealed partial class Q65ConsolePanel : DockContent
         rfMHz.Width = 115;
         message.Text = $"CQ {ctx.Settings.User.Call} {ctx.Settings.User.Square[..Math.Min(4, ctx.Settings.User.Square.Length)]}";
         BuildLayout();
-        start.Click += (_, _) => StartReceive();
+        RestorePreferences();
+        GenerateMessages();
+        UiLocalizationService.Bind(this, Localize);
+        foreach (var number in new[] { rxHz, tolerance, drift }) number.ValueChanged += (_, _) => UpdateRxConfiguration();
+        foreach (var check in new[] { avg, ap, eme }) check.CheckedChanged += (_, _) => UpdateRxConfiguration();
+        dxCall.TextChanged += (_, _) => UpdateRxConfiguration();
+        dxGrid.TextChanged += (_, _) => UpdateRxConfiguration();
+        mode.SelectedIndexChanged += (_, _) => RestartRxIfMonitoring();
+        rxDevice.SelectedIndexChanged += (_, _) => RestartRxIfMonitoring();
+        start.Click += (_, _) => { if (!session.State.Receiving) StartReceive(); };
         stopRx.Click += (_, _) => StopReceive();
-        send.Click += async (_, _) => await SendAsync();
-        auto.Click += async (_, _) => await SendAsync(automatic: true);
+        send.Click += async (_, _) => { if (session.State.TransmissionActive) session.CancelTransmission(); else await SendAsync(automatic: auto.Checked); };
         q65Cat.CheckedChanged += (_, _) =>
         {
-            if (!q65Cat.Checked) catDoppler.Checked = false;
+            if (q65Cat.Checked && SelectedDoppler == Q65DopplerMode.None)
+                SelectDoppler(Q65DopplerMode.NominalCat);
             ChangeDoppler();
         };
-        catDoppler.CheckedChanged += (_, _) =>
-        {
-            if (catDoppler.Checked) q65Cat.Checked = true;
-            ChangeDoppler();
-        };
-        halt.Click += (_, _) => tx?.Cancel();
-        waterfall.MouseDown += (_, e) => rxHz.Value = Math.Clamp(e.X * 4000 / Math.Max(1, waterfall.Width), 100, 4000);
+        dopplerMode.SelectedIndexChanged += (_, _) => { if (!localizingDoppler) ChangeDoppler(); };
+        halt.Click += (_, _) => session.CancelTransmission();
+        auto.CheckedChanged += (_, _) => OnAutoChanged();
+
         timer.Tick += async (_, _) => await RefreshAstronomyAsync();
         timer.Start();
         ctx.Q65ConsolePanel = this;
         ctx.Presentation.SetPanelOpen(DesktopPanel.Q65Console, true);
         FormClosing += (_, _) => CloseSession();
+        Disposed += (_, _) => CloseSession(save: false);
     }
 
     private static ComboBox Choice(int width) => new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = width };
@@ -99,52 +104,6 @@ internal sealed partial class Q65ConsolePanel : DockContent
         return row;
     }
 
-    private void BuildLayout()
-    {
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8, Padding = new Padding(5) };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
-        for (int i = 0; i < 5; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(Row(Caption("Submode"), mode, Caption("RX AF"), rxHz, Caption("Tolerance"), tolerance,
-            avg, ap, eme, Caption("Max drift"), drift, rxDevice, start, stopRx), 0, 0);
-        layout.Controls.Add(waterfall, 0, 1);
-        foreach (string title in new[] { "UTC", "SNR dB", "DT s", "AF Hz", "AP", "Message" })
-            decoded.Columns.Add(title, title);
-        decoded.Columns[5].FillWeight = 300;
-        layout.Controls.Add(decoded, 0, 2);
-        layout.Controls.Add(Row(rxStatus), 0, 3);
-        layout.Controls.Add(Row(Caption("DX call"), dxCall, Caption("DX grid"), dxGrid, Caption("USB dial MHz"), rfMHz, q65Cat, catDoppler), 0, 4);
-        layout.Controls.Add(Row(Caption("TX AF"), txHz, Caption("Gain %"), gain, Caption("AF delay ms"), delay,
-            odd, txDevice, message, send, auto, Caption("Attempts"), attempts, halt, txStatus), 0, 5);
-        layout.Controls.Add(Row(Caption("Report"), report, Macro("CQ", 0), Macro("Call", 1),
-            Macro("Report", 2), Macro("R report", 3), Macro("RR73", 4), Macro("73", 5)), 0, 6);
-        layout.Controls.Add(Row(astro), 0, 7);
-        Controls.Add(layout);
-    }
-
-    private Button Macro(string caption, int kind)
-    {
-        var button = new Button { Text = caption, AutoSize = true };
-        button.Click += (_, _) =>
-        {
-            string own = ctx.Settings.User.Call.Trim().ToUpperInvariant();
-            string peer = dxCall.Text.Trim().ToUpperInvariant();
-            string grid = ctx.Settings.User.Square[..Math.Min(4, ctx.Settings.User.Square.Length)].ToUpperInvariant();
-            string snr = ((int)report.Value).ToString("+00;-00;+00", System.Globalization.CultureInfo.InvariantCulture);
-            message.Text = kind switch
-            {
-                0 => $"CQ {own} {grid}",
-                1 => $"{peer} {own} {grid}",
-                2 => $"{peer} {own} {snr}",
-                3 => $"{peer} {own} R{snr}",
-                4 => $"{peer} {own} RR73",
-                _ => $"{peer} {own} 73"
-            };
-        };
-        return button;
-    }
-
     private void Post(Action action)
     {
         if (closed || !IsHandleCreated || IsDisposed) return;
@@ -152,15 +111,17 @@ internal sealed partial class Q65ConsolePanel : DockContent
         catch (InvalidOperationException) when (closed || IsDisposed) { }
     }
 
-    private void CloseSession()
+    private void CloseSession(bool save = true)
     {
+        if (closed) return;
+        if (save) SavePreferences();
         closed = true;
         timer.Stop();
         timer.Dispose();
-        StopReceive();
-        tx?.Cancel();
-        if (tx == null) ReleaseDoppler();
-        ctx.Q65ConsolePanel = null;
+        if (save) StopReceive(); else session.StopReceive();
+        session.CancelTransmission();
+        if (!session.State.TransmissionActive) ReleaseDoppler();
+        if (ReferenceEquals(ctx.Q65ConsolePanel, this)) ctx.Q65ConsolePanel = null;
         ctx.Presentation.SetPanelOpen(DesktopPanel.Q65Console, false);
     }
 }

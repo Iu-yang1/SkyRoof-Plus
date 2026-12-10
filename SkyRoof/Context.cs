@@ -44,6 +44,8 @@ namespace SkyRoof
     public QsoEntryPanel? QsoEntryPanel;
     public Ft4ConsolePanel? Ft4ConsolePanel;
     internal Q65ConsolePanel? Q65ConsolePanel;
+    internal Q65WideGraphPanel? Q65WideGraphPanel;
+    internal Q65AstronomicalDataPanel? Q65AstronomicalDataPanel;
     public CwConsolePanel? CwConsolePanel;
     public SstvConsolePanel? SstvConsolePanel;
     public RecorderPanel? RecorderPanel;
@@ -78,6 +80,8 @@ namespace SkyRoof
 
     public void ClosePanels()
     {
+      Q65WideGraphPanel?.Close();
+      Q65AstronomicalDataPanel?.Close();
       Q65ConsolePanel?.Close();
       Ft4ConsolePanel?.Close();
       CwConsolePanel?.Close();

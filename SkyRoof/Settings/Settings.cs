@@ -93,6 +93,9 @@ namespace SkyRoof
     [TypeConverter(typeof(ExpandableObjectConverter))]
     public Ft4ConsoleSettings Ft4Console { get; set; } = new ();
 
+    [Browsable(false)]
+    public Q65ConsoleSettings Q65Console { get; set; } = new();
+
     [DisplayName("CW Console")]
     [TypeConverter(typeof(ExpandableObjectConverter))]
     public CwConsoleSettings CwConsole { get; set; } = new();

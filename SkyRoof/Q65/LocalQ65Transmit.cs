@@ -15,12 +15,17 @@ internal static class LocalQ65Transmit
         public long DelayMs { get; init; }
         public long MinimumSlot { get; init; }
         public Func<DateTimeOffset, double>? TxFrequency { get; init; }
+        public Action<DateTimeOffset, long>? Armed { get; init; }
+        public Action? PlaybackStarted { get; init; }
+        public int TuneSeconds { get; init; }
     }
 
     public static async Task<long> SendAsync(Request request, CatControlEngine radio,
         Func<bool> competingAudio, Action<string> status, CancellationToken token)
     {
-        var pcm = Q65Codec.Encode(request.Geometry, request.Message, request.Hz, request.Gain, 48000);
+        var pcm = request.TuneSeconds > 0
+            ? TunePcm(request.Hz, request.Gain, request.TuneSeconds)
+            : Q65Codec.Encode(request.Geometry, request.Message, request.Hz, request.Gain, 48000);
         byte[] bytes = MemoryMarshal.AsBytes(pcm.AsSpan()).ToArray();
         using var memory = new MemoryStream(bytes, writable: false);
         using var source = new RawSourceWaveStream(memory, new WaveFormat(48000, 16, 1));
@@ -32,13 +37,14 @@ internal static class LocalQ65Transmit
         player.PlaybackStopped += (_, e) => finished.TrySetResult(e.Exception);
         var now = DateTimeOffset.UtcNow;
         long ns = (now.UtcTicks - DateTime.UnixEpoch.Ticks) * 100;
-        long slot = Q65SlotTiming.Select(ns, request.Geometry.Seconds,
+        long slot = request.TuneSeconds > 0 ? -1 : Q65SlotTiming.Select(ns, request.Geometry.Seconds,
             request.Geometry.TxStartSamples12k, request.DelayMs, request.Odd, request.MinimumSlot);
-        long target = Q65SlotTiming.Target(slot, request.Geometry.Seconds,
+        long target = slot < 0 ? ns + 3_000_000_000L : Q65SlotTiming.Target(slot, request.Geometry.Seconds,
             request.Geometry.TxStartSamples12k, request.DelayMs);
         var utc = DateTimeOffset.UnixEpoch.AddTicks(target / 100);
         var clock = Stopwatch.StartNew();
         TimeSpan due = utc - now;
+        request.Armed?.Invoke(utc, slot);
         status($"Armed: {utc:HH:mm:ss.fff} UTC (AF submission)");
         bool keyed = false;
         try
@@ -60,7 +66,8 @@ internal static class LocalQ65Transmit
             if (clock.Elapsed - due > TimeSpan.FromMilliseconds(80) || !ConfirmedOn(radio, requested))
                 throw new TimeoutException("Q65 AF start missed deadline or PTT no longer confirmed.");
             player.Play();
-            status("TX: sending Q65 AF");
+            request.PlaybackStarted?.Invoke();
+            status(request.TuneSeconds > 0 ? "TX: tune" : "TX: sending Q65 AF");
             var deadline = due + source.TotalTime + TimeSpan.FromSeconds(3);
             while (!finished.Task.IsCompleted)
             {
@@ -87,6 +94,14 @@ internal static class LocalQ65Transmit
             }
         }
         return slot;
+    }
+
+    internal static short[] TunePcm(float hz, float gain, int seconds)
+    {
+        var samples = new short[checked(48000 * seconds)];
+        for (int n = 0; n < samples.Length; n++)
+            samples[n] = (short)Math.Round(32767 * Math.Clamp(gain, 0, 1) * Math.Sin(2 * Math.PI * hz * n / 48000));
+        return samples;
     }
 
     private static bool ConfirmedOn(CatControlEngine radio, DateTime requested) =>

@@ -155,6 +155,10 @@ public sealed class ReplayRecordingStore
 
     private static ReplayJob ReadStatus(string path)
     {
+        // The initial record is immutable. Prefer the atomically published terminal
+        // record, while retaining support for older in-place status records.
+        string terminal = Path.ChangeExtension(path, ".terminal.json");
+        if (File.Exists(terminal)) path = terminal;
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream);
         return JsonParser.Default.Parse<ReplayJob>(reader.ReadToEnd());

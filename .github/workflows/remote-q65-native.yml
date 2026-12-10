@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Iu-yang1/mfsk-core-tx5dr
-          ref: 8ce588da3c77178eb0e599236870852bccd5fe6b
+          ref: 278b29f74f1969af36005b64b40d45732e6cc191
           path: native-mfsk
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -37,6 +37,8 @@ jobs:
         run: |
           cargo generate-lockfile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p mfsk-core --features q65 --lib q65_row_preserves_ap_provenance_without_fabricating_subtype
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --locked -p mfsk-ffi --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build DSP and run Q65
@@ -49,6 +51,47 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet artifacts/q65-dsp/SkyRoof.Remote.Dsp.dll --q65-self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/checkout@v4
+        with:
+          repository: Iu-yang1/mfsk-core-tx5dr
+          ref: 8ce588da3c77178eb0e599236870852bccd5fe6b
+          path: baseline-mfsk
+          persist-credentials: false
+      - name: Compare V2.0.4 native decode on identical PCM
+        shell: pwsh
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'
+        run: |
+          Push-Location baseline-mfsk
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked -p mfsk-ffi --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          New-Item -ItemType Directory -Force artifacts/q65-reference | Out-Null
+          dotnet artifacts/q65-dsp/SkyRoof.Remote.Dsp.dll --q65-reference artifacts/q65-reference/candidate.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item baseline-mfsk/target/release/mfsk.dll artifacts/q65-dsp/mfsk.dll -Force
+          dotnet artifacts/q65-dsp/SkyRoof.Remote.Dsp.dll --q65-reference artifacts/q65-reference/baseline.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item native-mfsk/target/release/mfsk.dll artifacts/q65-dsp/mfsk.dll -Force
+          $old = Get-Content artifacts/q65-reference/baseline.json -Raw | ConvertFrom-Json
+          $new = Get-Content artifacts/q65-reference/candidate.json -Raw | ConvertFrom-Json
+          if ($old.Count -ne $new.Count) { throw 'Reference mode count differs' }
+          for ($i = 0; $i -lt $new.Count; $i++) {
+            $a = $old[$i]; $b = $new[$i]
+            if ($a.Mode -ne $b.Mode -or $a.PcmSha256 -ne $b.PcmSha256 -or
+                ($a.Rows | ConvertTo-Json -Depth 5 -Compress) -ne ($b.Rows | ConvertTo-Json -Depth 5 -Compress)) {
+              throw "Q65 numeric decode mismatch: $($b.Mode)"
+            }
+            Write-Host "PASS: $($b.Mode) identical PCM and numeric rows; median decode baseline=$($a.MedianDecodeMs) ms, candidate=$($b.MedianDecodeMs) ms; CPU baseline=$($a.CpuMs) ms, candidate=$($b.CpuMs) ms; working set baseline=$($a.WorkingSetBytes), candidate=$($b.WorkingSetBytes)"
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q65-native-reference-comparison
+          path: artifacts/q65-reference
+          if-no-files-found: warn
       - name: Stage native runtime with build provenance
         shell: pwsh
         run: |
@@ -58,9 +101,9 @@ jobs:
           Copy-Item native-mfsk/Cargo.lock artifacts/q65-runtime/licenses/mfsk-Cargo.lock
           @(
             'Source: https://github.com/Iu-yang1/mfsk-core-tx5dr'
-            'Commit: 8ce588da3c77178eb0e599236870852bccd5fe6b'
+            'Commit: 278b29f74f1969af36005b64b40d45732e6cc191'
             'Rust: 1.98.1; cargo build --locked -p mfsk-ffi --release; static CRT'
-            'Complete corresponding source: https://github.com/Iu-yang1/mfsk-core-tx5dr/archive/8ce588da3c77178eb0e599236870852bccd5fe6b.zip'
+            'Complete corresponding source: https://github.com/Iu-yang1/mfsk-core-tx5dr/archive/278b29f74f1969af36005b64b40d45732e6cc191.zip'
           ) | Set-Content artifacts/q65-runtime/licenses/mfsk-SOURCE.txt
           Get-FileHash artifacts/q65-runtime/mfsk.dll -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4

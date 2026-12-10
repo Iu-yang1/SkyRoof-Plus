@@ -850,4 +850,141 @@ STOP cancels</value></data>
   <data name="Sstv.AutoRestart" xml:space="preserve"><value>Restart on new VIS</value></data>
   <data name="Sstv.AutoStop" xml:space="preserve"><value>Stop after sustained sync loss</value></data>
   <data name="Sstv.FieldOpacity" xml:space="preserve"><value>Opacity (0–255)</value></data>
+  <data name="Q65.Title" xml:space="preserve"><value>Q65 Console</value></data>
+  <data name="Q65.WideGraph" xml:space="preserve"><value>Q65 Wide Graph</value></data>
+  <data name="Q65.Astronomy" xml:space="preserve"><value>Q65 Astronomical Data</value></data>
+  <data name="Q65.Monitor" xml:space="preserve"><value>Monitor</value></data>
+  <data name="Q65.Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Q65.EnableTx" xml:space="preserve"><value>Enable TX</value></data>
+  <data name="Q65.HaltTx" xml:space="preserve"><value>Halt TX</value></data>
+  <data name="Q65.AutoSeq" xml:space="preserve"><value>Auto Seq</value></data>
+  <data name="Q65.Odd" xml:space="preserve"><value>TX Odd</value></data>
+  <data name="Q65.Eme" xml:space="preserve"><value>EME delay</value></data>
+  <data name="Q65.Cat" xml:space="preserve"><value>Q65 CAT</value></data>
+  <data name="Q65.Doppler" xml:space="preserve"><value>EME Doppler</value></data>
+  <data name="Q65.File" xml:space="preserve"><value>File</value></data>
+  <data name="Q65.Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Q65.View" xml:space="preserve"><value>View</value></data>
+  <data name="Q65.Configuration" xml:space="preserve"><value>Configuration</value></data>
+  <data name="Q65.Save" xml:space="preserve"><value>Save preferences</value></data>
+  <data name="Q65.Decode" xml:space="preserve"><value>Decode</value></data>
+  <data name="Q65.Erase" xml:space="preserve"><value>Erase</value></data>
+  <data name="Q65.Single" xml:space="preserve"><value>Single-Period Decodes</value></data>
+  <data name="Q65.Average" xml:space="preserve"><value>Average Decodes</value></data>
+  <data name="Q65.UTC" xml:space="preserve"><value>UTC</value></data>
+  <data name="Q65.SNR" xml:space="preserve"><value>dB</value></data>
+  <data name="Q65.DT" xml:space="preserve"><value>DT</value></data>
+  <data name="Q65.AF" xml:space="preserve"><value>Freq</value></data>
+  <data name="Q65.AP" xml:space="preserve"><value>AP</value></data>
+  <data name="Q65.Message" xml:space="preserve"><value>Message</value></data>
+  <data name="Q65.Dial" xml:space="preserve"><value>Dial MHz</value></data>
+  <data name="Q65.DXCall" xml:space="preserve"><value>DX Call</value></data>
+  <data name="Q65.DXGrid" xml:space="preserve"><value>DX Grid</value></data>
+  <data name="Q65.RxDevice" xml:space="preserve"><value>RX source</value></data>
+  <data name="Q65.TxDevice" xml:space="preserve"><value>TX audio</value></data>
+  <data name="Q65.RxAF" xml:space="preserve"><value>RX AF</value></data>
+  <data name="Q65.TxAF" xml:space="preserve"><value>TX AF</value></data>
+  <data name="Q65.Tolerance" xml:space="preserve"><value>F Tol</value></data>
+  <data name="Q65.Report" xml:space="preserve"><value>Report</value></data>
+  <data name="Q65.Period" xml:space="preserve"><value>T/R</value></data>
+  <data name="Q65.Submode" xml:space="preserve"><value>Submode</value></data>
+  <data name="Q65.Drift" xml:space="preserve"><value>Max drift</value></data>
+  <data name="Q65.Attempts" xml:space="preserve"><value>Attempts</value></data>
+  <data name="Q65.Gain" xml:space="preserve"><value>Gain %</value></data>
+  <data name="Q65.Delay" xml:space="preserve"><value>AF delay ms</value></data>
+  <data name="Q65.Generate" xml:space="preserve"><value>Generate Std Msgs</value></data>
+  <data name="Q65.NextTx" xml:space="preserve"><value>Next TX</value></data>
+  <data name="Q65.Stopped" xml:space="preserve"><value>RX stopped</value></data>
+  <data name="Q65.Idle" xml:space="preserve"><value>TX idle</value></data>
+  <data name="Q65.Decoded" xml:space="preserve"><value>{0} UTC: {1} decoded</value></data>
+  <data name="Q65.ClearAvg" xml:space="preserve"><value>Clear Avg</value></data>
+  <data name="Q65.WaitSlot" xml:space="preserve"><value>RX {0}: waiting for full UTC slot</value></data>
+  <data name="Q65.Bins" xml:space="preserve"><value>Bins/Pixel</value></data>
+  <data name="Q65.StartHz" xml:space="preserve"><value>Start Hz</value></data>
+  <data name="Q65.NAvg" xml:space="preserve"><value>N Avg</value></data>
+  <data name="Q65.Palette" xml:space="preserve"><value>Palette</value></data>
+  <data name="Q65.SpecPct" xml:space="preserve"><value>Spec %</value></data>
+  <data name="Q65.Flatten" xml:space="preserve"><value>Flatten</value></data>
+  <data name="Q65.Cumulative" xml:space="preserve"><value>Cumulative</value></data>
+  <data name="Q65.SingleClick" xml:space="preserve"><value>Single click</value></data>
+  <data name="Q65.PaletteClassic" xml:space="preserve"><value>Classic</value></data>
+  <data name="Q65.PaletteGray" xml:space="preserve"><value>Gray</value></data>
+  <data name="Q65.PaletteWarm" xml:space="preserve"><value>Warm</value></data>
+  <data name="Q65.Doppler.None" xml:space="preserve"><value>None</value></data>
+  <data name="Q65.Doppler.NominalCat" xml:space="preserve"><value>Nominal CAT</value></data>
+  <data name="Q65.Doppler.FullToDx" xml:space="preserve"><value>Full Doppler to DX Grid</value></data>
+  <data name="Q65.Doppler.OwnEcho" xml:space="preserve"><value>Own Echo</value></data>
+  <data name="Q65.Doppler.ConstantOnMoon" xml:space="preserve"><value>Constant Frequency on Moon</value></data>
+  <data name="Q65.Doppler.OnDxEcho" xml:space="preserve"><value>On DX Echo</value></data>
+  <data name="Q65.Doppler.CallDx" xml:space="preserve"><value>Call DX</value></data>
+  <data name="Q65.Doppler.RxOnly" xml:space="preserve"><value>RX Only</value></data>
+  <data name="Q65.CatActive" xml:space="preserve"><value>CAT tracking active</value></data>
+  <data name="Q65.NoAstronomy" xml:space="preserve"><value>Waiting for astronomical data</value></data>
+  <data name="Q65.LocalMoon" xml:space="preserve"><value>Moon / local</value></data>
+  <data name="Q65.PeerMoon" xml:space="preserve"><value>DX / peer</value></data>
+  <data name="Q65.CommonWindow" xml:space="preserve"><value>Common moon window (0° mask)</value></data>
+  <data name="Q65.WindowClipped" xml:space="preserve"><value>Search boundary clipped</value></data>
+  <data name="Q65.WindowPending" xml:space="preserve"><value>Waiting / no common window in 48h / DX grid required</value></data>
+  <data name="Q65.Sked" xml:space="preserve"><value>Sked frequency</value></data>
+  <data name="Q65.Target" xml:space="preserve"><value>target</value></data>
+  <data name="Q65.Readback" xml:space="preserve"><value>readback</value></data>
+  <data name="Q65.DataQuality" xml:space="preserve"><value>Data quality</value></data>
+  <data name="Q65.LogQso" xml:space="preserve"><value>Log QSO</value></data>
+  <data name="Q65.Tune" xml:space="preserve"><value>Tune (15 s)</value></data>
+  <data name="Q65.Tuning" xml:space="preserve"><value>TX: tune</value></data>
+  <data name="Q65.Transmitting" xml:space="preserve"><value>TX: sending Q65 AF</value></data>
+  <data name="Q65.Armed" xml:space="preserve"><value>Armed: {0} UTC</value></data>
+  <data name="Q65.PttOff" xml:space="preserve"><value>PTT OFF confirmed</value></data>
+  <data name="Q65.Cancelled" xml:space="preserve"><value>TX cancelled; check PTT status</value></data>
+  <data name="Q65.SelectTxDevice" xml:space="preserve"><value>Select TX audio endpoint.</value></data>
+  <data name="Q65.NoTxCat" xml:space="preserve"><value>No TX CAT engine.</value></data>
+  <data name="Q65.RequireDxGrid" xml:space="preserve"><value>This Doppler mode requires a DX grid.</value></data>
+  <data name="Q65.RequireMonitor" xml:space="preserve"><value>Auto Seq requires active monitoring.</value></data>
+  <data name="Q65.InvalidCall" xml:space="preserve"><value>Enter a valid DX callsign.</value></data>
+  <data name="Q65.UnknownBand" xml:space="preserve"><value>Frequency is outside known ADIF bands.</value></data>
+  <data name="Q65.SaveMenu" xml:space="preserve"><value>Save</value></data>
+  <data name="Q65.SaveDecodes" xml:space="preserve"><value>Save displayed messages</value></data>
+  <data name="Q65.Tools" xml:space="preserve"><value>Tools</value></data>
+  <data name="Q65.Help" xml:space="preserve"><value>Help</value></data>
+  <data name="Q65.Preferences" xml:space="preserve"><value>Operating preferences</value></data>
+  <data name="Q65.OperationHelp" xml:space="preserve"><value>Operating help</value></data>
+  <data name="Q65.OperationHelpText" xml:space="preserve"><value>Monitor receives continuously. Enable TX authorizes subsequent slots; Halt TX cancels. Shift sets TX AF, Ctrl sets both. Auto Seq advances only on valid replies.</value></data>
+  <data name="Q65.SelectMessage" xml:space="preserve"><value>Select message</value></data>
+  <data name="Q65.CopyMessage" xml:space="preserve"><value>Copy message</value></data>
+  <data name="Q65.AutoEnableOnSelect" xml:space="preserve"><value>Enable TX after selecting a decode</value></data>
+  <data name="Q65.ArchiveMessages" xml:space="preserve"><value>Archive messages by UTC date</value></data>
+  <data name="Q65.LogEme" xml:space="preserve"><value>Log propagation as EME</value></data>
+  <data name="Q65.MessageFont" xml:space="preserve"><value>Message font size</value></data>
+  <data name="Q65.CqColor" xml:space="preserve"><value>CQ color</value></data>
+  <data name="Q65.DirectedColor" xml:space="preserve"><value>Directed message color</value></data>
+  <data name="Q65.TxColor" xml:space="preserve"><value>TX color</value></data>
+  <data name="Q65.DefaultColors" xml:space="preserve"><value>Theme defaults</value></data>
+  <data name="Q65.Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Q65.Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Q65.Contrast" xml:space="preserve"><value>Contrast</value></data>
+  <data name="Q65.BothAF" xml:space="preserve"><value>Set RX and TX AF</value></data>
+  <data name="Q65.ApUnavailable" xml:space="preserve"><value>Native AP type unavailable or not reported</value></data>
+  <data name="Q65.DecodingSlot" xml:space="preserve"><value>Decoding UTC slot {0}</value></data>
+  <data name="Q65.RxError" xml:space="preserve"><value>RX: {0}</value></data>
+  <data name="Q65.TxError" xml:space="preserve"><value>TX: {0}</value></data>
+  <data name="Q65.CatError" xml:space="preserve"><value>CAT: {0}</value></data>
+  <data name="Q65.WaitRxSlot" xml:space="preserve"><value>Waiting for RX slot {0}</value></data>
+  <data name="Q65.QsoComplete" xml:space="preserve"><value>QSO complete: {0}, sent {1}, received {2}</value></data>
+  <data name="Q65.RetryLimit" xml:space="preserve"><value>QSO attempt limit reached</value></data>
+  <data name="Q65.Stage.Cq" xml:space="preserve"><value>CQ: {0}</value></data>
+  <data name="Q65.Stage.Grid" xml:space="preserve"><value>Grid exchange: {0}</value></data>
+  <data name="Q65.Stage.Report" xml:space="preserve"><value>Report: {0}</value></data>
+  <data name="Q65.Stage.RogerReport" xml:space="preserve"><value>Roger report: {0}</value></data>
+  <data name="Q65.Stage.Rr73" xml:space="preserve"><value>RR73: {0}</value></data>
+  <data name="Q65.Stage.Final73" xml:space="preserve"><value>Final 73: {0}</value></data>
+  <data name="Q65.RxDiagnostics" xml:space="preserve"><value>AF: {0:F1} dBFS · PCM captured/dropped {1}/{2} · FFT drop {3} · gaps {4}</value></data>
+  <data name="Q65.SelectRxDevice" xml:space="preserve"><value>Select RX source.</value></data>
+  <data name="Q65.ApUsedUnknownSubtype" xml:space="preserve"><value>AP used; numbered hypothesis not reported by Q65</value></data>
+  <data name="Q65.BlindDecode" xml:space="preserve"><value>Blind belief propagation; no AP</value></data>
+  <data name="Q65.AzEl" xml:space="preserve"><value>Az {0:F1}°  El {1:F1}°</value></data>
+  <data name="Q65.SelfDop" xml:space="preserve"><value>Self Doppler {0:+0.0;-0.0;0} Hz</value></data>
+  <data name="Q65.PathDelay" xml:space="preserve"><value>Path delay {0:F3} s</value></data>
+  <data name="Q65.Range" xml:space="preserve"><value>Range {0:F0} km</value></data>
+  <data name="Q65.DxDop" xml:space="preserve"><value>DX Doppler {0:+0.0;-0.0;0} Hz</value></data>
+  <data name="Q65.RxTxDelay" xml:space="preserve"><value>RX / TX delay {0:F3} / {1:F3} s</value></data>
 </root>

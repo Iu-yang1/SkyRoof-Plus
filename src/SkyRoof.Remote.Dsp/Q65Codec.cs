@@ -6,7 +6,17 @@ namespace SkyRoof.Remote.Dsp;
 internal sealed record Q65Geometry(string Submode, uint Mode, int Seconds, int SlotSamples12k,
     int TxStartSamples12k, float ToneSpacing);
 internal sealed record Q65Decode(string Text, float FrequencyHz, float DtSeconds, float SnrDb,
-    byte Flags, byte ApType);
+    byte Flags, byte ApType)
+{
+    // These properties are managed provenance, not undocumented native flag bits.
+    public bool Averaged { get; init; }
+    public long AverageEpoch { get; init; }
+    public bool ManualRetry { get; init; }
+    public byte Method { get; init; }
+    public bool? ApUsed => Method switch { 1 => false, 3 => true, _ => null };
+    public float? SyncScore { get; init; }
+    public float? SyncCv { get; init; }
+}
 
 internal static unsafe class Q65Codec
 {

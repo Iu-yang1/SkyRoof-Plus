@@ -45,7 +45,7 @@ namespace SkyRoof
 
     private void SaveBtn_Click(object sender, EventArgs e)
     {
-      ctx.Ft4ConsolePanel?.WsjtxUdpSender?.SendLogQsoMessage(qso);
+      if (qso.Submode != "Q65") ctx.Ft4ConsolePanel?.WsjtxUdpSender?.SendLogQsoMessage(qso);
       ctx.LoggerInterface.SaveQso(qso);
       Hide();
     }

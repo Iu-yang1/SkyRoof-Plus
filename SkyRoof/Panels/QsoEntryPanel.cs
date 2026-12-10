@@ -10,6 +10,7 @@ namespace SkyRoof
       "MA,MI,MN,MS,MO,MT,NE,NV,NH,NJ,NM,NY,NC,ND,OH,OK,OR,PA,RI,SC,SD,TN,TX,UT,VT,VA,WA,WV,WI,WY";
     private Context ctx;
     private bool Changing;
+    private QsoInfo? q65Draft;
 
     public Slicer.Mode? LastSetMode = null;
 
@@ -49,6 +50,8 @@ namespace SkyRoof
 
     private void ClearFields()
     {
+      q65Draft = null;
+      LastSetMode = null;
       ClearFrames();
 
       SetUtc();
@@ -118,6 +121,7 @@ namespace SkyRoof
 
     internal void SetSatellite()
     {
+      if (q65Draft != null) return;
       if (ctx.SatelliteSelector.SelectedSatellite != null)
       {
         string? sat = ctx.SatelliteSelector.SelectedSatellite?.LotwName;
@@ -135,6 +139,7 @@ namespace SkyRoof
 
     internal void SetBand()
     {
+      if (q65Draft != null) return;
       string bandName = ctx.FrequencyControl.GetBandName(true);
       BandComboBox.Text = bandName;
 
@@ -145,6 +150,7 @@ namespace SkyRoof
 
     internal void SetMode()
     {
+      if (q65Draft != null) return;
       Slicer.Mode? mode = ctx.FrequencyControl.RadioLink.HasUplink ? ctx.FrequencyControl.RadioLink.UplinkMode : null;
       if (mode == LastSetMode) return;
       LastSetMode = mode;
@@ -232,13 +238,13 @@ namespace SkyRoof
       if (qso.Mode == string.Empty) { ErrBox("Invalid mode"); return; }
 
       if (!Utils.GridSquare4Regex.IsMatch(qso.Grid) && !Ask("Invalid or empty grid square")) return;
-      if (qso.Sat == string.Empty && !Ask("Satellite not specified")) return;
+      if (qso.Submode != "Q65" && qso.Sat == string.Empty && !Ask("Satellite not specified")) return;
       if (qso.Sent == string.Empty && !Ask("Sent report not specified")) return;
       if (qso.Recv == string.Empty && !Ask("Received report not specified")) return;
 
       if (qso.TxFreq == 0) qso.TxFreq = FrequencyOfBand(qso.Band);
 
-      ctx.Ft4ConsolePanel?.WsjtxUdpSender?.SendLogQsoMessage(qso);
+      if (qso.Submode != "Q65") ctx.Ft4ConsolePanel?.WsjtxUdpSender?.SendLogQsoMessage(qso);
 
       ctx.LoggerInterface.SaveQso(qso);
       ClearFields();
@@ -290,6 +296,12 @@ namespace SkyRoof
         info.Notes = NotesEdit.Text;
       }
 
+      if (q65Draft is { } draft && info.Mode == "MFSK")
+      {
+        info.Submode = draft.Submode; info.PropagationMode = draft.PropagationMode;
+        info.Q65Mode = draft.Q65Mode; info.EndUtc = draft.EndUtc; info.FrequencyHz = draft.FrequencyHz;
+        info.Sat = "";
+      }
       return info;
     }
 
@@ -334,6 +346,9 @@ namespace SkyRoof
     internal void SetQsoInfo(QsoInfo qso)
     {
       Changing = true;
+      q65Draft = qso.Submode == "Q65" ? qso : null;
+      if (q65Draft != null && !((string[])BandComboBox.DataSource).Contains(qso.Band))
+          BandComboBox.DataSource = ((string[])BandComboBox.DataSource).Append(qso.Band).ToArray();
 
       UtcPicker.Value = qso.Utc;
       UtcFrame.BackColor = Theme.QsoFieldEdited; // i.e. modified
