@@ -70,11 +70,10 @@ internal sealed partial class Q65ConsolePanel
     {
         var utc = DateTimeOffset.FromUnixTimeSeconds(slot * seconds);
         rows = session.Receiver?.CurrentRows(rows) ?? [];
+        foreach (var row in DistinctDisplayRows(rows))
+            AddDecode(utc, seconds, row);
         foreach (var row in rows)
-        {
-            AddDecode(row.Averaged ? averaged : decoded, utc, seconds, row);
             if (!row.ManualRetry) ObserveReport(row);
-        }
         SetRxStatus(new("Decoded", utc.ToString("HH:mm:ss"), rows.Length));
     }
 

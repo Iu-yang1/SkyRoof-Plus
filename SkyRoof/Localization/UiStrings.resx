@@ -989,4 +989,7 @@ STOP cancels</value></data>
   <data name="Q65.RxTxDelay" xml:space="preserve"><value>RX / TX delay {0:F3} / {1:F3} s</value></data>
   <data name="Q65.ContactTab" xml:space="preserve"><value>QSO</value></data>
   <data name="Q65.StationSetup" xml:space="preserve"><value>Station setup</value></data>
+  <data name="Q65.BandActivity" xml:space="preserve"><value>Band Activity</value></data>
+  <data name="Q65.RxFrequencyMessages" xml:space="preserve"><value>RX Frequency</value></data>
+  <data name="Q65.Source" xml:space="preserve"><value>Source</value></data>
 </root>

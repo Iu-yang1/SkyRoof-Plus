@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
 using SkyRoof;
+using SkyRoof.Remote.Dsp;
 using Xunit;
 
 namespace VE3NEA.Dsp.Tests;
@@ -41,6 +42,24 @@ public sealed class Q65ConsoleV2Tests
         thread.Start();
         Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
         if (failure != null) throw new Xunit.Sdk.XunitException(failure.ToString());
+    }
+
+    [Fact]
+    public void DisplayPrefersSingleAndRetainsAverageOnlyAndSeparateSignals()
+    {
+        var single = new Q65Decode("CQ K1ABC FN42", 1500, 0, -24, 0, 0);
+        var duplicate = single with { Averaged = true, FrequencyHz = 1502, SnrDb = -20 };
+        var weak = new Q65Decode("CQ W1XYZ FN31", 1510, 0, -29, 0, 0) with { Averaged = true };
+        var separate = single with { FrequencyHz = 1530, Averaged = true };
+        var rows = Q65ConsolePanel.DistinctDisplayRows([duplicate, weak, separate, single]);
+        Assert.Equal(3, rows.Length);
+        Assert.Contains(single, rows);
+        Assert.Contains(weak, rows);
+        Assert.Contains(separate, rows);
+        Assert.DoesNotContain(duplicate, rows);
+        Assert.True(Q65ConsolePanel.InRxFrequencyWindow(1400, 1500, 100));
+        Assert.True(Q65ConsolePanel.InRxFrequencyWindow(1600, 1500, 100));
+        Assert.False(Q65ConsolePanel.InRxFrequencyWindow(1601, 1500, 100));
     }
 
     [Fact]

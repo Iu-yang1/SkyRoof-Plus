@@ -143,12 +143,13 @@ internal sealed partial class Q65ConsolePanel
         grids.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         grids.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         grids.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        grids.Controls.Add(L("Single"), 0, 0); grids.Controls.Add(L("Average"), 1, 0);
-        foreach (var grid in new[] { decoded, averaged })
+        grids.Controls.Add(L("BandActivity"), 0, 0); grids.Controls.Add(L("RxFrequencyMessages"), 1, 0);
+        foreach (var grid in new[] { decoded, rxMessages })
         {
-            foreach (string key in new[] { "UTC", "SNR", "DT", "AF", "AP", "Message" })
+            foreach (string key in new[] { "UTC", "SNR", "DT", "AF", "AP", "Message", "Source" })
                 grid.Columns.Add(key, T(key));
             grid.Columns[5].FillWeight = 300;
+            grid.Columns[6].FillWeight = 70;
             grid.BackgroundColor = SystemColors.Window;
             grid.DefaultCellStyle.BackColor = SystemColors.Window;
             grid.DefaultCellStyle.ForeColor = SystemColors.WindowText;
@@ -161,7 +162,7 @@ internal sealed partial class Q65ConsolePanel
             grid.CellMouseDown += (_, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) grid.CurrentCell = grid.Rows[e.RowIndex].Cells[5]; };
             grid.CellClick += (_, e) => { if (ctx.Settings.Q65Console.SingleClick) SelectDecode(grid, e.RowIndex); };
         }
-        grids.Controls.Add(decoded, 0, 1); grids.Controls.Add(averaged, 1, 1);
+        grids.Controls.Add(decoded, 0, 1); grids.Controls.Add(rxMessages, 1, 1);
         return grids;
     }
 
@@ -354,26 +355,55 @@ internal sealed partial class Q65ConsolePanel
         finally { updatingMessage = wasUpdating; }
     }
 
+    private sealed record TransmissionEntry(DateTimeOffset Utc, string Text);
+    private sealed record DecodeEntry(DateTimeOffset Utc, int Seconds, Q65Decode Row);
+
     private void RecordTransmission(long slot, int seconds, string text, float hz)
     {
         if (closed) return;
-        int n = decoded.Rows.Add(DateTimeOffset.FromUnixTimeSeconds(slot * seconds).ToString("HH:mm:ss"),
-            "TX", "", hz.ToString("F1"), "", text);
-        ColorRow(decoded.Rows[n], "", true);
-        ArchiveMessage(DateTimeOffset.FromUnixTimeSeconds(slot * seconds), "TX", hz, text);
-        while (decoded.Rows.Count > 1000) decoded.Rows.RemoveAt(0);
+        var utc = DateTimeOffset.FromUnixTimeSeconds(slot * seconds);
+        int n = rxMessages.Rows.Add(utc.ToString("HH:mm:ss"), "TX", "", hz.ToString("F1"), "", text, "TX");
+        rxMessages.Rows[n].Tag = new TransmissionEntry(utc, text);
+        ColorRow(rxMessages.Rows[n], text, true);
+        ArchiveMessage(utc, "TX", hz, text);
+        TrimAndScroll(rxMessages);
     }
 
-    private void EraseDecodes() { decoded.Rows.Clear(); averaged.Rows.Clear(); }
-    private void ClearAverage() { session.Receiver?.ClearAverage(); averaged.Rows.Clear(); }
+    private void EraseDecodes() { decoded.Rows.Clear(); rxMessages.Rows.Clear(); }
+    private void ClearAverage() => session.Receiver?.ClearAverage();
 
-    private sealed record DecodeEntry(DateTimeOffset Utc, int Seconds, Q65Decode Row);
-
-    private void AddDecode(DataGridView grid, DateTimeOffset utc, int seconds, Q65Decode row)
+    // The receiver already uses a 4 Hz association for same-message candidates.
+    // Prefer a current-period decode over its averaged duplicate; never merge
+    // distinct messages or signals farther apart, or discard AVG-only decodes.
+    internal static Q65Decode[] DistinctDisplayRows(IEnumerable<Q65Decode> rows)
     {
-        int index = grid.Rows.Add(utc.ToString("HH:mm:ss"), row.SnrDb.ToString("F1"), row.DtSeconds.ToString("F2"),
-            row.FrequencyHz.ToString("F1"), row.ApUsed switch { true => row.ApType == 0 ? "AP" : "AP" + row.ApType, false => "BP", _ => "—" }, row.Text);
-        grid.Rows[index].Tag = new DecodeEntry(utc, seconds, row);
+        var result = new List<Q65Decode>();
+        foreach (var row in rows.OrderBy(row => row.Averaged).ThenByDescending(row => row.SnrDb))
+            if (!result.Any(existing => existing.Text == row.Text &&
+                Math.Abs(existing.FrequencyHz - row.FrequencyHz) <= 4))
+                result.Add(row);
+        return result.ToArray();
+    }
+
+    internal static bool InRxFrequencyWindow(float hz, int center, int toleranceHz) =>
+        Math.Abs(hz - center) <= toleranceHz;
+
+    private void AddDecode(DateTimeOffset utc, int seconds, Q65Decode row)
+    {
+        var entry = new DecodeEntry(utc, seconds, row);
+        AppendDecode(decoded, entry);
+        if (InRxFrequencyWindow(row.FrequencyHz, (int)rxHz.Value, (int)tolerance.Value))
+            AppendDecode(rxMessages, entry);
+        ArchiveMessage(utc, row.Averaged ? "AVG" : "RX", row.FrequencyHz, row.Text);
+    }
+
+    private void AppendDecode(DataGridView grid, DecodeEntry entry)
+    {
+        var row = entry.Row;
+        int index = grid.Rows.Add(entry.Utc.ToString("HH:mm:ss"), row.SnrDb.ToString("F1"), row.DtSeconds.ToString("F2"),
+            row.FrequencyHz.ToString("F1"), row.ApUsed switch { true => row.ApType == 0 ? "AP" : "AP" + row.ApType, false => "BP", _ => "—" }, row.Text,
+            row.Averaged ? "AVG" : "RX");
+        grid.Rows[index].Tag = entry;
         ColorRow(grid.Rows[index], row.Text, false);
         grid.Rows[index].Cells[4].ToolTipText = row.ApUsed switch
         {
@@ -383,9 +413,13 @@ internal sealed partial class Q65ConsolePanel
         };
         if (row.SyncScore.HasValue || row.SyncCv.HasValue)
             grid.Rows[index].Cells[5].ToolTipText = $"Sync score: {row.SyncScore?.ToString("F3") ?? "—"}; CV: {row.SyncCv?.ToString("F3") ?? "—"}";
-        ArchiveMessage(utc, row.Averaged ? "AVG" : "RX", row.FrequencyHz, row.Text);
+        TrimAndScroll(grid);
+    }
+
+    private static void TrimAndScroll(DataGridView grid)
+    {
         while (grid.Rows.Count > 1000) grid.Rows.RemoveAt(0);
-        grid.FirstDisplayedScrollingRowIndex = grid.Rows.Count - 1;
+        if (grid.Rows.Count != 0) grid.FirstDisplayedScrollingRowIndex = grid.Rows.Count - 1;
     }
 
     private void SelectDecode(DataGridView grid, int index)
@@ -451,7 +485,7 @@ internal sealed partial class Q65ConsolePanel
         LocalizeDoppler(SelectedDoppler);
         foreach (var pair in localized) pair.Key.Text = T(pair.Value);
         foreach (var pair in localizedItems) pair.Key.Text = T(pair.Value);
-        foreach (var grid in new[] { decoded, averaged })
+        foreach (var grid in new[] { decoded, rxMessages })
             foreach (DataGridViewColumn column in grid.Columns) column.HeaderText = T(column.Name);
         rxStatus.Text = currentRxStatus.Format();
         txStatus.Text = currentTxStatus.Format();
