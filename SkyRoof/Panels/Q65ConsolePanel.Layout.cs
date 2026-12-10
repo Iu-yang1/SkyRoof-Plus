@@ -172,7 +172,7 @@ internal sealed partial class Q65ConsolePanel
         nextTx[5].Checked = true;
         right.Controls.Add(L("NextTx"), 0, 7);
         message.Dock = DockStyle.Fill;
-        message.TextChanged += (_, _) => { if (!updatingMessage && session.State.AutomaticExchange) operatorEdited = true; };
+        message.TextChanged += (_, _) => { if (!updatingMessage && session.State.AutomaticExchangeActive) operatorEdited = true; };
         right.Controls.Add(message, 1, 7);
         deck.Controls.Add(right, 2, 0);
         layout.Controls.Add(deck, 0, 3);
