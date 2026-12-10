@@ -11,6 +11,7 @@ namespace SkyRoof
   {
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
     {
+      ["Native Icom TX"] = "Icom 原生网络发射",
       ["Earth view / Map sources"] = "地球视图与地图源",
       ["Default map source"] = "默认地图源",
       ["Tianditu API Key"] = "天地图 API Key",

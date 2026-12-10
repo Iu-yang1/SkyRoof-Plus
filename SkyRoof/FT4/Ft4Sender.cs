@@ -153,6 +153,7 @@ namespace SkyRoof
     public void SetMode(SenderMode newMode)
     {
       if (Mode == newMode) return;
+      if (newMode != SenderMode.Off && Mode == SenderMode.Off && NativeBusy) return;
 
       SenderMode oldMode = Mode;
       Mode = newMode;
@@ -162,10 +163,8 @@ namespace SkyRoof
       {
         lock (lockObj) { Stopping = true; }
         Stopping = true;
-        nativeCancel?.Cancel();
-        WorkerThread?.Join();
-        nativeCancel?.Dispose();
-        nativeCancel = null;
+        if (nativeCancel is not null) CancelNativeWorker();
+        else WorkerThread?.Join();
         Soundcard.Enabled = false;
       }
 

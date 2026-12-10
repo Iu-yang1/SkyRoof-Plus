@@ -5,6 +5,16 @@ namespace VE3NEA.Dsp.Tests;
 
 public class Ft4NativeSlotTests
 {
+    [Fact]
+    public async Task PendingNativeSlotCanBeCancelledWithoutBlocking()
+    {
+        using var stop = new CancellationTokenSource();
+        var wait = Ft4Sender.WaitUntilAsync(DateTime.UtcNow.AddMinutes(1), stop.Token);
+        Assert.False(wait.IsCompleted);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

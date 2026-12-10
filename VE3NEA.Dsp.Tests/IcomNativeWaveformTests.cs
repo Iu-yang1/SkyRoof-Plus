@@ -36,6 +36,20 @@ public sealed class IcomNativeWaveformTests
         Assert.IsType<IOException>(await wave.Completion);
     }
 
+    [Fact]
+    public async Task ContinuousToneStopsOnCancellationWithoutSuccessfulCompletion()
+    {
+        using var wave = new IcomNativeWaveform(() => (1234.0, 0.5f), 48000);
+        wave.Start();
+        Assert.Contains(wave.NextFrame(), sample => Math.Abs(sample) > 0.1f);
+        wave.ConfirmFrame();
+        Assert.Equal(0.02, wave.PositionSeconds, 6);
+        Assert.False(wave.Completion.IsCompleted);
+        wave.Stop();
+        Assert.IsType<OperationCanceledException>(await wave.Completion);
+        Assert.All(wave.NextFrame(), sample => Assert.Equal(0f, sample));
+    }
+
     [Theory]
     [InlineData(8000)]
     [InlineData(11025)]

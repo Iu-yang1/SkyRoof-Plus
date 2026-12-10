@@ -7,45 +7,52 @@ namespace SkyRoof;
 public partial class Ft4Sender
 {
     internal StationRuntimeState? NativeRuntime { get; set; }
-    internal bool NativeRunning => NativeRuntime is not null;
+    internal bool NativeRunning => NativeRuntime is not null || NativeBusy;
+    internal bool NativeBusy => nativeTask is { IsCompleted: false };
+    internal long NativeRunId { get; private set; }
     internal EncodedReference? NativeEncoded { get; private set; }
     internal long NativeSlotNumber { get; private set; }
     internal bool NativeTransmissionCompleted { get; private set; }
     internal Func<int, CancellationToken, Task>? NativePrepareXit { get; set; }
-    internal Action? NativeClearXit { get; set; }
     internal event Action<Exception>? NativeFailed;
     private CancellationTokenSource? nativeCancel;
+    private Task? nativeTask;
 
     private void StartNativeWorker(SenderMode mode)
     {
         Stopping = false;
         var cancel = new CancellationTokenSource();
         nativeCancel = cancel;
-        WorkerThread = new Thread(() => RunNative(mode, cancel.Token))
-        {
-            IsBackground = true,
-            Name = "FT4 native Icom TX",
-            Priority = ThreadPriority.Highest
-        };
-        WorkerThread.Start();
+        NativeRunId++;
+        var runtime = NativeRuntime ?? throw new InvalidOperationException("Native Icom runtime unavailable.");
+        nativeTask = Task.Run(() => RunNativeAsync(runtime, mode, cancel.Token));
     }
 
-    private void RunNative(SenderMode mode, CancellationToken token)
+    private void CancelNativeWorker()
+    {
+        var cancel = nativeCancel;
+        nativeCancel = null;
+        if (cancel is null) return;
+        cancel.Cancel();
+        var task = nativeTask ?? Task.CompletedTask;
+        _ = task.ContinueWith(_ => cancel.Dispose(), TaskScheduler.Default);
+    }
+
+    private async Task RunNativeAsync(StationRuntimeState runtime, SenderMode mode, CancellationToken token)
     {
         try
         {
-            var runtime = NativeRuntime ?? throw new InvalidOperationException("Native Icom runtime unavailable.");
             if (mode == SenderMode.Tuning)
-                RunNativeTransmission(runtime, DateTime.UtcNow.AddSeconds(2.5), true, token);
+                await RunNativeTransmissionAsync(runtime, DateTime.UtcNow.AddSeconds(2.5), true, token);
             else
                 while (!token.IsCancellationRequested)
                 {
                     SenderPhase = SendingStage.Idle;
                     var start = NextNativeSlot(DateTime.UtcNow, TxOdd);
-                    WaitUntil(start.AddMilliseconds(PttOnMargin).AddSeconds(-2.5), token);
+                    await WaitUntilAsync(start.AddMilliseconds(PttOnMargin).AddSeconds(-2.5), token);
                     if (TxOdd != (((start.Ticks / TimeSpan.FromMilliseconds(7500).Ticks) & 1) != 0))
                         continue;
-                    RunNativeTransmission(runtime, start.AddMilliseconds(PttOnMargin), false, token);
+                    await RunNativeTransmissionAsync(runtime, start.AddMilliseconds(PttOnMargin), false, token);
                 }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -57,7 +64,6 @@ public partial class Ft4Sender
         finally
         {
             SenderPhase = SendingStage.Idle;
-            NativeClearXit?.Invoke();
         }
     }
 
@@ -83,13 +89,14 @@ public partial class Ft4Sender
         {
             NativeEncoded = LastEncoded;
             float gain = Soundcard.Volume;
-            for (int i = 0; i < pcm.Length; i++)
-                pcm[i] = (short)Math.Clamp(Math.Round(Waveform[i] * gain * 32767), -32768, 32767);
+            int index = 0;
+            foreach (float sample in Waveform)
+                pcm[index++] = (short)Math.Clamp(Math.Round(sample * gain * 32767), -32768, 32767);
         }
         return capture.ReserveDigitalWaveform(MemoryMarshal.AsBytes(pcm.AsSpan()).ToArray());
     }
 
-    private void RunNativeTransmission(StationRuntimeState runtime, DateTime target, bool tune, CancellationToken token)
+    private async Task RunNativeTransmissionAsync(StationRuntimeState runtime, DateTime target, bool tune, CancellationToken token)
     {
         var radio = runtime.CatControl.Tx ?? throw new IOException("Native FT4 requires an active TX CAT engine.");
         using var waveform = ReserveNativeAudio(runtime, tune);
@@ -102,19 +109,19 @@ public partial class Ft4Sender
         try
         {
             int xit = tune ? XitOffset : NativeEncoded is { } encoded ? encoded.LogicalAudioHz - encoded.ActualAudioHz : XitOffset;
-            NativePrepareXit?.Invoke(xit, token).GetAwaiter().GetResult();
+            if (NativePrepareXit is { } prepare) await prepare(xit, token);
             token.ThrowIfCancellationRequested();
+            var requested = DateTime.UtcNow;
             if (runtime.CwTransmit?.TxCatWritesFrozen == true || !radio.TryBeginTimedAudioPtt())
                 throw new IOException("The TX CAT engine is already owned by another transmitter.");
             keyed = true;
-            var requested = DateTime.UtcNow;
             while (!ConfirmedNativePtt(radio, requested))
             {
                 token.ThrowIfCancellationRequested();
                 if (DateTime.UtcNow >= target) throw new TimeoutException("FT4 PTT confirmation missed the slot.");
-                token.WaitHandle.WaitOne(10);
+                await Task.Delay(10, token);
             }
-            WaitUntil(target, token);
+            await WaitUntilAsync(target, token);
             if (DateTime.UtcNow - target > TimeSpan.FromMilliseconds(80) || !ConfirmedNativePtt(radio, requested))
                 throw new TimeoutException("FT4 AF start missed deadline or PTT was lost.");
             waveform.Start();
@@ -132,11 +139,11 @@ public partial class Ft4Sender
                     throw new IOException("FT4 transmit lost PTT readback.");
                 if (!tune && DateTime.UtcNow > target.AddSeconds(Ft4Slot.TxLengthSeconds + 2))
                     throw new TimeoutException("FT4 audio output timed out.");
-                token.WaitHandle.WaitOne(10);
+                await Task.Delay(10, token);
             }
-            if (waveform.Completion.GetAwaiter().GetResult() is Exception failure) throw failure;
+            if (await waveform.Completion is Exception failure) throw failure;
             NativeTransmissionCompleted = true;
-            token.WaitHandle.WaitOne(PttOffMargin);
+            await Task.Delay(PttOffMargin, token);
         }
         catch
         {
@@ -146,10 +153,43 @@ public partial class Ft4Sender
         finally
         {
             waveform.Stop();
-            if (keyed) radio.EndTimedAudioPtt();
-            SenderPhase = SendingStage.Idle;
-            EndTransmitNoThrow(ref notified);
+            try
+            {
+                if (keyed) await ReleaseNativePttAsync(radio);
+            }
+            catch
+            {
+                NativeTransmissionCompleted = false;
+                if (!tune) ChangedDuringSlot = NativeSlotNumber;
+                throw;
+            }
+            finally
+            {
+                try
+                {
+                    if (NativePrepareXit is { } clear) await clear(0, CancellationToken.None);
+                }
+                finally
+                {
+                    SenderPhase = SendingStage.Idle;
+                    EndTransmitNoThrow(ref notified);
+                }
+            }
         }
+    }
+
+    private static async Task ReleaseNativePttAsync(CatControlEngine radio)
+    {
+        var requested = DateTime.UtcNow;
+        radio.EndTimedAudioPtt();
+        for (int attempt = 0; attempt < 25; attempt++)
+        {
+            if (!radio.Ptt && !radio.PttMayBeOwnedByApplication &&
+                radio.LastPttOffHardwareReadbackUtc >= requested)
+                return;
+            await Task.Delay(200);
+        }
+        throw new IOException("FT4 PTT OFF not confirmed; inspect the radio immediately.");
     }
 
     private static bool ConfirmedNativePtt(CatControlEngine radio, DateTime requested) =>
@@ -157,12 +197,12 @@ public partial class Ft4Sender
         radio.LastPttOnHardwareReadbackUtc >= requested &&
         DateTime.UtcNow - radio.LastPttOnHardwareReadbackUtc < TimeSpan.FromMilliseconds(1500);
 
-    private static void WaitUntil(DateTime utc, CancellationToken token)
+    internal static async Task WaitUntilAsync(DateTime utc, CancellationToken token)
     {
         while (DateTime.UtcNow < utc)
         {
             token.ThrowIfCancellationRequested();
-            token.WaitHandle.WaitOne(5);
+            await Task.Delay(5, token);
         }
         token.ThrowIfCancellationRequested();
     }

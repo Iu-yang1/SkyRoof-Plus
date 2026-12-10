@@ -481,6 +481,7 @@ namespace SkyRoof
       archiveList.DoubleClick += (_, _) => ShowSelectedHistory();
       txSendButton.Click += (_, _) => _ = SendImageAsync();
       txOutputBox.SelectedIndexChanged += (_, _) => UpdateTxAvailability();
+      txOutputBox.DropDown += (_, _) => RefreshNativeTxChoice();
       txStopButton.Click += (_, _) => StopTransmit();
 
       PopulateTxOutputDevices();
@@ -1268,8 +1269,26 @@ namespace SkyRoof
         $"{Record.Utc:yyyy-MM-dd HH:mm} UTC  {Record.Call}  {Record.SstvMode}  {Record.SatelliteName}";
     }
 
+    internal static bool OffersNativeTx(Settings settings)
+    {
+      var lan = settings.IcomLanSpectrum;
+      return lan.Source == IcomLanSpectrumSource.DirectLan &&
+        settings.IcomDirectLan.Transmit.Enabled &&
+        !string.IsNullOrWhiteSpace(lan.RadioAddress) &&
+        !string.IsNullOrWhiteSpace(lan.DirectLanUsername) &&
+        !string.IsNullOrEmpty(lan.DirectLanPassword);
+    }
+
+    private void RefreshNativeTxChoice()
+    {
+      if (station is not null || ctx is null || txOperationStop != null) return;
+      bool listed = txOutputBox.Items.OfType<DeviceEntry>().Any(d => d.Id == IcomNativeWaveform.DeviceId);
+      if (listed != OffersNativeTx(ctx.Settings)) PopulateTxOutputDevices();
+    }
+
     private void PopulateTxOutputDevices()
     {
+      string? previous = (txOutputBox.SelectedItem as DeviceEntry)?.Id;
       txOutputBox.Items.Clear();
       if (station is not null)
       {
@@ -1279,12 +1298,13 @@ namespace SkyRoof
       }
       try
       {
-        txOutputBox.Items.Add(new DeviceEntry(IcomNativeWaveform.DeviceId, "Icom LAN/WLAN TX"));
+        if (ctx is not null && OffersNativeTx(ctx.Settings))
+          txOutputBox.Items.Add(new DeviceEntry(IcomNativeWaveform.DeviceId, "Icom LAN/WLAN TX"));
         foreach (AudioDeviceEntry d in Soundcard.ListDevices(DataFlow.Render))
           txOutputBox.Items.Add(new DeviceEntry(d.Id, d.Name));
         // Never choose Windows' default speaker as the TX audio route.
         // The operator must deliberately select the radio's own AF endpoint.
-        txOutputBox.SelectedIndex = -1;
+        txOutputBox.SelectedIndex = txOutputBox.Items.Cast<DeviceEntry>().ToList().FindIndex(d => d.Id == previous);
         SetTxStatus(txOutputBox.Items.Count > 0
           ? "Sstv.StatusChooseTxDevice" : "Sstv.StatusNoTxDevice");
       }

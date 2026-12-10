@@ -20,16 +20,7 @@ internal sealed class IcomDigitalPlayback : IDisposable
     {
         if (deviceId == IcomNativeWaveform.DeviceId)
         {
-            if (source.WaveFormat.SampleRate != 48000 || source.WaveFormat.Channels != 1 ||
-                source.WaveFormat.BitsPerSample != 16 || source.WaveFormat.Encoding != WaveFormatEncoding.Pcm)
-                throw new InvalidDataException("Native Icom TX requires PCM16 mono at 48 kHz.");
-            var capture = runtime?.DirectLanMediaOwner?.Capture ??
-                throw new InvalidOperationException("Start the authenticated Icom LAN/WLAN audio session first.");
-            using var pcm = new MemoryStream();
-            byte[] buffer = new byte[96000];
-            int n;
-            while ((n = source.Read(buffer, 0, buffer.Length)) > 0) pcm.Write(buffer, 0, n);
-            waveform = capture.ReserveDigitalWaveform(pcm.ToArray());
+            waveform = ReserveNative(runtime, source);
         }
         else
         {
@@ -48,6 +39,34 @@ internal sealed class IcomDigitalPlayback : IDisposable
                 Dispose();
                 throw;
             }
+        }
+    }
+
+    private static IcomNativeWaveform ReserveNative(StationRuntimeState? runtime, IWaveProvider source)
+    {
+        ValidateNativeFormat(source.WaveFormat);
+        var capture = RequireCapture(runtime);
+        using var pcm = new MemoryStream();
+        byte[] buffer = new byte[96000];
+        int count = source.Read(buffer, 0, buffer.Length);
+        while (count > 0)
+        {
+            pcm.Write(buffer, 0, count);
+            count = source.Read(buffer, 0, buffer.Length);
+        }
+        return capture.ReserveDigitalWaveform(pcm.ToArray());
+    }
+
+    private static IcomLanSpectrumCapture RequireCapture(StationRuntimeState? runtime) =>
+        runtime?.DirectLanMediaOwner?.Capture ??
+        throw new InvalidOperationException("Start the authenticated Icom LAN/WLAN audio session first.");
+
+    private static void ValidateNativeFormat(WaveFormat format)
+    {
+        if (format.SampleRate != 48000 || format.Channels != 1 ||
+            format.BitsPerSample != 16 || format.Encoding != WaveFormatEncoding.Pcm)
+        {
+            throw new InvalidDataException("Native Icom TX requires PCM16 mono at 48 kHz.");
         }
     }
 
