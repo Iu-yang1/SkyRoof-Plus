@@ -901,6 +901,8 @@ namespace SkyRoof
           ChangedFields.Exists(
             s =>
               s is
+                "SkyRoof.IcomLanSpectrumSettings.RadioModel" or
+                "SkyRoof.IcomLanSpectrumSettings.DirectLanFastSweep" or
                 "SkyRoof.IcomLanSpectrumSettings.RadioAddress" or
                 "SkyRoof.IcomLanSpectrumSettings.SerialPort" or
                 "SkyRoof.IcomLanSpectrumSettings.Source" or

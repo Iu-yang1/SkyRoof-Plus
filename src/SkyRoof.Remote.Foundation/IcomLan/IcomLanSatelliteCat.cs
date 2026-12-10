@@ -5,6 +5,7 @@ public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte ra
 {
     private IcomLanCivSocket CivSocket => socket;
     private bool SingleReceiver => singleReceiver;
+    public string RadioModel => SingleReceiver ? "IC-705" : "IC-9700";
     private byte RadioAddress => radioAddress;
     private readonly IcomLanCivControl _control = new(socket, radioAddress);
     private readonly IcomLanCivReadbacks _readbacks = new(socket, radioAddress);

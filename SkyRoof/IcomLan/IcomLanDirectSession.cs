@@ -2389,7 +2389,8 @@ namespace SkyRoof
       var current = Volatile.Read(ref digitalWaveform);
       if (current == null) return;
       current.PttLost();
-      if (current.IsDisposed) Interlocked.CompareExchange(ref digitalWaveform, null, current);
+      if (current.IsDisposed && IsPttActive?.Invoke() != true)
+        Interlocked.CompareExchange(ref digitalWaveform, null, current);
     }
 
     private async Task<bool> TrySendDigitalFrameAsync(UdpClient audio,

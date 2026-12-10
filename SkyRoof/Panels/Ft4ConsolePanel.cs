@@ -38,6 +38,7 @@ namespace SkyRoof
       Decoder.Decode(); // prime the decoding engine
       Decoder.MessageDecoded += Ft4Decoder_MessageDecoded;
       Soundcard.SamplesAvailable += (s, a) => AddSamplesFromSoundcard(a);
+      ctx.Runtime.NativeLanAfAvailable += AddSamplesFromNativeLan;
       Soundcard.Retry = true;
 
       AudioWaterfall.Ft4Decoder = Decoder;
@@ -79,6 +80,7 @@ namespace SkyRoof
       ctx.FrequencyControl.SetXit(0);
       Soundcard?.Dispose();
       Soundcard = null;
+      ctx.Runtime.NativeLanAfAvailable -= AddSamplesFromNativeLan;
       Decoder?.Dispose();
       Decoder = null;
       WsjtxUdpSender.HighlightCallsignReceived -= WsjtxUdpSender_HighlightCallsignReceived;
@@ -144,6 +146,15 @@ namespace SkyRoof
         if (AudioWaterfall.CanProcess) AudioWaterfall.SpectrumAnalyzer.StartProcessing(e);
         AmplitudeBar.UpdateAmplitude(e, 0.01f);
       }
+    }
+
+    private void AddSamplesFromNativeLan(DataEventArgs<float> e, bool discontinuity)
+    {
+      if (ctx.Settings.Ft4Console.Receive.AudioSource != Ft4AudioSource.NativeIcomAf) return;
+      if (discontinuity) Decoder?.MarkDiscontinuity();
+      Decoder?.StartProcessing(e);
+      if (AudioWaterfall.CanProcess) AudioWaterfall.SpectrumAnalyzer?.StartProcessing(e);
+      AmplitudeBar.UpdateAmplitude(e);
     }
 
     public void AddSamplesFromSoundcard(DataEventArgs<float> e)

@@ -204,7 +204,7 @@ export function RadioPanel() {
     <div className="frequency">{radio ? fromHz(radio.RxFrequencyHz) : '—'} <small>MHz RX</small></div>
     <div className="frequency tx-frequency">{radio ? fromHz(radio.TxFrequencyHz) : '—'} <small>MHz TX</small></div>
     <div className="readout">{radio?.ActualPtt ? 'PTT ON' : 'RX'} · {radio?.TxMode || 'mode pending'}
-      · Epoch {radio?.Epoch ?? '—'} · {radio?.OperatingPath ?? ''}</div>
+      · Epoch {radio?.Epoch ?? '—'} · {radio?.RadioModel ?? ''} · {radio?.OperatingPath ?? ''}</div>
     <div className="tune-grid">
       <form onSubmit={event => tune(event, 'rx')}><label>RX MHz<input value={rx} onChange={event => setRx(event.target.value)} inputMode="decimal" /></label>
         <button disabled={!hub}>SET RX</button></form>
@@ -223,7 +223,7 @@ export function RadioPanel() {
       </button>
       <span>{microphone.status}</span>
     </div>
-    <RadioParameterControls />
+    <RadioParameterControls radioModel={radio?.RadioModel} />
     {error && <p role="alert" className="error">{error}</p>}
     <small>TX MIC 使用原生 LAN TX grant，PTT 未确认时不会发送音频。其他 CAT 后端仍可使用独立 PTT/CAT。</small>
   </section>;

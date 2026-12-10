@@ -76,6 +76,7 @@ message DeviceSnapshot {
   optional bool dualwatch_enabled = 17;
   optional int32 configured_ctcss_tenths_hz = 18; // desired policy, not continuous RF measurement
   string ctcss_apply_state = 19;
+  string radio_model = 20;
 }
 
 message TxPcmChunk {

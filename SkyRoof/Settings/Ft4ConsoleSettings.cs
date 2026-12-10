@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using NAudio.CoreAudioApi;
 using VE3NEA;
 
@@ -6,6 +6,7 @@ public enum Ft4AudioSource
 {
   SDR,
   Soundcard,
+  NativeIcomAf,
 }
 
 namespace SkyRoof

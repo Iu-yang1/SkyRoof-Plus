@@ -41,7 +41,7 @@ internal sealed partial class IcomLanReceiveWorker(ILogger<IcomLanReceiveWorker>
 
     internal static void ValidateExpectedModel(string? expected, string? actual)
     {
-        if (string.IsNullOrWhiteSpace(expected) || expected.Equals("Auto", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(expected) || expected.Trim().Equals("Auto", StringComparison.OrdinalIgnoreCase))
             return;
         if (!string.Equals(expected.Trim(), actual, StringComparison.OrdinalIgnoreCase))
             throw new IOException($"Configured Icom model {expected} does not match authenticated model {actual}.");

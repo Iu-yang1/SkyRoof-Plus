@@ -13,7 +13,12 @@ const choices: Record<string, string[]> = {
 };
 type Reply = { Parameter: string; Sub: boolean; Value: string };
 
-export function RadioParameterControls() {
+const ic705Ranges = [0.03, 1.6, 2, 6, 8, 11, 15, 20, 22, 26, 30, 45, 60, 74.8, 108, 137, 400]
+  .map((start, i, all) => `${start}–${i === 16 ? 470 : i === 15 ? 200 : all[i + 1]} MHz`);
+
+export function RadioParameterControls({ radioModel }: { radioModel?: string } = {}) {
+  const single = radioModel === 'IC-705';
+  const availableChoices = single ? { ...choices, SELECT: ['MAIN'], MODE: ['CENTER', 'FIXED'], EDGE: ['1', '2', '3'] } : choices;
   const hub = useContext(DeviceHubContext);
   const active = useContext(WorkspaceActiveContext);
   const [parameter, setParameter] = useState('RF_GAIN');
@@ -27,8 +32,9 @@ export function RadioParameterControls() {
   const generation = useRef(0);
   useEffect(() => {
     setBusy(false); setStatus(''); setValue('');
+    setSub(false); setRange(1); setEdge(1); setParameter('RF_GAIN');
     return () => { generation.current++; };
-  }, [hub, active]);
+  }, [hub, active, radioModel]);
   function clearReadback() { setStatus(''); setValue(''); }
   async function access(write: boolean) {
     if (!hub || !active || busy) return;
@@ -36,7 +42,7 @@ export function RadioParameterControls() {
     setBusy(true); setStatus(write ? 'Applying…' : 'Reading…');
     try {
       const result = await hub.invoke<Reply>(write ? 'WriteRadioParameter' : 'ReadRadioParameter', {
-        Parameter: parameter === 'HAMLIB_CUSTOM' ? custom.trim() : parameter, Sub: sub, Value: value.trim(), Range: range, Edge: edge
+        Parameter: parameter === 'HAMLIB_CUSTOM' ? custom.trim() : parameter, Sub: !single && sub, Value: value.trim(), Range: range, Edge: edge
       });
       if (current !== generation.current) return;
       setValue(result.Value);
@@ -53,23 +59,23 @@ export function RadioParameterControls() {
     <fieldset disabled={locked}>
       <label>Radio parameter<select value={parameter} onChange={e => {
         setParameter(e.target.value); clearReadback();
-      }}>{Object.keys(choices).map(key => <option key={key}>{key}</option>)}<option value="HAMLIB_CUSTOM">Custom Hamlib token</option></select></label>
+      }}>{Object.keys(availableChoices).filter(key => !single || key !== 'MARKER').map(key => <option key={key}>{key}</option>)}<option value="HAMLIB_CUSTOM">Custom Hamlib token</option></select></label>
       {parameter === 'HAMLIB_CUSTOM' && <label>Hamlib token<input value={custom}
         onChange={e => { setCustom(e.target.value); clearReadback(); }} /></label>}
       <label>Receiver<select value={sub ? 'SUB' : 'MAIN'} onChange={e => {
         setSub(e.target.value === 'SUB'); clearReadback();
-      }}><option>MAIN</option><option>SUB</option></select></label>
+      }}><option>MAIN</option>{!single && <option>SUB</option>}</select></label>
       {parameter === 'FIXED_EDGE' && <>
         <label>Band range<select value={range} onChange={e => { setRange(Number(e.target.value)); clearReadback(); }}>
-          <option value={1}>144 MHz</option><option value={2}>430 MHz</option><option value={3}>1200 MHz</option>
+          {(single ? ic705Ranges : ['144 MHz', '430 MHz', '1200 MHz']).map((label, i) => <option key={i} value={i + 1}>{label}</option>)}
         </select></label>
         <label>Edge group<select value={edge} onChange={e => { setEdge(Number(e.target.value)); clearReadback(); }}>
-          {[1,2,3,4].map(n => <option key={n}>{n}</option>)}
+          {(single ? [1,2,3] : [1,2,3,4]).map(n => <option key={n}>{n}</option>)}
         </select></label>
       </>}
-      <label>Parameter value{(choices[parameter]?.length ?? 0) > 0 ?
+      <label>Parameter value{(availableChoices[parameter]?.length ?? 0) > 0 ?
         <select value={value} onChange={e => setValue(e.target.value)}>
-          <option value="">Select…</option>{(choices[parameter] ?? []).map(v => <option key={v}>{v}</option>)}
+          <option value="">Select…</option>{(availableChoices[parameter] ?? []).map(v => <option key={v}>{v}</option>)}
         </select> : <input value={value} onChange={e => setValue(e.target.value)}
           placeholder={parameter === 'FIXED_EDGE' ? 'lower upper Hz' : parameter === 'REF' ? '-20…20 dB' : '0…255'} />}
       </label>

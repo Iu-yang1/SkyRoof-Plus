@@ -27,6 +27,7 @@ public sealed record RemoteCatStatus
     public bool SupportsDuplexFrequencies { get; init; }
     public bool NativeTxAvailable { get; init; }
     public string OperatingPath { get; init; } = "";
+    public string RadioModel { get; init; } = "";
     public bool? DualwatchEnabled { get; init; }
     public int? ConfiguredCtcssTenthsHz { get; init; }
     public string CtcssApplyState { get; init; } = "";

@@ -37,6 +37,7 @@ export interface DeviceReadback {
   DigitalAutomationPaused: boolean;
   Outcome: string;
   OperatingPath?: string;
+  RadioModel?: string;
   DualwatchEnabled?: boolean | null;
   ConfiguredCtcssTenthsHz?: number | null;
   CtcssApplyState?: string;
