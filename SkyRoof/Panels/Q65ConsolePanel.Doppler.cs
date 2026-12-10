@@ -84,6 +84,8 @@ internal sealed partial class Q65ConsolePanel
         if (!ctx.CatControl.OwnsQ65Cat(this) || !radio.Q65FrequencyControl)
             throw new InvalidOperationException("Q65 CAT ownership changed.");
         var input = CaptureDoppler(af);
+        if (input.Eme && !string.IsNullOrWhiteSpace(input.Peer))
+            _ = VE3NEA.GridSquare.ToGeoPoint(input.Peer);
         // Capture the configured LO on the UI thread; the EME calculation runs
         // on the TX worker at the actual emitted waveform midpoint.
         double lo = CatOffset(input.Dial, true);

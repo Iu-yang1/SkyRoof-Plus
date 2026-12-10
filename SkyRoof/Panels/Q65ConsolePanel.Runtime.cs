@@ -77,9 +77,10 @@ internal sealed partial class Q65ConsolePanel
         {
             string value = await Task.Run(() => Q65Astronomy.Read(local, altitude, peer, hz, DateTimeOffset.UtcNow));
             if (!closed) astro.Text = value;
-            await RefreshDopplerRxAsync();
         }
         catch (Exception ex) { if (!closed) astro.Text = "Moon: " + ex.Message; }
+        try { await RefreshDopplerRxAsync(); }
+        catch (Exception ex) { if (!closed) txStatus.Text = "CAT: " + ex.Message; }
         finally { astroBusy = false; }
     }
 
@@ -101,8 +102,8 @@ internal sealed partial class Q65ConsolePanel
             var sequence = automatic
                 ? Ft4QsoSequence.ForQ65(ctx.Settings.User.Call, grid[..Math.Min(4, grid.Length)], peer, (int)attempts.Value)
                 : null;
-            if (automatic && catDoppler.Checked && string.IsNullOrWhiteSpace(peer))
-                throw new InvalidOperationException("Set DX call for two-station Doppler Auto QSO, or use CQ with CAT Doppler off.");
+            if (automatic && catDoppler.Checked && (string.IsNullOrWhiteSpace(peer) || string.IsNullOrWhiteSpace(dxGrid.Text)))
+                throw new InvalidOperationException("Set DX call and grid for two-station Doppler Auto QSO, or use CQ with CAT Doppler off.");
             if (automatic)
             {
                 StartReceive();
@@ -116,13 +117,15 @@ internal sealed partial class Q65ConsolePanel
             var request = new LocalQ65Transmit.Request(geometry, message.Text.Trim(), (float)txHz.Value,
                 (float)gain.Value / 100, device.Id, odd.Checked, (long)delay.Value);
             var frequency = CaptureTxDoppler(radio, request.Hz);
-            bool Conflict() => CompetingAudio() || !ReferenceEquals(ctx.CatControl.Tx, radio);
+            bool Conflict() => CompetingAudio() || !ReferenceEquals(ctx.CatControl.Tx, radio) ||
+                (automatic && rx?.IsActive != true);
             Task<long> Transmit(string text, long minSlot, CancellationToken token) =>
-                Task.Run(() => LocalQ65Transmit.SendAsync(request with { Message = text }, radio, Conflict,
-                    value => Post(() => txStatus.Text = value), token, minSlot, frequency), token);
-            if (sequence != null)
+                Task.Run(() => LocalQ65Transmit.SendAsync(request with
+                    { Message = text, MinimumSlot = minSlot, TxFrequency = frequency }, radio, Conflict,
+                    value => Post(() => txStatus.Text = value), token), token);
+            if (sequence != null && rx != null)
                 await LocalQ65AutoSession.RunAsync(sequence, (int)attempts.Value, Transmit,
-                    rx!.WaitForSlotAsync, value => { if (!closed) txStatus.Text = value; }, cancellation.Token);
+                    rx.WaitForSlotAsync, value => { if (!closed) txStatus.Text = value; }, cancellation.Token);
             else
                 await Transmit(request.Message, 0, cancellation.Token);
         }

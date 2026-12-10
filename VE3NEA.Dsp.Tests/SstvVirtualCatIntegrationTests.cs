@@ -105,6 +105,24 @@ namespace VE3NEA.Dsp.Tests
       finally { UiLocalizationService.Apply(previous); }
     }
 
+    [Fact]
+    public void Q65Cat_PreparesFrequencyBeforeKeyAndRejectsUnrelatedPtt()
+    {
+      using var rig = new VirtualRig { SupportsTune = true };
+      using var cat = StartCat(rig);
+      cat.Q65FrequencyControl = true;
+      cat.SetPtt(true);
+      Assert.False(Until(() => rig.IsTransmitting, 250));
+      Assert.True(cat.TryBeginTimedAudioPtt(432081230));
+      Assert.True(Until(() => rig.IsTransmitting && cat.Ptt), rig.Commands);
+      string trace = rig.Commands;
+      int tune = trace.IndexOf("F 432081230", StringComparison.Ordinal);
+      int key = trace.IndexOf("T 1", StringComparison.Ordinal);
+      Assert.True(tune >= 0 && key > tune, trace);
+      cat.EndTimedAudioPtt();
+      Assert.True(Until(() => !rig.IsTransmitting && !cat.Ptt));
+    }
+
     private static CatControlEngine StartCat(VirtualRig rig)
     {
       var previous = SynchronizationContext.Current;
@@ -146,6 +164,7 @@ namespace VE3NEA.Dsp.Tests
       public string? LastError { get; private set; }
       public bool DropAfterFirstKey { get; set; }
       public bool UseCrLf { get; set; }
+      public bool SupportsTune { get; set; }
       public bool IsTransmitting => Volatile.Read(ref keyed) != 0;
       public int OnCommands => Volatile.Read(ref onCommands);
       public int OffCommands => Volatile.Read(ref offCommands);
@@ -184,7 +203,11 @@ namespace VE3NEA.Dsp.Tests
               bool closeConnection = false;
               switch (line)
               {
-                case "a": response = Caps; break;
+                case "a":
+                  response = SupportsTune
+                    ? Caps.Replace("\"read_tx_frequency\"", "\"read_tx_frequency\",\"write_rx_frequency\",\"write_tx_frequency\"")
+                    : Caps;
+                  break;
                 case "t": response = IsTransmitting ? "1" : "0"; break;
                 case "i": case "f": response = "435000000"; break;
                 case "T 1":

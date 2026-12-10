@@ -60,10 +60,10 @@ namespace VE3NEA
     }
 
     public static void decode_ft4(float[] audio, ref QsoStage stage, ref int center, ref int upper,
-        byte[] mycall, byte[] hiscall, DecodedMessageCallback callback)
+        (byte[] MyCall, byte[] HisCall) calls, DecodedMessageCallback callback)
     {
-      if (UsesMfsk) MfskFt4Adapter.Decode(audio, stage, center, upper, mycall, hiscall, callback);
-      else legacy_decode_ft4(audio, ref stage, ref center, ref upper, mycall, hiscall, callback);
+      if (UsesMfsk) MfskFt4Adapter.Decode(audio, stage, center, upper, calls, callback);
+      else legacy_decode_ft4(audio, ref stage, ref center, ref upper, calls.MyCall, calls.HisCall, callback);
     }
 
     // callback delegate

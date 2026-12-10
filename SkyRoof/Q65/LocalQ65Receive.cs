@@ -54,11 +54,11 @@ internal sealed class LocalQ65Receive : IDisposable
                 fftCount = 0;
             }
             int length = geometry.Seconds * Rate;
-            for (int i = 0; i < e.Count; i++, nextSample++)
+            foreach (float sample in e.Data.AsSpan(0, e.Count))
             {
                 int offset = (int)(nextSample % length);
                 if (offset == 0) slot = new short[length];
-                float value = float.IsFinite(e.Data[i]) ? e.Data[i] : 0;
+                float value = float.IsFinite(sample) ? sample : 0;
                 if (slot != null)
                 {
                     slot[offset] = (short)Math.Clamp(Math.Round(value * 32768), -32768, 32767);
@@ -74,6 +74,7 @@ internal sealed class LocalQ65Receive : IDisposable
                     spectrum(Q65AfSpectrum.Measure(fftInput));
                     fftCount = 0;
                 }
+                nextSample++;
             }
         }
     }
@@ -105,6 +106,8 @@ internal sealed class LocalQ65Receive : IDisposable
         catch (Exception ex) { status("RX: " + ex.Message); decoded.Writer.TryComplete(ex); }
         finally { decoder?.Dispose(); decoded.Writer.TryComplete(); }
     }
+
+    public bool IsActive => !worker.IsCompleted;
 
     public async Task<Q65Decode[]?> WaitForSlotAsync(long expected, CancellationToken token)
     {

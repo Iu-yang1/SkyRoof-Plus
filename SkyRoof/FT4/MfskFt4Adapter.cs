@@ -23,7 +23,7 @@ internal static unsafe class MfskFt4Adapter
     }
 
     public static void Decode(float[] audio, NativeFT4Coder.QsoStage stage, int center, int upper,
-        byte[] mycall, byte[] hiscall, NativeFT4Coder.DecodedMessageCallback callback)
+        (byte[] MyCall, byte[] HisCall) calls, NativeFT4Coder.DecodedMessageCallback callback)
     {
         EnsureAbi();
         var p = new Params { Size = (uint)sizeof(Params) };
@@ -31,8 +31,8 @@ internal static unsafe class MfskFt4Adapter
         p.QsoProgress = (uint)stage;
         p.RxFrequency = center;
         p.BandHi = upper;
-        CopyCall(mycall, p.MyCall);
-        CopyCall(hiscall, p.HisCall);
+        CopyCall(calls.MyCall, p.MyCall);
+        CopyCall(calls.HisCall, p.HisCall);
         nint decoder = mfsk_decoder_open(Mode, ref p, 0, out int status);
         if (decoder == 0)
         {

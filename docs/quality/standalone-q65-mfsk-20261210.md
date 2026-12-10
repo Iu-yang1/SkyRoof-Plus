@@ -16,3 +16,13 @@
 6. aislop quality gate. No release until candidate validation and user review. No new release request.
 
 MFSK main and TX-5DR PRs are intentionally unchanged; the immutable development pin allows testing the new library before merging unrelated backports. Full standalone Q65 automatic QSO and automatic CAT Doppler application remain follow-up tasks.
+
+
+## Follow-up: standalone automatic QSO and CAT Doppler
+
+- Auto QSO runs locally with the shared standard exchange engine (CQ or directed), bounded retries, full opposite-parity receive windows, cancellation and same-parity deferral. No remote Station service or HTTP dependency. The receiver is restarted for the selected AP configuration when Auto QSO starts. Manual single-slot transmission remains available.
+- Q65 CAT explicitly takes ownership of the existing CAT model and allows a configured TX backend without a satellite transmitter. EME Doppler optionally applies the two-station path ratios to the USB dial plus audio tone, with transverter offset and configured CAT quantization. RX uses slot midpoint; TX uses actual predicted AF waveform midpoint before CAT PTT transaction. Blank DX grid in manual mode is self-echo. A directed Doppler Auto QSO requires the DX call and locator; CQ is supported with nominal CAT.
+- Frequency is held during each RX/TX waveform rather than introducing CAT-driven discrete frequency jumps within coherent symbols. No continuous intra-slot baseband dechirp, automatic DX locator discovery, automatic log upload, or measured RF time accuracy is claimed.
+- Full-slot decode intentionally preserves native averaging and may defer the next same-parity transmit opportunity by two periods. At Q65-60, this can mean an extra 120 s per exchange; early decode remains a separate optimization.
+- Prior integrated workflow 48454559341: six executable jobs succeeded, six release-only jobs skipped. Native Q65 15A/30A/60B, delayed Q65 60B AP/EME and averaging options passed; simulated timed PCM deadline lateness in the log was 0.021–5.081 ms (not physical RF latency). Prior aislop 48454559439 reported 3 new warnings, 0 errors; refactored FT4 wrapper call fields and Q65 sample loop without changing baseline.
+- New local session, Doppler math and virtual CAT frequency-before-key tests require fresh CI. Native decode throughput and real RF/weak-signal sensitivity have not been independently measured here.
