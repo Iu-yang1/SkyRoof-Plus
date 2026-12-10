@@ -86,7 +86,7 @@ internal sealed partial class Q65ConsolePanel
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var menu = new MenuStrip { Dock = DockStyle.Fill };
-        var file = Menu("File"); file.DropDownItems.Add(Menu("Close", Close));
+        var file = Menu("File"); file.DropDownItems.Add(Menu("LogQso", ShowLogQso)); file.DropDownItems.Add(Menu("Close", Close));
         var view = Menu("View");
         view.DropDownItems.Add(Menu("WideGraph", OpenWideGraph));
         view.DropDownItems.Add(Menu("Astronomy", OpenAstronomy));
@@ -121,7 +121,9 @@ internal sealed partial class Q65ConsolePanel
         layout.Controls.Add(grids, 0, 1);
         var retryButton = B("Decode", () => { }); retryButton.Click += async (_, _) => await RedecodeAsync();
         layout.Controls.Add(Row(start, stopRx, B("Erase", EraseDecodes), B("ClearAvg", ClearAverage), retryButton, send, halt,
-            B("WideGraph", OpenWideGraph), B("Astronomy", OpenAstronomy)), 0, 2);
+            B("LogQso", ShowLogQso), B("WideGraph", OpenWideGraph), B("Astronomy", OpenAstronomy)), 0, 2);
+        var tuneButton = B("Tune", () => { }); tuneButton.Click += async (_, _) => await SendAsync(tune: true);
+        ((FlowLayoutPanel)layout.GetControlFromPosition(0, 2)!).Controls.Add(tuneButton);
 
         var deck = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3 };
         deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
@@ -170,6 +172,7 @@ internal sealed partial class Q65ConsolePanel
         nextTx[5].Checked = true;
         right.Controls.Add(L("NextTx"), 0, 7);
         message.Dock = DockStyle.Fill;
+        message.TextChanged += (_, _) => { if (!updatingMessage && session.State.AutomaticExchange) operatorEdited = true; };
         right.Controls.Add(message, 1, 7);
         deck.Controls.Add(right, 2, 0);
         layout.Controls.Add(deck, 0, 3);
@@ -218,13 +221,22 @@ internal sealed partial class Q65ConsolePanel
         for (int n = 0; n < texts.Length; n++) txMessages[n].Text = texts[n].Trim();
     }
 
+    private void RecordTransmission(long slot, int seconds, string text, float hz)
+    {
+        if (closed) return;
+        int n = decoded.Rows.Add(DateTimeOffset.FromUnixTimeSeconds(slot * seconds).ToString("HH:mm:ss"),
+            "TX", "", hz.ToString("F1"), "", text);
+        decoded.Rows[n].DefaultCellStyle.BackColor = SystemColors.Control;
+        while (decoded.Rows.Count > 1000) decoded.Rows.RemoveAt(0);
+    }
+
     private void EraseDecodes() { decoded.Rows.Clear(); averaged.Rows.Clear(); }
     private void ClearAverage() { session.Receiver?.ClearAverage(); averaged.Rows.Clear(); }
 
     private void AddDecode(DataGridView grid, DateTimeOffset utc, Q65Decode row)
     {
         int index = grid.Rows.Add(utc.ToString("HH:mm:ss"), row.SnrDb.ToString("F1"), row.DtSeconds.ToString("F2"),
-            row.FrequencyHz.ToString("F1"), row.ApType.ToString(), row.Text);
+            row.FrequencyHz.ToString("F1"), row.ApType == 0 ? "—" : row.ApType.ToString(), row.Text);
         grid.Rows[index].Tag = row;
         while (grid.Rows.Count > 1000) grid.Rows.RemoveAt(0);
         grid.FirstDisplayedScrollingRowIndex = grid.Rows.Count - 1;
@@ -238,10 +250,12 @@ internal sealed partial class Q65ConsolePanel
         string own = ctx.Settings.User.Call.Trim().ToUpperInvariant();
         string peer = fields[0] == "CQ" || fields[0] == own ? fields[1] : fields[0];
         if (peer == own || peer.Contains('<') || peer.Contains('?')) return;
+        bool samePeer = string.Equals(dxCall.Text.Trim(), peer, StringComparison.OrdinalIgnoreCase);
+        if (session.State.TransmissionActive && !samePeer) return;
         dxCall.Text = peer;
         if (fields[0] == "CQ" && fields.Length >= 3 && System.Text.RegularExpressions.Regex.IsMatch(fields[^1], "^[A-R]{2}[0-9]{2}$"))
             dxGrid.Text = fields[^1];
-        else dxGrid.Clear();
+        else if (!samePeer) dxGrid.Clear();
         rxHz.Value = Math.Clamp((decimal)row.FrequencyHz, rxHz.Minimum, rxHz.Maximum);
         report.Value = Math.Clamp((decimal)Math.Round(row.SnrDb), report.Minimum, report.Maximum);
         GenerateMessages();
@@ -277,7 +291,7 @@ internal sealed partial class Q65ConsolePanel
         timeBar.Maximum = seconds;
         int progress = (int)(utc.ToUnixTimeSeconds() % seconds);
         timeBar.Value = progress;
-        utcClock.Text = $"{utc:HH:mm:ss} UTC · {progress}/{seconds} s";
+        utcClock.Text = $"{utc:HH:mm:ss} UTC · {progress}/{seconds} s" + (armedUtc is { } target ? $" · TX {target:HH:mm:ss}" : "");
     }
 
     private void Localize()
@@ -290,6 +304,7 @@ internal sealed partial class Q65ConsolePanel
             foreach (DataGridViewColumn column in grid.Columns) column.HeaderText = T(column.Name);
         if (!session.State.Receiving) rxStatus.Text = T("Stopped");
         if (!session.State.TransmissionActive) txStatus.Text = T("Idle");
+        send.Text = T(session.State.TransmissionActive ? "HaltTx" : "EnableTx");
     }
 
     private void LocalizeDoppler(Q65DopplerMode selected)

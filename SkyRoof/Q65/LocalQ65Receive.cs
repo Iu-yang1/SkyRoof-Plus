@@ -29,7 +29,8 @@ internal sealed class LocalQ65Receive : IDisposable
     private sealed record CapturedSlot(long Slot, short[] Pcm);
     private CapturedSlot? lastCapture;
     private int redecoding;
-    private float audioLevel;
+    private float audioLevel = -120;
+    private (long Slot, Q65Decode[] Rows)? lookahead;
     internal float AudioLevel => Volatile.Read(ref audioLevel);
     private long nextSample = -1;
     private short[]? slot;
@@ -218,9 +219,11 @@ internal sealed class LocalQ65Receive : IDisposable
         {
             while (true)
             {
-                var result = await decoded.Reader.ReadAsync(timeout.Token);
+                var result = lookahead ?? await decoded.Reader.ReadAsync(timeout.Token);
+                lookahead = null;
                 if (result.Slot < expected) continue;
-                return result.Slot == expected ? result.Rows : null;
+                if (result.Slot > expected) { lookahead = result; return null; }
+                return result.Rows;
             }
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }

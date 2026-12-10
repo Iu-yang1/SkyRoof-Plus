@@ -72,9 +72,9 @@ internal sealed partial class Q65ConsolePanel : DockContent
         dxGrid.TextChanged += (_, _) => UpdateRxConfiguration();
         mode.SelectedIndexChanged += (_, _) => RestartRxIfMonitoring();
         rxDevice.SelectedIndexChanged += (_, _) => RestartRxIfMonitoring();
-        start.Click += (_, _) => StartReceive();
+        start.Click += (_, _) => { if (!session.State.Receiving) StartReceive(); };
         stopRx.Click += (_, _) => StopReceive();
-        send.Click += async (_, _) => await SendAsync(automatic: auto.Checked);
+        send.Click += async (_, _) => { if (session.State.TransmissionActive) session.CancelTransmission(); else await SendAsync(automatic: auto.Checked); };
         q65Cat.CheckedChanged += (_, _) =>
         {
             if (q65Cat.Checked && SelectedDoppler == Q65DopplerMode.None)

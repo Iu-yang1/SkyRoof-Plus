@@ -30,7 +30,8 @@ internal sealed class Q65ConsoleSession
             PublishSpectrum);
         if (deviceId.Length == 0) return;
         input = new InputSoundcard<float>(deviceId, 48000);
-        input.SamplesAvailable += (_, e) => Receiver?.Push(e);
+        var source = receiver;
+        input.SamplesAvailable += (_, e) => source.Push(e);
         input.Enabled = true;
         if (!input.IsRunning) throw new IOException("RX soundcard could not start.");
     }
@@ -73,6 +74,8 @@ internal sealed class Q65ConsoleSession
         automaticExchange = automatic;
         return transmission;
     }
+
+    internal void TakeManualControl() => automaticExchange = false;
 
     internal void CancelTransmission() => transmission?.Cancel();
 

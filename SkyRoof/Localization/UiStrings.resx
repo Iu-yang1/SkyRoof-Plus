@@ -929,4 +929,17 @@ STOP cancels</value></data>
   <data name="Q65.Target" xml:space="preserve"><value>target</value></data>
   <data name="Q65.Readback" xml:space="preserve"><value>readback</value></data>
   <data name="Q65.DataQuality" xml:space="preserve"><value>Data quality</value></data>
+  <data name="Q65.LogQso" xml:space="preserve"><value>Log QSO</value></data>
+  <data name="Q65.Tune" xml:space="preserve"><value>Tune (15 s)</value></data>
+  <data name="Q65.Tuning" xml:space="preserve"><value>TX: tune</value></data>
+  <data name="Q65.Transmitting" xml:space="preserve"><value>TX: sending Q65 AF</value></data>
+  <data name="Q65.Armed" xml:space="preserve"><value>Armed: {0} UTC</value></data>
+  <data name="Q65.PttOff" xml:space="preserve"><value>PTT OFF confirmed</value></data>
+  <data name="Q65.Cancelled" xml:space="preserve"><value>TX cancelled; check PTT status</value></data>
+  <data name="Q65.SelectTxDevice" xml:space="preserve"><value>Select TX audio endpoint.</value></data>
+  <data name="Q65.NoTxCat" xml:space="preserve"><value>No TX CAT engine.</value></data>
+  <data name="Q65.RequireDxGrid" xml:space="preserve"><value>This Doppler mode requires a DX grid.</value></data>
+  <data name="Q65.RequireMonitor" xml:space="preserve"><value>Auto Seq requires active monitoring.</value></data>
+  <data name="Q65.InvalidCall" xml:space="preserve"><value>Enter a valid DX callsign.</value></data>
+  <data name="Q65.UnknownBand" xml:space="preserve"><value>Frequency is outside known ADIF bands.</value></data>
 </root>

@@ -31,17 +31,19 @@ internal sealed partial class Q65ConsolePanel
         catch (Exception ex) { if (!closed) rxStatus.Text = ex.Message; }
     }
 
+    private int rxGeneration;
     private void StartReceive()
     {
         StopReceive();
         try
         {
+            int generation = rxGeneration;
             var geometry = Geometry();
             var configuration = ReadRxConfiguration();
             var device = rxDevice.SelectedItem as DeviceChoice ?? throw new InvalidOperationException("Select RX source.");
             session.StartReceive(geometry, configuration, device.Id,
-                (slot, rows) => Post(() => ShowDecoded(geometry.Seconds, slot, rows)),
-                text => Post(() => rxStatus.Text = text));
+                (slot, rows) => Post(() => { if (generation == rxGeneration) ShowDecoded(geometry.Seconds, slot, rows); }),
+                text => Post(() => { if (generation == rxGeneration) rxStatus.Text = text; }));
             rxStatus.Text = UiLocalizationService.Format("Q65.WaitSlot", geometry.Submode);
         }
         catch (Exception ex) { StopReceive(); rxStatus.Text = ex.Message; }
@@ -54,6 +56,7 @@ internal sealed partial class Q65ConsolePanel
 
     private void StopReceive()
     {
+        rxGeneration++;
         session.StopReceive();
         rxStatus.Text = T("Stopped");
     }
@@ -62,7 +65,10 @@ internal sealed partial class Q65ConsolePanel
     {
         var utc = DateTimeOffset.FromUnixTimeSeconds(slot * seconds);
         foreach (var row in rows)
+        {
             AddDecode(row.Averaged ? averaged : decoded, utc, row);
+            ObserveReport(row);
+        }
         rxStatus.Text = UiLocalizationService.Format("Q65.Decoded", utc.ToString("HH:mm:ss"), rows.Length);
     }
 
@@ -115,60 +121,141 @@ internal sealed partial class Q65ConsolePanel
 
     private bool CompetingAudio() => ctx.Runtime.OtherAudioTxActive;
 
-    private async Task SendAsync(bool automatic = false)
+    private bool operatorEdited, updatingMessage;
+    private DateTimeOffset? armedUtc;
+    private DateTime? qsoStarted;
+    private int? receivedReport, sentReport;
+    private string? reportPeer;
+
+    private void ObserveReport(Q65Decode row)
+    {
+        var contact = LocalQ65AutoSession.ParseContact(row);
+        if (contact == null || !string.Equals(contact.To, ctx.Settings.User.Call.Trim(), StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(contact.From, dxCall.Text.Trim(), StringComparison.OrdinalIgnoreCase)) return;
+        if (int.TryParse(contact.Exchange.TrimStart('R'), System.Globalization.NumberStyles.AllowLeadingSign,
+            System.Globalization.CultureInfo.InvariantCulture, out int value))
+        {
+            reportPeer = contact.From; receivedReport = value;
+        }
+    }
+
+    private void UpdateAutomaticMessage(Ft4QsoSequence sequence)
+    {
+        if (operatorEdited) return;
+        updatingMessage = true;
+        try
+        {
+            if (sequence.Peer is { } peer) dxCall.Text = peer;
+            if (sequence.PeerGrid is { } grid) dxGrid.Text = grid;
+            if (sequence.Message is { } text)
+            {
+                for (int n = 0; n < txMessages.Length; n++)
+                    nextTx[n].Checked = txMessages[n].Text == text;
+                message.Text = text;
+            }
+            if (sequence.ReportReceived is { } received) { reportPeer = sequence.Peer; receivedReport = received; }
+            if (sequence.ReportSent is { } sent) sentReport = sent;
+        }
+        finally { updatingMessage = false; }
+    }
+
+    private async Task SendAsync(bool automatic = false, bool tune = false)
     {
         if (session.State.TransmissionActive) return;
         CancellationTokenSource? cancellation = null;
+        bool complete = false;
         try
         {
-            var device = txDevice.SelectedItem as DeviceChoice ?? throw new InvalidOperationException("Select TX audio endpoint.");
-            var radio = ctx.CatControl.Tx ?? throw new InvalidOperationException("No TX CAT engine; enable configured TX CAT or EME CAT Doppler.");
+            var device = txDevice.SelectedItem as DeviceChoice ?? throw new InvalidOperationException(T("SelectTxDevice"));
+            var radio = ctx.CatControl.Tx ?? throw new InvalidOperationException(T("NoTxCat"));
             var geometry = Geometry();
             string peer = dxCall.Text.Trim().ToUpperInvariant();
             string grid = ctx.Settings.User.Square.Trim().ToUpperInvariant();
             var sequence = automatic
                 ? Ft4QsoSequence.ForQ65(ctx.Settings.User.Call, grid[..Math.Min(4, grid.Length)], peer, (int)attempts.Value)
                 : null;
-            if (automatic && q65Cat.Checked && SelectedDoppler is (Q65DopplerMode.FullToDx or Q65DopplerMode.OnDxEcho) && (string.IsNullOrWhiteSpace(peer) || string.IsNullOrWhiteSpace(dxGrid.Text)))
-                throw new InvalidOperationException("Set DX call and grid for two-station Doppler Auto QSO, or use CQ with CAT Doppler off.");
+            if (q65Cat.Checked && SelectedDoppler is (Q65DopplerMode.FullToDx or Q65DopplerMode.OnDxEcho) && string.IsNullOrWhiteSpace(dxGrid.Text))
+                throw new InvalidOperationException(T("RequireDxGrid"));
             if (automatic)
             {
                 if (!session.State.Receiving) StartReceive();
-                if (!session.State.Receiving) throw new InvalidOperationException("Auto QSO requires a running RX source.");
+                if (!session.State.Receiving) throw new InvalidOperationException(T("RequireMonitor"));
             }
             var rx = session.Receiver;
             cancellation = session.BeginTransmission(automatic);
+            operatorEdited = false;
             SetTxControls(false);
-            sendingMessage.Text = message.Text;
-            var request = new LocalQ65Transmit.Request(geometry, message.Text.Trim(), (float)txHz.Value,
-                (float)gain.Value / 100, device.Id, odd.Checked) { DelayMs = (long)delay.Value };
-            var frequency = CaptureTxDoppler(radio, request.Hz);
-            bool Conflict() => CompetingAudio() || !ReferenceEquals(ctx.CatControl.Tx, radio) ||
-                (automatic && rx?.IsActive != true);
-            Task<long> Transmit(string text, long minSlot, CancellationToken token) =>
-                Task.Run(() => LocalQ65Transmit.SendAsync(request with
-                    { Message = text, MinimumSlot = minSlot, TxFrequency = frequency }, radio, Conflict,
-                    value => Post(() => { txStatus.Text = value; sendingMessage.Text = text; }), token), token);
-            if (sequence != null && rx != null)
-                await LocalQ65AutoSession.RunAsync(sequence, (int)attempts.Value, Transmit,
-                    rx.WaitForSlotAsync, value => { if (!closed) txStatus.Text = value; }, cancellation.Token);
+            if (!tune) { qsoStarted = DateTime.UtcNow; sentReport = null; }
+            long nextSlot = 0;
+            bool Conflict() => CompetingAudio() || !ReferenceEquals(ctx.CatControl.Tx, radio);
+            async Task<long> Transmit(string text, long minSlot, CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                sendingMessage.Text = tune ? T("Tune") : text;
+                var request = new LocalQ65Transmit.Request(geometry, text, (float)txHz.Value,
+                    (float)gain.Value / 100, device.Id, odd.Checked)
+                {
+                    DelayMs = (long)delay.Value, MinimumSlot = minSlot, TuneSeconds = tune ? 15 : 0,
+                    TxFrequency = CaptureTxDoppler(radio, (float)txHz.Value),
+                    Armed = (utc, _) => Post(() => { armedUtc = utc; txStatus.Text = UiLocalizationService.Format("Q65.Armed", utc.ToString("HH:mm:ss.fff")); }),
+                    PlaybackStarted = () => Post(() => { armedUtc = null; txStatus.Text = T(tune ? "Tuning" : "Transmitting"); })
+                };
+                long slot = await Task.Run(() => LocalQ65Transmit.SendAsync(request, radio, Conflict,
+                    value => Post(() => { if (value == "PTT OFF confirmed.") txStatus.Text = T("PttOff"); }), token), token);
+                if (slot >= 0)
+                {
+                    nextSlot = slot + 2;
+                    RecordTransmission(slot, geometry.Seconds, text, request.Hz);
+                    var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (words.Length == 3 && int.TryParse(words[2].TrimStart('R'), System.Globalization.NumberStyles.AllowLeadingSign,
+                        System.Globalization.CultureInfo.InvariantCulture, out int sent)) sentReport = sent;
+                }
+                return slot;
+            }
+            if (tune) await Transmit("", 0, cancellation.Token);
             else
-                await Transmit(request.Message, 0, cancellation.Token);
+            {
+                if (sequence != null && rx != null)
+                {
+                    await LocalQ65AutoSession.RunAsync(sequence, (int)attempts.Value, Transmit, rx.WaitForSlotAsync,
+                        value => { if (!closed) txStatus.Text = value; }, cancellation.Token,
+                        () => !operatorEdited && auto.Checked, UpdateAutomaticMessage);
+                    complete = sequence.Stage == Ft4Exchange.Complete;
+                    if (complete)
+                    {
+                        UpdateAutomaticMessage(sequence);
+                        if (!closed) ShowLogQso();
+                    }
+                    else if (operatorEdited || !auto.Checked)
+                    {
+                        auto.Checked = false;
+                        session.TakeManualControl();
+                    }
+                    else complete = true; // retry limit: end authorization
+                }
+                if (!complete)
+                {
+                    session.TakeManualControl();
+                    while (!cancellation.IsCancellationRequested)
+                        await Transmit(message.Text.Trim(), nextSlot, cancellation.Token);
+                }
+            }
         }
-        catch (OperationCanceledException) { if (!closed) txStatus.Text = "TX cancelled; check PTT status."; }
+        catch (OperationCanceledException) { if (!closed) txStatus.Text = T("Cancelled"); }
         catch (Exception ex) { if (!closed) txStatus.Text = ex.Message; }
         finally
         {
             if (cancellation != null) session.EndTransmission(cancellation);
             if (closed || !q65Cat.Checked) ReleaseDoppler();
-            if (!closed) { SetTxControls(true); sendingMessage.Text = string.Empty; }
+            if (!closed) { armedUtc = null; SetTxControls(true); sendingMessage.Text = string.Empty; }
         }
     }
 
     private void SetTxControls(bool enabled)
     {
-        foreach (Control control in new Control[] { send, auto, mode, period, submode, rxDevice, txDevice, rxHz, txHz,
-            tolerance, avg, ap, eme, drift, dxCall, dxGrid, rfMHz, gain, delay, odd, attempts, start, q65Cat, dopplerMode })
+        foreach (Control control in new Control[] { mode, period, submode, rxDevice, txDevice,
+            dxCall, dxGrid, rfMHz, odd, attempts, start, q65Cat, dopplerMode })
             control.Enabled = enabled;
+        send.Text = T(enabled ? "EnableTx" : "HaltTx");
     }
 }

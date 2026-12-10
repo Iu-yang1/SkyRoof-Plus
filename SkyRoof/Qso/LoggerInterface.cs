@@ -12,6 +12,11 @@ namespace SkyRoof
     public string Call { get; set; } = string.Empty;
     public string Band { get; set; } = string.Empty;
     public string Mode { get; set; } = string.Empty;
+    public string Submode { get; set; } = string.Empty;
+    public string PropagationMode { get; set; } = string.Empty;
+    public string Q65Mode { get; set; } = string.Empty;
+    public DateTime? EndUtc { get; set; }
+    public long? FrequencyHz { get; set; }
 
     public string Sat { get; set; } = string.Empty;
     public string Grid { get; set; }= string.Empty;
@@ -40,7 +45,11 @@ namespace SkyRoof
         ["MODE"] = Mode,
       };
 
-      if (Mode == "MFSK") entry["SUBMODE"] = "FT4";
+      if (Mode == "MFSK") entry["SUBMODE"] = Submode.Length == 0 ? "FT4" : Submode;
+      if (FrequencyHz is > 0) entry["FREQ"] = (FrequencyHz.Value / 1_000_000m).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+      if (EndUtc is { } end) { entry["QSO_DATE_OFF"] = end.ToString("yyyyMMdd"); entry["TIME_OFF"] = end.ToString("HHmmss"); }
+      if (PropagationMode.Length != 0) entry["PROP_MODE"] = PropagationMode;
+      if (Q65Mode.Length != 0) entry["APP_SKYROOF_Q65_SUBMODE"] = Q65Mode;
       if (Grid != "") entry["GRIDSQUARE"] = Grid;
       if (State != "") entry["STATE"] = State;
       if (Sent != "") entry["RST_SENT"] = Sent;
@@ -110,7 +119,8 @@ namespace SkyRoof
       string json = System.Text.Json.JsonSerializer.Serialize(qso);
       Log.Information($"Saving QSO: {json}");
 
-      string result = DllAvailable ? SaveQsoUsingDll(json) : SaveQsoToAdif(qso);
+      // Legacy logger DLL has no verified contract for Q65 metadata. Use the existing managed ADIF log.
+      string result = DllAvailable && qso.Submode != "Q65" ? SaveQsoUsingDll(json) : SaveQsoToAdif(qso);
 
       if (string.IsNullOrEmpty(result))
       {
@@ -120,7 +130,7 @@ namespace SkyRoof
       else
         showError(result);
 
-        post(() => CheckSendAmsatStatus(qso.Utc));
+        if (qso.Submode != "Q65") post(() => CheckSendAmsatStatus(qso.Utc));
     }
 
     public QsoInfo Augment(QsoInfo qso)
@@ -184,7 +194,7 @@ namespace SkyRoof
     {
       try
       {
-        AdifLogger!.SaveQso(qso);
+        (AdifLogger ??= new(ctx.Settings.QsoEntry.NewFileEvery)).SaveQso(qso);
         return string.Empty;
       }
       catch (Exception ex)

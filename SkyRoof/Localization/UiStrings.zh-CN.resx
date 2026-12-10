@@ -929,4 +929,17 @@
   <data name="Q65.Target" xml:space="preserve"><value>目标</value></data>
   <data name="Q65.Readback" xml:space="preserve"><value>读回</value></data>
   <data name="Q65.DataQuality" xml:space="preserve"><value>数据质量</value></data>
+  <data name="Q65.LogQso" xml:space="preserve"><value>记录 QSO</value></data>
+  <data name="Q65.Tune" xml:space="preserve"><value>调谐 (15 秒)</value></data>
+  <data name="Q65.Tuning" xml:space="preserve"><value>发射：调谐</value></data>
+  <data name="Q65.Transmitting" xml:space="preserve"><value>发射：Q65 音频</value></data>
+  <data name="Q65.Armed" xml:space="preserve"><value>已准备：{0} UTC</value></data>
+  <data name="Q65.PttOff" xml:space="preserve"><value>PTT 已确认释放</value></data>
+  <data name="Q65.Cancelled" xml:space="preserve"><value>已取消发射；请确认 PTT 状态</value></data>
+  <data name="Q65.SelectTxDevice" xml:space="preserve"><value>请选择发射声卡。</value></data>
+  <data name="Q65.NoTxCat" xml:space="preserve"><value>没有发射 CAT 控制器。</value></data>
+  <data name="Q65.RequireDxGrid" xml:space="preserve"><value>该多普勒模式需要对方网格。</value></data>
+  <data name="Q65.RequireMonitor" xml:space="preserve"><value>自动序列需要正在监听。</value></data>
+  <data name="Q65.InvalidCall" xml:space="preserve"><value>请输入有效的对方呼号。</value></data>
+  <data name="Q65.UnknownBand" xml:space="preserve"><value>频率不在已知 ADIF 波段内。</value></data>
 </root>
