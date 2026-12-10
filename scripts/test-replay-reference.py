@@ -1,6 +1,8 @@
-"""Independent gr-satellites evidence for the exact CAMRAS observations.
-A zero-frame reference result is recorded, not interpreted as a SkyRoof pass.
+"""Independent link-layer reference evidence for CAMRAS observations.
+
+Zero packets means unverified coverage, not evidence of a working decoder.
 """
+
 import argparse
 import hashlib
 import json
@@ -11,34 +13,67 @@ import urllib.request
 import numpy as np
 
 
-CASES = (("10736394", "ASRTU-1"), ("12389865", "Geoscan-1"))
+CASES = (
+    ("10736394", "ASRTU-1"),
+    ("10736393", "ASRTU-1"),
+    ("12389865", "Geoscan-1"),
+    ("12389866", "Geoscan-1"),
+)
 
 
 def download(url, destination):
-    with urllib.request.urlopen(url, timeout=60) as response, destination.open("wb") as out:
+    with urllib.request.urlopen(url, timeout=60) as response, destination.open(
+        "wb"
+    ) as out:
         while chunk := response.read(1024 * 1024):
             out.write(chunk)
 
 
-def count_kiss(path):
+def read_kiss(path):
     if not path.exists():
-        return 0
-    return sum(bool(frame) and (frame[0] & 15) == 0 and len(frame) > 1
-               for frame in path.read_bytes().split(b"\xc0"))
+        return []
+    frames = []
+    for frame in path.read_bytes().split(b"\xc0"):
+        if len(frame) <= 1 or (frame[0] & 15) != 0:
+            continue
+        payload = bytearray()
+        escaped = False
+        for byte in frame[1:]:
+            if escaped:
+                if byte not in (0xDC, 0xDD):
+                    raise ValueError("Invalid KISS escape")
+                payload.append(0xC0 if byte == 0xDC else 0xDB)
+                escaped = False
+            elif byte == 0xDB:
+                escaped = True
+            else:
+                payload.append(byte)
+        if escaped:
+            raise ValueError("Truncated KISS escape")
+        frames.append(payload.hex().upper())
+    return frames
 
 
 def signal_stats(path):
     iq = np.memmap(path, mode="r", dtype="<i2").reshape(-1, 2)
     rows = []
     for start in range(0, len(iq), 30 * 48000):
-        block = np.asarray(iq[start:start + 48000], dtype=np.float32) / 32768
+        raw = iq[start : start + 48000]
+        block = np.asarray(raw, dtype=np.float32) / 32768
         complex_block = block[:, 0] + 1j * block[:, 1]
         spectrum = np.abs(np.fft.fftshift(np.fft.fft(complex_block))) ** 2
         freq = np.fft.fftshift(np.fft.fftfreq(len(block), 1 / 48000))
-        rows.append({"seconds": start / 48000,
-                     "rms": float(np.sqrt(np.mean(np.abs(complex_block) ** 2))),
-                     "dcI": float(np.mean(block[:, 0])), "dcQ": float(np.mean(block[:, 1])),
-                     "peakHz": float(freq[np.argmax(spectrum)])})
+        rows.append(
+            {
+                "seconds": start / 48000,
+                "rms": float(np.sqrt(np.mean(np.abs(complex_block) ** 2))),
+                "dcI": float(np.mean(block[:, 0])),
+                "dcQ": float(np.mean(block[:, 1])),
+                "peakHz": float(freq[np.argmax(spectrum)]),
+                "railFraction": float(np.mean((raw == -32768) | (raw == 32767))),
+                "nearRailFraction": float(np.mean(np.abs(block) >= 0.98)),
+            }
+        )
     return rows
 
 
@@ -47,7 +82,9 @@ def observation_info(oid, folder):
     try:
         with urllib.request.urlopen(url, timeout=20) as response:
             info = json.load(response)
-        (folder / "observation.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+        (folder / "observation.json").write_text(
+            json.dumps(info, indent=2), encoding="utf-8"
+        )
     except (OSError, ValueError) as error:
         (folder / "observation-error.txt").write_text(str(error), encoding="utf-8")
 
@@ -59,23 +96,45 @@ def verify(oid, name, args):
     url = f"https://data.camras.nl/satnogs/iq_{oid}.raw"
     download(url, source)
     try:
-        if source.stat().st_size % 4:
-            raise ValueError("CS16 input has incomplete IQ pair")
+        if source.stat().st_size < 1000000 or source.stat().st_size % 4:
+            raise ValueError("Invalid CS16 recording length")
         with source.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        result = {"observation": oid, "satellite": name, "url": url,
-                  "bytes": source.stat().st_size, "sha256": digest,
-                  "reference": "gr-satellites 5.9.0", "sampleRate": 48000,
-                  "signal": signal_stats(source)}
+        result = {
+            "observation": oid,
+            "satellite": name,
+            "url": url,
+            "bytes": source.stat().st_size,
+            "sha256": digest,
+            "reference": "gr-satellites 5.9.0",
+            "sampleRate": 48000,
+            "signal": signal_stats(source),
+        }
         observation_info(oid, folder)
         output = folder / "reference.kiss"
-        command = ["gr_satellites", str(args.satyaml / f"{name}.yml"),
-                   "--rawint16", str(source), "--iq", "--samp_rate", "48000",
-                   "--kiss_out", str(output), "--hexdump"]
+        output.unlink(missing_ok=True)
+        command = [
+            "gr_satellites",
+            str(args.satyaml / f"{name}.yml"),
+            "--rawint16",
+            str(source),
+            "--iq",
+            "--samp_rate",
+            "48000",
+            "--kiss_out",
+            str(output),
+            "--hexdump",
+        ]
         with (folder / "decoder.log").open("w", encoding="utf-8") as log:
-            process = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT,
-                                     check=False, timeout=600)
-        result.update(exitCode=process.returncode, referencePackets=count_kiss(output))
+            process = subprocess.run(
+                command, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=600
+            )
+        frames = read_kiss(output)
+        result.update(
+            exitCode=process.returncode,
+            referencePackets=len(frames),
+            referenceHex=sorted(set(frames)),
+        )
         return result
     finally:
         source.unlink(missing_ok=True)
@@ -94,7 +153,9 @@ def main():
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:
             results.append({"observation": oid, "satellite": name, "error": str(error)})
     print(json.dumps(results, indent=2))
-    (args.destination / "reference.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    (args.destination / "reference.json").write_text(
+        json.dumps(results, indent=2), encoding="utf-8"
+    )
     return int(any("error" in result or result["exitCode"] != 0 for result in results))
 
 
