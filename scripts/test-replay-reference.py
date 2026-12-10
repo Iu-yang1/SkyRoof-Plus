@@ -21,6 +21,15 @@ CASES = (
 )
 
 
+QUETZAL_REFERENCE_HEX = (
+    "404040404040604040404040406103F002026600515545545A414C31030C1B0000000153"
+    "965353000000000044B95302BB0995000F09DA53E103AFDE00EDDD000200000044000000"
+    "00101F1F668C83800080008000252315B61314242514B3110C0000000F000003CD000000"
+    "0A183C1E32461E0101013C041E1E01051E010301030055564720612047756174656D616C"
+    "612C205349207365207075646F"
+)
+
+
 def download(url, destination):
     with urllib.request.urlopen(url, timeout=60) as response:
         with destination.open("wb") as out:
@@ -142,12 +151,41 @@ def verify(oid, name, args):
         source.unlink(missing_ok=True)
 
 
+def verify_control(args):
+    output = args.destination / "positive-control.kiss"
+    output.unlink(missing_ok=True)
+    command = [
+        "gr_satellites",
+        str(args.satyaml / "Quetzal-1.yml"),
+        "--wavfile",
+        str(args.positive_audio),
+        "--samp_rate",
+        "48000",
+        "--kiss_out",
+        str(output),
+        "--hexdump",
+    ]
+    log_path = args.destination / "positive-control.log"
+    with log_path.open("w", encoding="utf-8") as log:
+        subprocess.run(
+            command,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=True,
+            timeout=60,
+        )
+    if QUETZAL_REFERENCE_HEX not in read_kiss(output):
+        raise ValueError("Independent reference failed known-positive Quetzal control")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--satyaml", type=Path, required=True)
     parser.add_argument("--destination", type=Path, required=True)
+    parser.add_argument("--positive-audio", type=Path, required=True)
     args = parser.parse_args()
     args.destination.mkdir(parents=True, exist_ok=True)
+    verify_control(args)
     results = []
     for oid, name in CASES:
         try:
