@@ -26,5 +26,6 @@ public sealed class Q65ConsoleSettings
     public int Palette { get; set; }
     public int SpectrumPercent { get; set; } = 25;
     public bool Flatten { get; set; }
-    public int BinsPerPixel { get; set; } = 1;
+    public int BinsPerPixel { get; set; } = 3;
+    public bool CumulativeSpectrum { get; set; }
 }

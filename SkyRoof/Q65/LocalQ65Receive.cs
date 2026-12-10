@@ -19,11 +19,11 @@ internal sealed class LocalQ65Receive : IDisposable
     private readonly object gate = new();
     private readonly Action<long, Q65Decode[]> results;
     private readonly Action<string> status;
-    private readonly Action<float[]> spectrum;
+    private readonly Action<Q65SpectrumFrame> spectrum;
     private readonly float[] fftInput = new float[32768];
     private int fftCount;
     private int clearAverage;
-    private readonly Channel<float[]> fftPending = Channel.CreateBounded<float[]>(new BoundedChannelOptions(2)
+    private readonly Channel<(float[] Buffer, long EndSample)> fftPending = Channel.CreateBounded<(float[], long)>(new BoundedChannelOptions(2)
     { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
     private readonly Task fftWorker;
     private sealed record CapturedSlot(long Slot, short[] Pcm);
@@ -37,7 +37,7 @@ internal sealed class LocalQ65Receive : IDisposable
     private readonly Task worker;
 
     public LocalQ65Receive(Q65Geometry geometry, Q65RxConfiguration config,
-        Action<long, Q65Decode[]> results, Action<string> status, Action<float[]> spectrum)
+        Action<long, Q65Decode[]> results, Action<string> status, Action<Q65SpectrumFrame> spectrum)
     {
         this.geometry = geometry;
         this.config = config.Clone();
@@ -88,7 +88,7 @@ internal sealed class LocalQ65Receive : IDisposable
                     // If display is slow, drop only a display frame, not PCM.
                     var frame = ArrayPool<float>.Shared.Rent(fftInput.Length);
                     fftInput.CopyTo(frame, 0);
-                    if (!fftPending.Writer.TryWrite(frame)) ArrayPool<float>.Shared.Return(frame);
+                    if (!fftPending.Writer.TryWrite((frame, nextSample + 1))) ArrayPool<float>.Shared.Return(frame);
                     fftCount = 0;
                 }
                 nextSample++;
@@ -127,14 +127,18 @@ internal sealed class LocalQ65Receive : IDisposable
         var analyzer = new Q65AfSpectrum.Analyzer(fftInput.Length);
         try
         {
-            await foreach (var frame in fftPending.Reader.ReadAllAsync(stop.Token))
+            await foreach (var entry in fftPending.Reader.ReadAllAsync(stop.Token))
             {
+                var frame = entry.Buffer;
                 try
                 {
                     double sum = 0;
                     for (int n = 0; n < fftInput.Length; n++) sum += frame[n] * frame[n];
                     Volatile.Write(ref audioLevel, (float)(10 * Math.Log10(Math.Max(1e-12, sum / fftInput.Length))));
-                    spectrum(analyzer.Measure(frame));
+                    long ticks = entry.EndSample / Rate * TimeSpan.TicksPerSecond +
+                        entry.EndSample % Rate * TimeSpan.TicksPerSecond / Rate;
+                    var utc = DateTimeOffset.UnixEpoch.AddTicks(ticks);
+                    spectrum(new Q65SpectrumFrame(utc, utc.ToUnixTimeSeconds() / geometry.Seconds, analyzer.Measure(frame)));
                 }
                 finally { ArrayPool<float>.Shared.Return(frame); }
             }
@@ -142,7 +146,7 @@ internal sealed class LocalQ65Receive : IDisposable
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         finally
         {
-            while (fftPending.Reader.TryRead(out var frame)) ArrayPool<float>.Shared.Return(frame);
+            while (fftPending.Reader.TryRead(out var frame)) ArrayPool<float>.Shared.Return(frame.Buffer);
         }
     }
 

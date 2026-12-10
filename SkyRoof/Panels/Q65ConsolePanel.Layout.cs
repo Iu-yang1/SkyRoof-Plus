@@ -20,6 +20,9 @@ internal sealed partial class Q65ConsolePanel
     internal string AstronomyText => astro.Text;
     internal int RxFrequency => (int)rxHz.Value;
     internal int TxFrequency => (int)txHz.Value;
+    internal int FrequencyTolerance => (int)tolerance.Value;
+    internal Q65SpectrumFrame[] SpectrumHistory => session.SpectrumHistory();
+    internal float OccupiedBandwidth { get; private set; }
 
     private void NameControl(Control control, string key)
     {
@@ -180,6 +183,8 @@ internal sealed partial class Q65ConsolePanel
         submode.Items.AddRange(Q65Codec.Submodes.Where(x => x[..^1] == period.Text).Select(x => (object)x[^1..]).ToArray());
         submode.SelectedItem = value[^1..];
         selectingMode = false;
+        try { OccupiedBandwidth = 64 * Geometry().ToneSpacing; }
+        catch (Exception) { OccupiedBandwidth = 0; }
     }
 
     private void GenerateMessages()
@@ -233,15 +238,15 @@ internal sealed partial class Q65ConsolePanel
 
     private void OpenWideGraph()
     {
-        if (ctx.Q65WideGraphPanel == null && DockPanel != null)
-            new Q65WideGraphPanel(ctx).Show(DockPanel, DockState.Float);
+        if (ctx.Q65WideGraphPanel == null)
+            ctx.Presentation.ShowFloatingPanel(new Q65WideGraphPanel(ctx));
         else ctx.Q65WideGraphPanel?.Activate();
     }
 
     private void OpenAstronomy()
     {
-        if (ctx.Q65AstronomicalDataPanel == null && DockPanel != null)
-            new Q65AstronomicalDataPanel(ctx).Show(DockPanel, DockState.Float);
+        if (ctx.Q65AstronomicalDataPanel == null)
+            ctx.Presentation.ShowFloatingPanel(new Q65AstronomicalDataPanel(ctx));
         else ctx.Q65AstronomicalDataPanel?.Activate();
     }
 

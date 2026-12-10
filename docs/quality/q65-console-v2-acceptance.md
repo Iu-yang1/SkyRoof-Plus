@@ -22,9 +22,9 @@
 | P0.9 | 主题、DPI、设置及布局持久化 | 实施中 | 配置、停靠恢复、DPI 初始适配已接入；实测待验证 |
 | P1.1 | Single-Period / Average 真实结果分类 | 实施中 | 真实 single 和 MultiPeriod 两个原生解码句柄，独立结果来源；性能与 AP 元数据尚待验证 |
 | P1.2 | Clear Avg、AP、重复解码生命周期 | 实施中 | Clear Avg、独立手动重新解码与原生参数更新已接入；生命周期测试待完成 |
-| P1.3 | Wide Graph 频率标尺、缩放及显示参数 | 待实施 | — |
-| P1.4 | RX/TX 标记及 FT4 / WSJT-X 鼠标交互 | 实施中 | 解码选择、Wide Graph 修饰键交互已接入；缩放标记待完成 |
-| P1.5 | FFT 工作线程与持久化瀑布缓存 | 实施中 | 有界 FFT 队列、独立 worker、持久化 FFT scratch 已接入；瀑布环形缓存待完成 |
+| P1.3 | Wide Graph 频率标尺、缩放及显示参数 | 实施中 | 真实 FFT bin 标尺、Bins/Pixel、Start、色板、Flatten、Spec%、当前/累计独立显示已接入；验证待完成 |
+| P1.4 | RX/TX 标记及 FT4 / WSJT-X 鼠标交互 | 实施中 | 图频率坐标统一、RX/TX/容差/带宽标记、滚轮和单击偏好已接入；待验收 |
+| P1.5 | FFT 工作线程与持久化瀑布缓存 | 实施中 | FFT worker + 池化采样缓冲、持久化 FFT scratch、环形 bitmap 与批量像素写入；待性能对照 |
 | P1.6 | 音频电平、解码状态与诊断 | 实施中 | 音频 RMS dBFS 与真实解码状态已接入；完整诊断待完善 |
 | P1.7 | QSO Entry / 日志 / ADIF 联动 | 待实施 | — |
 | P1.8 | 参数原位更新及下一时隙生效机制 | 实施中 | 配置快照与 native set_params/set_extras 在完整时隙之间调用；子模式改变重建 RX；行为待验证 |
@@ -105,3 +105,5 @@
 2026-12-10：WSJT-X 布局、独立 Wide Graph/Astronomical Data、停靠恢复、Tx1–Tx6、UTC 进度、初始双语及 Q65 配置已接入；未触发 CI，仍需完整后端与验收。
 
 2026-12-10：核对固定 MFSK 8ce588d 的 mfsk.h 与 decoder/q65.rs：AVG 进入 MultiPeriod::step，非 AVG 进入 DecodeRequest；Flags 位 0/1 为哈希与复制 TX，位 2/3 为有效 sync_score/cv，不存在平均标记。桌面独立运行两个句柄并按调用路径分类；参数在解码 worker 内更新，手动重解码隔离，新增独立 FFT 队列。原生 Q65 RowDetail 未记录 AP method；未宣称 AP 类型已闭合。未执行测试。
+
+2026-12-10：Wide Graph 采用 UTC 样本终点时间、256 帧环形历史、LockBits 行写入、频率映射、当前/累计频谱、显示平均及修饰键。FFT 计算及显示帧丢弃与 PCM 时隙独立。没有将原生 Q65 同步标量伪装成扫描曲线；待运行性能与 UI 验收。

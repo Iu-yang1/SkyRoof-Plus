@@ -899,4 +899,15 @@
   <data name="Q65.Decoded" xml:space="preserve"><value>{0} UTC：解码 {1} 条</value></data>
   <data name="Q65.ClearAvg" xml:space="preserve"><value>清除平均</value></data>
   <data name="Q65.WaitSlot" xml:space="preserve"><value>RX {0}：等待完整 UTC 时隙</value></data>
+  <data name="Q65.Bins" xml:space="preserve"><value>频点/像素</value></data>
+  <data name="Q65.StartHz" xml:space="preserve"><value>起始 Hz</value></data>
+  <data name="Q65.NAvg" xml:space="preserve"><value>显示平均</value></data>
+  <data name="Q65.Palette" xml:space="preserve"><value>色板</value></data>
+  <data name="Q65.SpecPct" xml:space="preserve"><value>频谱 %</value></data>
+  <data name="Q65.Flatten" xml:space="preserve"><value>平坦化</value></data>
+  <data name="Q65.Cumulative" xml:space="preserve"><value>累计频谱</value></data>
+  <data name="Q65.SingleClick" xml:space="preserve"><value>单击选频</value></data>
+  <data name="Q65.PaletteClassic" xml:space="preserve"><value>经典</value></data>
+  <data name="Q65.PaletteGray" xml:space="preserve"><value>灰度</value></data>
+  <data name="Q65.PaletteWarm" xml:space="preserve"><value>暖色</value></data>
 </root>

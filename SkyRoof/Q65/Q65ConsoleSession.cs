@@ -12,7 +12,9 @@ internal sealed class Q65ConsoleSession
     private InputSoundcard<float>? input;
     private LocalQ65Receive? receiver;
     private bool sdr;
-    private float[]? latestSpectrum;
+    private Q65SpectrumFrame? latestSpectrum;
+    private readonly object spectrumGate = new();
+    private readonly Queue<Q65SpectrumFrame> spectrumHistory = new();
     private CancellationTokenSource? transmission;
     private bool automaticExchange;
 
@@ -25,7 +27,7 @@ internal sealed class Q65ConsoleSession
     {
         Volatile.Write(ref sdr, deviceId.Length == 0);
         receiver = new LocalQ65Receive(geometry, configuration, results, status,
-            spectrum => Interlocked.Exchange(ref latestSpectrum, spectrum));
+            PublishSpectrum);
         if (deviceId.Length == 0) return;
         input = new InputSoundcard<float>(deviceId, 48000);
         input.SamplesAvailable += (_, e) => Receiver?.Push(e);
@@ -38,7 +40,21 @@ internal sealed class Q65ConsoleSession
         if (Volatile.Read(ref sdr)) Receiver?.Push(samples);
     }
 
-    internal float[]? TakeSpectrum() => Interlocked.Exchange(ref latestSpectrum, null);
+    private void PublishSpectrum(Q65SpectrumFrame frame)
+    {
+        lock (spectrumGate)
+        {
+            spectrumHistory.Enqueue(frame);
+            while (spectrumHistory.Count > 256) spectrumHistory.Dequeue();
+        }
+        Interlocked.Exchange(ref latestSpectrum, frame);
+    }
+
+    internal Q65SpectrumFrame? TakeSpectrum() => Interlocked.Exchange(ref latestSpectrum, null);
+    internal Q65SpectrumFrame[] SpectrumHistory()
+    {
+        lock (spectrumGate) return spectrumHistory.ToArray();
+    }
 
     internal void StopReceive()
     {
