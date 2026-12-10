@@ -21,3 +21,9 @@ References: Icom IC-705 CI-V Reference Guide and Advanced Manual; official RS-BA
 
 ## Acceptance
 Local injected transport and pipe tests, byte-vector MOD tests, Windows build, then physical WLAN login, read frequency/mode and waterfall, RX AF/IF audio, PTT on/off and loss/reconnect with dummy load, TX audio/modulation and CTCSS. Physical validation is pending. No release or master merge.
+
+## Native digital audio and station controls
+- Desktop FT4 and CW can select Icom native AF, SSTV can select Icom LAN/WLAN AF, and Q65 uses the shared native AF pipeline. Select IF-to-AF in the existing IF settings if the radio is providing 12 kHz IF.
+- For TX, select Native Icom TX in FT4 settings or the Icom LAN/WLAN native TX endpoint in Q65 and SSTV. Enable Direct LAN transmit audio and WLAN modulation on the radio. Finite digital PCM is paced in the authenticated session and bypasses the voice AGC and microphone jitter queue. FT4 tune generates a continuous phase tone, under the existing PTT owner.
+- Native Device authenticates the model before applying CI-V operations. `SKYROOF_ICOM_LAN_MODEL` is optional (Auto by default); desktop and web radio parameter controls consume the authenticated model readback. IC-705 uses MAIN only, three edge presets and its own frequency range table.
+- These are development paths pending new-head CI and physical IC-705 WLAN verification. The real CAT/UDP/PCM integration tests are not evidence of over-the-air RF transmission.

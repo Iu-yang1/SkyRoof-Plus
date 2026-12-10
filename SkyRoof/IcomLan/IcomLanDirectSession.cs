@@ -321,11 +321,17 @@ namespace SkyRoof
 
     private IcomNativeWaveform? digitalWaveform;
 
-    internal IcomNativeWaveform ReserveDigitalWaveform(byte[] pcm)
+    internal IcomNativeWaveform ReserveDigitalWaveform(byte[] pcm) =>
+      ReserveDigitalAudio(rate => new IcomNativeWaveform(pcm, rate));
+
+    internal IcomNativeWaveform ReserveDigitalTone(Func<(double Hz, float Gain)> tone) =>
+      ReserveDigitalAudio(rate => new IcomNativeWaveform(tone, rate));
+
+    private IcomNativeWaveform ReserveDigitalAudio(Func<int, IcomNativeWaveform> create)
     {
       if (!IsTxUdpReady || !AudioOptions.Transmit.Enabled)
         throw new IOException("Icom network TX audio is not negotiated.");
-      var waveform = new IcomNativeWaveform(pcm, checked((int)NegotiatedTxRate));
+      var waveform = create(checked((int)NegotiatedTxRate));
       while (true)
       {
         var previous = Volatile.Read(ref digitalWaveform);

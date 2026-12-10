@@ -81,7 +81,7 @@ public sealed partial class SstvAudioReceiveSession
         internal void Process(AudioBlock block)
         {
             long droppedNow = owner.DroppedBlocks;
-            if (droppedNow != lastDropped)
+            if (block.Discontinuity || droppedNow != lastDropped)
             {
                 lastDropped = droppedNow;
                 ResetAfterGap();

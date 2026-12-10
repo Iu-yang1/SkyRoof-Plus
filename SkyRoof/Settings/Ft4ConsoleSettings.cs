@@ -65,6 +65,11 @@ namespace SkyRoof
     [TypeConverter(typeof(OutputSoundcardNameConverter))]
     public string? TxSoundcard { get; set; } = Soundcard.GetDefaultSoundcardId(DataFlow.Render);
 
+    [DisplayName("Native Icom TX")]
+    [Description("Send FT4 and tune audio directly through the authenticated Icom LAN/WLAN session.")]
+    [DefaultValue(false)]
+    public bool NativeIcomTx { get; set; }
+
     [DisplayName("Gain")]
     [Description("Amplify or attenuate TX data, dB")]
     [DefaultValue(-30)]

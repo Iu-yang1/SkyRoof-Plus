@@ -10,6 +10,8 @@ internal sealed class IcomNativeWaveform : IDisposable
     private readonly object gate = new();
     private readonly int rate;
     private readonly float[] samples;
+    private readonly Func<(double Hz, float Gain)>? tone;
+    private double phase;
     private readonly TaskCompletionSource<Exception?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int offset, remainder, pending;
     private bool started, disposed;
@@ -24,6 +26,13 @@ internal sealed class IcomNativeWaveform : IDisposable
         this.rate = rate;
         int count = checked((int)Math.Round(pcm.Length / 2.0 * rate / 48000));
         samples = Convert(pcm, rate, count);
+    }
+
+    internal IcomNativeWaveform(Func<(double Hz, float Gain)> tone, int rate)
+    {
+        this.tone = tone;
+        this.rate = rate;
+        samples = [];
     }
 
     private static float[] Convert(byte[] pcm, int rate, int count)
@@ -65,6 +74,18 @@ internal sealed class IcomNativeWaveform : IDisposable
             var frame = new float[n];
             pending = 0;
             if (!started || disposed || completion.Task.IsCompleted) return frame;
+            if (tone is not null)
+            {
+                var (hz, gain) = tone();
+                double step = 2 * Math.PI * hz / rate;
+                for (int i = 0; i < n; i++)
+                {
+                    frame[i] = gain * (float)Math.Sin(phase);
+                    phase = (phase + step) % (2 * Math.PI);
+                }
+                pending = n;
+                return frame;
+            }
             pending = Math.Min(n, samples.Length - offset);
             samples.AsSpan(offset, pending).CopyTo(frame);
             return frame;
@@ -79,7 +100,7 @@ internal sealed class IcomNativeWaveform : IDisposable
             if (disposed || completion.Task.IsCompleted) return;
             offset += pending;
             pending = 0;
-            if (offset == samples.Length) completion.TrySetResult(null);
+            if (tone is null && started && offset == samples.Length) completion.TrySetResult(null);
         }
     }
 

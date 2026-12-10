@@ -468,6 +468,13 @@ namespace SkyRoof
       return (session ?? throw new IOException("No authenticated TX session.")).ReserveDigitalWaveform(pcm);
     }
 
+    internal IcomNativeWaveform ReserveDigitalTone(Func<(double Hz, float Gain)> tone)
+    {
+      IcomLanDirectSession? session;
+      lock (DirectSessionSync) session = DirectSession;
+      return (session ?? throw new IOException("No authenticated TX session.")).ReserveDigitalTone(tone);
+    }
+
     internal bool TryQueueTransmitAudio(float[] samples, int count)
     {
       lock (DirectSessionSync)

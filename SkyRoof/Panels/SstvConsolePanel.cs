@@ -247,6 +247,8 @@ namespace SkyRoof
       InitializeTextLayerControls();
       BindTextAndPictureEvents();
       InitializeReceiveControls();
+      if (station is null && ctx is not null)
+        ctx.Runtime.NativeLanAfAvailable += receiveSession.TryFeedExternalAf;
       InitializeTemplateAndGallery();
     }
 
@@ -378,7 +380,7 @@ namespace SkyRoof
     {
       rxSourceBox.Items.AddRange(station is null ? new object[]
       {
-        "声卡 AF", "RS-BA1 回环 AF", "声卡 12 kHz IF", "回环 12 kHz IF"
+        "声卡 AF", "RS-BA1 回环 AF", "声卡 12 kHz IF", "回环 12 kHz IF", "Icom LAN/WLAN AF / IF→AF"
       } : new object[] { "Station AF" });
       // Display source names through ComboBox.Format so selection indices,
       // the active capture session and the device list remain unchanged.
@@ -1447,6 +1449,12 @@ namespace SkyRoof
         rxDeviceBox.SelectedIndex = 0;
         return;
       }
+      if (rxSourceBox.SelectedIndex == 4)
+      {
+        rxDeviceBox.Items.Add(new DeviceEntry("icom-native-af", "Icom LAN/WLAN AF"));
+        rxDeviceBox.SelectedIndex = 0;
+        return;
+      }
       try
       {
         bool loopback = rxSourceBox.SelectedIndex is 1 or 3;
@@ -1497,7 +1505,9 @@ namespace SkyRoof
             }
             : SstvIfModulation.Ssb
         };
-        if (rxSourceBox.SelectedIndex == 2 &&
+        if (rxSourceBox.SelectedIndex == 4)
+          receiveSession.StartExternalAf();
+        else if (rxSourceBox.SelectedIndex == 2 &&
             ctx?.IfAf?.IsRunning == true &&
             string.Equals(ctx.IfAf.InputDeviceId, device.Id,
               StringComparison.Ordinal))
@@ -2552,6 +2562,8 @@ namespace SkyRoof
       receiveSession.VisSynchronized -= OnVisSynchronized;
       receiveSession.SpectrumAvailable -= OnSpectrumAvailable;
       receiveSession.FskStationIdentified -= OnLiveFskStationIdentified;
+      if (station is null && ctx is not null)
+        ctx.Runtime.NativeLanAfAvailable -= receiveSession.TryFeedExternalAf;
       receiveSession.Dispose();
       if (ctx is not null && ctx.SstvConsolePanel == this) ctx.SstvConsolePanel = null;
       stationLifetime.Dispose();

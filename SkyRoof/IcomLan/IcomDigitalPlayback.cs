@@ -30,9 +30,9 @@ internal sealed class IcomDigitalPlayback : IDisposable
             int n;
             while ((n = source.Read(buffer, 0, buffer.Length)) > 0) pcm.Write(buffer, 0, n);
             waveform = capture.ReserveDigitalWaveform(pcm.ToArray());
-            return;
         }
-
+        else
+        {
         try
         {
             enumerator = new MMDeviceEnumerator();
@@ -48,12 +48,13 @@ internal sealed class IcomDigitalPlayback : IDisposable
             Dispose();
             throw;
         }
+        }
     }
 
     internal void Play()
     {
         if (waveform != null) waveform.Start();
-        else player!.Play();
+        else if (player is not null) player.Play();
     }
 
     internal void Stop()

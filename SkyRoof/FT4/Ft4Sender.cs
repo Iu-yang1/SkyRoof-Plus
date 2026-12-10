@@ -118,7 +118,7 @@ namespace SkyRoof
         if (SenderPhase != SendingStage.Idle && LastEncoded != encoded)
           ChangedDuringSlot = Slot.SlotNumber;
         LastEncoded = encoded;
-        if (SenderPhase != SendingStage.Idle)
+        if (!NativeRunning && SenderPhase != SendingStage.Idle)
           Soundcard.Buffer.ExecuteLocked(() =>
             {
               if (SampleIndex > RampSampleCount && SampleIndex < WaveformSampleCount - RampSampleCount)
@@ -162,13 +162,21 @@ namespace SkyRoof
       {
         lock (lockObj) { Stopping = true; }
         Stopping = true;
-        WorkerThread!.Join();
+        nativeCancel?.Cancel();
+        WorkerThread?.Join();
+        nativeCancel?.Dispose();
+        nativeCancel = null;
         Soundcard.Enabled = false;
       }
 
       // starting audio
       else if (oldMode == SenderMode.Off)
       {
+        if (NativeRuntime is not null)
+        {
+          StartNativeWorker(newMode);
+          return;
+        }
         Soundcard.Enabled = true;
 
         if (!Soundcard.IsRunning)
