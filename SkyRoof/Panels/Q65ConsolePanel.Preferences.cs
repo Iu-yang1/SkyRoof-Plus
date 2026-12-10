@@ -86,7 +86,8 @@ internal sealed partial class Q65ConsolePanel
             .Concat(rxMessages.Rows.Cast<DataGridViewRow>().Where(row => row.Tag is TransmissionEntry))
             .OrderBy(row => row.Tag switch { DecodeEntry decode => decode.Utc, TransmissionEntry tx => tx.Utc, _ => DateTimeOffset.MinValue });
         foreach (var row in rows)
-            yield return string.Join("\t", row.Cells.Cast<DataGridViewCell>().Select(c => c.Value?.ToString() ?? ""));
+            yield return (row.Tag is DecodeEntry { Row.Averaged: true } ? "AVG" : "RX/TX") + "\t" +
+                string.Join("\t", row.Cells.Cast<DataGridViewCell>().Take(6).Select(c => c.Value?.ToString() ?? ""));
     }
 
     private void SaveDecodes()

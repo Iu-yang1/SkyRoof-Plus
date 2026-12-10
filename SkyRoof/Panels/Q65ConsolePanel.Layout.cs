@@ -436,6 +436,9 @@ internal sealed partial class Q65ConsolePanel
         if (selection.Grid is { } gridValue) dxGrid.Text = gridValue;
         else if (!samePeer) dxGrid.Clear();
         rxHz.Value = Math.Clamp((decimal)row.FrequencyHz, rxHz.Minimum, rxHz.Maximum);
+        // Selecting an activity row also brings that message into the QSO history.
+        if (!rxMessages.Rows.Cast<DataGridViewRow>().Any(item => Equals(item.Tag, entry)))
+            AppendDecode(rxMessages, entry);
         report.Value = Math.Clamp((decimal)Math.Round(row.SnrDb), report.Minimum, report.Maximum);
         if (!session.State.TransmissionActive) odd.Checked = selection.OddTransmit;
         selectedContact = selection.InitialContact;
