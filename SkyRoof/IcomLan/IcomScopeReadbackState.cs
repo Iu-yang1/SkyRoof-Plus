@@ -243,7 +243,7 @@ namespace SkyRoof
           values,
           key);
 
-      if (edge < 1 || edge > (ic705 ? 3 : 4))
+      if (edge is < 1 or > 4)
         throw new FormatException(
           $"Invalid scope edge '{edge}'.");
 
@@ -406,7 +406,7 @@ namespace SkyRoof
         throw new FormatException(
           $"Invalid fixed-edge range '{range}'.");
 
-      if (edge is < 1 or > 4)
+      if (edge < 1 || edge > (ic705 ? 3 : 4))
         throw new FormatException(
           $"Invalid fixed-edge number '{edge}'.");
 

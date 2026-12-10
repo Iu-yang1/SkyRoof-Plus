@@ -183,10 +183,8 @@ namespace SkyRoof
           try
           {
             ifAudioConsumer?.Invoke(item.Rate, item.Frame);
-            IReadOnlyList<IcomNetworkIfBlock> blocks;
             lock (deviceSync)
-              blocks = speakerPcm.Push(item.Rate, item.Frame, DateTime.UtcNow);
-            DeliverAf(blocks);
+              DeliverAf(speakerPcm.Push(item.Rate, item.Frame, DateTime.UtcNow));
           }
           catch (Exception ex)
           {
@@ -204,10 +202,8 @@ namespace SkyRoof
       {
         while (await timer.WaitForNextTickAsync(token))
         {
-          IReadOnlyList<IcomNetworkIfBlock> blocks;
           lock (deviceSync)
-            blocks = speakerPcm.Flush(DateTime.UtcNow);
-          DeliverAf(blocks);
+            DeliverAf(speakerPcm.Flush(DateTime.UtcNow));
         }
       }
       catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -217,14 +213,11 @@ namespace SkyRoof
     {
       foreach (var block in blocks)
       {
-        lock (deviceSync)
+        if (disposed != 0) return;
+        if (speakers != null)
         {
-          if (disposed != 0) return;
-          if (speakers != null)
-          {
-            speakers.AddSamples(block.Samples);
-            Interlocked.Increment(ref renderedRx);
-          }
+          speakers.AddSamples(block.Samples);
+          Interlocked.Increment(ref renderedRx);
         }
         try { afConsumer?.Invoke(block); }
         catch (Exception ex) { Log.Warning(ex, "Direct LAN AF subscriber failed"); }
