@@ -7,17 +7,31 @@ internal static class Q65AfSpectrum
 {
     public const int MaxHz = 4000;
 
-    public static float[] Measure(float[] samples)
+    public static float[] Measure(float[] samples) => new Analyzer(samples.Length).Measure(samples);
+
+    internal sealed class Analyzer
     {
-        var bins = new Complex[samples.Length];
-        for (int i = 0; i < bins.Length; i++)
-            bins[i] = new Complex(samples[i] * (.5 - .5 * Math.Cos(2 * Math.PI * i / (bins.Length - 1))), 0);
-        Fourier.Forward(bins, FourierOptions.Matlab);
-        int count = MaxHz * bins.Length / 48000;
-        var levels = new float[count];
-        for (int i = 0; i < count; i++)
-            levels[i] = (float)(20 * Math.Log10(Math.Max(1e-10, 4 * bins[i].Magnitude / bins.Length)));
-        return levels;
+        private readonly Complex[] bins;
+        private readonly double[] window;
+
+        internal Analyzer(int size)
+        {
+            bins = new Complex[size];
+            window = new double[size];
+            for (int n = 0; n < size; n++)
+                window[n] = .5 - .5 * Math.Cos(2 * Math.PI * n / (size - 1));
+        }
+
+        internal float[] Measure(float[] samples)
+        {
+            for (int n = 0; n < bins.Length; n++)
+                bins[n] = new Complex(samples[n] * window[n], 0);
+            Fourier.Forward(bins, FourierOptions.Matlab);
+            var levels = new float[MaxHz * bins.Length / 48000];
+            for (int n = 0; n < levels.Length; n++)
+                levels[n] = (float)(20 * Math.Log10(Math.Max(1e-10, 4 * bins[n].Magnitude / bins.Length)));
+            return levels;
+        }
     }
 }
 

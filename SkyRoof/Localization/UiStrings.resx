@@ -897,4 +897,6 @@ STOP cancels</value></data>
   <data name="Q65.Stopped" xml:space="preserve"><value>RX stopped</value></data>
   <data name="Q65.Idle" xml:space="preserve"><value>TX idle</value></data>
   <data name="Q65.Decoded" xml:space="preserve"><value>{0} UTC: {1} decoded</value></data>
+  <data name="Q65.ClearAvg" xml:space="preserve"><value>Clear Avg</value></data>
+  <data name="Q65.WaitSlot" xml:space="preserve"><value>RX {0}: waiting for full UTC slot</value></data>
 </root>

@@ -897,4 +897,6 @@
   <data name="Q65.Stopped" xml:space="preserve"><value>接收已停止</value></data>
   <data name="Q65.Idle" xml:space="preserve"><value>发射空闲</value></data>
   <data name="Q65.Decoded" xml:space="preserve"><value>{0} UTC：解码 {1} 条</value></data>
+  <data name="Q65.ClearAvg" xml:space="preserve"><value>清除平均</value></data>
+  <data name="Q65.WaitSlot" xml:space="preserve"><value>RX {0}：等待完整 UTC 时隙</value></data>
 </root>

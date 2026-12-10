@@ -67,6 +67,12 @@ internal sealed partial class Q65ConsolePanel : DockContent
         RestorePreferences();
         GenerateMessages();
         UiLocalizationService.Bind(this, Localize);
+        foreach (var number in new[] { rxHz, tolerance, drift }) number.ValueChanged += (_, _) => UpdateRxConfiguration();
+        foreach (var check in new[] { avg, ap, eme }) check.CheckedChanged += (_, _) => UpdateRxConfiguration();
+        dxCall.TextChanged += (_, _) => UpdateRxConfiguration();
+        dxGrid.TextChanged += (_, _) => UpdateRxConfiguration();
+        mode.SelectedIndexChanged += (_, _) => RestartRxIfMonitoring();
+        rxDevice.SelectedIndexChanged += (_, _) => RestartRxIfMonitoring();
         start.Click += (_, _) => StartReceive();
         stopRx.Click += (_, _) => StopReceive();
         send.Click += async (_, _) => await SendAsync(automatic: auto.Checked);

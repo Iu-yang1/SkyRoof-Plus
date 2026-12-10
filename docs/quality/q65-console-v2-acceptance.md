@@ -20,19 +20,19 @@
 | P0.7 | UTC 时隙进度及发射状态 | 实施中 | 绝对 UTC 进度及活动消息已接入；发射时刻结构化待完善 |
 | P0.8 | 中英文资源、运行时语言切换 | 实施中 | 首批菜单、控件和表头双语资源已接入；动态状态待补全 |
 | P0.9 | 主题、DPI、设置及布局持久化 | 实施中 | 配置、停靠恢复、DPI 初始适配已接入；实测待验证 |
-| P1.1 | Single-Period / Average 真实结果分类 | 待实施 | — |
-| P1.2 | Clear Avg、AP、重复解码生命周期 | 待实施 | — |
+| P1.1 | Single-Period / Average 真实结果分类 | 实施中 | 真实 single 和 MultiPeriod 两个原生解码句柄，独立结果来源；性能与 AP 元数据尚待验证 |
+| P1.2 | Clear Avg、AP、重复解码生命周期 | 实施中 | Clear Avg、独立手动重新解码与原生参数更新已接入；生命周期测试待完成 |
 | P1.3 | Wide Graph 频率标尺、缩放及显示参数 | 待实施 | — |
 | P1.4 | RX/TX 标记及 FT4 / WSJT-X 鼠标交互 | 实施中 | 解码选择、Wide Graph 修饰键交互已接入；缩放标记待完成 |
-| P1.5 | FFT 工作线程与持久化瀑布缓存 | 待实施 | — |
-| P1.6 | 音频电平、解码状态与诊断 | 待实施 | — |
+| P1.5 | FFT 工作线程与持久化瀑布缓存 | 实施中 | 有界 FFT 队列、独立 worker、持久化 FFT scratch 已接入；瀑布环形缓存待完成 |
+| P1.6 | 音频电平、解码状态与诊断 | 实施中 | 音频 RMS dBFS 与真实解码状态已接入；完整诊断待完善 |
 | P1.7 | QSO Entry / 日志 / ADIF 联动 | 待实施 | — |
-| P1.8 | 参数原位更新及下一时隙生效机制 | 待实施 | — |
+| P1.8 | 参数原位更新及下一时隙生效机制 | 实施中 | 配置快照与 native set_params/set_extras 在完整时隙之间调用；子模式改变重建 RX；行为待验证 |
 | P2.1 | 结构化 Orekit 天文数据 | 待实施 | — |
 | P2.2 | Full Doppler / Own Echo 数学及 CAT 验收 | 待实施 | — |
 | P2.3 | CFOM / On DX Echo / Call DX / RX Only | 待实施 | — |
 | P2.4 | 双站共同月面窗口与实际频率读回 | 待实施 | — |
-| P2.5 | Q65 Sync 原生接口可行性及实现 | 待实施 | — |
+| P2.5 | Q65 Sync 原生接口可行性及实现 | 实施中 | 核实 ABI v3 只公开逐行 sync_score/cv 及有效位，不含频率扫描曲线；保留真实标量，不伪造曲线 |
 | P2.6 | 共享 Desktop / Station 会话模型评估 | 待实施 | — |
 | P2.7 | 完整回归、aislop 与集成发布验收 | 待实施 | — |
 
@@ -103,3 +103,5 @@
 2026-12-10：P0.1 首批生产代码迁移：Q65ConsoleSession 持有 RX 输入、接收器、频谱快照及 TX 生命周期；主窗口改为委托调用。新增两项生命周期回归用例（未执行）。尚未完成 Monitor/Enable TX/Auto Seq 分离或三窗口共享。现有 PTT/CAT 及编码器不变。
 
 2026-12-10：WSJT-X 布局、独立 Wide Graph/Astronomical Data、停靠恢复、Tx1–Tx6、UTC 进度、初始双语及 Q65 配置已接入；未触发 CI，仍需完整后端与验收。
+
+2026-12-10：核对固定 MFSK 8ce588d 的 mfsk.h 与 decoder/q65.rs：AVG 进入 MultiPeriod::step，非 AVG 进入 DecodeRequest；Flags 位 0/1 为哈希与复制 TX，位 2/3 为有效 sync_score/cv，不存在平均标记。桌面独立运行两个句柄并按调用路径分类；参数在解码 worker 内更新，手动重解码隔离，新增独立 FFT 队列。原生 Q65 RowDetail 未记录 AP method；未宣称 AP 类型已闭合。未执行测试。

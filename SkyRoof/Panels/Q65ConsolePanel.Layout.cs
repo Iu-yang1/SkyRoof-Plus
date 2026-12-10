@@ -11,6 +11,7 @@ internal sealed partial class Q65ConsolePanel
     private readonly RadioButton[] nextTx = new RadioButton[6];
     private readonly ProgressBar timeBar = new() { Dock = DockStyle.Fill };
     private readonly Label utcClock = new() { AutoSize = true };
+    private readonly Label audioLevel = new() { AutoSize = true };
     private readonly Label sendingMessage = new() { AutoSize = true };
     private readonly ComboBox period = Choice(76);
     private readonly ComboBox submode = Choice(56);
@@ -71,6 +72,9 @@ internal sealed partial class Q65ConsolePanel
         config.DropDownItems.Add(Menu("Save", SavePreferences));
         var decode = Menu("Decode");
         decode.DropDownItems.Add(Menu("Erase", EraseDecodes));
+        decode.DropDownItems.Add(Menu("ClearAvg", ClearAverage));
+        var retry = Menu("Decode"); retry.Click += async (_, _) => await RedecodeAsync();
+        decode.DropDownItems.Add(retry);
         menu.Items.AddRange([file, config, view, decode]);
         layout.Controls.Add(menu, 0, 0);
 
@@ -93,7 +97,8 @@ internal sealed partial class Q65ConsolePanel
         }
         grids.Controls.Add(decoded, 0, 1); grids.Controls.Add(averaged, 1, 1);
         layout.Controls.Add(grids, 0, 1);
-        layout.Controls.Add(Row(start, stopRx, B("Erase", EraseDecodes), send, halt,
+        var retryButton = B("Decode", () => { }); retryButton.Click += async (_, _) => await RedecodeAsync();
+        layout.Controls.Add(Row(start, stopRx, B("Erase", EraseDecodes), B("ClearAvg", ClearAverage), retryButton, send, halt,
             B("WideGraph", OpenWideGraph), B("Astronomy", OpenAstronomy)), 0, 2);
 
         var deck = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3 };
@@ -107,7 +112,7 @@ internal sealed partial class Q65ConsolePanel
         left.Controls.Add(Row(L("RxDevice"), rxDevice));
         left.Controls.Add(Row(L("TxDevice"), txDevice));
         left.Controls.Add(Row(q65Cat, catDoppler));
-        left.Controls.Add(Row(utcClock));
+        left.Controls.Add(Row(utcClock, audioLevel));
         deck.Controls.Add(left, 0, 0);
 
         var middle = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
@@ -189,6 +194,7 @@ internal sealed partial class Q65ConsolePanel
     }
 
     private void EraseDecodes() { decoded.Rows.Clear(); averaged.Rows.Clear(); }
+    private void ClearAverage() { session.Receiver?.ClearAverage(); averaged.Rows.Clear(); }
 
     private void AddDecode(DataGridView grid, DateTimeOffset utc, Q65Decode row)
     {
