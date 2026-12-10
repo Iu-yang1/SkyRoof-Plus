@@ -66,10 +66,10 @@ internal sealed partial class Q65ConsolePanel
     }
 
     private static double RxRf(DopplerInput input, DateTimeOffset utc) =>
-        Q65Astronomy.CalculateRx(input.Mode, input.Local, input.Height, input.Peer, input.Dial, input.Af, utc);
+        Q65Astronomy.CalculateRx(new(input.Mode, input.Local, input.Height, input.Peer, input.Dial, input.Af), utc);
 
     private static double TxRf(DopplerInput input, DateTimeOffset utc) =>
-        Q65Astronomy.CalculateTx(input.Mode, input.Local, input.Height, input.Peer, input.Dial, input.Af, utc);
+        Q65Astronomy.CalculateTx(new(input.Mode, input.Local, input.Height, input.Peer, input.Dial, input.Af), utc);
 
     private async Task RefreshDopplerRxAsync()
     {

@@ -28,11 +28,11 @@ internal static class Q65AfSpectrum
 
         internal float[] Measure(float[] samples)
         {
-            for (int n = 0; n < bins.Length; n++)
+            for (int n = 0, count = bins.Length; n < count; n++)
                 bins[n] = new Complex(samples[n] * window[n], 0);
             Fourier.Forward(bins, FourierOptions.Matlab);
             var levels = new float[MaxHz * bins.Length / 48000];
-            for (int n = 0; n < levels.Length; n++)
+            for (int n = 0, count = levels.Length; n < count; n++)
                 levels[n] = (float)(20 * Math.Log10(Math.Max(1e-10, 4 * bins[n].Magnitude / bins.Length)));
             return levels;
         }
@@ -46,6 +46,7 @@ internal sealed class Q65Waterfall : Control
     private readonly Bitmap image = new(ImageWidth, HistoryRows, PixelFormat.Format32bppArgb);
     private readonly int[] pixels = new int[ImageWidth];
     private readonly Q65SpectrumFrame?[] history = new Q65SpectrumFrame?[HistoryRows];
+    private Q65SpectrumFrame FrameAt(int index) => history[index] ?? throw new InvalidOperationException("Missing occupied waterfall row.");
     private int newest = -1, count;
     private Q65ConsoleSettings settings = new();
     private float[]? spectrum;
@@ -92,7 +93,7 @@ internal sealed class Q65Waterfall : Control
 
     internal void Push(Q65SpectrumFrame frame)
     {
-        if (newest >= 0 && history[newest]!.Utc >= frame.Utc) return;
+        if (newest >= 0 && FrameAt(newest).Utc >= frame.Utc) return;
         newest = (newest + 1) % HistoryRows;
         history[newest] = frame;
         count = Math.Min(count + 1, HistoryRows);
@@ -129,14 +130,14 @@ internal sealed class Q65Waterfall : Control
     private void UpdateSpectrum()
     {
         if (newest < 0) return;
-        var frame = history[newest]!;
+        var frame = FrameAt(newest);
         int n = cumulative ? Math.Min(count, Math.Clamp(settings.SpectrumAverage, 1, 32)) : 1;
         if (n == 1) { spectrum = frame.Levels; return; }
         var powers = new double[frame.Levels.Length];
         for (int age = 0; age < n; age++)
         {
-            var levels = history[(newest - age + HistoryRows) % HistoryRows]!.Levels;
-            for (int b = 0; b < powers.Length; b++) powers[b] += Math.Pow(10, levels[b] / 10.0);
+            var levels = FrameAt((newest - age + HistoryRows) % HistoryRows).Levels;
+            for (int b = 0, count = powers.Length; b < count; b++) powers[b] += Math.Pow(10, levels[b] / 10.0);
         }
         spectrum = powers.Select(p => (float)(10 * Math.Log10(Math.Max(1e-12, p / n)))).ToArray();
     }
@@ -146,7 +147,7 @@ internal sealed class Q65Waterfall : Control
         for (int age = 0; age < count; age++)
         {
             int index = (newest - age + HistoryRows) % HistoryRows;
-            WriteRow(index, history[index]!);
+            WriteRow(index, FrameAt(index));
         }
         UpdateSpectrum();
         Invalidate();
@@ -179,8 +180,8 @@ internal sealed class Q65Waterfall : Control
             using var divider = new Pen(Color.FromArgb(160, Color.White));
             for (int age = 0; age + 1 < count; age++)
             {
-                var newer = history[(newest - age + HistoryRows) % HistoryRows]!;
-                var older = history[(newest - age - 1 + HistoryRows) % HistoryRows]!;
+                var newer = FrameAt((newest - age + HistoryRows) % HistoryRows);
+                var older = FrameAt((newest - age - 1 + HistoryRows) % HistoryRows);
                 if (newer.Slot == older.Slot) continue;
                 int y = scale + plot + age * waterfallHeight / HistoryRows;
                 e.Graphics.DrawLine(divider, 0, y, Width, y);
@@ -195,7 +196,7 @@ internal sealed class Q65Waterfall : Control
                 int firstAge = -1, lastAge = -1;
                 for (int age = 0; age < count; age++)
                 {
-                    var frame = history[(newest - age + HistoryRows) % HistoryRows]!;
+                    var frame = FrameAt((newest - age + HistoryRows) % HistoryRows);
                     if (frame.Utc <= selection.Utc || frame.Utc > selection.Utc.AddSeconds(selection.Seconds)) continue;
                     if (firstAge < 0) firstAge = age;
                     lastAge = age;

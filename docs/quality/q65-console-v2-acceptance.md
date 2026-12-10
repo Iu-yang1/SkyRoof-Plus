@@ -122,3 +122,5 @@
 - P2.5 是条件项目：固定原生 Q65 实现未提供真实 sync 曲线或有效逐行同步标量；AP subtype 也没有可靠来源。源码：[decoder/q65.rs](https://github.com/Iu-yang1/mfsk-core-tx5dr/blob/8ce588da3c77178eb0e599236870852bccd5fe6b/mfsk-core/src/decoder/q65.rs)、[mfsk.h](https://github.com/Iu-yang1/mfsk-core-tx5dr/blob/8ce588da3c77178eb0e599236870852bccd5fe6b/mfsk-ffi/include/mfsk.h)。
 - 当前聊天环境无 Windows/.NET 编译工具；本轮尚无实际构建、单元测试、UI 实测或性能数据。不宣称 24 项通过。
 - 运行时重新启用 Auto Seq、自动生成对手动编辑的处理、动态状态本地化仍需后续收敛；此候选用于暴露集成问题，不作为发布版。
+
+2026-12-10：首轮 HEAD 41ceee8 的 10 个 PR workflow 中 9 个成功；Windows 2315/2315 tests、6/6 benchmarks；aislop 21 个新增告警，未改基线。第二轮拆分布局/TX/参数对象，移除新增空值断言与宽泛吞错；Auto Seq 可在保留授权后重新开始标准交换，使用未提交时隙下限，手动编辑的模板保留，显式 Generate 恢复默认。增加下一时隙恢复用例。新候选待 CI，旧测试结果不转移。

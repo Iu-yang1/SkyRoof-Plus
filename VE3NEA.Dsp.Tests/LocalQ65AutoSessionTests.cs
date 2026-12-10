@@ -52,11 +52,23 @@ public sealed class LocalQ65AutoSessionTests
         var sequence = Ft4QsoSequence.ForQ65("K1ABC", "FN42", "W1XYZ", 3);
         bool automatic = true;
         int sent = 0;
-        await LocalQ65AutoSession.RunAsync(sequence, 3,
+        await LocalQ65AutoSession.RunAsync(sequence, 3, new LocalQ65AutoSession.Transport(
             (_, _, _) => { sent++; automatic = false; return Task.FromResult(10L); },
             (_, _) => throw new InvalidOperationException("Manual takeover should not await another RX"),
-            _ => { }, CancellationToken.None, () => automatic);
+            _ => { }), CancellationToken.None, new(ContinueAutomatic: () => automatic));
         Assert.Equal(1, sent);
         Assert.False(sequence.Finished);
+    }
+    [Fact]
+    public async Task ReenabledSequenceStartsAtNextUnsubmittedSlot()
+    {
+        var sequence = Ft4QsoSequence.ForQ65("K1ABC", "FN42", "W1XYZ", 3);
+        long minimum = -1;
+        bool automatic = true;
+        await LocalQ65AutoSession.RunAsync(sequence, 3, new LocalQ65AutoSession.Transport(
+            (_, slot, _) => { minimum = slot; automatic = false; return Task.FromResult(slot); },
+            (_, _) => throw new InvalidOperationException("No receive after takeover"), _ => { }),
+            CancellationToken.None, new(42, () => automatic));
+        Assert.Equal(42L, minimum);
     }
 }

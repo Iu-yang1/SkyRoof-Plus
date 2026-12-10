@@ -88,6 +88,18 @@ internal sealed partial class Q65ConsolePanel
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
+        layout.Controls.Add(BuildMenu(), 0, 0);
+        layout.Controls.Add(BuildDecodeGrids(), 0, 1);
+        layout.Controls.Add(BuildOperatorActions(), 0, 2);
+        layout.Controls.Add(BuildControlDeck(), 0, 3);
+        layout.Controls.Add(BuildStatus(), 0, 4);
+        Controls.Add(layout);
+        ApplyMessageTheme();
+        Disposed += (_, _) => messageFont?.Dispose();
+    }
+
+    private MenuStrip BuildMenu()
+    {
         var menu = new MenuStrip { Dock = DockStyle.Fill };
         var file = Menu("File"); file.DropDownItems.Add(Menu("LogQso", ShowLogQso)); file.DropDownItems.Add(Menu("Close", Close));
         var view = Menu("View");
@@ -104,8 +116,11 @@ internal sealed partial class Q65ConsolePanel
         var retry = Menu("Decode"); retry.Click += async (_, _) => await RedecodeAsync();
         decode.DropDownItems.Add(retry);
         menu.Items.AddRange([file, config, view, decode, save, tools, help]);
-        layout.Controls.Add(menu, 0, 0);
+        return menu;
+    }
 
+    private TableLayoutPanel BuildDecodeGrids()
+    {
         var grids = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
         grids.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         grids.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -130,17 +145,31 @@ internal sealed partial class Q65ConsolePanel
             grid.CellClick += (_, e) => { if (ctx.Settings.Q65Console.SingleClick) SelectDecode(grid, e.RowIndex); };
         }
         grids.Controls.Add(decoded, 0, 1); grids.Controls.Add(averaged, 1, 1);
-        layout.Controls.Add(grids, 0, 1);
-        var retryButton = B("Decode", () => { }); retryButton.Click += async (_, _) => await RedecodeAsync();
-        layout.Controls.Add(Row(start, stopRx, B("Erase", EraseDecodes), B("ClearAvg", ClearAverage), retryButton, send, halt,
-            B("LogQso", ShowLogQso), B("WideGraph", OpenWideGraph), B("Astronomy", OpenAstronomy)), 0, 2);
-        var tuneButton = B("Tune", () => { }); tuneButton.Click += async (_, _) => await SendAsync(tune: true);
-        ((FlowLayoutPanel)layout.GetControlFromPosition(0, 2)!).Controls.Add(tuneButton);
+        return grids;
+    }
 
+    private FlowLayoutPanel BuildOperatorActions()
+    {
+        var retryButton = B("Decode", () => { }); retryButton.Click += async (_, _) => await RedecodeAsync();
+        var tuneButton = B("Tune", () => { }); tuneButton.Click += async (_, _) => await SendAsync(tune: true);
+        return Row(start, stopRx, B("Erase", EraseDecodes), B("ClearAvg", ClearAverage), retryButton, send, halt,
+            B("LogQso", ShowLogQso), B("WideGraph", OpenWideGraph), B("Astronomy", OpenAstronomy), tuneButton);
+    }
+
+    private TableLayoutPanel BuildControlDeck()
+    {
         var deck = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3 };
         deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
         deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
         deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
+        deck.Controls.Add(BuildStationControls(), 0, 0);
+        deck.Controls.Add(BuildModeControls(), 1, 0);
+        deck.Controls.Add(BuildMessageControls(), 2, 0);
+        return deck;
+    }
+
+    private FlowLayoutPanel BuildStationControls()
+    {
         var left = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         left.Controls.Add(Row(L("Dial"), rfMHz, bandLabel));
         left.Controls.Add(Row(L("DXCall"), dxCall));
@@ -150,8 +179,11 @@ internal sealed partial class Q65ConsolePanel
         left.Controls.Add(Row(q65Cat));
         left.Controls.Add(Row(dopplerMode));
         left.Controls.Add(Row(utcClock, audioLevel));
-        deck.Controls.Add(left, 0, 0);
+        return left;
+    }
 
+    private FlowLayoutPanel BuildModeControls()
+    {
         var middle = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         period.Items.AddRange(Q65Codec.Submodes.Select(x => x[..^1]).Distinct().Cast<object>().ToArray());
         period.SelectedIndexChanged += (_, _) => SelectPeriod();
@@ -165,8 +197,11 @@ internal sealed partial class Q65ConsolePanel
         middle.Controls.Add(Row(L("Drift"), drift, L("Attempts"), attempts));
         middle.Controls.Add(Row(L("Gain"), gain, L("Delay"), delay));
         middle.Controls.Add(Row(odd, auto));
-        deck.Controls.Add(middle, 1, 0);
+        return middle;
+    }
 
+    private TableLayoutPanel BuildMessageControls()
+    {
         var right = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2 };
         right.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -184,19 +219,19 @@ internal sealed partial class Q65ConsolePanel
         nextTx[5].Checked = true;
         right.Controls.Add(L("NextTx"), 0, 7);
         message.Dock = DockStyle.Fill;
-        message.TextChanged += (_, _) => { if (!updatingMessage && session.State.AutomaticExchangeActive) operatorEdited = true; };
+        message.TextChanged += (_, _) => { if (!updatingMessage && session.State.AutomaticExchangeActive) auto.Checked = false; };
         right.Controls.Add(message, 1, 7);
-        deck.Controls.Add(right, 2, 0);
-        layout.Controls.Add(deck, 0, 3);
+        return right;
+    }
+
+    private TableLayoutPanel BuildStatus()
+    {
         var status = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
         status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 70));
         status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
         status.Controls.Add(Row(rxStatus, txStatus, sendingMessage), 0, 0);
         status.Controls.Add(timeBar, 1, 0);
-        layout.Controls.Add(status, 0, 4);
-        Controls.Add(layout);
-        ApplyMessageTheme();
-        Disposed += (_, _) => messageFont?.Dispose();
+        return status;
     }
 
     private void SelectPeriod()
@@ -220,11 +255,14 @@ internal sealed partial class Q65ConsolePanel
         submode.Items.AddRange(Q65Codec.Submodes.Where(x => x[..^1] == period.Text).Select(x => (object)x[^1..]).ToArray());
         submode.SelectedItem = value[^1..];
         selectingMode = false;
-        try { OccupiedBandwidth = 64 * Geometry().ToneSpacing; }
-        catch (Exception) { OccupiedBandwidth = 0; }
+        OccupiedBandwidth = 64 * Geometry().ToneSpacing;
     }
 
-    private void GenerateMessages()
+    private readonly string[] generatedMessages = new string[6];
+
+    private void GenerateMessages() => RefreshGeneratedMessages(reset: true);
+
+    private void RefreshGeneratedMessages(bool reset = false)
     {
         string own = ctx.Settings.User.Call.Trim().ToUpperInvariant();
         string peer = dxCall.Text.Trim().ToUpperInvariant();
@@ -232,7 +270,18 @@ internal sealed partial class Q65ConsolePanel
         grid = grid[..Math.Min(4, grid.Length)];
         string snr = ((int)report.Value).ToString("+00;-00;+00", System.Globalization.CultureInfo.InvariantCulture);
         string[] texts = [ $"{peer} {own} {grid}", $"{peer} {own} {snr}", $"{peer} {own} R{snr}", $"{peer} {own} RR73", $"{peer} {own} 73", $"CQ {own} {grid}" ];
-        for (int n = 0; n < texts.Length; n++) txMessages[n].Text = texts[n].Trim();
+        bool wasUpdating = updatingMessage;
+        updatingMessage = true;
+        try
+        {
+            foreach (var (text, index) in texts.Select((value, index) => (value.Trim(), index)))
+            {
+                if (reset || txMessages[index].Text == (generatedMessages[index] ?? ""))
+                    txMessages[index].Text = text;
+                generatedMessages[index] = text;
+            }
+        }
+        finally { updatingMessage = wasUpdating; }
     }
 
     private void RecordTransmission(long slot, int seconds, string text, float hz)
@@ -282,8 +331,10 @@ internal sealed partial class Q65ConsolePanel
         else if (!samePeer) dxGrid.Clear();
         rxHz.Value = Math.Clamp((decimal)row.FrequencyHz, rxHz.Minimum, rxHz.Maximum);
         report.Value = Math.Clamp((decimal)Math.Round(row.SnrDb), report.Minimum, report.Maximum);
-        GenerateMessages();
+        if (session.State.AutomaticExchangeActive) auto.Checked = false;
+        RefreshGeneratedMessages();
         nextTx[0].Checked = true;
+        message.Text = txMessages[0].Text;
         if (ctx.Settings.Q65Console.AutoEnableOnSelect && !session.State.TransmissionActive) _ = SendAsync(automatic: auto.Checked);
     }
 

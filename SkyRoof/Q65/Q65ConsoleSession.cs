@@ -76,6 +76,11 @@ internal sealed class Q65ConsoleSession
     }
 
     internal void TakeManualControl() => automaticExchange = false;
+    internal void TakeAutomaticControl()
+    {
+        if (transmission == null) throw new InvalidOperationException("No active TX authorization.");
+        automaticExchange = true;
+    }
 
     internal void CancelTransmission() => transmission?.Cancel();
 

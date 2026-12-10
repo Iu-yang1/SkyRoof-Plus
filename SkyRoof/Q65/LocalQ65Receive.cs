@@ -136,6 +136,13 @@ internal sealed class LocalQ65Receive : IDisposable
         finally { Volatile.Write(ref redecoding, 0); }
     }
 
+    private static double SumSquares(ReadOnlySpan<float> values)
+    {
+        double sum = 0;
+        foreach (float value in values) sum += value * value;
+        return sum;
+    }
+
     private async Task SpectrumLoopAsync()
     {
         var analyzer = new Q65AfSpectrum.Analyzer(fftInput.Length);
@@ -146,8 +153,7 @@ internal sealed class LocalQ65Receive : IDisposable
                 var frame = entry.Buffer;
                 try
                 {
-                    double sum = 0;
-                    for (int n = 0; n < fftInput.Length; n++) sum += frame[n] * frame[n];
+                    double sum = SumSquares(frame.AsSpan(0, fftInput.Length));
                     Volatile.Write(ref audioLevel, (float)(10 * Math.Log10(Math.Max(1e-12, sum / fftInput.Length))));
                     long ticks = entry.EndSample / Rate * TimeSpan.TicksPerSecond +
                         entry.EndSample % Rate * TimeSpan.TicksPerSecond / Rate;
@@ -199,8 +205,11 @@ internal sealed class LocalQ65Receive : IDisposable
                 {
                     if (lastSlot[parity] != entry.Slot - 2) Reset(parity);
                     var cfg = current.Clone(); cfg.Averaging = true;
-                    if (average[parity] == null) average[parity] = new Q65Decoder(geometry, cfg);
-                    else if (!cfg.Equals(applied[parity])) average[parity]!.UpdateConfiguration(cfg);
+                    if (average[parity] is { } existing)
+                    {
+                        if (!cfg.Equals(applied[parity])) existing.UpdateConfiguration(cfg);
+                    }
+                    else average[parity] = new Q65Decoder(geometry, cfg);
                     applied[parity] = cfg;
                 }
                 status($"Decoding UTC slot {entry.Slot}");

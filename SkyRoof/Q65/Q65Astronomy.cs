@@ -58,9 +58,11 @@ internal static class Q65Astronomy
             throw new InvalidOperationException("DX grid required for this Doppler reference.");
     }
 
-    internal static double CalculateRx(Q65DopplerMode mode, string localGrid, double height,
-        string peerGrid, double dial, double af, DateTimeOffset utc)
+    internal sealed record DopplerRequest(Q65DopplerMode Mode, string LocalGrid, double Height, string PeerGrid, double Dial, double Af);
+
+    internal static double CalculateRx(DopplerRequest request, DateTimeOffset utc)
     {
+        var (mode, localGrid, height, peerGrid, dial, af) = request;
         if (mode is Q65DopplerMode.None or Q65DopplerMode.NominalCat or Q65DopplerMode.CallDx) return dial;
         RequirePeer(mode, peerGrid);
         var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
@@ -72,9 +74,9 @@ internal static class Q65Astronomy
         return ReceiveDial(mode, dial, af, self, mutual);
     }
 
-    internal static double CalculateTx(Q65DopplerMode mode, string localGrid, double height,
-        string peerGrid, double dial, double af, DateTimeOffset utc)
+    internal static double CalculateTx(DopplerRequest request, DateTimeOffset utc)
     {
+        var (mode, localGrid, height, peerGrid, dial, af) = request;
         if (mode is Q65DopplerMode.None or Q65DopplerMode.NominalCat or Q65DopplerMode.OwnEcho or Q65DopplerMode.RxOnly) return dial;
         RequirePeer(mode, peerGrid);
         var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
