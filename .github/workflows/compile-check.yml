@@ -104,6 +104,30 @@ jobs:
       - name: Restore NuGet packages
         run: nuget restore SkyRoof.sln -LockedMode
 
+      - uses: actions/checkout@v4
+        with:
+          repository: Iu-yang1/mfsk-core-tx5dr
+          ref: 8ce588da3c77178eb0e599236870852bccd5fe6b
+          path: native-mfsk
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - name: Build and stage pinned MFSK FT4/Q65 runtime
+        shell: pwsh
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'
+        run: |
+          Push-Location native-mfsk
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked -p mfsk-ffi --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          New-Item -ItemType Directory -Force Vendor/Mfsk/x64, licenses/mfsk | Out-Null
+          Copy-Item native-mfsk/target/release/mfsk.dll Vendor/Mfsk/x64/
+          Copy-Item native-mfsk/LICENSE licenses/mfsk/LICENSE.txt
+          Copy-Item native-mfsk/Cargo.lock licenses/mfsk/Cargo.lock
+          'https://github.com/Iu-yang1/mfsk-core-tx5dr/archive/8ce588da3c77178eb0e599236870852bccd5fe6b.zip' | Set-Content licenses/mfsk/SOURCE.txt
+          Get-FileHash Vendor/Mfsk/x64/mfsk.dll -Algorithm SHA256
       - name: Build solution
         run: msbuild SkyRoof.sln /m /p:Configuration=Release /p:Platform=x64
 
