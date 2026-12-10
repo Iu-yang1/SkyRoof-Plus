@@ -11,7 +11,7 @@ internal sealed partial class Q65ConsolePanel
         var nextFont = new Font(Font.FontFamily, Math.Clamp(ctx.Settings.Q65Console.MessageFontSize, 7, 24));
         var oldFont = messageFont;
         messageFont = nextFont;
-        foreach (var grid in new[] { decoded, averaged })
+        foreach (var grid in new[] { decoded, rxMessages })
         {
             grid.BackgroundColor = Theme.SpectrumBackground;
             grid.DefaultCellStyle.BackColor = Theme.SpectrumBackground;
@@ -21,7 +21,8 @@ internal sealed partial class Q65ConsolePanel
             grid.ColumnHeadersDefaultCellStyle.ForeColor = Theme.SpectrumText;
             grid.EnableHeadersVisualStyles = false;
             foreach (DataGridViewRow row in grid.Rows)
-                ColorRow(row, (row.Tag as DecodeEntry)?.Row.Text ?? "", row.Tag == null);
+                ColorRow(row, row.Tag switch { DecodeEntry decode => decode.Row.Text, TransmissionEntry tx => tx.Text, _ => "" },
+                    row.Tag is TransmissionEntry);
         }
         oldFont?.Dispose();
     }
@@ -79,9 +80,14 @@ internal sealed partial class Q65ConsolePanel
 
     private IEnumerable<string> DecodeLines()
     {
-        foreach (var grid in new[] { decoded, averaged })
-            foreach (DataGridViewRow row in grid.Rows)
-                yield return (grid == averaged ? "AVG" : "RX/TX") + "\t" + string.Join("\t", row.Cells.Cast<DataGridViewCell>().Select(c => c.Value?.ToString() ?? ""));
+        // RX pane mirrors received rows; export only the canonical activity
+        // rows and locally transmitted messages, not the mirrored duplicates.
+        var rows = decoded.Rows.Cast<DataGridViewRow>()
+            .Concat(rxMessages.Rows.Cast<DataGridViewRow>().Where(row => row.Tag is TransmissionEntry))
+            .OrderBy(row => row.Tag switch { DecodeEntry decode => decode.Utc, TransmissionEntry tx => tx.Utc, _ => DateTimeOffset.MinValue });
+        foreach (var row in rows)
+            yield return (row.Tag is DecodeEntry { Row.Averaged: true } ? "AVG" : "RX/TX") + "\t" +
+                string.Join("\t", row.Cells.Cast<DataGridViewCell>().Take(6).Select(c => c.Value?.ToString() ?? ""));
     }
 
     private void SaveDecodes()

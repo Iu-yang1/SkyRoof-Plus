@@ -1,10 +1,67 @@
+using System.Drawing;
+using System.Threading;
+using System.Windows.Forms;
 using SkyRoof;
+using SkyRoof.Remote.Dsp;
 using Xunit;
 
 namespace VE3NEA.Dsp.Tests;
 
 public sealed class Q65ConsoleV2Tests
 {
+    [Fact]
+    public void ConsoleDecodeRowGrowsInsteadOfOperatingDeck()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var host = new Panel { Size = new Size(1060, 620) };
+                var root = Q65ConsolePanel.CreateConsoleLayout();
+                for (int i = 0; i < 5; i++)
+                    root.Controls.Add(new Panel { Dock = DockStyle.Fill, Height = 30 }, 0, i);
+                host.Controls.Add(root);
+                host.CreateControl();
+                host.PerformLayout();
+                root.PerformLayout();
+                int[] before = root.GetRowHeights();
+                host.Height += 480;
+                host.PerformLayout();
+                root.PerformLayout();
+                int[] after = root.GetRowHeights();
+                Assert.Equal(270, before[3]);
+                Assert.Equal(66, before[4]);
+                Assert.Equal(before[3], after[3]);
+                Assert.Equal(before[4], after[4]);
+                Assert.Equal(480, after[1] - before[1]);
+            }
+            catch (Exception error) { failure = error; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
+        if (failure != null) throw new Xunit.Sdk.XunitException(failure.ToString());
+    }
+
+    [Fact]
+    public void DisplayPrefersSingleAndRetainsAverageOnlyAndSeparateSignals()
+    {
+        var single = new Q65Decode("CQ K1ABC FN42", 1500, 0, -24, 0, 0);
+        var duplicate = single with { Averaged = true, FrequencyHz = 1502, SnrDb = -20 };
+        var weak = new Q65Decode("CQ W1XYZ FN31", 1510, 0, -29, 0, 0) with { Averaged = true };
+        var separate = single with { FrequencyHz = 1530, Averaged = true };
+        var rows = Q65ConsolePanel.DistinctDisplayRows([duplicate, weak, separate, single]);
+        Assert.Equal(3, rows.Length);
+        Assert.Contains(single, rows);
+        Assert.Contains(weak, rows);
+        Assert.Contains(separate, rows);
+        Assert.DoesNotContain(duplicate, rows);
+        Assert.True(Q65ConsolePanel.InRxFrequencyWindow(1400, 1500, 100));
+        Assert.True(Q65ConsolePanel.InRxFrequencyWindow(1600, 1500, 100));
+        Assert.False(Q65ConsolePanel.InRxFrequencyWindow(1601, 1500, 100));
+    }
+
     [Fact]
     public void Q65AdifUsesStandardFieldsAndDoesNotInventSatellite()
     {

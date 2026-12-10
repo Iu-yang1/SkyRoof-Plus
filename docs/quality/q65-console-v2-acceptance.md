@@ -138,3 +138,7 @@
 2026-12-10：HEAD 1b9eeeb Windows Compile Check 48488280894 与 Integrated Package 48488280882 desktop-client 同一失败（2333/2334）：RR73 符合 Maidenhead 四字符正则，错误推进 Grid→Report。修复共享序列的保留确认词优先级、PeerGrid 写入及 Q65 解码选择/报告解析（73 不能作为 SNR 报告），保留原失败断言并新增 FT4/FT8/MSK144/Q65 跨模式回归。Native Q65 ABI、Orekit、Foundation Simulation、aislop 在原 HEAD 均通过；新提交待 CI。
 
 2026-12-10：HEAD fdc06c4 的 11/12 工作流通过，Windows 2342/2342 tests（Compile Check / Integrated Package）；Host Station Device E2E 首次 SGP.NET 对照路径在 ReplayChecks.cs:50 返回 Interrupted（DSP Status NotFound，Station 未读到终态）。源码发现原 Persist 使用覆盖式 File.Move，ExecuteAsync 即使持久化抛错也会注销任务；Windows 读句柄可能阻碍替换，原日志未捕获底层 I/O 异常，故不能断定该异常实际发生。候选修复改用独立不可变终态文件，旧状态兼容读取；新增初始状态文件拒绝删除共享下的取消/完成/历史测试，并更新 2.0.5 发布版本和说明。新 HEAD 全量 CI 待验收，不降低任何既有断言。旧版回滚不能保证识别新格式终态。
+
+2026-12-10：用户实测 Q65 主窗口双解码区高度未随浮动窗口扩展，底部出现大面积空白。UI hotfix 将操作台/状态栏改为独立有界行，剩余高度全部分配解码区；设置页收纳声卡、增益、延迟、容差、漂移和重试，保留同一控件实例及 RX/TX/自动序列处理，精简主要操作按钮，解码操作仍在菜单和上下文菜单。新增实际根布局的 STA 高度分配回归，待 Windows CI 与人工视觉验收；不替换已经发布的 V2.0.5。
+
+2026-12-10：用户确认不再使用单周期/平均独立解码表，改用 Band Activity 与 RX Frequency。保留原生双解码路径与真实来源标记；同回调同消息 ≤4 Hz 优先单周期，AVG 独有消息保留；RX 频率窗按当前 AF ± 容差筛选新消息，TX 仅在右侧；日志不重复镜像，Clear Avg 不删除历史。自动序列及 DSP 数据不变。新增单一针对性显示选择测试，Windows CI 待验收。

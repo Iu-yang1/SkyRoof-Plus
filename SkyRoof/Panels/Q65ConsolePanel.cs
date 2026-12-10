@@ -30,7 +30,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
     private readonly CheckBox auto = new() { AutoSize = true };
     private readonly NumericUpDown attempts = Number(1, 20, 5);
     private readonly CheckBox q65Cat = new() { AutoSize = true };
-    private readonly DataGridView averaged = new() { Dock = DockStyle.Fill, ReadOnly = true,
+    private readonly DataGridView rxMessages = new() { Dock = DockStyle.Fill, ReadOnly = true,
         AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
     private readonly DataGridView decoded = new() { Dock = DockStyle.Fill, ReadOnly = true,
@@ -48,7 +48,8 @@ internal sealed partial class Q65ConsolePanel : DockContent
         Text = TabText = "Q65 RX / TX";
         Name = "Q65ConsolePanel";
         Width = 1060;
-        Height = 620;
+        Height = 680;
+        MinimumSize = new Size(960, 560);
         AutoScaleMode = AutoScaleMode.Dpi;
         mode.Items.AddRange(Q65Codec.Submodes.Cast<object>().ToArray());
         mode.SelectedItem = "60B";

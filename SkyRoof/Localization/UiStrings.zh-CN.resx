@@ -987,4 +987,9 @@
   <data name="Q65.Range" xml:space="preserve"><value>距离 {0:F0} km</value></data>
   <data name="Q65.DxDop" xml:space="preserve"><value>双站多普勒 {0:+0.0;-0.0;0} Hz</value></data>
   <data name="Q65.RxTxDelay" xml:space="preserve"><value>收 / 发时延 {0:F3} / {1:F3} s</value></data>
+  <data name="Q65.ContactTab" xml:space="preserve"><value>通联</value></data>
+  <data name="Q65.StationSetup" xml:space="preserve"><value>台站设置</value></data>
+  <data name="Q65.BandActivity" xml:space="preserve"><value>解码活动</value></data>
+  <data name="Q65.RxFrequencyMessages" xml:space="preserve"><value>RX 频率消息</value></data>
+  <data name="Q65.Source" xml:space="preserve"><value>来源</value></data>
 </root>

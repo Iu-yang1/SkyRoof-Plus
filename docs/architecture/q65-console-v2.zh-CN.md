@@ -39,8 +39,8 @@
 | 区域     | 功能                                                                 |
 | ------ | ------------------------------------------------------------------ |
 | 顶部菜单   | 文件、配置、视图、解码、保存、工具、帮助                                               |
-| 左侧解码窗口 | Single-Period Decodes                                              |
-| 右侧解码窗口 | Average Decodes                                                    |
+| 左侧解码窗口 | Band Activity（RX / AVG 合并）                                    |
+| 右侧解码窗口 | RX Frequency（当前 RX AF ± 容差，含 TX）                           |
 | 中间工具栏  | Log QSO、Stop、Monitor、Erase、Clear Avg、Decode、Enable TX、Halt TX、Tune |
 | 左下控制区  | RF 频率、波段、电平、DX Call、DX Grid、UTC                                    |
 | 中下控制区  | RX/TX AF、F Tol、Report、T/R、Submode、AP、AVG、Auto Seq                  |
@@ -290,7 +290,7 @@ UI 将周期和子模式分开选择，但只组合当前后端实际支持的�
 
 ### **5.1 单周期和平均解码**
 
-双窗口必须依据真实解码元数据进行分类。
+底层继续单周期与同奇偶周期 AVG，显示按 Band Activity / RX Frequency 分区，使用真实元数据标记 RX 或 AVG；同一回调内同消息且频差 ≤4 Hz 优先单周期，保留 AVG 独有结果。右侧按新到达消息的当前 RX AF ± 容差筛选并保留通联历史，TX 仅显示于右侧；Clear Avg 只清累积不清历史。
 
 当前 `Q65Decode` 数据结构：
 
