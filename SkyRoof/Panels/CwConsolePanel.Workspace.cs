@@ -22,8 +22,8 @@ namespace SkyRoof
         Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,
         Margin=new Padding(0),Padding=new Padding(0)
       };
-      deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,45));
-      deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,55));
+      deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,40));
+      deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,60));
       deck.RowStyles.Add(new RowStyle(SizeType.Percent,100));
       return deck;
     }
@@ -35,13 +35,35 @@ namespace SkyRoof
       SelectedRxView.Margin=new Padding(0,2,3,0);
       deck.Controls.Add(BuildReceiveTabs(),0,0);
       deck.Controls.Add(BuildTransmitPanel(),1,0);
-      var workspace=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=2,ColumnCount=1,Margin=new Padding(0)};
-      workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-      workspace.RowStyles.Add(new RowStyle(SizeType.Absolute,60));
-      workspace.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+      var workspace=CreateQsoWorkspaceLayout();
       workspace.Controls.Add(BuildQsoStrip(),0,0);
       workspace.Controls.Add(deck,0,1);
       return workspace;
+    }
+
+    internal static TableLayoutPanel CreateQsoWorkspaceLayout()
+    {
+      var workspace = new TableLayoutPanel
+      {
+        Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0)
+      };
+      workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+      workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+      workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+      return workspace;
+    }
+
+    internal static TableLayoutPanel CreateTransmitLayout()
+    {
+      var layout = new TableLayoutPanel
+      {
+        Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Margin = new Padding(0)
+      };
+      layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+      foreach (int height in new[] { 30, 34, 36, 32, 24 })
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+      layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+      return layout;
     }
 
     private Control BuildTransmitPanel()
@@ -51,14 +73,7 @@ namespace SkyRoof
         Dock=DockStyle.Fill,Text="CW TX",BackColor=CwConsolePalette.Card,
         ForeColor=CwConsolePalette.Text,Margin=new Padding(3,2,0,0),Padding=new Padding(7)
       };
-      var layout=new TableLayoutPanel
-      {
-        Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Margin=new Padding(0)
-      };
-      layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-      foreach(int height in new[]{26,29,34,25,20})
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
-      layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+      var layout=CreateTransmitLayout();
       TxStatusLabel.Dock=DockStyle.Fill;
       TxStatusLabel.AutoEllipsis=true;
       TxStatusLabel.TextAlign=ContentAlignment.MiddleLeft;
@@ -85,8 +100,8 @@ namespace SkyRoof
     {
       var row=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=new Padding(0)};
       row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,94));
       row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,84));
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,76));
       row.RowStyles.Add(new RowStyle(SizeType.Percent,100));
       ShortcutLabel.Dock=DockStyle.Fill;
       ShortcutLabel.AutoEllipsis=true;
@@ -113,9 +128,9 @@ namespace SkyRoof
     {
       var row=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=4,RowCount=1,Margin=new Padding(0)};
       row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,62));
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,64));
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,56));
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,76));
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,82));
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,70));
       row.RowStyles.Add(new RowStyle(SizeType.Percent,100));
       KeySpeedReadbackLabel.Dock=DockStyle.Fill;
       KeySpeedReadbackLabel.AutoEllipsis=true;
@@ -153,7 +168,8 @@ namespace SkyRoof
         int index=i;
         Button button=MacroButtons[i];
         button.Dock=DockStyle.Fill;
-        button.Margin=new Padding(1);
+        button.Margin=new Padding(2);
+        button.AutoEllipsis=true;
         button.FlatStyle=FlatStyle.Flat;
         button.FlatAppearance.BorderColor=CwConsolePalette.Border;
         button.BackColor=CwConsolePalette.Surface;
