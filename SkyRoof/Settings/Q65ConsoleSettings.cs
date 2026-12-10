@@ -28,4 +28,5 @@ public sealed class Q65ConsoleSettings
     public bool Flatten { get; set; }
     public int BinsPerPixel { get; set; } = 3;
     public bool CumulativeSpectrum { get; set; }
+    public Q65DopplerMode DopplerMode { get; set; }
 }

@@ -29,8 +29,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
         halt = new() { Text = "Halt TX", AutoSize = true };
     private readonly CheckBox auto = new() { AutoSize = true };
     private readonly NumericUpDown attempts = Number(1, 20, 5);
-    private readonly CheckBox q65Cat = new() { Text = "Q65 CAT", AutoSize = true },
-        catDoppler = new() { Text = "EME Doppler", AutoSize = true };
+    private readonly CheckBox q65Cat = new() { AutoSize = true };
     private readonly DataGridView averaged = new() { Dock = DockStyle.Fill, ReadOnly = true,
         AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
@@ -78,14 +77,11 @@ internal sealed partial class Q65ConsolePanel : DockContent
         send.Click += async (_, _) => await SendAsync(automatic: auto.Checked);
         q65Cat.CheckedChanged += (_, _) =>
         {
-            if (!q65Cat.Checked) catDoppler.Checked = false;
+            if (q65Cat.Checked && SelectedDoppler == Q65DopplerMode.None)
+                SelectDoppler(Q65DopplerMode.NominalCat);
             ChangeDoppler();
         };
-        catDoppler.CheckedChanged += (_, _) =>
-        {
-            if (catDoppler.Checked) q65Cat.Checked = true;
-            ChangeDoppler();
-        };
+        dopplerMode.SelectedIndexChanged += (_, _) => { if (!localizingDoppler) ChangeDoppler(); };
         halt.Click += (_, _) => session.CancelTransmission();
 
         timer.Tick += async (_, _) => await RefreshAstronomyAsync();

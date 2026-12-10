@@ -15,7 +15,24 @@ internal sealed partial class Q65ConsolePanel
     private readonly Label sendingMessage = new() { AutoSize = true };
     private readonly ComboBox period = Choice(76);
     private readonly ComboBox submode = Choice(56);
-    private bool selectingMode;
+    private bool selectingMode, localizingDoppler;
+    private double? callDxDial;
+    private readonly ComboBox dopplerMode = Choice(205);
+    private sealed record DopplerChoice(Q65DopplerMode Mode, string Label);
+    internal Q65DopplerMode SelectedDoppler => (dopplerMode.SelectedItem as DopplerChoice)?.Mode ?? Q65DopplerMode.None;
+    internal bool TrackingEnabled => q65Cat.Checked;
+    internal bool TrackingEditable => !session.State.TransmissionActive;
+    internal Q65AstronomySnapshot? AstronomySnapshot { get; private set; }
+    internal SkyRoof.Orbit.Contracts.OrbitPass? MoonWindow { get; private set; }
+    internal string? AstronomyError { get; private set; }
+    internal string? WindowError { get; private set; }
+    internal void SetTracking(bool enabled) { if (TrackingEditable) q65Cat.Checked = enabled; }
+    internal void SelectDoppler(Q65DopplerMode value)
+    {
+        if (!TrackingEditable) return;
+        var choice = dopplerMode.Items.OfType<DopplerChoice>().FirstOrDefault(c => c.Mode == value);
+        if (choice != null) dopplerMode.SelectedItem = choice;
+    }
     private static string T(string key) => UiLocalizationService.Get("Q65." + key);
     internal string AstronomyText => astro.Text;
     internal int RxFrequency => (int)rxHz.Value;
@@ -58,7 +75,9 @@ internal sealed partial class Q65ConsolePanel
         NameControl(start, "Monitor"); NameControl(stopRx, "Stop");
         NameControl(send, "EnableTx"); NameControl(halt, "HaltTx");
         NameControl(auto, "AutoSeq"); NameControl(odd, "Odd");
-        NameControl(eme, "Eme"); NameControl(q65Cat, "Cat"); NameControl(catDoppler, "Doppler");
+        NameControl(eme, "Eme"); NameControl(q65Cat, "Cat");
+        dopplerMode.DisplayMember = nameof(DopplerChoice.Label);
+        LocalizeDoppler(Q65DopplerMode.None);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(4) };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -114,7 +133,8 @@ internal sealed partial class Q65ConsolePanel
         left.Controls.Add(Row(L("DXGrid"), dxGrid));
         left.Controls.Add(Row(L("RxDevice"), rxDevice));
         left.Controls.Add(Row(L("TxDevice"), txDevice));
-        left.Controls.Add(Row(q65Cat, catDoppler));
+        left.Controls.Add(Row(q65Cat));
+        left.Controls.Add(Row(dopplerMode));
         left.Controls.Add(Row(utcClock, audioLevel));
         deck.Controls.Add(left, 0, 0);
 
@@ -263,6 +283,7 @@ internal sealed partial class Q65ConsolePanel
     private void Localize()
     {
         Text = TabText = T("Title");
+        LocalizeDoppler(SelectedDoppler);
         foreach (var pair in localized) pair.Key.Text = T(pair.Value);
         foreach (var pair in localizedItems) pair.Key.Text = T(pair.Value);
         foreach (var grid in new[] { decoded, averaged })
@@ -271,9 +292,19 @@ internal sealed partial class Q65ConsolePanel
         if (!session.State.TransmissionActive) txStatus.Text = T("Idle");
     }
 
+    private void LocalizeDoppler(Q65DopplerMode selected)
+    {
+        localizingDoppler = true;
+        dopplerMode.Items.Clear();
+        dopplerMode.Items.AddRange(Enum.GetValues<Q65DopplerMode>().Select(m => (object)new DopplerChoice(m, T("Doppler." + m))).ToArray());
+        dopplerMode.SelectedIndex = (int)selected;
+        localizingDoppler = false;
+    }
+
     private void RestorePreferences()
     {
         var s = ctx.Settings.Q65Console;
+        LocalizeDoppler(Enum.IsDefined(s.DopplerMode) ? s.DopplerMode : Q65DopplerMode.None);
         mode.SelectedItem = Q65Codec.Submodes.Contains(s.Submode) ? s.Submode : "60B";
         void SelectDevice(ComboBox box, string id)
         {
@@ -291,6 +322,7 @@ internal sealed partial class Q65ConsolePanel
     {
         var s = ctx.Settings.Q65Console;
         s.Submode = mode.Text;
+        s.DopplerMode = SelectedDoppler;
         s.RxDevice = (rxDevice.SelectedItem as DeviceChoice)?.Id ?? "";
         s.TxDevice = (txDevice.SelectedItem as DeviceChoice)?.Id ?? "";
         s.RxHz = (int)rxHz.Value; s.TxHz = (int)txHz.Value; s.Tolerance = (int)tolerance.Value;

@@ -3,6 +3,10 @@ using VE3NEA;
 
 namespace SkyRoof;
 
+internal sealed record Q65AstronomySnapshot(DateTimeOffset Utc, OrbitObservation Local,
+    OrbitObservation? Peer, EmePathPrediction Self, EmePathPrediction Mutual,
+    string PeerGrid, double NominalHz);
+
 internal static class Q65Astronomy
 {
     private static GroundStationSpec Station(string grid, double height)
@@ -20,28 +24,85 @@ internal static class Q65Astronomy
         return eme.PredictEmePath(local, peer, utc);
     }
 
-    // Nominal frequency is the USB dial, not tone zero. Apply the ratio to
-    // the RF tone, then subtract the local audio offset to obtain the CAT dial.
     internal static double RxDial(double dial, double af, EmePathPrediction path) =>
         (dial + af) * path.ReceiveRatio - af;
     internal static double TxDial(double dial, double af, EmePathPrediction path) =>
         (dial + af) / path.TransmitRatio - af;
 
-    public static string Read(string localGrid, double height, string peerGrid, double hz, DateTimeOffset utc)
+    // Exact directional ratios; references follow WSJT-X Doppler methods.
+    internal static double ReceiveDial(Q65DopplerMode mode, double dial, double af,
+        EmePathPrediction self, EmePathPrediction mutual) => mode switch
+    {
+        Q65DopplerMode.FullToDx or Q65DopplerMode.OnDxEcho or Q65DopplerMode.RxOnly => RxDial(dial, af, mutual),
+        Q65DopplerMode.OwnEcho => RxDial(dial, af, self),
+        Q65DopplerMode.ConstantOnMoon => (dial + af) * RequireLeg(self.LocalReceiveRatio) - af,
+        _ => dial
+    };
+
+    internal static double TransmitDial(Q65DopplerMode mode, double dial, double af,
+        EmePathPrediction self, EmePathPrediction mutual, double peerEchoReceiveRatio = 1) => mode switch
+    {
+        Q65DopplerMode.FullToDx => TxDial(dial, af, mutual),
+        Q65DopplerMode.ConstantOnMoon => (dial + af) / RequireLeg(self.LocalTransmitRatio) - af,
+        Q65DopplerMode.OnDxEcho => (dial + af) * RequireLeg(peerEchoReceiveRatio) / mutual.TransmitRatio - af,
+        Q65DopplerMode.CallDx => TxDial(dial, af, self),
+        _ => dial
+    };
+
+    private static double RequireLeg(double ratio) => double.IsFinite(ratio) && ratio > 0
+        ? ratio : throw new InvalidOperationException("EME one-way ratio unavailable.");
+
+    internal static double CalculateRx(Q65DopplerMode mode, string localGrid, double height,
+        string peerGrid, double dial, double af, DateTimeOffset utc)
+    {
+        if (mode is Q65DopplerMode.None or Q65DopplerMode.NominalCat or Q65DopplerMode.CallDx) return dial;
+        var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
+        var local = Station(localGrid, height);
+        var peer = string.IsNullOrWhiteSpace(peerGrid) ? local : Station(peerGrid, 0);
+        var self = eme.PredictEmePath(local, local, utc);
+        var mutual = peer == local ? self : eme.PredictEmePath(local, peer, utc);
+        return ReceiveDial(mode, dial, af, self, mutual);
+    }
+
+    internal static double CalculateTx(Q65DopplerMode mode, string localGrid, double height,
+        string peerGrid, double dial, double af, DateTimeOffset utc)
+    {
+        if (mode is Q65DopplerMode.None or Q65DopplerMode.NominalCat or Q65DopplerMode.OwnEcho or Q65DopplerMode.RxOnly) return dial;
+        var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
+        var local = Station(localGrid, height);
+        var peer = string.IsNullOrWhiteSpace(peerGrid) ? local : Station(peerGrid, 0);
+        var self = eme.PredictEmePath(local, local, utc);
+        var mutual = peer == local ? self : eme.PredictEmePath(local, peer, utc);
+        double peerEcho = mode == Q65DopplerMode.OnDxEcho
+            ? eme.PredictEmePath(peer, peer, utc.AddSeconds(mutual.OutgoingDelaySeconds)).ReceiveRatio : 1;
+        return TransmitDial(mode, dial, af, self, mutual, peerEcho);
+    }
+
+    internal static Q65AstronomySnapshot ReadSnapshot(string localGrid, double height, string peerGrid,
+        double hz, DateTimeOffset utc)
     {
         var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
         var local = Station(localGrid, height);
         bool peerKnown = !string.IsNullOrWhiteSpace(peerGrid);
         var peer = peerKnown ? Station(peerGrid, 0) : local;
         var here = moon.Observe(local, utc);
-        var there = moon.Observe(peer, utc);
-        if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
-        var path = eme.PredictEmePath(local, peer, utc);
-        double rx = hz * (path.ReceiveRatio - 1);
-        double tx = hz / path.TransmitRatio - hz;
-        string geometry = peerKnown ? $"DX {there.AzimuthDegrees:F1}°/{there.ElevationDegrees:F1}°" : "Self echo";
-        return $"{utc:HH:mm:ss} UTC   Moon AZ {here.AzimuthDegrees:F1}° EL {here.ElevationDegrees:F1}°  {geometry}\n" +
-            $"Range {here.RangeMetres / 1000:F0} km   RX Δ {rx:+0.0;-0.0;0} Hz   TX correction {tx:+0.0;-0.0;0} Hz\n" +
-            $"Path delay RX {path.IncomingDelaySeconds:F3} s / TX {path.OutgoingDelaySeconds:F3} s   {here.DataQuality}";
+        var there = peerKnown ? moon.Observe(peer, utc) : null;
+        var self = eme.PredictEmePath(local, local, utc);
+        var mutual = peer == local ? self : eme.PredictEmePath(local, peer, utc);
+        return new(utc, here, there, self, mutual, peerGrid, hz);
+    }
+
+    internal static OrbitPass? CommonWindow(string localGrid, double height, string peerGrid, DateTimeOffset utc)
+    {
+        if (string.IsNullOrWhiteSpace(peerGrid)) return null;
+        var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        var local = Station(localGrid, height);
+        var peer = Station(peerGrid, 0);
+        var windows = OrbitPassPredictor.FindPasses(t => Math.Min(moon.Observe(local, t).ElevationDegrees,
+            moon.Observe(peer, t).ElevationDegrees), utc, utc.AddHours(48), 0, TimeSpan.FromMinutes(5));
+        return windows.FirstOrDefault(w => w.EndUtc > utc);
     }
 }

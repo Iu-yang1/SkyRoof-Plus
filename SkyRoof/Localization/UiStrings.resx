@@ -910,4 +910,23 @@ STOP cancels</value></data>
   <data name="Q65.PaletteClassic" xml:space="preserve"><value>Classic</value></data>
   <data name="Q65.PaletteGray" xml:space="preserve"><value>Gray</value></data>
   <data name="Q65.PaletteWarm" xml:space="preserve"><value>Warm</value></data>
+  <data name="Q65.Doppler.None" xml:space="preserve"><value>None</value></data>
+  <data name="Q65.Doppler.NominalCat" xml:space="preserve"><value>Nominal CAT</value></data>
+  <data name="Q65.Doppler.FullToDx" xml:space="preserve"><value>Full Doppler to DX Grid</value></data>
+  <data name="Q65.Doppler.OwnEcho" xml:space="preserve"><value>Own Echo</value></data>
+  <data name="Q65.Doppler.ConstantOnMoon" xml:space="preserve"><value>Constant Frequency on Moon</value></data>
+  <data name="Q65.Doppler.OnDxEcho" xml:space="preserve"><value>On DX Echo</value></data>
+  <data name="Q65.Doppler.CallDx" xml:space="preserve"><value>Call DX</value></data>
+  <data name="Q65.Doppler.RxOnly" xml:space="preserve"><value>RX Only</value></data>
+  <data name="Q65.CatActive" xml:space="preserve"><value>CAT tracking active</value></data>
+  <data name="Q65.NoAstronomy" xml:space="preserve"><value>Waiting for astronomical data</value></data>
+  <data name="Q65.LocalMoon" xml:space="preserve"><value>Moon / local</value></data>
+  <data name="Q65.PeerMoon" xml:space="preserve"><value>DX / peer</value></data>
+  <data name="Q65.CommonWindow" xml:space="preserve"><value>Common moon window (0° mask)</value></data>
+  <data name="Q65.WindowClipped" xml:space="preserve"><value>Search boundary clipped</value></data>
+  <data name="Q65.WindowPending" xml:space="preserve"><value>Waiting / no common window in 48h / DX grid required</value></data>
+  <data name="Q65.Sked" xml:space="preserve"><value>Sked frequency</value></data>
+  <data name="Q65.Target" xml:space="preserve"><value>target</value></data>
+  <data name="Q65.Readback" xml:space="preserve"><value>readback</value></data>
+  <data name="Q65.DataQuality" xml:space="preserve"><value>Data quality</value></data>
 </root>

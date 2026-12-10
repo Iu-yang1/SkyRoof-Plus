@@ -1,4 +1,5 @@
 using SkyRoof.Remote.Dsp;
+using SkyRoof.Orbit.Contracts;
 using SkyRoof.Remote.Foundation.Digital;
 using SkyRoof.Remote.Ipc;
 using VE3NEA;
@@ -65,6 +66,27 @@ internal sealed partial class Q65ConsolePanel
         rxStatus.Text = UiLocalizationService.Format("Q65.Decoded", utc.ToString("HH:mm:ss"), rows.Length);
     }
 
+    private (string Local, double Height, string Peer)? windowKey;
+    private DateTimeOffset nextWindow;
+    private bool windowBusy;
+
+    private async Task UpdateCommonWindowAsync(string local, double height, string peer)
+    {
+        var key = (local, height, peer);
+        if (windowBusy || (windowKey == key && DateTimeOffset.UtcNow < nextWindow)) return;
+        windowBusy = true;
+        windowKey = key;
+        MoonWindow = null;
+        WindowError = null;
+        try
+        {
+            var value = await Task.Run(() => Q65Astronomy.CommonWindow(local, height, peer, DateTimeOffset.UtcNow));
+            if (!closed && dxGrid.Text.Trim() == peer && ctx.Settings.User.Square == local) MoonWindow = value;
+        }
+        catch (Exception ex) { if (!closed) WindowError = ex.Message; }
+        finally { windowBusy = false; nextWindow = DateTimeOffset.UtcNow.AddMinutes(5); }
+    }
+
     private async Task RefreshAstronomyAsync()
     {
         var spectrum = session.TakeSpectrum();
@@ -75,14 +97,19 @@ internal sealed partial class Q65ConsolePanel
         astroBusy = true;
         string local = ctx.Settings.User.Square, peer = dxGrid.Text.Trim();
         double altitude = ctx.Settings.User.Altitude, hz = (double)rfMHz.Value * 1e6;
+        _ = UpdateCommonWindowAsync(local, altitude, peer);
         try
         {
-            string value = await Task.Run(() => Q65Astronomy.Read(local, altitude, peer, hz, DateTimeOffset.UtcNow));
-            if (!closed) { astro.Text = value; ctx.Q65AstronomicalDataPanel?.SetData(value); }
+            try { await RefreshDopplerRxAsync(); }
+            catch (Exception ex) { if (!closed) txStatus.Text = "CAT: " + ex.Message; }
+            var value = await Task.Run(() => Q65Astronomy.ReadSnapshot(local, altitude, peer, hz, DateTimeOffset.UtcNow));
+            if (!closed && ctx.Settings.User.Square == local && dxGrid.Text.Trim() == peer)
+            {
+                AstronomySnapshot = value;
+                AstronomyError = null;
+            }
         }
-        catch (Exception ex) { if (!closed) { astro.Text = "Moon: " + ex.Message; ctx.Q65AstronomicalDataPanel?.SetData(astro.Text); } }
-        try { await RefreshDopplerRxAsync(); }
-        catch (Exception ex) { if (!closed) txStatus.Text = "CAT: " + ex.Message; }
+        catch (Exception ex) { if (!closed) { AstronomySnapshot = null; AstronomyError = ex.Message; } }
         finally { astroBusy = false; }
     }
 
@@ -102,7 +129,7 @@ internal sealed partial class Q65ConsolePanel
             var sequence = automatic
                 ? Ft4QsoSequence.ForQ65(ctx.Settings.User.Call, grid[..Math.Min(4, grid.Length)], peer, (int)attempts.Value)
                 : null;
-            if (automatic && catDoppler.Checked && (string.IsNullOrWhiteSpace(peer) || string.IsNullOrWhiteSpace(dxGrid.Text)))
+            if (automatic && q65Cat.Checked && SelectedDoppler is (Q65DopplerMode.FullToDx or Q65DopplerMode.OnDxEcho) && (string.IsNullOrWhiteSpace(peer) || string.IsNullOrWhiteSpace(dxGrid.Text)))
                 throw new InvalidOperationException("Set DX call and grid for two-station Doppler Auto QSO, or use CQ with CAT Doppler off.");
             if (automatic)
             {
@@ -141,7 +168,7 @@ internal sealed partial class Q65ConsolePanel
     private void SetTxControls(bool enabled)
     {
         foreach (Control control in new Control[] { send, auto, mode, period, submode, rxDevice, txDevice, rxHz, txHz,
-            tolerance, avg, ap, eme, drift, dxCall, dxGrid, rfMHz, gain, delay, odd, attempts, start, q65Cat, catDoppler })
+            tolerance, avg, ap, eme, drift, dxCall, dxGrid, rfMHz, gain, delay, odd, attempts, start, q65Cat, dopplerMode })
             control.Enabled = enabled;
     }
 }

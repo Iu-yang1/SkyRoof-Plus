@@ -28,10 +28,10 @@
 | P1.6 | 音频电平、解码状态与诊断 | 实施中 | 音频 RMS dBFS 与真实解码状态已接入；完整诊断待完善 |
 | P1.7 | QSO Entry / 日志 / ADIF 联动 | 待实施 | — |
 | P1.8 | 参数原位更新及下一时隙生效机制 | 实施中 | 配置快照与 native set_params/set_extras 在完整时隙之间调用；子模式改变重建 RX；行为待验证 |
-| P2.1 | 结构化 Orekit 天文数据 | 待实施 | — |
-| P2.2 | Full Doppler / Own Echo 数学及 CAT 验收 | 待实施 | — |
-| P2.3 | CFOM / On DX Echo / Call DX / RX Only | 待实施 | — |
-| P2.4 | 双站共同月面窗口与实际频率读回 | 待实施 | — |
+| P2.1 | 结构化 Orekit 天文数据 | 实施中 | OrbitObservation 与 EmePathPrediction 强类型快照，实际光行时和数据质量已接入 |
+| P2.2 | Full Doppler / Own Echo 数学及 CAT 验收 | 实施中 | 双站 Full / Own Echo 模式按各自参考频率，保留 CAT/PTT 链路；数学单测已新增 |
+| P2.3 | CFOM / On DX Echo / Call DX / RX Only | 实施中 | CFOM 精确单程光行时比、On DX Echo 远端自身回波、Call DX 固定观察频率、RX Only 已接入；待独立数值验收 |
+| P2.4 | 双站共同月面窗口与实际频率读回 | 实施中 | 48h 双站几何共同窗口与真实 CAT 请求/读回字段已接入；EOP 数据质量来自 OrbitObservation；待验收 |
 | P2.5 | Q65 Sync 原生接口可行性及实现 | 实施中 | 核实 ABI v3 只公开逐行 sync_score/cv 及有效位，不含频率扫描曲线；保留真实标量，不伪造曲线 |
 | P2.6 | 共享 Desktop / Station 会话模型评估 | 待实施 | — |
 | P2.7 | 完整回归、aislop 与集成发布验收 | 待实施 | — |
@@ -107,3 +107,5 @@
 2026-12-10：核对固定 MFSK 8ce588d 的 mfsk.h 与 decoder/q65.rs：AVG 进入 MultiPeriod::step，非 AVG 进入 DecodeRequest；Flags 位 0/1 为哈希与复制 TX，位 2/3 为有效 sync_score/cv，不存在平均标记。桌面独立运行两个句柄并按调用路径分类；参数在解码 worker 内更新，手动重解码隔离，新增独立 FFT 队列。原生 Q65 RowDetail 未记录 AP method；未宣称 AP 类型已闭合。未执行测试。
 
 2026-12-10：Wide Graph 采用 UTC 样本终点时间、256 帧环形历史、LockBits 行写入、频率映射、当前/累计频谱、显示平均及修饰键。FFT 计算及显示帧丢弃与 PCM 时隙独立。没有将原生 Q65 同步标量伪装成扫描曲线；待运行性能与 UI 验收。
+
+2026-12-10：对照 WSJT-X 官方 2.7.0 用户指南 https://wsjt.sourceforge.io/wsjtx-doc/wsjtx-main-2.7.0.html 与 astro.cpp https://sources.debian.org/src/wsjtx/2.7.0%2Brepack-1/widgets/astro.cpp/，采用方向相关频率比而非简单加减 Hz；新增单程比、对端自身回波到达历元、八种模式及共同窗口。Call DX 捕获可用 CAT RX 读回或操作员基准频率；接收/发射 RF 均保留 LO 偏移及 PTT 前准备。测试待运行，EOP 独立数据文件历元未由现有接口公开，不编造。

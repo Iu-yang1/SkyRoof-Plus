@@ -910,4 +910,23 @@
   <data name="Q65.PaletteClassic" xml:space="preserve"><value>经典</value></data>
   <data name="Q65.PaletteGray" xml:space="preserve"><value>灰度</value></data>
   <data name="Q65.PaletteWarm" xml:space="preserve"><value>暖色</value></data>
+  <data name="Q65.Doppler.None" xml:space="preserve"><value>不接管</value></data>
+  <data name="Q65.Doppler.NominalCat" xml:space="preserve"><value>基准 CAT</value></data>
+  <data name="Q65.Doppler.FullToDx" xml:space="preserve"><value>双站完整补偿</value></data>
+  <data name="Q65.Doppler.OwnEcho" xml:space="preserve"><value>本台回波</value></data>
+  <data name="Q65.Doppler.ConstantOnMoon" xml:space="preserve"><value>月面恒定频率</value></data>
+  <data name="Q65.Doppler.OnDxEcho" xml:space="preserve"><value>对方回波频率</value></data>
+  <data name="Q65.Doppler.CallDx" xml:space="preserve"><value>追台回波补偿</value></data>
+  <data name="Q65.Doppler.RxOnly" xml:space="preserve"><value>仅接收补偿</value></data>
+  <data name="Q65.CatActive" xml:space="preserve"><value>CAT 跟踪已启用</value></data>
+  <data name="Q65.NoAstronomy" xml:space="preserve"><value>等待天文数据</value></data>
+  <data name="Q65.LocalMoon" xml:space="preserve"><value>月球 / 本台</value></data>
+  <data name="Q65.PeerMoon" xml:space="preserve"><value>对方台站</value></data>
+  <data name="Q65.CommonWindow" xml:space="preserve"><value>共同月面窗口（0° 仰角）</value></data>
+  <data name="Q65.WindowClipped" xml:space="preserve"><value>搜索边界截断</value></data>
+  <data name="Q65.WindowPending" xml:space="preserve"><value>等待计算 / 48h 内无共同窗口 / 需对方网格</value></data>
+  <data name="Q65.Sked" xml:space="preserve"><value>约台频率</value></data>
+  <data name="Q65.Target" xml:space="preserve"><value>目标</value></data>
+  <data name="Q65.Readback" xml:space="preserve"><value>读回</value></data>
+  <data name="Q65.DataQuality" xml:space="preserve"><value>数据质量</value></data>
 </root>
