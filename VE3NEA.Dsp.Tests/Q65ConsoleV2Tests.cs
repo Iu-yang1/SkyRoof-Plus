@@ -1,3 +1,6 @@
+using System.Drawing;
+using System.Threading;
+using System.Windows.Forms;
 using SkyRoof;
 using Xunit;
 
@@ -5,6 +8,41 @@ namespace VE3NEA.Dsp.Tests;
 
 public sealed class Q65ConsoleV2Tests
 {
+    [Fact]
+    public void ConsoleDecodeRowGrowsInsteadOfOperatingDeck()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var host = new Panel { Size = new Size(1060, 620) };
+                var root = Q65ConsolePanel.CreateConsoleLayout();
+                for (int i = 0; i < 5; i++)
+                    root.Controls.Add(new Panel { Dock = DockStyle.Fill, Height = 30 }, 0, i);
+                host.Controls.Add(root);
+                host.CreateControl();
+                host.PerformLayout();
+                root.PerformLayout();
+                int[] before = root.GetRowHeights();
+                host.Height += 480;
+                host.PerformLayout();
+                root.PerformLayout();
+                int[] after = root.GetRowHeights();
+                Assert.Equal(270, before[3]);
+                Assert.Equal(66, before[4]);
+                Assert.Equal(before[3], after[3]);
+                Assert.Equal(before[4], after[4]);
+                Assert.Equal(480, after[1] - before[1]);
+            }
+            catch (Exception error) { failure = error; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
+        if (failure != null) throw new Xunit.Sdk.XunitException(failure.ToString());
+    }
+
     [Fact]
     public void Q65AdifUsesStandardFieldsAndDoesNotInventSatellite()
     {

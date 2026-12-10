@@ -12,7 +12,9 @@ internal sealed partial class Q65ConsolePanel
     private readonly ProgressBar timeBar = new() { Dock = DockStyle.Fill };
     private readonly Label utcClock = new() { AutoSize = true };
     private readonly Label audioLevel = new() { AutoSize = true };
-    private readonly Label bandLabel = new() { AutoSize = true };
+    private readonly Label bandLabel = new() { AutoSize = true, Anchor = AnchorStyles.Left };
+    private readonly TabControl operatorTabs = new() { Dock = DockStyle.Fill };
+    private readonly TabPage contactPage = new(), setupPage = new();
     private Font? messageFont;
     private ThemeMode? lastTheme;
     private readonly Label sendingMessage = new() { AutoSize = true };
@@ -81,21 +83,35 @@ internal sealed partial class Q65ConsolePanel
         NameControl(eme, "Eme"); NameControl(q65Cat, "Cat");
         dopplerMode.DisplayMember = nameof(DopplerChoice.Label);
         LocalizeDoppler(Q65DopplerMode.None);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(4) };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-
+        var layout = CreateConsoleLayout();
+        layout.SuspendLayout();
         layout.Controls.Add(BuildMenu(), 0, 0);
         layout.Controls.Add(BuildDecodeGrids(), 0, 1);
         layout.Controls.Add(BuildOperatorActions(), 0, 2);
         layout.Controls.Add(BuildControlDeck(), 0, 3);
         layout.Controls.Add(BuildStatus(), 0, 4);
         Controls.Add(layout);
+        layout.ResumeLayout(true);
         ApplyMessageTheme();
         Disposed += (_, _) => messageFont?.Dispose();
+    }
+
+    // Only the decode row receives surplus height. The operating deck and
+    // status are bounded independently of nested preferred-size calculations.
+    internal static TableLayoutPanel CreateConsoleLayout()
+    {
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, AutoSize = false, ColumnCount = 1, RowCount = 5,
+            GrowStyle = TableLayoutPanelGrowStyle.FixedSize, Padding = new Padding(4)
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 270));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
+        return layout;
     }
 
     private MenuStrip BuildMenu()
@@ -106,6 +122,7 @@ internal sealed partial class Q65ConsolePanel
         view.DropDownItems.Add(Menu("WideGraph", OpenWideGraph));
         view.DropDownItems.Add(Menu("Astronomy", OpenAstronomy));
         var config = Menu("Configuration");
+        config.DropDownItems.Add(Menu("StationSetup", () => operatorTabs.SelectedTab = setupPage));
         config.DropDownItems.Add(Menu("Save", SavePreferences));
         var save = Menu("SaveMenu"); save.DropDownItems.Add(Menu("SaveDecodes", SaveDecodes));
         var tools = Menu("Tools"); tools.DropDownItems.Add(Menu("Preferences", EditMessagePreferences));
@@ -150,67 +167,105 @@ internal sealed partial class Q65ConsolePanel
 
     private FlowLayoutPanel BuildOperatorActions()
     {
-        var retryButton = B("Decode", () => { }); retryButton.Click += async (_, _) => await RedecodeAsync();
-        var tuneButton = B("Tune", () => { }); tuneButton.Click += async (_, _) => await SendAsync(tune: true);
-        return Row(start, stopRx, B("Erase", EraseDecodes), B("ClearAvg", ClearAverage), retryButton, send, halt,
-            B("LogQso", ShowLogQso), B("WideGraph", OpenWideGraph), B("Astronomy", OpenAstronomy), tuneButton);
+        var tuneButton = new Button { AutoSize = true };
+        NameControl(tuneButton, "Tune");
+        tuneButton.Click += async (_, _) => await SendAsync(tune: true);
+        var actions = Row(start, stopRx, send, halt, B("LogQso", ShowLogQso),
+            tuneButton, B("WideGraph", OpenWideGraph), B("Astronomy", OpenAstronomy));
+        actions.Dock = DockStyle.Top;
+        actions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        return actions;
     }
 
     private TableLayoutPanel BuildControlDeck()
     {
-        var deck = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3 };
-        deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
-        deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
-        deck.Controls.Add(BuildStationControls(), 0, 0);
-        deck.Controls.Add(BuildModeControls(), 1, 0);
-        deck.Controls.Add(BuildMessageControls(), 2, 0);
+        var deck = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = false, ColumnCount = 2, RowCount = 1 };
+        deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
+        deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        deck.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        NameControl(contactPage, "ContactTab");
+        NameControl(setupPage, "StationSetup");
+        operatorTabs.TabPages.AddRange([contactPage, setupPage]);
+        contactPage.Controls.Add(PairedDeck(BuildStationControls(), BuildModeControls()));
+        setupPage.Controls.Add(PairedDeck(
+            Fields((L("RxDevice"), rxDevice), (L("TxDevice"), txDevice),
+                (L("Gain"), gain), (L("Delay"), delay)),
+            Fields((L("Tolerance"), tolerance), (L("Drift"), drift), (L("Attempts"), attempts))));
+        deck.Controls.Add(operatorTabs, 0, 0);
+        deck.Controls.Add(BuildMessageControls(), 1, 0);
         return deck;
     }
 
-    private FlowLayoutPanel BuildStationControls()
+    private static TableLayoutPanel PairedDeck(Control left, Control right)
     {
-        var left = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        left.Controls.Add(Row(L("Dial"), rfMHz, bandLabel));
-        left.Controls.Add(Row(L("DXCall"), dxCall));
-        left.Controls.Add(Row(L("DXGrid"), dxGrid));
-        left.Controls.Add(Row(L("RxDevice"), rxDevice));
-        left.Controls.Add(Row(L("TxDevice"), txDevice));
-        left.Controls.Add(Row(q65Cat));
-        left.Controls.Add(Row(dopplerMode));
-        left.Controls.Add(Row(utcClock));
-        return left;
+        var pair = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, AutoSize = false };
+        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        pair.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        pair.Controls.Add(left, 0, 0);
+        pair.Controls.Add(right, 1, 0);
+        return pair;
     }
 
-    private FlowLayoutPanel BuildModeControls()
+    private static TableLayoutPanel Fields(params (Control Label, Control Value)[] fields)
     {
-        var middle = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        var table = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = false,
+            ColumnCount = 2, RowCount = fields.Length + 1, Padding = new Padding(3) };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int i = 0; i < fields.Length; i++)
+        {
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+            var (label, value) = fields[i];
+            label.Anchor = AnchorStyles.Left;
+            label.Margin = new Padding(3, 0, 3, 0);
+            value.Dock = DockStyle.Fill;
+            value.Margin = new Padding(3, 4, 3, 3);
+            table.Controls.Add(label, 0, i);
+            table.Controls.Add(value, 1, i);
+        }
+        table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        return table;
+    }
+
+    private TableLayoutPanel BuildStationControls()
+    {
+        var dial = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        dial.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        dial.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        rfMHz.Dock = DockStyle.Fill;
+        dial.Controls.Add(rfMHz, 0, 0);
+        dial.Controls.Add(bandLabel, 1, 0);
+        return Fields((L("Dial"), dial), (L("DXCall"), dxCall), (L("DXGrid"), dxGrid),
+            (L("Report"), report), (q65Cat, dopplerMode));
+    }
+
+    private TableLayoutPanel BuildModeControls()
+    {
         period.Items.AddRange(Q65Codec.Submodes.Select(x => x[..^1]).Distinct().Cast<object>().ToArray());
         period.SelectedIndexChanged += (_, _) => SelectPeriod();
         submode.SelectedIndexChanged += (_, _) => { if (!selectingMode && submode.SelectedItem != null) mode.SelectedItem = period.Text + submode.Text; };
         mode.SelectedIndexChanged += (_, _) => UpdateModeSelectors();
         UpdateModeSelectors();
-        middle.Controls.Add(Row(L("RxAF"), rxHz, L("TxAF"), txHz));
-        middle.Controls.Add(Row(L("Tolerance"), tolerance, L("Report"), report));
-        middle.Controls.Add(Row(L("Period"), period, L("Submode"), submode));
-        middle.Controls.Add(Row(ap, avg, eme));
-        middle.Controls.Add(Row(L("Drift"), drift, L("Attempts"), attempts));
-        middle.Controls.Add(Row(L("Gain"), gain, L("Delay"), delay));
-        middle.Controls.Add(Row(odd, auto));
-        return middle;
+        var controls = Fields((L("RxAF"), rxHz), (L("TxAF"), txHz),
+            (L("Period"), period), (L("Submode"), submode),
+            (ap, Row(avg, eme)), (odd, auto));
+        return controls;
     }
 
     private TableLayoutPanel BuildMessageControls()
     {
-        var right = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2 };
+        var right = new TableLayoutPanel { AutoSize = false, Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 8 };
+        for (int i = 0; i < 8; i++) right.RowStyles.Add(new RowStyle(SizeType.Percent, 12.5f));
         right.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var generate = B("Generate", GenerateMessages);
+        generate.Anchor = AnchorStyles.Left;
         right.Controls.Add(generate, 0, 0); right.SetColumnSpan(generate, 2);
         for (int n = 0; n < 6; n++)
         {
             int index = n;
-            nextTx[n] = new RadioButton { AutoSize = true, Text = "Tx" + (n + 1) };
+            nextTx[n] = new RadioButton { AutoSize = true, Anchor = AnchorStyles.Left, Text = "Tx" + (n + 1) };
             txMessages[n] = new TextBox { Dock = DockStyle.Fill };
             right.Controls.Add(nextTx[n], 0, n + 1); right.Controls.Add(txMessages[n], 1, n + 1);
             nextTx[n].CheckedChanged += (_, _) => { if (nextTx[index].Checked) message.Text = txMessages[index].Text; };
@@ -227,13 +282,20 @@ internal sealed partial class Q65ConsolePanel
 
     private TableLayoutPanel BuildStatus()
     {
-        var status = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
-        status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 70));
-        status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        status.Controls.Add(Row(rxStatus, txStatus, sendingMessage), 0, 0);
+        var status = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = false, ColumnCount = 2, RowCount = 2 };
+        status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
+        status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+        status.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        status.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        var state = Row(rxStatus, txStatus, sendingMessage);
+        state.AutoSize = false;
+        state.WrapContents = false;
+        status.Controls.Add(state, 0, 0);
         status.Controls.Add(timeBar, 1, 0);
+        audioLevel.Anchor = AnchorStyles.Left;
+        utcClock.Anchor = AnchorStyles.Left;
         status.Controls.Add(audioLevel, 0, 1);
-        status.SetColumnSpan(audioLevel, 2);
+        status.Controls.Add(utcClock, 1, 1);
         return status;
     }
 

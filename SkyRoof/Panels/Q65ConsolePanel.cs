@@ -48,7 +48,8 @@ internal sealed partial class Q65ConsolePanel : DockContent
         Text = TabText = "Q65 RX / TX";
         Name = "Q65ConsolePanel";
         Width = 1060;
-        Height = 620;
+        Height = 680;
+        MinimumSize = new Size(960, 560);
         AutoScaleMode = AutoScaleMode.Dpi;
         mode.Items.AddRange(Q65Codec.Submodes.Cast<object>().ToArray());
         mode.SelectedItem = "60B";
