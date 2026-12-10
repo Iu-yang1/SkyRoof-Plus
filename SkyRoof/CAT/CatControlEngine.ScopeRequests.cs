@@ -32,10 +32,12 @@ namespace SkyRoof
 
     private volatile bool IcomRfGainReadbackPending;
     private int RequestedIcomRfGain = -1;
-    internal bool SupportsIcomRfGain =>
-      SupportsIcomScopeOutput &&
-      string.Equals(RadioCapabilities?.model, "IC-9700",
-        StringComparison.OrdinalIgnoreCase);
+    private bool IsIc705ScopeModel => RadioCapabilities?.model is "IC-705" or "IC-705-wireless";
+    private static readonly string[] Ic705ScopeReadbackFields = IcomScopeReadbackFields
+      .Where(key => !key.StartsWith("SUB.", StringComparison.Ordinal) && key != "MARKER").ToArray();
+    private string[] ActiveIcomScopeReadbackFields => IsIc705ScopeModel ? Ic705ScopeReadbackFields : IcomScopeReadbackFields;
+    internal bool SupportsIcomRfGain => SupportsIcomScopeOutput &&
+      (IsIc705ScopeModel || string.Equals(RadioCapabilities?.model, "IC-9700", StringComparison.OrdinalIgnoreCase));
     internal event Action<int>? IcomRfGainReadbackReceived;
     private IcomFixedEdgeReadbackRequest? IcomFixedEdgeReadbackPending;
 
@@ -130,8 +132,8 @@ namespace SkyRoof
       int edgeNumber)
     {
       if (!SupportsIcomScopeOutput ||
-          frequencyRange is < 1 or > 3 ||
-          edgeNumber is < 1 or > 4)
+          frequencyRange < 1 || frequencyRange > (IsIc705ScopeModel ? 17 : 3) ||
+          edgeNumber < 1 || edgeNumber > (IsIc705ScopeModel ? 3 : 4))
         return false;
 
       Volatile.Write(

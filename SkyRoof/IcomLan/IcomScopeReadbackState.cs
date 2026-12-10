@@ -243,7 +243,7 @@ namespace SkyRoof
           values,
           key);
 
-      if (edge is < 1 or > 4)
+      if (edge < 1 || edge > (ic705 ? 3 : 4))
         throw new FormatException(
           $"Invalid scope edge '{edge}'.");
 
@@ -351,7 +351,7 @@ namespace SkyRoof
     internal long UpperHz { get; init; }
 
     internal static IcomFixedEdgeReadbackState Parse(
-      string text)
+      string text, bool ic705 = false)
     {
       if (string.IsNullOrWhiteSpace(
             text))
@@ -402,7 +402,7 @@ namespace SkyRoof
           values,
           "UPPER");
 
-      if (range is < 1 or > 3)
+      if (range < 1 || range > (ic705 ? 17 : 3))
         throw new FormatException(
           $"Invalid fixed-edge range '{range}'.");
 

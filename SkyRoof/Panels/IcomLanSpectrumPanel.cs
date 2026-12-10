@@ -687,7 +687,7 @@ namespace SkyRoof
       ScopeModeBox.DropDownStyle =
         ComboBoxStyle.DropDownList;
       ScopeModeBox.Width = 92;
-      ScopeModeBox.Items.AddRange(
+      ScopeModeBox.Items.AddRange(IsIc705Scope ? new object[] { "CENTER", "FIXED" } :
         new object[]
         {
           "CENTER",
@@ -735,7 +735,7 @@ namespace SkyRoof
                 ctx.Settings.IcomLanSpectrum
                   .ScopeEdgeNumber,
                 1,
-                4);
+                (IsIc705Scope ? 3 : 4));
 
             SendScopeControl(
               IcomScopeControlRequest.ForEdge(
@@ -1384,7 +1384,7 @@ namespace SkyRoof
       UpdatingScopeControlUi = true;
       try
       {
-        ScopeBandBox.SelectedIndex =
+        ScopeBandBox.SelectedIndex = IsIc705Scope ? 1 :
           Math.Clamp(
             (int)settings.ScopeBand,
             0,
@@ -1904,13 +1904,13 @@ namespace SkyRoof
 
       ScopeController.RequestControl(
         settings.Source,
-        settings.ControlPath,
+        ScopeControlPath(settings),
         IcomScopeControlRequest.ForEdge(
           frame.Scope,
           Math.Clamp(
             settings.ScopeEdgeNumber,
             1,
-            4)));
+            (IsIc705Scope ? 3 : 4))));
     }
 
     private void RefreshScopeGeometryUi()
@@ -2123,7 +2123,7 @@ namespace SkyRoof
         }
         else
         {
-          SpanEdgeBox.Items.AddRange(
+          SpanEdgeBox.Items.AddRange(IsIc705Scope ? new object[] { "EDGE 1", "EDGE 2", "EDGE 3" } :
             new object[]
             {
               "EDGE 1",
@@ -2137,7 +2137,7 @@ namespace SkyRoof
               ctx.Settings.IcomLanSpectrum
                 .ScopeEdgeNumber,
               1,
-              4) - 1;
+              (IsIc705Scope ? 3 : 4)) - 1;
         }
       }
       finally
@@ -2150,12 +2150,15 @@ namespace SkyRoof
       FitToolbarsToWidth();
     }
 
-    private bool TryGetControlScope(out byte scope) =>
-      IcomScopeControlTarget.TryResolve(
+    private bool TryGetControlScope(out byte scope)
+    {
+      if (IsIc705Scope) { scope = 0; return true; }
+      return IcomScopeControlTarget.TryResolve(
         ScopeState.SelectedBand,
         ScopeState.LatestSelectedFrame,
         LastScopeReadback,
         out scope);
+    }
 
     private IcomRadioProfile ScopeFilterProfile => ctx.Settings.IcomLanSpectrum.RadioModel switch
     {
@@ -2185,6 +2188,12 @@ namespace SkyRoof
       else SkyCatScopeControl?.RefreshHardwareFilter();
     }
 
+    private bool IsIc705Scope => ctx.Settings.IcomLanSpectrum.RadioModel == IcomScopeRadioModel.Ic705;
+
+    private IcomScopeControlPath ScopeControlPath(IcomLanSpectrumSettings settings) =>
+      Capture?.ExternalCatPipeName != null && settings.ControlPath != IcomScopeControlPath.ReadOnly
+        ? IcomScopeControlPath.SkyCat : settings.ControlPath;
+
     private bool IsSkyCatScopeControlConfigured()
     {
       IcomLanSpectrumSettings settings =
@@ -2192,7 +2201,7 @@ namespace SkyRoof
 
       return Capture != null &&
         IcomScopeController.ResolveControlPath(
-          settings.Source, settings.ControlPath) ==
+          settings.Source, ScopeControlPath(settings)) ==
           IcomScopeControlPath.SkyCat;
     }
 
@@ -2201,21 +2210,21 @@ namespace SkyRoof
       SkyCatScopeControl?.IsReady == true;
 
     private bool CanUseSkyCatScopeControl() =>
-      ctx.Settings.IcomLanSpectrum.RadioModel == IcomScopeRadioModel.Ic9700 &&
+      (IsIc705Scope || ctx.Settings.IcomLanSpectrum.RadioModel == IcomScopeRadioModel.Ic9700) &&
       IsSkyCatScopeControlConfigured() &&
       SkyCatScopeConnectionAvailable;
 
     private bool CanReadScopeViaSkyCat() =>
       Capture != null &&
-      ctx.Settings.IcomLanSpectrum.RadioModel == IcomScopeRadioModel.Ic9700 &&
+      (IsIc705Scope || ctx.Settings.IcomLanSpectrum.RadioModel == IcomScopeRadioModel.Ic9700) &&
       SkyCatScopeConnectionAvailable;
 
     private void EnsureIndependentSkyCatControl()
     {
       IcomLanSpectrumSettings settings = ctx.Settings.IcomLanSpectrum;
       if (Capture == null || SkyCatScopeControl != null ||
-          (Capture.ExternalCatPipeName == null && IcomScopeController.ResolveControlPath(
-            settings.Source, settings.ControlPath) != IcomScopeControlPath.SkyCat) ||
+          (IcomScopeController.ResolveControlPath(
+            settings.Source, ScopeControlPath(settings)) != IcomScopeControlPath.SkyCat) ||
           FilterBackend != null)
         return;
 
@@ -2250,7 +2259,7 @@ namespace SkyRoof
     {
       IcomLanSpectrumSettings settings = ctx.Settings.IcomLanSpectrum;
       IcomScopeControlPath path = IcomScopeController.ResolveControlPath(
-        settings.Source, settings.ControlPath);
+        settings.Source, ScopeControlPath(settings));
       return path switch
       {
         IcomScopeControlPath.SkyCat => CanUseSkyCatScopeControl(),
@@ -2266,7 +2275,7 @@ namespace SkyRoof
       // A complete waveform is not a register ACK: use the authenticated
       // native queue for writes and optional independent SkyCAT readback.
       bool writeReady = !LocalHold && CanSendScopeControl();
-      ScopeBandBox.Enabled = !LocalHold;
+      ScopeBandBox.Enabled = !LocalHold && !IsIc705Scope;
       bool enabled = writeReady && TryGetControlScope(out _);
       ScopeModeBox.Enabled =
         enabled;
@@ -2456,7 +2465,7 @@ namespace SkyRoof
         if (!SpanEdgeShowsSpan)
           SetRadioSelectedIndex(
             SpanEdgeBox,
-            Math.Clamp(settings.ScopeEdgeNumber, 1, 4) - 1);
+            Math.Clamp(settings.ScopeEdgeNumber, 1, (IsIc705Scope ? 3 : 4)) - 1);
       }
       finally
       {
@@ -2516,7 +2525,7 @@ namespace SkyRoof
       bool routed =
         ScopeController.RequestControl(
           settings.Source,
-          settings.ControlPath,
+          ScopeControlPath(settings),
           request);
 
       if (routed)
@@ -2555,7 +2564,7 @@ namespace SkyRoof
           ctx.Settings.IcomLanSpectrum
             .ScopeEdgeNumber,
           1,
-          4);
+          (IsIc705Scope ? 3 : 4));
 
       if (frequencyRange == 0)
       {
@@ -2670,7 +2679,7 @@ namespace SkyRoof
         Math.Clamp(
           settings.ScopeEdgeNumber,
           1,
-          4);
+          (IsIc705Scope ? 3 : 4));
       string key =
         $"{frequencyRange}:{edgeNumber}";
 
@@ -2746,7 +2755,7 @@ namespace SkyRoof
       }
     }
 
-    private static int GetFixedEdgeFrequencyRange(
+    private int GetFixedEdgeFrequencyRange(
       IcomScopeGeometry geometry)
     {
       if (!geometry.IsValid)
@@ -2755,6 +2764,16 @@ namespace SkyRoof
       long center =
         geometry.LowerFrequencyHz +
         geometry.SpanHz / 2;
+
+      if (IsIc705Scope)
+      {
+        for (int range = 1; range <= 17; range++)
+        {
+          var bounds = GetFixedEdgeRangeBounds(range);
+          if (center >= bounds.Minimum && center <= bounds.Maximum) return range;
+        }
+        return 0;
+      }
 
       if (center is >=
             144_000_000 and <=
@@ -2774,12 +2793,16 @@ namespace SkyRoof
       return 0;
     }
 
-    private static (
-      long Minimum,
-      long Maximum)
-      GetFixedEdgeRangeBounds(
-        int frequencyRange) =>
-      frequencyRange switch
+    private (long Minimum, long Maximum) GetFixedEdgeRangeBounds(int frequencyRange)
+    {
+      if (IsIc705Scope)
+      {
+        long[] starts = [30_000, 1_600_000, 2_000_000, 6_000_000, 8_000_000, 11_000_000,
+          15_000_000, 20_000_000, 22_000_000, 26_000_000, 30_000_000, 45_000_000,
+          60_000_000, 74_800_000, 108_000_000, 137_000_000, 400_000_000];
+        return (starts[frequencyRange - 1], frequencyRange == 17 ? 470_000_000 : frequencyRange == 16 ? 200_000_000 : starts[frequencyRange]);
+      }
+      return frequencyRange switch
       {
         1 =>
           (144_000_000,
@@ -2794,6 +2817,7 @@ namespace SkyRoof
           throw new ArgumentOutOfRangeException(
             nameof(frequencyRange))
       };
+    }
 
     private static long RoundToKilohertz(
       long frequencyHz) =>
@@ -3112,7 +3136,7 @@ namespace SkyRoof
       IcomScopeControlPath resolvedControlPath =
         IcomScopeController.ResolveControlPath(
           spectrumSettings.Source,
-          spectrumSettings.ControlPath);
+          ScopeControlPath(spectrumSettings));
 
       (int Pending, long Dropped, long Rejected)? queueStats =
         ctx.CatControl.GetIcomScopeControlQueueStats();
@@ -3360,7 +3384,7 @@ namespace SkyRoof
 
       ScopeController.RequestOutputIfDue(
         settings.Source,
-        nativeCat ? IcomScopeControlPath.SkyCat : settings.ControlPath,
+        ScopeControlPath(settings),
         force);
     }
 
@@ -3372,7 +3396,7 @@ namespace SkyRoof
       IcomLanSpectrumSettings settings =
         ctx.Settings.IcomLanSpectrum;
 
-      if (settings.ScopeBand !=
+      if (!IsIc705Scope && settings.ScopeBand !=
           IcomLanScopeBand.Auto)
       {
         byte selectedScope =
@@ -3383,7 +3407,7 @@ namespace SkyRoof
 
         if (ScopeController.RequestControl(
               settings.Source,
-              settings.ControlPath,
+              ScopeControlPath(settings),
               IcomScopeControlRequest
                 .ForSelectedScope(
                   selectedScope)))
@@ -3401,14 +3425,15 @@ namespace SkyRoof
       // MAIN/SUB later does not resurrect an old front-panel speed.
       ScopeController.RequestControl(
         settings.Source,
-        settings.ControlPath,
+        ScopeControlPath(settings),
         IcomScopeControlRequest.ForSweepSpeed(
           0,
           speed));
 
+      if (!IsIc705Scope)
       ScopeController.RequestControl(
         settings.Source,
-        settings.ControlPath,
+        ScopeControlPath(settings),
         IcomScopeControlRequest.ForSweepSpeed(
           1,
           speed));
@@ -3423,33 +3448,35 @@ namespace SkyRoof
       {
         ScopeController.RequestControl(
           settings.Source,
-          settings.ControlPath,
+          ScopeControlPath(settings),
           IcomScopeControlRequest.ForVbw(
             0,
             vbw));
 
+        if (!IsIc705Scope)
         ScopeController.RequestControl(
           settings.Source,
-          settings.ControlPath,
+          ScopeControlPath(settings),
           IcomScopeControlRequest.ForVbw(
             1,
             vbw));
 
         ScopeController.RequestControl(
           settings.Source,
-          settings.ControlPath,
+          ScopeControlPath(settings),
           IcomScopeControlRequest.ForScopeDuringTx(
             settings.ScopeDuringTx));
 
         ScopeController.RequestControl(
           settings.Source,
-          settings.ControlPath,
+          ScopeControlPath(settings),
           IcomScopeControlRequest.ForCenterType(
             settings.ScopeCenterType));
 
+        if (!IsIc705Scope)
         ScopeController.RequestControl(
           settings.Source,
-          settings.ControlPath,
+          ScopeControlPath(settings),
           IcomScopeControlRequest.ForMarkerPosition(
             settings.ScopeMarkerPosition));
       }
@@ -3460,15 +3487,16 @@ namespace SkyRoof
 
       ScopeController.RequestControl(
         settings.Source,
-        settings.ControlPath,
+        ScopeControlPath(settings),
         IcomScopeControlRequest
           .ForReferenceLevel(
             0,
             referenceDb));
 
+      if (!IsIc705Scope)
       ScopeController.RequestControl(
         settings.Source,
-        settings.ControlPath,
+        ScopeControlPath(settings),
         IcomScopeControlRequest
           .ForReferenceLevel(
             1,
@@ -3493,13 +3521,13 @@ namespace SkyRoof
       {
         ScopeController.RequestControl(
           settings.Source,
-          settings.ControlPath,
+          ScopeControlPath(settings),
           IcomScopeControlRequest.ForEdge(
             scope,
             Math.Clamp(
               settings.ScopeEdgeNumber,
               1,
-              4)));
+              (IsIc705Scope ? 3 : 4))));
         PendingEdgeSyncScope = -1;
       }
       else if (frame == null)
