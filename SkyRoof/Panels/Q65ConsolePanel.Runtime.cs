@@ -69,10 +69,11 @@ internal sealed partial class Q65ConsolePanel
     private void ShowDecoded(int seconds, long slot, Q65Decode[] rows)
     {
         var utc = DateTimeOffset.FromUnixTimeSeconds(slot * seconds);
+        rows = session.Receiver?.CurrentRows(rows) ?? [];
         foreach (var row in rows)
         {
             AddDecode(row.Averaged ? averaged : decoded, utc, seconds, row);
-            ObserveReport(row);
+            if (!row.ManualRetry) ObserveReport(row);
         }
         SetRxStatus(new("Decoded", utc.ToString("HH:mm:ss"), rows.Length));
     }
@@ -100,8 +101,6 @@ internal sealed partial class Q65ConsolePanel
 
     private async Task RefreshAstronomyAsync()
     {
-        var spectrum = session.TakeSpectrum();
-        if (spectrum != null) ctx.Q65WideGraphPanel?.Push(spectrum);
         UpdateTimeBar();
         audioLevel.Text = session.Receiver is { } rx ? UiLocalizationService.Format("Q65.RxDiagnostics", rx.AudioLevel, rx.CapturedSlots, rx.DroppedSlots, rx.DroppedSpectrumFrames, rx.Discontinuities) : "AF: —";
         if (astroBusy) return;

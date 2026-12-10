@@ -128,3 +128,5 @@
 2026-12-10：从原固定 MFSK 8ce588da3c77178eb0e599236870852bccd5fe6b 派生专用分支 feature/skyroof-q65-ap-provenance，固定到 41d6bcbfce417345d507aaef74010bdf73746b26；原生 Q65Result.ap 通过现有 ABI v3 method 返回 BP/AP，真实 AP 编号无来源保持缺失；新增 Rust RowDetail 测试与 managed blind roundtrip 断言，统一 3 个构建工作流固定 SHA 和对应源码许可证引用。原生同步扫描曲线依然没有现成 ABI，P2.5 条件不满足，保留待后续独立设计。接收/自动序列/发射状态使用资源键和值而非固定英文，切换语言重绘状态不重启会话。实际设备与独立数值/性能验收尚未执行。
 
 2026-12-10：第二轮 e0cee92 的 aislop 已通过（run 48483286359）；新增 AP/本地化候选及运行中 Auto Seq 接管中断 RX wait 而不取消已提交音频、窗口直接 Dispose 生命周期、真实 Q65 WinForms 中英文及 100/125/150/200% 缩放测试和截图（Windows runner，非实机 DPI）。新提交仍需全量 CI 验证，不能引用前次结果替代。
+
+2026-12-10：HEAD 86f6308 Compile Check 48484175680：2320/2320 Windows tests、6/6 benchmarks；native Q65 ABI 48484175724、aislop 48484175670、DSP 集成、Host/Station E2E、离线回放及遥测 IQ/RF、Docs 均通过。集成打包当时仍运行。修复 Clear Avg/config epoch 与在途平均结果、手动重解码不更新实时 QSO 报告、旧 RX worker 的频谱回调、Wide Graph 按自己的 250 ms 时钟消费有界历史、UTC 样本终点时隙标签；复用当前 Orekit backend 的 Moon track。新增同奇偶连续性和 epoch 状态测试、全部五种时隙长度测试、所有十种子模式的原生往返与计时（待新 CI）。旧 HEAD 结果不替代新候选验收。

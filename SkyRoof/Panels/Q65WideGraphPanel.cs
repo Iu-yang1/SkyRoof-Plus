@@ -13,6 +13,7 @@ internal sealed class Q65WideGraphPanel : DockContent
     private readonly Dictionary<Label, string> labels = new();
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
     private bool loading;
+    private DateTimeOffset? lastSpectrum;
 
     public Q65WideGraphPanel(Context ctx)
     {
@@ -53,13 +54,15 @@ internal sealed class Q65WideGraphPanel : DockContent
         graph.MouseWheel += (_, e) => bins.Value = Math.Clamp(bins.Value - Math.Sign(e.Delta), bins.Minimum, bins.Maximum);
         UiLocalizationService.Bind(this, Localize);
         graph.Configure(settings, cumulative.Checked);
-        if (ctx.Q65ConsolePanel is { } panel)
-            foreach (var frame in panel.SpectrumHistory) graph.Push(frame);
+        if (ctx.Q65ConsolePanel is { } panel) ConsumeSpectrum(panel);
         timer.Tick += (_, _) =>
         {
             loading = true; singleClick.Checked = ctx.Settings.Q65Console.SingleClick; loading = false;
             if (ctx.Q65ConsolePanel is { } console)
+            {
+                ConsumeSpectrum(console);
                 graph.SetMarkers(console.RxFrequency, console.TxFrequency, console.FrequencyTolerance, console.OccupiedBandwidth);
+            }
         };
         timer.Start();
         ctx.Q65WideGraphPanel = this;
@@ -109,6 +112,13 @@ internal sealed class Q65WideGraphPanel : DockContent
     }
 
     private void SelectFrequency(int x) => ctx.Q65ConsolePanel?.SetGraphFrequency(graph.FrequencyAt(x), ModifierKeys);
-    internal void Push(Q65SpectrumFrame frame) => graph.Push(frame);
+    private void ConsumeSpectrum(Q65ConsolePanel panel)
+    {
+        foreach (var frame in panel.SpectrumAfter(lastSpectrum))
+        {
+            graph.Push(frame);
+            lastSpectrum = frame.Utc;
+        }
+    }
     internal void HighlightDecode(DateTimeOffset utc, int seconds, float hz, string message) => graph.HighlightDecode(utc, seconds, hz, message);
 }

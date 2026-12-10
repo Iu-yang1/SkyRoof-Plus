@@ -26,7 +26,9 @@ internal sealed class LocalQ65Receive : IDisposable
     private readonly Action<Q65SpectrumFrame> spectrum;
     private readonly float[] fftInput = new float[32768];
     private int fftCount;
-    private int clearAverage;
+    private readonly object configurationGate = new();
+    private long averageEpoch;
+    internal long AverageEpoch => Interlocked.Read(ref averageEpoch);
     private readonly Channel<(float[] Buffer, long EndSample)> fftPending = Channel.CreateBounded<(float[], long)>(new BoundedChannelOptions(2)
     { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
     private readonly Task fftWorker;
@@ -68,7 +70,11 @@ internal sealed class LocalQ65Receive : IDisposable
             long first = end - e.Count;
             if (nextSample < 0 || Math.Abs(first - nextSample) > Rate / 4)
             {
-                if (nextSample >= 0) Interlocked.Increment(ref discontinuities);
+                if (nextSample >= 0)
+                {
+                    Interlocked.Increment(ref discontinuities);
+                    ClearAverage();
+                }
                 nextSample = first;
                 slot = null;
                 fftCount = 0;
@@ -112,10 +118,25 @@ internal sealed class LocalQ65Receive : IDisposable
 
     internal void UpdateConfiguration(Q65RxConfiguration value)
     {
-        Volatile.Write(ref config, value.Clone());
+        lock (configurationGate)
+        {
+            var old = config;
+            if (old.MyCall != value.MyCall || old.HisCall != value.HisCall || old.HisGrid != value.HisGrid ||
+                old.Averaging != value.Averaging || old.ApMode != value.ApMode || old.EmeDelay != value.EmeDelay)
+                Interlocked.Increment(ref averageEpoch);
+            Volatile.Write(ref config, value.Clone());
+        }
     }
 
-    internal void ClearAverage() => Interlocked.Exchange(ref clearAverage, 1);
+    internal void ClearAverage() => Interlocked.Increment(ref averageEpoch);
+
+    private (Q65RxConfiguration Config, long Epoch) DecodeConfiguration()
+    {
+        lock (configurationGate) return (config, AverageEpoch);
+    }
+
+    internal Q65Decode[] CurrentRows(Q65Decode[] rows) =>
+        rows.Where(row => !row.Averaged || row.AverageEpoch == AverageEpoch).ToArray();
 
     internal async Task RedecodeAsync()
     {
@@ -131,7 +152,7 @@ internal sealed class LocalQ65Receive : IDisposable
                 return retry.Decode(capture.Pcm, capture.Slot, Rate);
             });
             // A manual retry does not advance the live QSO or average history.
-            if (!disposed) results(capture.Slot, rows);
+            if (!disposed) results(capture.Slot, rows.Select(row => row with { ManualRetry = true }).ToArray());
         }
         finally { Volatile.Write(ref redecoding, 0); }
     }
@@ -158,7 +179,7 @@ internal sealed class LocalQ65Receive : IDisposable
                     long ticks = entry.EndSample / Rate * TimeSpan.TicksPerSecond +
                         entry.EndSample % Rate * TimeSpan.TicksPerSecond / Rate;
                     var utc = DateTimeOffset.UnixEpoch.AddTicks(ticks);
-                    spectrum(new Q65SpectrumFrame(utc, utc.ToUnixTimeSeconds() / geometry.Seconds, analyzer.Measure(frame)));
+                    spectrum(new Q65SpectrumFrame(utc, utc.AddTicks(-1).ToUnixTimeSeconds() / geometry.Seconds, analyzer.Measure(frame)));
                 }
                 finally { ArrayPool<float>.Shared.Return(frame); }
             }
@@ -175,35 +196,33 @@ internal sealed class LocalQ65Receive : IDisposable
         Q65Decoder? single = null;
         var average = new Q65Decoder?[2];
         var applied = new Q65RxConfiguration?[2];
-        var lastSlot = new long[] { long.MinValue, long.MinValue };
-        var periods = new int[2];
+        var history = new[] { new Q65AverageSequence(), new Q65AverageSequence() };
         Q65RxConfiguration? previous = null;
         void Reset(int parity)
         {
             average[parity]?.Dispose();
             average[parity] = null;
             applied[parity] = null;
-            periods[parity] = 0;
-            lastSlot[parity] = long.MinValue;
+
         }
         try
         {
             await foreach (var entry in pending.Reader.ReadAllAsync(stop.Token))
             {
-                var current = Volatile.Read(ref config);
+                var (current, epoch) = DecodeConfiguration();
                 var singleConfig = current.Clone(); singleConfig.Averaging = false;
                 if (single == null) single = new Q65Decoder(geometry, singleConfig);
                 else if (!current.Equals(previous)) single.UpdateConfiguration(singleConfig);
-                bool clear = Interlocked.Exchange(ref clearAverage, 0) != 0;
-                bool changedPeer = previous != null && (previous.MyCall != current.MyCall ||
-                    previous.HisCall != current.HisCall || previous.HisGrid != current.HisGrid);
-                if (clear || changedPeer || !current.Averaging) { Reset(0); Reset(1); }
+                if (!current.Averaging) { Reset(0); Reset(1); }
                 int parity = (int)(entry.Slot & 1);
                 // Native MultiPeriod requires consecutive indices; map same-parity
                 // UTC slots to consecutive indices without mixing opposite slots.
+                int periods = 0;
                 if (current.Averaging)
                 {
-                    if (lastSlot[parity] != entry.Slot - 2) Reset(parity);
+                    var next = history[parity].Next(entry.Slot, epoch);
+                    periods = next.Periods;
+                    if (next.Reset) Reset(parity);
                     var cfg = current.Clone(); cfg.Averaging = true;
                     if (average[parity] is { } existing)
                     {
@@ -217,12 +236,11 @@ internal sealed class LocalQ65Receive : IDisposable
                 if (average[parity] is { } avg)
                 {
                     var extra = avg.Decode(entry.Pcm, entry.Slot / 2, Rate);
-                    periods[parity] = Math.Min(periods[parity] + 1, 8);
-                    lastSlot[parity] = entry.Slot;
+                    if (epoch != AverageEpoch) extra = [];
                     // A first-period MultiPeriod result has not accumulated
                     // multiple periods. Preserve distinct results as single.
-                    if (periods[parity] > 1)
-                        rows = rows.Concat(extra.Select(row => row with { Averaged = true })).ToArray();
+                    if (periods > 1)
+                        rows = rows.Concat(extra.Select(row => row with { Averaged = true, AverageEpoch = epoch })).ToArray();
                     else
                         rows = rows.Concat(extra.Where(row => !rows.Any(r =>
                             r.Text == row.Text && Math.Abs(r.FrequencyHz - row.FrequencyHz) <= 4))).ToArray();
@@ -259,7 +277,7 @@ internal sealed class LocalQ65Receive : IDisposable
                 lookahead = null;
                 if (result.Slot < expected) continue;
                 if (result.Slot > expected) { lookahead = result; return null; }
-                return result.Rows;
+                return CurrentRows(result.Rows);
             }
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }

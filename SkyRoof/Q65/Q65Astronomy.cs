@@ -9,6 +9,23 @@ internal sealed record Q65AstronomySnapshot(DateTimeOffset Utc, OrbitObservation
 
 internal static class Q65Astronomy
 {
+    private static readonly object MoonGate = new();
+    private static (IOrbitBackend Backend, IOrbitTrack Track)? cachedMoon;
+
+    private static IOrbitTrack Moon()
+    {
+        var backend = OrbitBackendRegistry.Capture().Backend;
+        if (backend is not ICelestialOrbitBackend celestial)
+            throw new InvalidOperationException("The Orekit planetary backend is not initialized.");
+        lock (MoonGate)
+        {
+            if (cachedMoon is { } cache && ReferenceEquals(cache.Backend, backend)) return cache.Track;
+            var track = celestial.CreateCelestialTrack("MOON");
+            cachedMoon = (backend, track);
+            return track;
+        }
+    }
+
     private static GroundStationSpec Station(string grid, double height)
     {
         var point = GridSquare.ToGeoPoint(grid);
@@ -17,7 +34,7 @@ internal static class Q65Astronomy
 
     internal static EmePathPrediction Predict(string localGrid, double height, string peerGrid, DateTimeOffset utc)
     {
-        var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        var moon = Moon();
         if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
         var local = Station(localGrid, height);
         var peer = string.IsNullOrWhiteSpace(peerGrid) ? local : Station(peerGrid, 0);
@@ -65,7 +82,7 @@ internal static class Q65Astronomy
         var (mode, localGrid, height, peerGrid, dial, af) = request;
         if (mode is Q65DopplerMode.None or Q65DopplerMode.NominalCat or Q65DopplerMode.CallDx) return dial;
         RequirePeer(mode, peerGrid);
-        var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        var moon = Moon();
         if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
         var local = Station(localGrid, height);
         var peer = string.IsNullOrWhiteSpace(peerGrid) ? local : Station(peerGrid, 0);
@@ -79,7 +96,7 @@ internal static class Q65Astronomy
         var (mode, localGrid, height, peerGrid, dial, af) = request;
         if (mode is Q65DopplerMode.None or Q65DopplerMode.NominalCat or Q65DopplerMode.OwnEcho or Q65DopplerMode.RxOnly) return dial;
         RequirePeer(mode, peerGrid);
-        var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        var moon = Moon();
         if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
         var local = Station(localGrid, height);
         var peer = string.IsNullOrWhiteSpace(peerGrid) ? local : Station(peerGrid, 0);
@@ -93,7 +110,7 @@ internal static class Q65Astronomy
     internal static Q65AstronomySnapshot ReadSnapshot(string localGrid, double height, string peerGrid,
         double hz, DateTimeOffset utc)
     {
-        var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        var moon = Moon();
         if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
         var local = Station(localGrid, height);
         bool peerKnown = !string.IsNullOrWhiteSpace(peerGrid);
@@ -108,7 +125,7 @@ internal static class Q65Astronomy
     internal static OrbitPass? CommonWindow(string localGrid, double height, string peerGrid, DateTimeOffset utc)
     {
         if (string.IsNullOrWhiteSpace(peerGrid)) return null;
-        var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        var moon = Moon();
         var local = Station(localGrid, height);
         var peer = Station(peerGrid, 0);
         var windows = OrbitPassPredictor.FindPasses(t => Math.Min(moon.Observe(local, t).ElevationDegrees,

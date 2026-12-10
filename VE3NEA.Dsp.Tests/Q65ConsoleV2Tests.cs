@@ -61,4 +61,38 @@ public sealed class Q65ConsoleV2Tests
         Assert.InRange(Q65Waterfall.Span(1000, 1, 0), 1464, 1465);
         Assert.Equal(500.0, Q65Waterfall.Span(1000, 16, 3500));
     }
+    [Fact]
+    public void AverageParityGapAndClearEpochResetIndependently()
+    {
+        var even = new Q65AverageSequence();
+        var odd = new Q65AverageSequence();
+        Assert.Equal((true, 1), even.Next(100, 0));
+        Assert.Equal((true, 1), odd.Next(101, 0));
+        Assert.Equal((false, 2), even.Next(102, 0));
+        Assert.Equal((false, 2), odd.Next(103, 0));
+        Assert.Equal((true, 1), even.Next(106, 0));
+        Assert.Equal((false, 3), odd.Next(105, 0));
+        Assert.Equal((true, 1), even.Next(108, 1));
+        Assert.Equal((true, 1), odd.Next(107, 1));
+        Assert.Equal((false, 2), even.Next(110, 1));
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(120)]
+    [InlineData(300)]
+    public void TimingSelectsFutureRequestedParityAndMinimumSlot(int seconds)
+    {
+        const long now = 1_800_000_000_000_000_000L;
+        long minimum = now / (seconds * 1_000_000_000L) + 1;
+        foreach (bool odd in new[] { false, true })
+        {
+            long slot = SkyRoof.Remote.Foundation.Digital.Q65SlotTiming.Select(now, seconds, 6000, 100, odd, minimum);
+            Assert.True(slot >= minimum);
+            Assert.Equal(odd, (slot & 1) != 0);
+            Assert.True(SkyRoof.Remote.Foundation.Digital.Q65SlotTiming.Target(slot, seconds, 6000, 100) >= now + 3_000_000_000L);
+        }
+    }
 }

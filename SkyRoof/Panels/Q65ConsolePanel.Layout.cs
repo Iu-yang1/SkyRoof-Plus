@@ -41,7 +41,7 @@ internal sealed partial class Q65ConsolePanel
     internal int RxFrequency => (int)rxHz.Value;
     internal int TxFrequency => (int)txHz.Value;
     internal int FrequencyTolerance => (int)tolerance.Value;
-    internal Q65SpectrumFrame[] SpectrumHistory => session.SpectrumHistory();
+    internal Q65SpectrumFrame[] SpectrumAfter(DateTimeOffset? after) => session.SpectrumHistory(after);
     internal float OccupiedBandwidth { get; private set; }
 
     private void NameControl(Control control, string key)
