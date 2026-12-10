@@ -22,7 +22,7 @@ internal sealed class LocalQ65Receive : IDisposable
     private readonly CancellationTokenSource stop = new();
     private readonly object gate = new();
     private readonly Action<long, Q65Decode[]> results;
-    private readonly Action<string> status;
+    private readonly Action<Q65Status> status;
     private readonly Action<Q65SpectrumFrame> spectrum;
     private readonly float[] fftInput = new float[32768];
     private int fftCount;
@@ -42,7 +42,7 @@ internal sealed class LocalQ65Receive : IDisposable
     private readonly Task worker;
 
     public LocalQ65Receive(Q65Geometry geometry, Q65RxConfiguration config,
-        Action<long, Q65Decode[]> results, Action<string> status, Action<Q65SpectrumFrame> spectrum)
+        Action<long, Q65Decode[]> results, Action<Q65Status> status, Action<Q65SpectrumFrame> spectrum)
     {
         pending = Channel.CreateBounded<(long, short[])>(new BoundedChannelOptions(2)
         { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest },
@@ -212,7 +212,7 @@ internal sealed class LocalQ65Receive : IDisposable
                     else average[parity] = new Q65Decoder(geometry, cfg);
                     applied[parity] = cfg;
                 }
-                status($"Decoding UTC slot {entry.Slot}");
+                status(new("DecodingSlot", DateTimeOffset.FromUnixTimeSeconds(entry.Slot * geometry.Seconds).ToString("HH:mm:ss")));
                 var rows = single.Decode(entry.Pcm, entry.Slot, Rate);
                 if (average[parity] is { } avg)
                 {
@@ -237,7 +237,7 @@ internal sealed class LocalQ65Receive : IDisposable
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-        catch (Exception ex) { status("RX: " + ex.Message); decoded.Writer.TryComplete(ex); }
+        catch (Exception ex) { status(new("RxError", ex.Message)); decoded.Writer.TryComplete(ex); }
         finally { single?.Dispose(); Reset(0); Reset(1); decoded.Writer.TryComplete(); }
     }
 

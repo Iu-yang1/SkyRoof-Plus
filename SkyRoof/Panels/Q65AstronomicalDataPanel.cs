@@ -70,17 +70,17 @@ internal sealed class Q65AstronomicalDataPanel : DockContent
         {
             $"Orekit · {a.Utc:yyyy-MM-dd HH:mm:ss} UTC",
             "", T("LocalMoon"),
-            $"Az {a.Local.AzimuthDegrees:F1}°   El {a.Local.ElevationDegrees:F1}°",
-            $"SelfDop {a.NominalHz * (a.Self.ReceiveRatio - 1):+0.0;-0.0;0} Hz",
-            $"Delay {a.Self.IncomingDelaySeconds:F3} s",
-            $"Range {a.Local.RangeMetres / 1000:F0} km",
+            UiLocalizationService.Format("Q65.AzEl", a.Local.AzimuthDegrees, a.Local.ElevationDegrees),
+            UiLocalizationService.Format("Q65.SelfDop", a.NominalHz * (a.Self.ReceiveRatio - 1)),
+            UiLocalizationService.Format("Q65.PathDelay", a.Self.IncomingDelaySeconds),
+            UiLocalizationService.Format("Q65.Range", a.Local.RangeMetres / 1000),
             "", T("PeerMoon") + " " + a.PeerGrid
         };
         if (a.Peer is { } peer)
         {
-            lines.Add($"Az {peer.AzimuthDegrees:F1}°   El {peer.ElevationDegrees:F1}°");
-            lines.Add($"DxDop {a.NominalHz * (a.Mutual.ReceiveRatio - 1):+0.0;-0.0;0} Hz");
-            lines.Add($"RX / TX delay {a.Mutual.IncomingDelaySeconds:F3} / {a.Mutual.OutgoingDelaySeconds:F3} s");
+            lines.Add(UiLocalizationService.Format("Q65.AzEl", peer.AzimuthDegrees, peer.ElevationDegrees));
+            lines.Add(UiLocalizationService.Format("Q65.DxDop", a.NominalHz * (a.Mutual.ReceiveRatio - 1)));
+            lines.Add(UiLocalizationService.Format("Q65.RxTxDelay", a.Mutual.IncomingDelaySeconds, a.Mutual.OutgoingDelaySeconds));
         }
         else lines.Add("—");
         lines.Add(""); lines.Add(T("CommonWindow"));

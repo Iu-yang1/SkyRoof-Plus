@@ -964,4 +964,27 @@ STOP cancels</value></data>
   <data name="Q65.Contrast" xml:space="preserve"><value>Contrast</value></data>
   <data name="Q65.BothAF" xml:space="preserve"><value>Set RX and TX AF</value></data>
   <data name="Q65.ApUnavailable" xml:space="preserve"><value>Native AP type unavailable or not reported</value></data>
+  <data name="Q65.DecodingSlot" xml:space="preserve"><value>Decoding UTC slot {0}</value></data>
+  <data name="Q65.RxError" xml:space="preserve"><value>RX: {0}</value></data>
+  <data name="Q65.TxError" xml:space="preserve"><value>TX: {0}</value></data>
+  <data name="Q65.CatError" xml:space="preserve"><value>CAT: {0}</value></data>
+  <data name="Q65.WaitRxSlot" xml:space="preserve"><value>Waiting for RX slot {0}</value></data>
+  <data name="Q65.QsoComplete" xml:space="preserve"><value>QSO complete: {0}, sent {1}, received {2}</value></data>
+  <data name="Q65.RetryLimit" xml:space="preserve"><value>QSO attempt limit reached</value></data>
+  <data name="Q65.Stage.Cq" xml:space="preserve"><value>CQ: {0}</value></data>
+  <data name="Q65.Stage.Grid" xml:space="preserve"><value>Grid exchange: {0}</value></data>
+  <data name="Q65.Stage.Report" xml:space="preserve"><value>Report: {0}</value></data>
+  <data name="Q65.Stage.RogerReport" xml:space="preserve"><value>Roger report: {0}</value></data>
+  <data name="Q65.Stage.Rr73" xml:space="preserve"><value>RR73: {0}</value></data>
+  <data name="Q65.Stage.Final73" xml:space="preserve"><value>Final 73: {0}</value></data>
+  <data name="Q65.RxDiagnostics" xml:space="preserve"><value>AF: {0:F1} dBFS · PCM captured/dropped {1}/{2} · FFT drop {3} · gaps {4}</value></data>
+  <data name="Q65.SelectRxDevice" xml:space="preserve"><value>Select RX source.</value></data>
+  <data name="Q65.ApUsedUnknownSubtype" xml:space="preserve"><value>AP used; numbered hypothesis not reported by Q65</value></data>
+  <data name="Q65.BlindDecode" xml:space="preserve"><value>Blind belief propagation; no AP</value></data>
+  <data name="Q65.AzEl" xml:space="preserve"><value>Az {0:F1}°  El {1:F1}°</value></data>
+  <data name="Q65.SelfDop" xml:space="preserve"><value>Self Doppler {0:+0.0;-0.0;0} Hz</value></data>
+  <data name="Q65.PathDelay" xml:space="preserve"><value>Path delay {0:F3} s</value></data>
+  <data name="Q65.Range" xml:space="preserve"><value>Range {0:F0} km</value></data>
+  <data name="Q65.DxDop" xml:space="preserve"><value>DX Doppler {0:+0.0;-0.0;0} Hz</value></data>
+  <data name="Q65.RxTxDelay" xml:space="preserve"><value>RX / TX delay {0:F3} / {1:F3} s</value></data>
 </root>

@@ -124,3 +124,5 @@
 - 运行时重新启用 Auto Seq、自动生成对手动编辑的处理、动态状态本地化仍需后续收敛；此候选用于暴露集成问题，不作为发布版。
 
 2026-12-10：首轮 HEAD 41ceee8 的 10 个 PR workflow 中 9 个成功；Windows 2315/2315 tests、6/6 benchmarks；aislop 21 个新增告警，未改基线。第二轮拆分布局/TX/参数对象，移除新增空值断言与宽泛吞错；Auto Seq 可在保留授权后重新开始标准交换，使用未提交时隙下限，手动编辑的模板保留，显式 Generate 恢复默认。增加下一时隙恢复用例。新候选待 CI，旧测试结果不转移。
+
+2026-12-10：从原固定 MFSK 8ce588da3c77178eb0e599236870852bccd5fe6b 派生专用分支 feature/skyroof-q65-ap-provenance，固定到 41d6bcbfce417345d507aaef74010bdf73746b26；原生 Q65Result.ap 通过现有 ABI v3 method 返回 BP/AP，真实 AP 编号无来源保持缺失；新增 Rust RowDetail 测试与 managed blind roundtrip 断言，统一 3 个构建工作流固定 SHA 和对应源码许可证引用。原生同步扫描曲线依然没有现成 ABI，P2.5 条件不满足，保留待后续独立设计。接收/自动序列/发射状态使用资源键和值而非固定英文，切换语言重绘状态不重启会话。实际设备与独立数值/性能验收尚未执行。

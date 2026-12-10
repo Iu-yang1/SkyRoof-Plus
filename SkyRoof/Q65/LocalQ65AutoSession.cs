@@ -13,11 +13,11 @@ internal static class LocalQ65AutoSession
     internal static async Task RunAsync(Ft4QsoSequence sequence, int attempts,
         Func<string, long, CancellationToken, Task<long>> transmit,
         Func<long, CancellationToken, Task<Q65Decode[]?>> receive,
-        Action<string> status, CancellationToken token) =>
+        Action<Q65Status> status, CancellationToken token) =>
         await RunAsync(sequence, attempts, new(transmit, receive, status), token);
 
     internal sealed record Transport(Func<string, long, CancellationToken, Task<long>> Transmit,
-        Func<long, CancellationToken, Task<Q65Decode[]?>> Receive, Action<string> Status);
+        Func<long, CancellationToken, Task<Q65Decode[]?>> Receive, Action<Q65Status> Status);
 
     internal static async Task RunAsync(Ft4QsoSequence sequence, int attempts, Transport transport,
         CancellationToken token, Options? options = null)
@@ -29,7 +29,7 @@ internal static class LocalQ65AutoSession
             if (options?.ContinueAutomatic?.Invoke() == false) return;
             options?.OnProgress?.Invoke(sequence);
             string message = sequence.Message ?? throw new InvalidOperationException("No Q65 message.");
-            transport.Status($"{sequence.Stage}: {message}");
+            transport.Status(new("Stage." + sequence.Stage, message));
             long slot = await transport.Transmit(message, next, token);
             if (slot < next || (next > 0 && (slot - next) % 2 != 0))
                 throw new InvalidDataException("Q65 TX returned an invalid UTC slot.");
@@ -40,7 +40,7 @@ internal static class LocalQ65AutoSession
             for (int miss = 0; miss < attempts; miss++)
             {
                 long rx = checked(slot + 1 + 2L * miss);
-                transport.Status($"Waiting for RX slot {rx}");
+                transport.Status(new("WaitRxSlot", rx));
                 var rows = await transport.Receive(rx, token);
                 if (options?.ContinueAutomatic?.Invoke() == false) return;
                 if (rows is null) continue;
@@ -54,8 +54,8 @@ internal static class LocalQ65AutoSession
             if (!received) throw new TimeoutException("No complete Q65 receive window.");
         }
         transport.Status(sequence.Stage == Ft4Exchange.Complete
-            ? $"QSO complete: {sequence.Peer}, sent {sequence.ReportSent}, received {sequence.ReportReceived}"
-            : "QSO attempt limit reached.");
+            ? new("QsoComplete", sequence.Peer, sequence.ReportSent, sequence.ReportReceived)
+            : new("RetryLimit"));
     }
 
     internal static Ft4DecodedContact? ParseContact(Q65Decode row)

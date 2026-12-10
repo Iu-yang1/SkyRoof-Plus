@@ -23,7 +23,7 @@ internal sealed class Q65ConsoleSession
         transmission != null, automaticExchange);
 
     internal void StartReceive(Q65Geometry geometry, Q65RxConfiguration configuration,
-        string deviceId, Action<long, Q65Decode[]> results, Action<string> status)
+        string deviceId, Action<long, Q65Decode[]> results, Action<Q65Status> status)
     {
         Volatile.Write(ref sdr, deviceId.Length == 0);
         receiver = new LocalQ65Receive(geometry, configuration, results, status,

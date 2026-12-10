@@ -22,11 +22,11 @@ internal static class Q65Command
         var waveform = Q65Codec.Encode(geometry, message, 1500, 0.5f, 12000);
         var slot = new short[geometry.SlotSamples12k];
         waveform.CopyTo(slot, geometry.TxStartSamples12k);
-        using var decoder = new Q65Decoder(geometry);
+        using var decoder = new Q65Decoder(geometry, new SkyRoof.Remote.Ipc.Q65RxConfiguration { RxHz = 1500, ToleranceHz = 100, ApMode = 0 });
         var rows = decoder.Decode(slot, 100);
         foreach (var row in rows) Console.WriteLine(row);
-        if (!rows.Any(row => row.Text.Trim() == message))
+        if (!rows.Any(row => row.Text.Trim() == message && row.ApUsed == false))
             throw new InvalidDataException($"Q65 {mode} native roundtrip failed: {message}");
-        Console.WriteLine($"PASS: Q65 {mode} native encode/decode, no RF.");
+        Console.WriteLine($"PASS: Q65 {mode} native encode/decode and blind BP provenance, no RF.");
     }
 }

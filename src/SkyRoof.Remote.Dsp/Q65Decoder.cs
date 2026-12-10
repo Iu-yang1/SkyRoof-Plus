@@ -110,6 +110,7 @@ internal sealed unsafe class Q65Decoder : IDisposable
                 result[i] = new(Encoding.UTF8.GetString(end < 0 ? bytes : bytes[..end]),
                     row->Frequency, row->Dt, row->Snr, row->Flags, row->IapType)
                 {
+                    Method = row->Method,
                     SyncScore = (row->Flags & 4) != 0 ? row->SyncScore : null,
                     SyncCv = (row->Flags & 8) != 0 ? row->SyncCv : null
                 };

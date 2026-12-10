@@ -302,10 +302,15 @@ internal sealed partial class Q65ConsolePanel
     private void AddDecode(DataGridView grid, DateTimeOffset utc, int seconds, Q65Decode row)
     {
         int index = grid.Rows.Add(utc.ToString("HH:mm:ss"), row.SnrDb.ToString("F1"), row.DtSeconds.ToString("F2"),
-            row.FrequencyHz.ToString("F1"), row.ApType == 0 ? "—" : row.ApType.ToString(), row.Text);
+            row.FrequencyHz.ToString("F1"), row.ApUsed switch { true => row.ApType == 0 ? "AP" : "AP" + row.ApType, false => "BP", _ => "—" }, row.Text);
         grid.Rows[index].Tag = new DecodeEntry(utc, seconds, row);
         ColorRow(grid.Rows[index], row.Text, false);
-        grid.Rows[index].Cells[4].ToolTipText = row.ApType == 0 ? T("ApUnavailable") : row.ApType.ToString();
+        grid.Rows[index].Cells[4].ToolTipText = row.ApUsed switch
+        {
+            true => row.ApType == 0 ? T("ApUsedUnknownSubtype") : row.ApType.ToString(),
+            false => T("BlindDecode"),
+            _ => T("ApUnavailable")
+        };
         if (row.SyncScore.HasValue || row.SyncCv.HasValue)
             grid.Rows[index].Cells[5].ToolTipText = $"Sync score: {row.SyncScore?.ToString("F3") ?? "—"}; CV: {row.SyncCv?.ToString("F3") ?? "—"}";
         ArchiveMessage(utc, row.Averaged ? "AVG" : "RX", row.FrequencyHz, row.Text);
@@ -380,8 +385,8 @@ internal sealed partial class Q65ConsolePanel
         foreach (var pair in localizedItems) pair.Key.Text = T(pair.Value);
         foreach (var grid in new[] { decoded, averaged })
             foreach (DataGridViewColumn column in grid.Columns) column.HeaderText = T(column.Name);
-        if (!session.State.Receiving) rxStatus.Text = T("Stopped");
-        if (!session.State.TransmissionActive) txStatus.Text = T("Idle");
+        rxStatus.Text = currentRxStatus.Format();
+        txStatus.Text = currentTxStatus.Format();
         send.Text = T(session.State.TransmissionActive ? "HaltTx" : "EnableTx");
     }
 

@@ -83,7 +83,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
         };
         dopplerMode.SelectedIndexChanged += (_, _) => { if (!localizingDoppler) ChangeDoppler(); };
         halt.Click += (_, _) => session.CancelTransmission();
-        auto.CheckedChanged += (_, _) => { autoEpoch++; };
+        auto.CheckedChanged += (_, _) => { autoEpoch++; if (!auto.Checked) session.TakeManualControl(); };
 
         timer.Tick += async (_, _) => await RefreshAstronomyAsync();
         timer.Start();

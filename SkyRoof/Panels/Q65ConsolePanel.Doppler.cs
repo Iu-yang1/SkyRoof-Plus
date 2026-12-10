@@ -38,13 +38,13 @@ internal sealed partial class Q65ConsolePanel
                 callDxDial = readback > 0 ? readback + CatOffset(dial, false) : dial;
             }
             else if (SelectedDoppler != Q65DopplerMode.CallDx) callDxDial = null;
-            txStatus.Text = T("CatActive");
+            SetTxStatus(new("CatActive"));
         }
         catch (Exception ex)
         {
             q65Cat.Checked = false;
             ReleaseDoppler();
-            txStatus.Text = ex.Message;
+            SetTxStatus(new("CatError", ex.Message));
         }
         finally { changingCat = false; }
     }

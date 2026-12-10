@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Iu-yang1/mfsk-core-tx5dr
-          ref: 8ce588da3c77178eb0e599236870852bccd5fe6b
+          ref: 41d6bcbfce417345d507aaef74010bdf73746b26
           path: native-mfsk
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -36,6 +36,8 @@ jobs:
         shell: pwsh
         run: |
           cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p mfsk-core --features q65 --lib q65_row_preserves_ap_provenance_without_fabricating_subtype
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --locked -p mfsk-ffi --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -58,9 +60,9 @@ jobs:
           Copy-Item native-mfsk/Cargo.lock artifacts/q65-runtime/licenses/mfsk-Cargo.lock
           @(
             'Source: https://github.com/Iu-yang1/mfsk-core-tx5dr'
-            'Commit: 8ce588da3c77178eb0e599236870852bccd5fe6b'
+            'Commit: 41d6bcbfce417345d507aaef74010bdf73746b26'
             'Rust: 1.98.1; cargo build --locked -p mfsk-ffi --release; static CRT'
-            'Complete corresponding source: https://github.com/Iu-yang1/mfsk-core-tx5dr/archive/8ce588da3c77178eb0e599236870852bccd5fe6b.zip'
+            'Complete corresponding source: https://github.com/Iu-yang1/mfsk-core-tx5dr/archive/41d6bcbfce417345d507aaef74010bdf73746b26.zip'
           ) | Set-Content artifacts/q65-runtime/licenses/mfsk-SOURCE.txt
           Get-FileHash artifacts/q65-runtime/mfsk.dll -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4

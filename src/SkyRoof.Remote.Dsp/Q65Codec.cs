@@ -10,6 +10,8 @@ internal sealed record Q65Decode(string Text, float FrequencyHz, float DtSeconds
 {
     // These properties are managed provenance, not undocumented native flag bits.
     public bool Averaged { get; init; }
+    public byte Method { get; init; }
+    public bool? ApUsed => Method switch { 1 => false, 3 => true, _ => null };
     public float? SyncScore { get; init; }
     public float? SyncCv { get; init; }
 }
