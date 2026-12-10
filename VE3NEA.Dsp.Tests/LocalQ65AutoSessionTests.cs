@@ -71,4 +71,32 @@ public sealed class LocalQ65AutoSessionTests
             CancellationToken.None, new(42, () => automatic));
         Assert.Equal(42L, minimum);
     }
+    [Theory]
+    [InlineData("CQ W1XYZ FN42", "W1XYZ", "FN42", 0)]
+    [InlineData("CQ DX W1XYZ FN42", "W1XYZ", "FN42", 0)]
+    [InlineData("K1ABC W1XYZ FN42", "W1XYZ", "FN42", 1)]
+    [InlineData("K1ABC W1XYZ -35", "W1XYZ", null, 2)]
+    [InlineData("W2XYZ W1XYZ -20", "W1XYZ", null, 0)]
+    public void SelectedDecodeUsesTransmittingStationAndOppositeParity(string text, string peer, string? grid, int next)
+    {
+        var selected = Assert.IsType<Q65DecodeSelection>(Q65DecodeSelection.From(Row(text), "K1ABC", 100));
+        Assert.Equal(peer, selected.Peer);
+        Assert.Equal(grid, selected.Grid);
+        Assert.Equal(next, selected.NextMessage);
+        Assert.True(selected.OddTransmit);
+        Assert.Null(Q65DecodeSelection.From(Row("K1ABC <...> -35"), "K1ABC", 100));
+    }
+
+    [Fact]
+    public void ExplicitlySelectedDirectedReportStartsAtRogerReportWithoutInventingEarlierTx()
+    {
+        var selection = Assert.IsType<Q65DecodeSelection>(Q65DecodeSelection.From(Row("K1ABC W1XYZ -35"), "K1ABC", 101));
+        var sequence = Ft4QsoSequence.ForQ65("K1ABC", "FN42", "W1XYZ", 3, selection.InitialContact);
+        Assert.Equal(Ft4Exchange.RogerReport, sequence.Stage);
+        Assert.Equal("W1XYZ K1ABC R-40", sequence.Message);
+        Assert.Equal(-35, sequence.ReportReceived);
+        Assert.Null(sequence.ReportSent);
+        var staleAck = Ft4QsoSequence.ForQ65("K1ABC", "FN42", "W1XYZ", 3, new("K1ABC", "W1XYZ", "RR73", -40));
+        Assert.Equal(Ft4Exchange.Grid, staleAck.Stage);
+    }
 }

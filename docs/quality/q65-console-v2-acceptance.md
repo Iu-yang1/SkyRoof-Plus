@@ -132,3 +132,5 @@
 2026-12-10：HEAD 86f6308 Compile Check 48484175680：2320/2320 Windows tests、6/6 benchmarks；native Q65 ABI 48484175724、aislop 48484175670、DSP 集成、Host/Station E2E、离线回放及遥测 IQ/RF、Docs 均通过。集成打包当时仍运行。修复 Clear Avg/config epoch 与在途平均结果、手动重解码不更新实时 QSO 报告、旧 RX worker 的频谱回调、Wide Graph 按自己的 250 ms 时钟消费有界历史、UTC 样本终点时隙标签；复用当前 Orekit backend 的 Moon track。新增同奇偶连续性和 epoch 状态测试、全部五种时隙长度测试、所有十种子模式的原生往返与计时（待新 CI）。旧 HEAD 结果不替代新候选验收。
 
 2026-12-10：MFSK main 278b29f 的 Git tree 与已验收 41d6bcb 完全一致，统一三处固定 SHA 和许可来源；新增同 runner 双 native build、5 种周期同 PCM SHA256 与文本/AF/DT/SNR 等价检查及中位耗时、CPU、managed allocations、working set JSON；此为原生对照而非整机 CPU/RAM 实测。Orekit smoke 新增 DE430 双站/自身 4 历元有限差分、144/432/1296 MHz 误差输出和共同窗口边界检查，并在本 PR 触发。待 CI；不宣称实机 CAT/RF 或 UI 人工视觉验收已通过。
+
+2026-12-10：解码行选择修正为发信方而非第三方被呼叫方；CQ DX、向本台发来的网格/报告、相反 TX parity 和无效占位符均新增测试。显式选中实际报告时 Q65 状态机可从对应标准交换起步，不把 RRR/RR73 推断成已发送报告。实际桌面 LocalQ65Receive 48 kHz native PCM 测试模拟慢频谱消费者，要求完整 slot 解码、PCM 丢弃为零；另测 Clear Avg 过滤在途旧结果。待新 CI。

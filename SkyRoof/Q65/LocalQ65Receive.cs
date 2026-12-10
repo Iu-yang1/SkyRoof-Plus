@@ -58,16 +58,18 @@ internal sealed class LocalQ65Receive : IDisposable
         fftWorker = Task.Run(SpectrumLoopAsync);
     }
 
-    public void Push(DataEventArgs<float> e)
+    public void Push(DataEventArgs<float> e) => PushPcm(e.Data.AsSpan(0, e.Count), e.Utc);
+
+    internal void PushPcm(ReadOnlySpan<float> samples, DateTime utc)
     {
         lock (gate)
         {
-            if (disposed || e.Count <= 0) return;
+            if (disposed || samples.IsEmpty) return;
             // The legacy AF timestamp is the end of the delivered block.
-            long ticks = e.Utc.Ticks - DateTime.UnixEpoch.Ticks;
+            long ticks = utc.Ticks - DateTime.UnixEpoch.Ticks;
             long end = ticks / TimeSpan.TicksPerSecond * Rate +
                 ticks % TimeSpan.TicksPerSecond * Rate / TimeSpan.TicksPerSecond;
-            long first = end - e.Count;
+            long first = end - samples.Length;
             if (nextSample < 0 || Math.Abs(first - nextSample) > Rate / 4)
             {
                 if (nextSample >= 0)
@@ -80,7 +82,7 @@ internal sealed class LocalQ65Receive : IDisposable
                 fftCount = 0;
             }
             int length = geometry.Seconds * Rate;
-            foreach (float sample in e.Data.AsSpan(0, e.Count))
+            foreach (float sample in samples)
             {
                 int offset = (int)(nextSample % length);
                 if (offset == 0) slot = new short[length];

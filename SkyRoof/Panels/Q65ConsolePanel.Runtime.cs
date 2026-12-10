@@ -218,11 +218,15 @@ internal sealed partial class Q65ConsolePanel
         return session.Receiver is { IsActive: true } receiver ? receiver : throw new InvalidOperationException(T("RequireMonitor"));
     }
 
+    private Ft4DecodedContact? selectedContact;
+
     private Ft4QsoSequence NewSequence()
     {
         string grid = ctx.Settings.User.Square.Trim().ToUpperInvariant();
+        var contact = selectedContact;
+        selectedContact = null;
         return Ft4QsoSequence.ForQ65(ctx.Settings.User.Call, grid[..Math.Min(4, grid.Length)],
-            dxCall.Text.Trim().ToUpperInvariant(), (int)attempts.Value);
+            dxCall.Text.Trim().ToUpperInvariant(), (int)attempts.Value, contact);
     }
 
     private async Task RunAuthorizedAsync(TxContext context, CancellationToken token)

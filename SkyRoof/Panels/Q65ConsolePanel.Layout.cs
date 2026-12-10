@@ -331,23 +331,21 @@ internal sealed partial class Q65ConsolePanel
         if (index < 0 || grid.Rows[index].Tag is not DecodeEntry entry) return;
         var row = entry.Row;
         ctx.Q65WideGraphPanel?.HighlightDecode(entry.Utc, entry.Seconds, row.FrequencyHz, row.Text);
-        var fields = row.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (fields.Length < 2) return;
-        string own = ctx.Settings.User.Call.Trim().ToUpperInvariant();
-        string peer = fields[0] == "CQ" || fields[0] == own ? fields[1] : fields[0];
-        if (peer == own || peer.Contains('<') || peer.Contains('?')) return;
-        bool samePeer = string.Equals(dxCall.Text.Trim(), peer, StringComparison.OrdinalIgnoreCase);
+        var selection = Q65DecodeSelection.From(row, ctx.Settings.User.Call, entry.Utc.ToUnixTimeSeconds() / entry.Seconds);
+        if (selection == null) return;
+        bool samePeer = string.Equals(dxCall.Text.Trim(), selection.Peer, StringComparison.OrdinalIgnoreCase);
         if (session.State.TransmissionActive && !samePeer) return;
-        dxCall.Text = peer;
-        if (fields[0] == "CQ" && fields.Length >= 3 && System.Text.RegularExpressions.Regex.IsMatch(fields[^1], "^[A-R]{2}[0-9]{2}$"))
-            dxGrid.Text = fields[^1];
+        if (session.State.AutomaticExchangeActive) auto.Checked = false;
+        dxCall.Text = selection.Peer;
+        if (selection.Grid is { } gridValue) dxGrid.Text = gridValue;
         else if (!samePeer) dxGrid.Clear();
         rxHz.Value = Math.Clamp((decimal)row.FrequencyHz, rxHz.Minimum, rxHz.Maximum);
         report.Value = Math.Clamp((decimal)Math.Round(row.SnrDb), report.Minimum, report.Maximum);
-        if (session.State.AutomaticExchangeActive) auto.Checked = false;
+        if (!session.State.TransmissionActive) odd.Checked = selection.OddTransmit;
+        selectedContact = selection.InitialContact;
         RefreshGeneratedMessages();
-        nextTx[0].Checked = true;
-        message.Text = txMessages[0].Text;
+        nextTx[selection.NextMessage].Checked = true;
+        message.Text = txMessages[selection.NextMessage].Text;
         if (ctx.Settings.Q65Console.AutoEnableOnSelect && !session.State.TransmissionActive) _ = SendAsync(automatic: auto.Checked);
     }
 

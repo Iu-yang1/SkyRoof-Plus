@@ -26,8 +26,33 @@ public sealed class Ft4QsoSequence
     public static Ft4QsoSequence ForMsk144(string call, string grid, string target, int attemptLimit) =>
         new(call, grid, target, attemptLimit, -8, 24);
 
-    public static Ft4QsoSequence ForQ65(string call, string grid, string target, int attemptLimit) =>
-        new(call, grid, target, attemptLimit, -50, 50);
+    public static Ft4QsoSequence ForQ65(string call, string grid, string target, int attemptLimit,
+        Ft4DecodedContact? selected = null)
+    {
+        var sequence = new Ft4QsoSequence(call, grid, target, attemptLimit, -50, 50);
+        if (selected != null) sequence.SeedSelectedContact(selected);
+        return sequence;
+    }
+
+    // An explicitly selected received grid or plain report is real protocol
+    // evidence. Never infer a previously transmitted report from R-report or
+    // an acknowledgment alone.
+    private void SeedSelectedContact(Ft4DecodedContact contact)
+    {
+        if (contact.To != _call || contact.From != Peer || Stage != Ft4Exchange.Grid) return;
+        if (Regex.IsMatch(contact.Exchange, "^[A-R]{2}[0-9]{2}$"))
+        {
+            PeerGrid = contact.Exchange;
+            Stage = Ft4Exchange.Report;
+        }
+        else if (!contact.Exchange.StartsWith('R') && TryReport(contact.Exchange, out int report))
+        {
+            ReportReceived = report;
+            Stage = Ft4Exchange.RogerReport;
+        }
+        else return;
+        _snr = contact.Snr;
+    }
 
     private Ft4QsoSequence(string call, string grid, string target, int attemptLimit, int minimumReport, int maximumReport)
     {
