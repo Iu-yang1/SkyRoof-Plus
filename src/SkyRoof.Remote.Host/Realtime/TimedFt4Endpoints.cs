@@ -57,9 +57,9 @@ public static class TimedFt4Endpoints
     {
         const long slot = 7_500_000_000;
         long now = (DateTime.UtcNow.Ticks - DateTime.UnixEpoch.Ticks) * 100;
-        // Encode and seal before keying; choose next parity with >=2 s lead.
-        long index = (now + 2_000_000_000 + slot - 1) / slot;
-        if ((index % 2 == 1) != odd) index++;
+        // Reserve preparation time using the actual delay-adjusted PCM deadline.
+        long index = now / slot;
+        while (TargetForSlot(index) < now + 3_000_000_000 || ((index % 2 == 1) != odd)) index++;
         return TargetForSlot(index);
     }
 

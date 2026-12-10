@@ -12,9 +12,13 @@ public sealed partial class StationDeviceService
 
     public override Task<TimedTxProgress> ReadTimedTxProgress(TimedTxProgressRequest request, ServerCallContext context) =>
         Task.FromResult(waveformProgress.Read(request));
-    private static readonly TimeSpan KeyLead = TimeSpan.FromMilliseconds(800);
+    // Start the acknowledged key transaction earlier; the RF waveform still starts at the exact UTC deadline.
+    private static readonly TimeSpan KeyLead = TimeSpan.FromMilliseconds(1500);
     // CAT frequency/mode/LAN configuration can require multiple acknowledged transactions.
-    private static readonly TimeSpan PreparationLead = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan PreparationLead = TimeSpan.FromMilliseconds(2500);
+    // FT4 reply windows can leave less than the preferred lead. Arm early when possible,
+    // but do not reject a valid short-window reply solely because the preferred lead is unavailable.
+    private static readonly TimeSpan MinimumArmLead = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Tail = TimeSpan.FromMilliseconds(100);
     private const long MaxLatenessNs = 80_000_000;
 
@@ -96,7 +100,7 @@ public sealed partial class StationDeviceService
         long target = request.StartWhenReady ? clock.UtcNanoseconds + 3_000_000_000L : request.TargetUtcNanoseconds;
         scheduler.Seal(id, request.AuthorizedPrincipal, target, 48000, samples, hash);
         return scheduler.Arm(id, clock, StationMonotonicClock.Now,
-            (KeyLead + TimeSpan.FromMilliseconds(200)).Ticks * 100);
+            MinimumArmLead.Ticks * 100);
     }
 
     private async Task SealOnceAsync(Guid id, byte[] pcm, CancellationToken ct)
