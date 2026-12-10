@@ -25,9 +25,9 @@ public sealed class IcomLanModulationControl(IcomLanCivSocket socket, byte radio
     public async Task SetAsync(bool dataMode, IcomLanModulationInput input, CancellationToken ct)
     {
         if (!Enum.IsDefined(input)) throw new ArgumentOutOfRangeException(nameof(input));
-        byte wire = wlan ? input switch { IcomLanModulationInput.Mic => 0, IcomLanModulationInput.Usb => 1, IcomLanModulationInput.MicUsb => 2, IcomLanModulationInput.Lan => 3, _ => throw new ArgumentException("IC-705 has no ACC MOD input.") } : (byte)input;
+        byte wire = wlan ? (byte)(input switch { IcomLanModulationInput.Mic => 0, IcomLanModulationInput.Usb => 1, IcomLanModulationInput.MicUsb => 2, IcomLanModulationInput.Lan => 3, _ => throw new ArgumentException("IC-705 has no ACC MOD input.") }) : (byte)input;
         await _control.WriteAsync([0x1A, 5, 1, Register(dataMode), wire], ct);
         if (await ReadAsync(dataMode, ct) != input)
-            throw new IOException("IC-9700 MOD input readback differs.");
+            throw new IOException("Icom MOD input readback differs.");
     }
 }
