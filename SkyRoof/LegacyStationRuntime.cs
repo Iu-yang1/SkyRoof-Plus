@@ -59,6 +59,10 @@ internal sealed partial class LegacyStationRuntime
         ctx.CwTransmit = new CwTransmitController(ctx.Settings.CwConsole, new CwOperatorTransmitInterlock());
         applyOutput();
         ctx.IfAf = new IfAfService();
+        ctx.IfAf.CleanDemodulatedAfAvailable += (_, samples) =>
+        {
+            if (ctx.UsesNetworkIf) ctx.PublishNativeLanAf(samples);
+        };
         applyIfAf();
         applyKiss();
         ctx.CatControl.ApplySettings();

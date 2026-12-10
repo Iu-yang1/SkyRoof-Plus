@@ -25,6 +25,10 @@ public sealed class StationRuntimeState
     public CwAudioSourceController? CwAudio;
     public IfAfService? IfAf;
     internal IcomDirectLanMediaOwner? DirectLanMediaOwner;
+    internal bool UsesNetworkIf => Settings.IfAf.Enabled && Settings.IfAf.InputSource == IfAfInputSource.AuthenticatedLanIf;
+    internal event Action<DataEventArgs<float>, bool>? NativeLanAfAvailable;
+    internal void PublishNativeLanAf(DataEventArgs<float> samples, bool discontinuity = false) =>
+        NativeLanAfAvailable?.Invoke(samples, discontinuity);
     public CwReceiveWorker? CwReceiveWorker;
     public CwTransmitController? CwTransmit;
     internal Func<bool>? LegacyDigitalAudioActive;

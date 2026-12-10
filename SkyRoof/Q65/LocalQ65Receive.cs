@@ -60,7 +60,7 @@ internal sealed class LocalQ65Receive : IDisposable
 
     public void Push(DataEventArgs<float> e) => PushPcm(e.Data.AsSpan(0, e.Count), e.Utc);
 
-    internal void PushPcm(ReadOnlySpan<float> samples, DateTime utc)
+    internal void PushPcm(ReadOnlySpan<float> samples, DateTime utc, bool discontinuity = false)
     {
         lock (gate)
         {
@@ -70,7 +70,7 @@ internal sealed class LocalQ65Receive : IDisposable
             long end = ticks / TimeSpan.TicksPerSecond * Rate +
                 ticks % TimeSpan.TicksPerSecond * Rate / TimeSpan.TicksPerSecond;
             long first = end - samples.Length;
-            if (nextSample < 0 || Math.Abs(first - nextSample) > Rate / 4)
+            if (discontinuity || nextSample < 0 || Math.Abs(first - nextSample) > Rate / 4)
             {
                 if (nextSample >= 0)
                 {

@@ -71,7 +71,7 @@ namespace SkyRoof
       var localAudio = new IcomDirectLanAudioDevices(
         audio, current,
         (rate, frame) => ForwardRawAudioFrame(rate, frame),
-        priorAudioShutdown);
+        priorAudioShutdown, ForwardNativeAf);
       current.AudioFrameReceived += OnAudioFrame;
       current.MeterReceived += OnMeter;
       devices = localAudio;
@@ -106,6 +106,17 @@ namespace SkyRoof
       RawAudioFrameReceived?.Invoke(rate, frame);
     }
 
+    private void ForwardNativeAf(IcomNetworkIfBlock block)
+    {
+      // The operator selects the radio AF or network IF path. Never feed
+      // raw IF into a digital audio decoder when IF demodulation is active.
+      if (ctx.UsesNetworkIf) return;
+      ctx.PublishNativeLanAf(new VE3NEA.DataEventArgs<float>
+      {
+        Data = block.Samples, Count = block.Samples.Length, Utc = block.Utc
+      }, block.Discontinuity);
+    }
+
     private void OnMeter(IcomMeterReading reading)
     {
       lock (meterSync)
@@ -138,7 +149,7 @@ namespace SkyRoof
       var replacement = new IcomDirectLanAudioDevices(
         original, current,
         (rate, frame) => ForwardRawAudioFrame(rate, frame),
-        priorAudioShutdown);
+        priorAudioShutdown, ForwardNativeAf);
       devices = replacement;
       replacement.Start();
     }
