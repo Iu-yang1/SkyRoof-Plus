@@ -23,18 +23,9 @@ internal sealed partial class Q65ConsolePanel
                 HisGrid = dxGrid.Text.Trim().ToUpperInvariant(), MaxDrift = (uint)drift.Value
             };
             var device = rxDevice.SelectedItem as DeviceChoice ?? throw new InvalidOperationException("Select RX source.");
-            sdr = device.Id.Length == 0;
-            receiver = new LocalQ65Receive(geometry, configuration,
+            session.StartReceive(geometry, configuration, device.Id,
                 (slot, rows) => Post(() => ShowDecoded(geometry.Seconds, slot, rows)),
-                text => Post(() => rxStatus.Text = text),
-                spectrum => Interlocked.Exchange(ref latestSpectrum, spectrum));
-            if (!sdr)
-            {
-                input = new InputSoundcard<float>(device.Id, 48000);
-                input.SamplesAvailable += (_, e) => Volatile.Read(ref receiver)?.Push(e);
-                input.Enabled = true;
-                if (!input.IsRunning) throw new IOException("RX soundcard could not start.");
-            }
+                text => Post(() => rxStatus.Text = text));
             rxStatus.Text = $"RX {geometry.Submode}: waiting for full UTC slot (restart RX to apply new settings)";
         }
         catch (Exception ex) { StopReceive(); rxStatus.Text = ex.Message; }
@@ -42,15 +33,12 @@ internal sealed partial class Q65ConsolePanel
 
     internal void AddSamplesFromSdr(DataEventArgs<float> e)
     {
-        if (Volatile.Read(ref sdr)) Volatile.Read(ref receiver)?.Push(e);
+        session.PushSdr(e);
     }
 
     private void StopReceive()
     {
-        if (autoRunning) tx?.Cancel();
-        Interlocked.Exchange(ref receiver, null)?.Dispose();
-        input?.Dispose();
-        input = null;
+        session.StopReceive();
         rxStatus.Text = "RX stopped";
     }
 
@@ -67,7 +55,7 @@ internal sealed partial class Q65ConsolePanel
 
     private async Task RefreshAstronomyAsync()
     {
-        var spectrum = Interlocked.Exchange(ref latestSpectrum, null);
+        var spectrum = session.TakeSpectrum();
         if (spectrum != null) waterfall.Push(spectrum);
         if (astroBusy) return;
         astroBusy = true;
@@ -86,11 +74,9 @@ internal sealed partial class Q65ConsolePanel
 
     private bool CompetingAudio() => ctx.Runtime.OtherAudioTxActive;
 
-    private bool autoRunning;
-
     private async Task SendAsync(bool automatic = false)
     {
-        if (tx != null) return;
+        if (session.State.TransmissionActive) return;
         CancellationTokenSource? cancellation = null;
         try
         {
@@ -107,12 +93,10 @@ internal sealed partial class Q65ConsolePanel
             if (automatic)
             {
                 StartReceive();
-                if (receiver == null) throw new InvalidOperationException("Auto QSO requires a running RX source.");
+                if (session.Receiver == null) throw new InvalidOperationException("Auto QSO requires a running RX source.");
             }
-            var rx = receiver;
-            cancellation = new CancellationTokenSource();
-            tx = cancellation;
-            autoRunning = automatic;
+            var rx = session.Receiver;
+            cancellation = session.BeginTransmission(automatic);
             SetTxControls(false);
             var request = new LocalQ65Transmit.Request(geometry, message.Text.Trim(), (float)txHz.Value,
                 (float)gain.Value / 100, device.Id, odd.Checked) { DelayMs = (long)delay.Value };
@@ -133,9 +117,7 @@ internal sealed partial class Q65ConsolePanel
         catch (Exception ex) { if (!closed) txStatus.Text = ex.Message; }
         finally
         {
-            tx = null;
-            autoRunning = false;
-            cancellation?.Dispose();
+            if (cancellation != null) session.EndTransmission(cancellation);
             if (closed || !q65Cat.Checked) ReleaseDoppler();
             if (!closed) SetTxControls(true);
         }

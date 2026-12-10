@@ -36,13 +36,9 @@ internal sealed partial class Q65ConsolePanel : DockContent
         AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
-    private InputSoundcard<float>? input;
-    private LocalQ65Receive? receiver;
-    private bool sdr;
+    private readonly Q65ConsoleSession session = new();
     private bool astroBusy;
     private readonly NumericUpDown report = Number(-50, 49, -20);
-    private float[]? latestSpectrum;
-    private CancellationTokenSource? tx;
     private volatile bool closed;
 
     public Q65ConsolePanel(Context ctx)
@@ -79,7 +75,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
             if (catDoppler.Checked) q65Cat.Checked = true;
             ChangeDoppler();
         };
-        halt.Click += (_, _) => tx?.Cancel();
+        halt.Click += (_, _) => session.CancelTransmission();
         waterfall.MouseDown += (_, e) => rxHz.Value = Math.Clamp(e.X * 4000 / Math.Max(1, waterfall.Width), 100, 4000);
         timer.Tick += async (_, _) => await RefreshAstronomyAsync();
         timer.Start();
@@ -158,8 +154,8 @@ internal sealed partial class Q65ConsolePanel : DockContent
         timer.Stop();
         timer.Dispose();
         StopReceive();
-        tx?.Cancel();
-        if (tx == null) ReleaseDoppler();
+        session.CancelTransmission();
+        if (!session.State.TransmissionActive) ReleaseDoppler();
         ctx.Q65ConsolePanel = null;
         ctx.Presentation.SetPanelOpen(DesktopPanel.Q65Console, false);
     }
