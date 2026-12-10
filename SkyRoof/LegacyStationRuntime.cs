@@ -42,7 +42,8 @@ internal sealed partial class LegacyStationRuntime
 
         ctx.DirectLanMediaOwner ??= new IcomDirectLanMediaOwner(ctx, () => false);
         ctx.DirectLanMediaOwner.GetOrStart();
-        EmbeddedSkyCat.Apply(cat, ctx.DirectLanMediaOwner.CatPipeName);
+        EmbeddedSkyCat.Apply(cat, ctx.DirectLanMediaOwner.CatPipeName,
+            ctx.Settings.IcomDirectLan.Transmit.Enabled && ctx.Settings.IcomDirectLan.Transmit.AutoSelectLanModInput);
     }
     internal EmbeddedSkyCatHost EmbeddedSkyCat { get; } = new();
 

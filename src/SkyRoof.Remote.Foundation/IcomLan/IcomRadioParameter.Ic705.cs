@@ -12,10 +12,10 @@ public sealed partial record IcomRadioParameter
                 throw new ArgumentOutOfRangeException(nameof(range));
             byte bcd = (byte)((range / 10 << 4) | range % 10);
             return new(name, [0x27, 0x1E, bcd, (byte)edge], 10,
-                $"U SCOPE_READ_EDGE {range} {edge}", $"U SCOPE_FIXED_EDGE {range} {edge}");
+                $"U SCOPE_READ_EDGE {range} {edge}", $"U SCOPE_FIXED_EDGE {range} {edge}") { Ic705 = true };
         }
         if (name is "MARKER") throw new NotSupportedException("IC-705 guide does not define scope marker command 27 20.");
-        var parameter = Resolve(name, false, range, edge);
+        var parameter = Resolve(name, false, range, edge) with { Ic705 = true };
         return name switch
         {
             "SELECT" => parameter with { Choices = ["MAIN"] },

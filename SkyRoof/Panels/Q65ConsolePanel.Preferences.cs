@@ -1,3 +1,4 @@
+using SkyRoof.Remote.Dsp;
 using System.Globalization;
 using VE3NEA;
 
@@ -111,5 +112,57 @@ internal sealed partial class Q65ConsolePanel
         }
         catch (IOException ex) { SetRxStatus(new("RxError", ex.Message)); }
         catch (UnauthorizedAccessException ex) { SetRxStatus(new("RxError", ex.Message)); }
+    }
+
+    private void Localize()
+    {
+        Text = TabText = T("Title");
+        LocalizeDoppler(SelectedDoppler);
+        foreach (var pair in localized) pair.Key.Text = T(pair.Value);
+        foreach (var pair in localizedItems) pair.Key.Text = T(pair.Value);
+        foreach (var grid in new[] { decoded, rxMessages })
+            foreach (DataGridViewColumn column in grid.Columns) column.HeaderText = T(column.Name);
+        rxStatus.Text = currentRxStatus.Format();
+        txStatus.Text = currentTxStatus.Format();
+        send.Text = T(session.State.TransmissionActive ? "HaltTx" : "EnableTx");
+    }
+
+    private void LocalizeDoppler(Q65DopplerMode selected)
+    {
+        localizingDoppler = true;
+        dopplerMode.Items.Clear();
+        dopplerMode.Items.AddRange(Enum.GetValues<Q65DopplerMode>().Select(m => (object)new DopplerChoice(m, T("Doppler." + m))).ToArray());
+        dopplerMode.SelectedIndex = (int)selected;
+        localizingDoppler = false;
+    }
+
+    private void RestorePreferences()
+    {
+        var s = ctx.Settings.Q65Console;
+        LocalizeDoppler(Enum.IsDefined(s.DopplerMode) ? s.DopplerMode : Q65DopplerMode.None);
+        mode.SelectedItem = Q65Codec.Submodes.Contains(s.Submode) ? s.Submode : "60B";
+        void SelectDevice(ComboBox box, string id)
+        {
+            var device = box.Items.OfType<DeviceChoice>().FirstOrDefault(d => d.Id == id);
+            if (device != null) box.SelectedItem = device;
+        }
+        SelectDevice(rxDevice, s.RxDevice); SelectDevice(txDevice, s.TxDevice);
+        void Set(NumericUpDown control, decimal value) => control.Value = Math.Clamp(value, control.Minimum, control.Maximum);
+        Set(rxHz, s.RxHz); Set(txHz, s.TxHz); Set(tolerance, s.Tolerance); Set(rfMHz, s.DialMHz);
+        Set(gain, s.Gain); Set(delay, s.Delay); Set(drift, s.Drift); Set(report, s.Report); Set(attempts, s.Attempts);
+        avg.Checked = s.Average; ap.Checked = s.Ap; eme.Checked = s.Eme; odd.Checked = s.Odd; auto.Checked = s.AutoSequence;
+    }
+
+    private void SavePreferences()
+    {
+        var s = ctx.Settings.Q65Console;
+        s.Submode = mode.Text;
+        s.DopplerMode = SelectedDoppler;
+        s.RxDevice = (rxDevice.SelectedItem as DeviceChoice)?.Id ?? "";
+        s.TxDevice = (txDevice.SelectedItem as DeviceChoice)?.Id ?? "";
+        s.RxHz = (int)rxHz.Value; s.TxHz = (int)txHz.Value; s.Tolerance = (int)tolerance.Value;
+        s.DialMHz = rfMHz.Value; s.Gain = (int)gain.Value; s.Delay = (int)delay.Value;
+        s.Drift = (int)drift.Value; s.Report = (int)report.Value; s.Attempts = (int)attempts.Value;
+        s.Average = avg.Checked; s.Ap = ap.Checked; s.Eme = eme.Checked; s.Odd = odd.Checked; s.AutoSequence = auto.Checked;
     }
 }

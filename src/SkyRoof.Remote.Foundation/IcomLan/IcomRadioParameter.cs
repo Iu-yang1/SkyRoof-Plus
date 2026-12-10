@@ -7,6 +7,8 @@ namespace SkyRoof.Remote.Foundation.IcomLan;
 public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Length,
     string SkyCatRead, string SkyCatWritePrefix, string[]? Choices = null)
 {
+    private bool Ic705 { get; init; }
+
     public static IcomRadioParameter Resolve(string name, bool sub, int range, int edge)
     {
         byte rx = sub ? (byte)1 : (byte)0;
@@ -48,7 +50,7 @@ public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Le
         return Key switch
         {
             "SPAN" => Frequency(ParseSpan(value)),
-            "EDGE" => [(byte)ParseInteger(value, 1, 4)],
+            "EDGE" => [(byte)ParseInteger(value, 1, Ic705 ? 3 : 4)],
             "RF_GAIN" => EncodeGain(ParseInteger(value, 0, 255)),
             "REF" => EncodeReference(value),
             "FIXED_EDGE" => EncodeEdges(value),

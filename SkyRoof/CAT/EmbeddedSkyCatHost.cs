@@ -38,7 +38,7 @@ namespace SkyRoof
       get {lock(gate)return ready && ProcessAlive(child);}
     }
 
-    internal void Apply(EmbeddedSkyCatSettings settings, string? nativeCatPipeName = null)
+    internal void Apply(EmbeddedSkyCatSettings settings, string? nativeCatPipeName = null, bool nativeAutoMod = false)
     {
       if(disposed)return;
       if(!settings.Enabled || settings.Validate()!=null || (settings.NativeWlan && nativeCatPipeName == null))
@@ -49,7 +49,7 @@ namespace SkyRoof
         Stop();
         return;
       }
-      string key=settings.ConfigurationKey()+"|"+nativeCatPipeName;
+      string key=settings.ConfigurationKey()+"|"+nativeCatPipeName+"|"+nativeAutoMod;
       lock(gate)
       {
         if(restartBlocked)return;
@@ -89,7 +89,11 @@ namespace SkyRoof
         start.ArgumentList.Add("--skycat-worker");
         start.ArgumentList.Add(pipeName);
         start.ArgumentList.Add(encoded);
-        if (settings.NativeWlan && nativeCatPipeName is not null) start.ArgumentList.Add(nativeCatPipeName);
+        if (settings.NativeWlan && nativeCatPipeName is not null)
+        {
+          start.ArgumentList.Add(nativeCatPipeName);
+          start.ArgumentList.Add(nativeAutoMod ? "auto-mod" : "manual-mod");
+        }
         process=Process.Start(start) ?? throw new IOException("SkyCAT worker process failed to launch");
         lock(gate)
         {
