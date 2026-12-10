@@ -1,3 +1,12 @@
+# SkyRoof Fork v.2.0.5 / Q65 Console V2 and atomic replay status
+
+- Shared Q65 docked workspace, single/average decoding, separate Monitor / Enable TX / Auto Seq, bounded FFT history and managed ADIF.
+- Directional Orekit EME Doppler modes, common Moon window and CAT feedback; actual RF and hardware timing remain separate field acceptance.
+- Fix RR73 exchange classification and atomically publish independent replay terminal state, with Windows open-handle E2E coverage.
+- Independent integrated release; existing CI and asset verification remain required. Preserve all previous releases.
+
+---
+
 # SkyRoof Fork v.2.0.4 / Standalone Q65 EME, MFSK and offline telemetry
 
 - Standalone Q65 RX/TX dock, local automatic exchange and exact UTC slot handling; independent CAT ownership and two-station Orekit light-time Doppler (#266).
