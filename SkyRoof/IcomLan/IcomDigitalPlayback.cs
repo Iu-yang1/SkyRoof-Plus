@@ -33,21 +33,21 @@ internal sealed class IcomDigitalPlayback : IDisposable
         }
         else
         {
-        try
-        {
-            enumerator = new MMDeviceEnumerator();
-            endpoint = enumerator.GetDevice(deviceId);
-            if (endpoint.State != DeviceState.Active || endpoint.DataFlow != DataFlow.Render)
-                throw new InvalidOperationException("Selected TX audio endpoint is unavailable.");
-            player = new WasapiOut(endpoint, AudioClientShareMode.Shared, false, 100);
-            player.Init(source);
-            player.PlaybackStopped += (_, e) => stopped.TrySetResult(e.Exception);
-        }
-        catch
-        {
-            Dispose();
-            throw;
-        }
+            try
+            {
+                enumerator = new MMDeviceEnumerator();
+                endpoint = enumerator.GetDevice(deviceId);
+                if (endpoint.State != DeviceState.Active || endpoint.DataFlow != DataFlow.Render)
+                    throw new InvalidOperationException("Selected TX audio endpoint is unavailable.");
+                player = new WasapiOut(endpoint, AudioClientShareMode.Shared, false, 100);
+                player.Init(source);
+                player.PlaybackStopped += (_, e) => stopped.TrySetResult(e.Exception);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
     }
 

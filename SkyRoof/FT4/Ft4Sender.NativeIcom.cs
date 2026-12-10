@@ -10,6 +10,7 @@ public partial class Ft4Sender
     internal bool NativeRunning => NativeRuntime is not null;
     internal EncodedReference? NativeEncoded { get; private set; }
     internal long NativeSlotNumber { get; private set; }
+    internal bool NativeTransmissionCompleted { get; private set; }
     internal Func<int, CancellationToken, Task>? NativePrepareXit { get; set; }
     internal Action? NativeClearXit { get; set; }
     internal event Action<Exception>? NativeFailed;
@@ -93,6 +94,7 @@ public partial class Ft4Sender
         var radio = runtime.CatControl.Tx ?? throw new IOException("Native FT4 requires an active TX CAT engine.");
         using var waveform = ReserveNativeAudio(runtime, tune);
         bool keyed = false, notified = false;
+        NativeTransmissionCompleted = false;
         bool odd = TxOdd;
         NativeSlotNumber = target.AddMilliseconds(-PttOnMargin).Ticks / TimeSpan.FromMilliseconds(7500).Ticks;
         Slot.Utc = target.AddMilliseconds(-PttOnMargin);
@@ -122,7 +124,10 @@ public partial class Ft4Sender
             {
                 token.ThrowIfCancellationRequested();
                 if (!tune && odd != TxOdd)
-                    throw new OperationCanceledException("FT4 slot parity changed.");
+                {
+                    ChangedDuringSlot = NativeSlotNumber;
+                    return;
+                }
                 if (!ConfirmedNativePtt(radio, requested))
                     throw new IOException("FT4 transmit lost PTT readback.");
                 if (!tune && DateTime.UtcNow > target.AddSeconds(Ft4Slot.TxLengthSeconds + 2))
@@ -130,6 +135,7 @@ public partial class Ft4Sender
                 token.WaitHandle.WaitOne(10);
             }
             if (waveform.Completion.GetAwaiter().GetResult() is Exception failure) throw failure;
+            NativeTransmissionCompleted = true;
             token.WaitHandle.WaitOne(PttOffMargin);
         }
         catch

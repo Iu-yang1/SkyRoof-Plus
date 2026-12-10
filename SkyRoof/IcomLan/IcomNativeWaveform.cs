@@ -12,12 +12,13 @@ internal sealed class IcomNativeWaveform : IDisposable
     private readonly float[] samples;
     private readonly Func<(double Hz, float Gain)>? tone;
     private double phase;
+    private long toneSent;
     private readonly TaskCompletionSource<Exception?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int offset, remainder, pending;
     private bool started, disposed;
     internal Task<Exception?> Completion => completion.Task;
     internal bool IsDisposed { get { lock (gate) return disposed; } }
-    internal double PositionSeconds { get { lock (gate) return (double)offset / rate; } }
+    internal double PositionSeconds { get { lock (gate) return (double)(tone is null ? offset : toneSent) / rate; } }
 
     internal IcomNativeWaveform(byte[] pcm, int rate)
     {
@@ -98,7 +99,8 @@ internal sealed class IcomNativeWaveform : IDisposable
         lock (gate)
         {
             if (disposed || completion.Task.IsCompleted) return;
-            offset += pending;
+            if (tone is null) offset += pending;
+            else toneSent += pending;
             pending = 0;
             if (tone is null && started && offset == samples.Length) completion.TrySetResult(null);
         }

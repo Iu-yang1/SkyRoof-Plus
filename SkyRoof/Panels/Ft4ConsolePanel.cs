@@ -560,6 +560,7 @@ namespace SkyRoof
     {
       Ft4TimeBar1.Transmitting = false;
       bool native = Sender.NativeRunning;
+      bool completed = !native || Sender.NativeTransmissionCompleted;
 
       BeginInvoke(() =>
       {
@@ -568,7 +569,7 @@ namespace SkyRoof
         if (Sender.ChangedDuringSlot >= 0)
           ctx.FrequencyControl.InvalidateFt4Echo("native", Sender.ChangedDuringSlot);
 
-        if (Sender.Mode == SenderMode.Sending) // and not tuning
+        if (completed && Sender.Mode == SenderMode.Sending) // and not tuning
         {
           TxCountdown--;
           if (TxCountdown <= 0) Sender.Stop();

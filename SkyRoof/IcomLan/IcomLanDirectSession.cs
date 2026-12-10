@@ -331,11 +331,13 @@ namespace SkyRoof
     {
       if (!IsTxUdpReady || !AudioOptions.Transmit.Enabled)
         throw new IOException("Icom network TX audio is not negotiated.");
+      if (IsPttActive?.Invoke() == true)
+        throw new IOException("Radio is already transmitting; cannot reserve digital audio.");
       var waveform = create(checked((int)NegotiatedTxRate));
       while (true)
       {
         var previous = Volatile.Read(ref digitalWaveform);
-        if (!IsTxUdpReady || !AudioOptions.Transmit.Enabled ||
+        if (!IsTxUdpReady || !AudioOptions.Transmit.Enabled || IsPttActive?.Invoke() == true ||
             (previous != null && (!previous.IsDisposed || IsPttActive?.Invoke() == true)))
         {
           waveform.Dispose();

@@ -116,7 +116,7 @@ namespace SkyRoof
       {
         var encoded = new EncodedReference(message[..len], logicalHz, actualHz);
         if (SenderPhase != SendingStage.Idle && LastEncoded != encoded)
-          ChangedDuringSlot = Slot.SlotNumber;
+          ChangedDuringSlot = NativeRunning ? NativeSlotNumber : Slot.SlotNumber;
         LastEncoded = encoded;
         if (!NativeRunning && SenderPhase != SendingStage.Idle)
           Soundcard.Buffer.ExecuteLocked(() =>
