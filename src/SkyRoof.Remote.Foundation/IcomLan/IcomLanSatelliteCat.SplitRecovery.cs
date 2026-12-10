@@ -22,10 +22,13 @@ public sealed partial class IcomLanSatelliteCat
         if (_splitRecovery.Pending is not { } pending) return;
         if (await _readbacks.ReadPttAsync(token))
             throw new IOException("Pending split RX restoration requires radio RX.");
-        var sat = await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x16, 0x5A], 1), token);
-        if (sat[0] != 0)
-            throw new IOException("Pending split RX restoration: radio operating mode changed.");
-        await _control.SelectBandAsync(false, token);
+        if (!SingleReceiver)
+        {
+            var sat = await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x16, 0x5A], 1), token);
+            if (sat[0] != 0)
+                throw new IOException("Pending split RX restoration: radio operating mode changed.");
+            await _control.SelectBandAsync(false, token);
+        }
         var split = await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x0F], 1), token);
         if (split[0] != 1)
             throw new IOException("Pending split RX restoration: SPLIT was changed.");

@@ -93,9 +93,15 @@ namespace SkyRoof
   /// TX setting; each newly observed non-LAN value is corrected once, then
   /// independently checked again by CI-V readback. No PTT command is issued.
   /// </summary>
-  internal sealed class IcomLanModInputState(bool wlan = false)
+  internal sealed class IcomLanModInputState
   {
-    private readonly int networkSource = IcomLanModCivCodec.NetworkSource(wlan);
+    private readonly bool wlan;
+    private readonly int networkSource;
+    internal IcomLanModInputState(bool wlan = false)
+    {
+      this.wlan = wlan;
+      networkSource = IcomLanModCivCodec.NetworkSource(wlan);
+    }
     private int? dataOff;
     private int? data;
     private int? lanLevel;

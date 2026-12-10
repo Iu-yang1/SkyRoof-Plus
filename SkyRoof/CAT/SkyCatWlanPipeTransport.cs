@@ -4,8 +4,10 @@ using SkyCat;
 namespace SkyRoof;
 
 // Runs inside the existing isolated SkyCAT worker process.
-internal sealed class SkyCatWlanPipeTransport(string name) : ICatTransport
+internal sealed class SkyCatWlanPipeTransport : ICatTransport
 {
+    private readonly string name;
+    internal SkyCatWlanPipeTransport(string name) => this.name = name;
     private readonly object gate = new();
     private readonly Queue<byte> pending = new();
     private NamedPipeClientStream? pipe;
@@ -22,11 +24,11 @@ internal sealed class SkyCatWlanPipeTransport(string name) : ICatTransport
         var connection = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
         try
         {
+            connection.Connect(2000);
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            connection.ConnectAsync(deadline.Token).GetAwaiter().GetResult();
-            byte[] ready = new byte[1];
-            connection.ReadExactlyAsync(ready, deadline.Token).AsTask().GetAwaiter().GetResult();
-            if (ready[0] != (byte)'R') throw new IOException("WLAN CI-V grant not ready.");
+            using var abort = deadline.Token.Register(connection.Dispose);
+            int ready = connection.ReadByte();
+            if (ready != (byte)'R') throw new IOException("WLAN CI-V grant not ready.");
             lock (gate) pipe = connection;
             _ = PumpAsync(connection);
         }
@@ -96,8 +98,11 @@ internal sealed class SkyCatWlanPipeTransport(string name) : ICatTransport
         try
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            IcomWlanCatFraming.WriteAsync(connection, buffer.AsSpan(offset, count).ToArray(), deadline.Token)
-                .GetAwaiter().GetResult();
+            using var abort = deadline.Token.Register(connection.Dispose);
+            byte[] packet = new byte[count + 4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(packet, count);
+            buffer.AsSpan(offset, count).CopyTo(packet.AsSpan(4));
+            connection.Write(packet);
         }
         catch { Retire(connection); throw; }
     }

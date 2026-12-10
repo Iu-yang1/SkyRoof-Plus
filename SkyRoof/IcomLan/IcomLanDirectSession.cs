@@ -843,24 +843,8 @@ namespace SkyRoof
       {
       while (!token.IsCancellationRequested)
       {
-        var active = new List<Task> { controlReceive, civReceive, tick };
-        if (audioWorkerExit != null) active.Add(audioWorkerExit);
-        if (catExit != null) active.Add(catExit);
-        if (catCommand != null) active.Add(catCommand);
-        Task completed = await Task.WhenAny(active);
-        if (catExit != null && completed == catExit)
-        {
-          await catExit;
-          throw new IOException("SkyCAT CI-V pipe disconnected; renew the authenticated WLAN grant.");
-        }
-
-        if (audioWorkerExit != null && completed == audioWorkerExit)
-        {
-          Task terminated = await audioWorkerExit;
-          await terminated; // Preserve the worker's original failure details.
-          throw new IOException(
-            "Direct LAN audio UDP worker stopped unexpectedly; recovering authenticated media session.");
-        }
+        Task completed = await WaitForStreamWorkAsync(controlReceive, civReceive, tick,
+          audioWorkerExit, catExit, catCommand);
         if (catCommand != null && completed == catCommand)
         {
           await SendCivDataAsync(civ, await catCommand, token);
@@ -917,6 +901,27 @@ namespace SkyRoof
           Log.Debug(ex, "Direct LAN receive readers stopped during media teardown");
         }
       }
+    }
+
+    private static async Task<Task> WaitForStreamWorkAsync(Task control, Task civ, Task tick,
+      Task<Task>? audioExit, Task? catExit, Task? catCommand)
+    {
+      var active = new List<Task> { control, civ, tick };
+      if (audioExit != null) active.Add(audioExit);
+      if (catExit != null) active.Add(catExit);
+      if (catCommand != null) active.Add(catCommand);
+      Task completed = await Task.WhenAny(active);
+      if (catExit != null && completed == catExit)
+      {
+        await catExit;
+        throw new IOException("SkyCAT CI-V pipe disconnected; renew the authenticated WLAN grant.");
+      }
+      if (audioExit != null && completed == audioExit)
+      {
+        await await audioExit;
+        throw new IOException("Direct LAN audio UDP worker stopped; renewing media session.");
+      }
+      return completed;
     }
 
     private async Task MaintenanceTickAsync(

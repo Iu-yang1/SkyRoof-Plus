@@ -44,7 +44,7 @@ public sealed partial class IcomLanSatelliteCat
     }
 
     public Task<bool> ReadDualWatchAsync(CancellationToken token) =>
-        OnBandAsync(false, async ct =>
+        SingleReceiver ? Task.FromResult(false) : OnBandAsync(false, async ct =>
         {
             byte[] reply = await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x16, 0x59], 1), ct);
             if (reply[0] > 1) throw new InvalidDataException("Invalid Dualwatch readback.");
@@ -52,7 +52,7 @@ public sealed partial class IcomLanSatelliteCat
         }, token);
 
     public Task<bool> SetDualWatchAsync(bool enabled, CancellationToken token) =>
-        OnBandAsync(false, async ct =>
+        SingleReceiver ? (enabled ? Task.FromException<bool>(new NotSupportedException("IC-705 has one receiver.")) : Task.FromResult(false)) : OnBandAsync(false, async ct =>
         {
             await _control.WriteAsync([0x16, 0x59, enabled ? (byte)1 : (byte)0], ct);
             byte[] reply = await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x16, 0x59], 1), ct);

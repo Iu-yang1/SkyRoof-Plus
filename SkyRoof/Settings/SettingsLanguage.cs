@@ -202,6 +202,7 @@ namespace SkyRoof
       ["VAC Device"] = "虚拟音频线设备",
       ["Enable Embedded SkyCAT"] = "启用内嵌 SkyCAT",
       ["Radio Model"] = "电台型号",
+      ["IC-705 Native WLAN (experimental)"] = "IC-705 原生 WLAN（实验性）",
       ["CI-V Serial Port"] = "CI-V 串口",
       ["Serial Baud Rate"] = "串口波特率",
       ["Main CAT TCP Port"] = "主 CAT TCP 端口",

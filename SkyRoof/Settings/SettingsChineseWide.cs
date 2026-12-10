@@ -103,6 +103,7 @@ namespace SkyRoof
       ["EmbeddedSkyCatSettings.Enabled"] = "在 SkyRoof 内运行 SkyCAT 服务；不要让外部 skycatd 同时打开相同串口。",
       ["EmbeddedSkyCatSettings.Model"] = "选择 SkyCAT 设备定义中的收发信机型号；也可以输入自定义型号 ID 或名称。",
       ["EmbeddedSkyCatSettings.SerialPort"] = "选择电台 CI-V 串行端口，允许手动输入 COM 端口；同一串口不能同时被两个 CAT 服务占用。",
+      ["EmbeddedSkyCatSettings.NativeWlan"] = "通过 IC-705 WLAN 原生认证会话传输 CI-V，无需虚拟串口；须选择 30850 型号及 Direct LAN 网络配置。",
       ["EmbeddedSkyCatSettings.BaudRate"] = "内嵌 SkyCAT 与电台串行通信的波特率。",
       ["EmbeddedSkyCatSettings.CatPort"] = "内嵌 SkyCAT 主 CAT TCP 服务端口，默认 4532。",
       ["EmbeddedSkyCatSettings.WsjtXEnabled"] = "开启提供给 WSJT-X 等程序的 CAT TCP 代理。",

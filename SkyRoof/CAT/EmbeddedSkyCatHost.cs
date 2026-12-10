@@ -89,7 +89,7 @@ namespace SkyRoof
         start.ArgumentList.Add("--skycat-worker");
         start.ArgumentList.Add(pipeName);
         start.ArgumentList.Add(encoded);
-        if (settings.NativeWlan) start.ArgumentList.Add(nativeCatPipeName!);
+        if (settings.NativeWlan && nativeCatPipeName is not null) start.ArgumentList.Add(nativeCatPipeName);
         process=Process.Start(start) ?? throw new IOException("SkyCAT worker process failed to launch");
         lock(gate)
         {
