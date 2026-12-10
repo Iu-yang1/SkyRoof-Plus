@@ -96,13 +96,19 @@ namespace SkyRoof
       return group;
     }
 
+    internal static TableLayoutPanel CreateSendActionsLayout()
+    {
+      var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0) };
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 94));
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84));
+      row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+      return row;
+    }
+
     private Control BuildSendActions()
     {
-      var row=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=new Padding(0)};
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,94));
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,84));
-      row.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+      var row = CreateSendActionsLayout();
       ShortcutLabel.Dock=DockStyle.Fill;
       ShortcutLabel.AutoEllipsis=true;
       ShortcutLabel.TextAlign=ContentAlignment.MiddleLeft;
@@ -124,14 +130,20 @@ namespace SkyRoof
       return row;
     }
 
+    internal static TableLayoutPanel CreateSpeedActionsLayout()
+    {
+      var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = new Padding(0) };
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76));
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82));
+      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
+      row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+      return row;
+    }
+
     private Control BuildSpeedActions()
     {
-      var row=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=4,RowCount=1,Margin=new Padding(0)};
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,76));
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,82));
-      row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,70));
-      row.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+      var row = CreateSpeedActionsLayout();
       KeySpeedReadbackLabel.Dock=DockStyle.Fill;
       KeySpeedReadbackLabel.AutoEllipsis=true;
       KeySpeedReadbackLabel.TextAlign=ContentAlignment.MiddleLeft;
