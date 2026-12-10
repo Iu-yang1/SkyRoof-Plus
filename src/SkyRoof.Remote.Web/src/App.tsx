@@ -14,6 +14,7 @@ import { RfScopePanel } from './RfScopePanel';
 import { StationWorkspaceTabs, StationFrame, useStationWorkspaces, useEmbeddedWorkspace } from './StationWorkspaces';
 import { CameraPanel } from './CameraPanel';
 import { TelemetryPanel } from './TelemetryPanel';
+import { OfflineTelemetryPanel } from './OfflineTelemetryPanel';
 import { DigitalPanel } from './DigitalPanel';
 import { StationDataPanel } from './StationDataPanel';
 import { RecorderPanel } from './RecorderPanel';
@@ -25,7 +26,7 @@ function RfSpectrumPanel() { return <RfScopePanel />; }
 function AfSpectrumPanel() { return <SpectrumPanel audioFrequency />; }
 const components = {
   radio: RadioPanel, audio: AudioPanel, scope: RfSpectrumPanel, afscope: AfSpectrumPanel,
-  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel, recorder: RecorderPanel, afc: AfcPanel, hardware: HardwareConfigurationPanel, sstv: SstvPanel
+  satellites: TrackingPanel, rotator: RotatorPanel, digital: DigitalPanel, telemetry: TelemetryPanel, offlineTelemetry: OfflineTelemetryPanel, camera: CameraPanel, stationdata: StationDataPanel, recorder: RecorderPanel, afc: AfcPanel, hardware: HardwareConfigurationPanel, sstv: SstvPanel
 };
 
 const workspacePanels = [
@@ -37,6 +38,7 @@ const workspacePanels = [
   { id: 'audio', title: 'RX Audio', component: 'audio' },
   { id: 'digital', title: 'Digital', component: 'digital' },
   { id: 'telemetry', title: 'Telemetry', component: 'telemetry' },
+  { id: 'offline-telemetry', title: 'Offline Telemetry', component: 'offlineTelemetry' },
   { id: 'camera', title: 'Camera', component: 'camera' },
   { id: 'stationdata', title: 'Station Data', component: 'stationdata' },
   { id: 'recorder', title: 'Recorder', component: 'recorder' },
@@ -83,13 +85,22 @@ function Workbench({ station }: { station: string }) {
         const dock = api.current;
         if (item && dock) {
           const existing = dock.getPanel(item.id);
-          if (existing) existing.api.setActive();
-          else dock.addPanel({ ...item, title: uiText(item.title) });
+          if (dock.hasMaximizedGroup()) dock.exitMaximizedGroup();
+          const panel = existing ?? dock.addPanel({ ...item, title: uiText(item.title) });
+          panel.api.setActive();
+          if (item.id === 'offline-telemetry') panel.api.maximize();
         }
       }}>
         <option value="">Open panel…</option>
         {workspacePanels.map(item => <option key={item.id} value={item.id}>{uiText(item.title)}</option>)}
       </select></label>
+      <button onClick={() => {
+        const dock=api.current;
+        if(!dock)return;
+        const panel=dock.getPanel('offline-telemetry')??dock.addPanel({id:'offline-telemetry',title:uiText('Offline Telemetry'),component:'offlineTelemetry'});
+        panel.api.setActive();panel.api.maximize();
+      }}>OFFLINE TELEMETRY</button>
+      <button onClick={()=>api.current?.exitMaximizedGroup()}>RESTORE LAYOUT</button>
       <button onClick={() => {
         if (api.current) localStorage.setItem(key, JSON.stringify(api.current.toJSON()));
       }}>SAVE LAYOUT</button>

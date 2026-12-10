@@ -1146,9 +1146,7 @@ namespace SkyRoof
           Decoder.Pipeline.BurstDecoded += report =>
           {
             if (unne)
-              foreach (Frame frame in unneNative
-                ? report.Frames
-                : Unne1bDeframer.Decode(report.Soft))
+              foreach (Frame frame in Unne1bDeframer.ResolveBurst(report.Soft, report.Frames, unneNative))
               {
                 var tagged = frame with
                 {

@@ -361,6 +361,45 @@
     <Compile Include="../src/SkyRoof.Remote.Foundation/Digital/Q65SlotTiming.cs" Link="RemoteDesktop/Q65SlotTiming.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Digital/NativeDigitalSlotTiming.cs" Link="RemoteDesktop/NativeDigitalSlotTiming.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/IqChannelizer.cs" Link="RemoteDesktop/IqChannelizer.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayIqReader.cs" Link="RemoteDesktop/ReplayShared/ReplayIqReader.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayIqSource.cs" Link="RemoteDesktop/ReplayShared/ReplayIqSource.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayReadPool.cs" Link="RemoteDesktop/ReplayShared/ReplayReadPool.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayRecordingMetadata.cs" Link="RemoteDesktop/ReplayShared/ReplayRecordingMetadata.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplaySigMf.cs" Link="RemoteDesktop/ReplayShared/ReplaySigMf.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayRealIf.cs" Link="RemoteDesktop/ReplayShared/ReplayRealIf.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayAfcEstimator.cs" Link="RemoteDesktop/ReplayShared/ReplayAfcEstimator.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayAutoTune.cs" Link="RemoteDesktop/ReplayShared/ReplayAutoTune.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayChannelizer.cs" Link="RemoteDesktop/ReplayShared/ReplayChannelizer.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayRunControl.cs" Link="RemoteDesktop/ReplayShared/ReplayRunControl.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayFrequencyTrack.cs" Link="RemoteDesktop/ReplayShared/ReplayFrequencyTrack.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplaySpectrum.cs" Link="RemoteDesktop/ReplayShared/ReplaySpectrum.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayFrameExport.cs" Link="RemoteDesktop/ReplayShared/ReplayFrameExport.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/TelemetryProductStore.cs" Link="RemoteDesktop/ReplayShared/TelemetryProductStore.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryReplaySession.cs" Link="RemoteDesktop/ReplayShared/TelemetryReplaySession.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/ReplayDecodeWorker.cs" Link="RemoteDesktop/ReplayShared/ReplayDecodeWorker.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/ReplayCandidateRecovery.cs" Link="RemoteDesktop/ReplayShared/ReplayCandidateRecovery.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/ReplaySpectrumTap.cs" Link="RemoteDesktop/ReplayShared/ReplaySpectrumTap.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/ReplaySourceFactory.cs" Link="RemoteDesktop/ReplayShared/ReplaySourceFactory.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryReplayArchive.cs" Link="RemoteDesktop/ReplayShared/TelemetryReplayArchive.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/ReplaySupplementalIndex.cs" Link="RemoteDesktop/ReplayShared/ReplaySupplementalIndex.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryFrameFields.cs" Link="RemoteDesktop/ReplayShared/TelemetryFrameFields.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryWireTrace.cs" Link="RemoteDesktop/ReplayShared/TelemetryWireTrace.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/NativeTelemetryWireMap.cs" Link="RemoteDesktop/ReplayShared/NativeTelemetryWireMap.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryPayloadRoute.cs" Link="RemoteDesktop/ReplayShared/TelemetryPayloadRoute.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryFrameReparse.cs" Link="RemoteDesktop/ReplayShared/TelemetryFrameReparse.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryModem.cs" Link="RemoteDesktop/ReplayShared/TelemetryModem.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/Ax25DiscriminatorRecovery.cs" Link="RemoteDesktop/ReplayShared/Ax25DiscriminatorRecovery.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetryMediaAssembler.cs" Link="RemoteDesktop/ReplayShared/TelemetryMediaAssembler.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/TelemetrySstvAssembler.cs" Link="RemoteDesktop/ReplayShared/TelemetrySstvAssembler.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/UnneReplayVoiceAssembler.cs" Link="RemoteDesktop/ReplayShared/UnneReplayVoiceAssembler.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/DspTelemetryReplayService.cs" Link="RemoteDesktop/ReplayShared/DspTelemetryReplayService.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Station/ReplayRecordingStore.cs" Link="RemoteDesktop/ReplayShared/ReplayRecordingStore.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Station/SatyamlReplayProfiles.cs" Link="RemoteDesktop/ReplayShared/SatyamlReplayProfiles.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Station/ReplayAttemptFactory.cs" Link="RemoteDesktop/ReplayShared/ReplayAttemptFactory.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Station/ReplayHistoricalTrack.cs" Link="RemoteDesktop/ReplayShared/ReplayHistoricalTrack.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Station/ReplayBatchCoordinator.cs" Link="RemoteDesktop/ReplayShared/ReplayBatchCoordinator.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Station/ReplayAricaRecovery.cs" Link="RemoteDesktop/ReplayShared/ReplayAricaRecovery.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Station/ReplaySegmentPlanner.cs" Link="RemoteDesktop/ReplayShared/ReplaySegmentPlanner.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/IcomLan/IcomLanRfScopeFrame.cs" Link="RemoteDesktop/IcomLanRfScopeFrame.cs" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
     <Content Include="../SkyRoof.Orbit.Orekit.Smoke/TestData/tai-utc.dat"

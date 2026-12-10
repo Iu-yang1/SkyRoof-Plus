@@ -1,0 +1,193 @@
+syntax = "proto3";
+package skyroof.remote.ipc.v1;
+option csharp_namespace = "SkyRoof.Remote.Ipc";
+import "dsp.proto";
+
+// The Station owns the imported recordings and the durable attempt namespace.
+// Only the private Station -> DSP service accepts filesystem paths.
+service StationTelemetryReplay {
+  rpc Upload(ReplayUpload) returns (ReplayUploadReceipt);
+  rpc Inspect(ReplayInput) returns (ReplayRecordingInfo);
+  rpc Start(ReplayStart) returns (ReplayJob);
+  rpc StartBatch(ReplayBatchRequest) returns (ReplayBatchReply);
+  rpc StartSegments(ReplayStart) returns (ReplayBatchReply);
+  rpc Compare(ReplayCompareRequest) returns (ReplayCompareReply);
+  rpc RecoverArica(ReplayAricaRecoveryRequest) returns (ReplayJob);
+  rpc Status(ReplayJobKey) returns (ReplayJob);
+  rpc Control(ReplayControl) returns (ReplayJob);
+  rpc Results(ReplayPageRequest) returns (ReplayPage);
+  rpc Spectrum(ReplayViewport) returns (ReplaySpectrumReply);
+  rpc List(ReplayListRequest) returns (ReplayJobList);
+  rpc Artifact(ReplayArtifactRequest) returns (stream ReplayArtifactChunk);
+  rpc Reparse(ReplayReparseRequest) returns (ReplayDerivedResult);
+  rpc Derived(ReplayJobKey) returns (ReplayDerivedList);
+  rpc ExportFrames(ReplayExportRequest) returns (ReplayExportReply);
+}
+service DspTelemetryReplay {
+  rpc Start(DspReplayStart) returns (ReplayJob);
+  rpc StartGroup(DspReplayGroupStart) returns (ReplayBatchReply);
+  rpc Status(ReplayJobKey) returns (ReplayJob);
+  rpc Control(ReplayControl) returns (ReplayJob);
+  rpc Spectrum(DspReplayViewport) returns (ReplaySpectrumReply);
+  rpc Reparse(DspReplayReparseRequest) returns (ReplayDerivedResult);
+}
+message ReplayUpload {
+  string recording_id = 1;
+  int64 offset = 2;
+  int64 total_bytes = 3;
+  bytes data = 4;
+}
+message ReplayUploadReceipt {
+  int64 received_bytes = 1;
+  int64 total_bytes = 2;
+  bool complete = 3;
+}
+message ReplayInput {
+  string recording_id = 1;
+  string station_recording = 2;
+  string format = 3; // wave, cf32, cs16, cu8
+  int32 sample_rate = 4; // raw only
+  bool big_endian = 5;
+  bool swap_iq = 6;
+  string metadata_json = 7; // imported SkyRoof sidecar or SigMF metadata
+  repeated ReplaySegmentInput segments = 8; // contiguous chain only; explicit boundaries
+}
+message ReplaySegmentInput {
+  ReplayInput input = 1;
+  bool continuous_with_previous = 2;
+  string start_utc = 3;
+  optional double center_hz = 4;
+  optional double offset_hz = 5;
+}
+message ReplayRecordingInfo {
+  ReplayInput input = 1;
+  int64 sample_count = 2;
+  int32 sample_rate = 3;
+  string metadata_json = 4;
+}
+message ReplayFrequencyKnot { int64 sample_index = 1; double offset_hz = 2; }
+message ReplayStart {
+  ReplayInput input = 1;
+  TelemetryRxConfiguration profile = 2;
+  string session_id = 3;
+  string recording_start_utc = 4;
+  double offset_hz = 5;
+  optional double bandwidth_hz = 6;
+  bool conjugate = 7;
+  int64 first_sample = 8;
+  optional int64 end_sample = 9;
+  optional double pre_roll_seconds = 10;
+  double speed = 11; // 0 = unpaced
+  repeated ReplayFrequencyKnot frequency_track = 12;
+  ReplayHistoricalDoppler historical_doppler = 13;
+  double afc_search_hz = 14; // 0 disables offline spectral AFC
+  double afc_min_peak_db = 15; // default 8 dB above estimated noise floor
+  bool auto_tune = 16; // acquire a candidate from recorded IQ, not live radio
+}
+// An explicitly recorded orbit/site/center model. Never use today's orbit for historical IQ.
+message ReplayCenterKnot { int64 sample_index = 1; double center_hz = 2; }
+message ReplayHistoricalDoppler {
+  string tle_line1 = 1;
+  string tle_line2 = 2;
+  double latitude_degrees = 3;
+  double longitude_degrees = 4;
+  double height_metres = 5;
+  double carrier_hz = 6;
+  double center_hz = 7;
+  repeated ReplayCenterKnot center_track = 8;
+  bool already_doppler_corrected = 9;
+  double step_seconds = 10; // default 1 second
+}
+message ReplayJob {
+  string attempt_id = 1;
+  string session_id = 2;
+  string recording_id = 3;
+  string state = 4;
+  string detail = 5;
+  int64 samples_consumed = 6;
+  int64 end_sample = 7;
+  int32 sample_rate = 8;
+  string started_utc = 9;
+  string updated_utc = 10;
+  string satellite = 11;
+  int64 first_sample = 12;
+  int64 source_read_samples = 13;
+  int64 shared_cache_hit_samples = 14;
+  optional double applied_offset_hz = 15;
+  string tuning_basis = 16;
+}
+message ReplayBatchRequest {
+  string session_id = 1;
+  repeated ReplayStart attempts = 2;
+}
+message ReplayBatchEntry { int32 index = 1; ReplayJob job = 2; string error = 3; }
+message ReplayBatchReply { string session_id = 1; repeated ReplayBatchEntry entries = 2; }
+message ReplayCompareRequest { repeated string attempt_ids = 1; }
+message ReplayComparison {
+  ReplayJob job = 1;
+  double offset_hz = 2;
+  optional double bandwidth_hz = 3;
+  double speed = 4;
+  int64 frame_count = 5;
+  int64 verified_count = 6;
+  int64 failed_crc_count = 7;
+  int64 unverified_count = 8;
+  optional double mean_verified_snr_db = 9;
+  int64 product_count = 10;
+  string modulation = 11;
+  string framing = 12;
+  double baud = 13;
+  int32 trajectory_knots = 14;
+  bool conjugate = 15;
+}
+message ReplayCompareReply { repeated ReplayComparison comparisons = 1; }
+message ReplayAricaRecoveryRequest { repeated string attempt_ids = 1; }
+message ReplayJobKey { string attempt_id = 1; }
+message ReplayControl { string attempt_id = 1; string operation = 2; } // pause, resume, stop
+message DspReplayGroupStart { repeated DspReplayStart attempts = 1; }
+message DspReplayStart {
+  ReplayStart request = 1;
+  ReplayJob job = 2;
+  string source_path = 3;
+  string archive_root = 4;
+  repeated string source_paths = 5;
+}
+message ReplayPageRequest {
+  string attempt_id = 1;
+  string stream = 2; // frames or products
+  int64 cursor = 3; // byte offset, at a complete line boundary
+}
+message ReplayPage {
+  repeated string lines = 1;
+  int64 next_cursor = 2;
+}
+message ReplayViewport {
+  ReplayInput input = 1;
+  int64 first_sample = 2;
+  int64 end_sample = 3;
+  int32 fft_size = 4;
+  int32 rows = 5;
+}
+message DspReplayViewport { ReplayViewport viewport = 1; string source_path = 2; repeated string source_paths = 3; }
+message ReplaySpectrumLine {
+  int64 first_sample = 1;
+  int64 end_sample = 2;
+  repeated float dbfs = 3;
+}
+message ReplaySpectrumReply {
+  int32 sample_rate = 1;
+  int32 fft_size = 2;
+  repeated ReplaySpectrumLine rows = 3;
+}
+message ReplayListRequest {}
+message ReplayJobList { repeated ReplayJob jobs = 1; }
+message ReplayArtifactRequest { string attempt_id = 1; string name = 2; }
+message ReplayArtifactChunk { int64 offset = 1; int64 total_bytes = 2; bytes data = 3; }
+
+message ReplayReparseRequest { string attempt_id = 1; string definition_json = 2; }
+message DspReplayReparseRequest { string archive_directory = 1; string definition_json = 2; }
+message ReplayDerivedResult { string name = 1; int64 frame_count = 2; }
+message ReplayDerivedList { repeated string names = 1; }
+
+message ReplayExportRequest { string attempt_id = 1; string format = 2; string stream = 3; }
+message ReplayExportReply { string name = 1; int64 written = 2; int64 skipped = 3; }

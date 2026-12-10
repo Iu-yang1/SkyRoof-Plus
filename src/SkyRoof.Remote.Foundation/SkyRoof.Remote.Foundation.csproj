@@ -14,6 +14,7 @@
     <Compile Include="../../SkyRoof/DSP/Arica2MessageDecoder.cs" Link="Telemetry/Arica2MessageDecoder.cs" />
     <Compile Include="../../SkyRoof/DSP/Arica2Waveform.cs" Link="Telemetry/Arica2Waveform.cs" />
     <Compile Include="../../SkyRoof/DSP/Arica2CaptureSession.cs" Link="Telemetry/Arica2CaptureSession.cs" />
+    <Compile Include="../../SkyRoof/DSP/Arica2CrossCapture.cs" Link="Telemetry/Arica2CrossCapture.cs" />
     <Compile Include="../../SkyRoof/DSP/Arica2TxTransaction.cs" Link="Telemetry/Arica2TxTransaction.cs" />
     <Compile Include="../../SkyRoof/IcomLan/IcomCivFrequencyCodec.cs" Link="IcomLan/IcomCivFrequencyCodec.cs" />
     <Compile Include="../../SkyRoof/IcomLan/IcomLanTxAudioPacerBuffer.cs" Link="IcomLan/IcomLanTxAudioPacerBuffer.cs" />

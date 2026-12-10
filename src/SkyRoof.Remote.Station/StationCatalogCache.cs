@@ -7,9 +7,10 @@ namespace SkyRoof.Remote.Station;
 public sealed class StationCatalogCache
 {
     private readonly object _gate = new();
-    private readonly string[] _paths = [CatalogPaths.Desktop, CatalogPaths.Satnogs, CatalogPaths.Celestrak];
+    private readonly string[] _paths = [CatalogPaths.Desktop, CatalogPaths.Satnogs, CatalogPaths.Celestrak, CatalogPaths.Satyaml];
     private (DateTime Modified, long Length)[]? _version;
     private CatalogCacheSatellite[] _entries = [];
+    private CatalogCacheSatellite[] _satyaml = [];
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     internal CatalogSatellite[] Search(string query, int limit)
@@ -18,11 +19,28 @@ public sealed class StationCatalogCache
         {
             Reload();
             var utc = DateTimeOffset.UtcNow;
+            string term = query.Trim();
+            if (term.Equals("@telemetry", StringComparison.OrdinalIgnoreCase) || term.StartsWith("@telemetry:", StringComparison.OrdinalIgnoreCase))
+            {
+                string filter = term.Length > 10 ? term[11..].Trim() : "";
+                var entries = _entries.Where(s => s.Norad is > 0 && Matches(s, filter)).Select(s => Map(s, utc))
+                    .Select(TelemetryOnly).Where(s => s.Transmitters.Count > 0).ToList();
+                var imported = _satyaml.Where(s => Matches(s, filter)).Select(s => Map(s, utc));
+                SatyamlReplayProfiles.Merge(entries, imported);
+                return entries.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            }
             return _entries.Where(s => Matches(s, query.Trim()))
                 .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
                 .Take(Math.Clamp(limit <= 0 ? 50 : limit, 1, 200))
                 .Select(s => Map(s, utc)).ToArray();
         }
+    }
+
+    private static CatalogSatellite TelemetryOnly(CatalogSatellite satellite)
+    {
+        for (int i = satellite.Transmitters.Count - 1; i >= 0; i--)
+            if (satellite.Transmitters[i].Telemetry is null) satellite.Transmitters.RemoveAt(i);
+        return satellite;
     }
 
     internal CatalogCacheTle ResolveOrbit(string satelliteId, DateTimeOffset utc)
@@ -44,9 +62,11 @@ public sealed class StationCatalogCache
         var desktop = Read(_paths[0]);
         var satnogs = Read(_paths[1]);
         var celestrak = Read(_paths[2]);
+        var satyaml = Read(_paths[3]);
         var entries = CatalogMerge.Combine(desktop, satnogs, celestrak);
-        if (entries.Length == 0) throw new InvalidDataException("No station catalog available.");
+        if (entries.Length == 0 && satyaml.Length == 0) throw new InvalidDataException("No station catalog available.");
         _entries = entries;
+        _satyaml = satyaml;
         _version = current;
     }
 

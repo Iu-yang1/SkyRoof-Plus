@@ -15,6 +15,8 @@ namespace SkyRoof
   public partial class MainForm : Form
   {
     internal readonly Context ctx;
+    private RemoteDesktop.LocalOfflineReplayClient? _offlineReplayClient;
+    private OfflineTelemetryPanel? _offlineTelemetryPanel;
     private RotatorControlCard? RotatorControlCard;
     private ToolStripControlHost? RotatorControlHost;
     private ToolStripDropDown? RotatorControlPopup;
@@ -107,6 +109,7 @@ namespace SkyRoof
       };
       legacyRuntime.WidebandSpectrumAvailable += Spect_SpectrumAvailable;
       InitializeComponent();
+      ConfigureOfflineTelemetryMenu();
       ConfigureCwConsoleMenuItem();
       ConfigureSstvConsoleMenuItem();
       ConfigureOnvifCameraMenu();
@@ -211,6 +214,7 @@ namespace SkyRoof
       toolbarScale = new UniformControlScale(Toolbar);
       FormClosed += (_, _) =>
       {
+        _offlineReplayClient?.Dispose();
         toolbarScale?.Dispose();
         genericRotatorPopupScale?.Dispose();
         yaesuRotatorPopupScale?.Dispose();
@@ -1573,6 +1577,25 @@ namespace SkyRoof
         ctx.QsoSchedulerPanel.Close();
     }
 
+    private void ConfigureOfflineTelemetryMenu()
+    {
+      var menu = new ToolStripMenuItem(RemoteDesktop.RemoteUi.Text("Offline Telemetry"));
+      menu.Click += (_, _) =>
+      {
+        if (_offlineTelemetryPanel is { IsDisposed: false } panel) panel.Activate();
+        else ShowFloatingPanel(CreateOfflineTelemetryPanel());
+      };
+      GroupViewPanelMNU.DropDownItems.Insert(GroupViewPanelMNU.DropDownItems.IndexOf(TelemetryMNU) + 1, menu);
+    }
+
+    private OfflineTelemetryPanel CreateOfflineTelemetryPanel()
+    {
+      var panel = new OfflineTelemetryPanel(_offlineReplayClient ??= new RemoteDesktop.LocalOfflineReplayClient(ctx));
+      _offlineTelemetryPanel = panel;
+      panel.FormClosed += (_, _) => { if (ReferenceEquals(_offlineTelemetryPanel, panel)) _offlineTelemetryPanel = null; };
+      return panel;
+    }
+
     private void TelemetryMNU_Click(object sender, EventArgs e)
     {
       if (ctx.TelemetryPanel == null)
@@ -2232,6 +2255,16 @@ namespace SkyRoof
     public void ShowFloatingPanel(DockContent panel)
     {
       RegisterDockScale(panel);
+      if (panel is OfflineTelemetryPanel)
+      {
+        var area = Screen.FromControl(this).WorkingArea;
+        double dpi = DeviceDpi / 96.0;
+        int width = Math.Min(area.Width, (int)Math.Round(1440 * dpi));
+        int height = Math.Min(area.Height, (int)Math.Round(900 * dpi));
+        panel.Show(DockHost, new Rectangle(area.Left + (area.Width - width) / 2,
+          area.Top + (area.Height - height) / 2, width, height));
+        return;
+      }
       var rect = panel.Bounds;
       rect.Offset(
         Location.X + (Width - panel.Width) / 2,
@@ -2263,6 +2296,7 @@ namespace SkyRoof
         "SkyRoof.RecorderPanel" => new RecorderPanel(ctx),
         "SkyRoof.QsoSchedulerPanel" => new QsoSchedulerPanel(ctx),
         "SkyRoof.TelemetryPanel" => new TelemetryPanel(ctx),
+        "SkyRoof.OfflineTelemetryPanel" => CreateOfflineTelemetryPanel(),
         "SkyRoof.AutoSelectionPanel" => new AutoSelectionPanel(ctx),
         _ => null
       };

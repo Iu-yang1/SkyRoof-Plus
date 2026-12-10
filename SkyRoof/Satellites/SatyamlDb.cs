@@ -17,6 +17,7 @@ namespace SkyRoof
   public sealed class SatyamlDb
   {
     private readonly Dictionary<int, List<GrSatsInfo>> byNorad = new();
+    public IEnumerable<(int Norad, GrSatsInfo Info)> Entries => byNorad.SelectMany(pair => pair.Value.Select(info => (pair.Key, info)));
 
     private sealed class TransportInfo
     {
@@ -88,7 +89,7 @@ namespace SkyRoof
       bool inTxDataList = false, inTxTransportList = false, haveTx = false;
       string? curMod = null, curFraming = null, curTxName = null;
       string? curPrecoding = null, curRsBasis = null;
-      double? curBaud = null, curDev = null, curFreq = null;
+      double? curBaud = null, curDev = null, curFreq = null, curAf = null;
       int? curFrameSize = null;
       string? curConvolutional = null, curScrambler = null;
       int? curRsInterleaving = null;
@@ -105,6 +106,9 @@ namespace SkyRoof
             if (transports.TryGetValue(r, out var t)) curDataRefs.AddRange(t.DataRefs);
           transmitters.Add(new GrSatsInfo
           {
+            satellite_name = name,
+            transmitter_name = Unquote(curTxName ?? ""),
+            af_carrier = curAf,
             modulation = curMod,
             frequency_hz = curFreq.HasValue ? (long)Math.Round(curFreq.Value) : null,
             transport = tr?.Protocol,
@@ -123,7 +127,7 @@ namespace SkyRoof
         }
         curMod = curFraming = curTxName = null;
         curPrecoding = curRsBasis = null;
-        curBaud = curDev = curFreq = null;
+        curBaud = curDev = curFreq = curAf = null;
         curFrameSize = null;
         curConvolutional = curScrambler = null;
         curRsInterleaving = null;
@@ -233,6 +237,7 @@ namespace SkyRoof
           case "framing": curFraming = Unquote(val); break;
           case "baudrate": curBaud = ParseNum(val); break;
           case "deviation": curDev = ParseNum(val); break;
+          case "af_carrier": curAf = ParseNum(val); break;
           case "precoding": curPrecoding = Unquote(val); break;
           case "RS basis": curRsBasis = Unquote(val); break;
           case "frame size": curFrameSize = (int?)ParseNum(val); break;
@@ -244,7 +249,8 @@ namespace SkyRoof
       FlushTx();
 
       if (transmitters.Count == 0 || norad is not int nn) return;
-      byNorad[nn] = transmitters;
+      if (!byNorad.TryGetValue(nn, out var list)) byNorad[nn] = list = new();
+      list.AddRange(transmitters);
     }
 
     /// <summary>

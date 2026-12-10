@@ -5,9 +5,35 @@ using SkyRoof.Remote.SignalBus;
 
 if (!OperatingSystem.IsWindows())
     throw new PlatformNotSupportedException("DSP SignalBus uses Windows shared memory.");
+if (args is ["--telemetry-public-audio-test", var audioCorpus, var evidenceReport])
+{
+    TelemetryCommand.VerifyPublicAudio(audioCorpus, evidenceReport);
+    return;
+}
 if (args is ["--telemetry-recorded-test", var directory])
 {
     TelemetryCommand.VerifyRecordedAudio(directory);
+    return;
+}
+if (args is ["--telemetry-replay-concurrent-benchmark", var concurrentRequest, var concurrentSource, var concurrentRoot, var concurrentChannels])
+{
+    await ReplayConcurrentBenchmark.RunAsync(concurrentRequest, concurrentSource, concurrentRoot, int.Parse(concurrentChannels, System.Globalization.CultureInfo.InvariantCulture));
+    return;
+}
+if (args is ["--telemetry-replay-benchmark", var benchmarkRequest, var benchmarkSource, var benchmarkArchive])
+{
+    await TelemetryReplayBenchmark.RunAsync(benchmarkRequest, benchmarkSource, benchmarkArchive);
+    return;
+}
+if (args is ["--telemetry-reparse", var archive, var destination, .. var definitionArgs] && definitionArgs.Length <= 1)
+{
+    long count = await TelemetryFrameReparse.RunAsync(archive, destination, definitionArgs.SingleOrDefault(), CancellationToken.None);
+    Console.WriteLine($"Reparsed {count} frames.");
+    return;
+}
+if (args is ["--telemetry-replay-test", var replayCorpus])
+{
+    await TelemetryReplaySelfTest.RunAsync(replayCorpus);
     return;
 }
 if (args is ["--telemetry-media-test", var corpus])

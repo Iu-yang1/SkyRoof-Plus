@@ -35,6 +35,35 @@ namespace SkyRoof
     private const int MaxSoftBitRepairs = 3;
     private const int WeakestBitCandidates = 16;
 
+    internal static StreamingOptions StreamingSettings(SignalParams signalParams, out bool nativeDeframer)
+    {
+      bool knownDeviation = signalParams.Deviation is > 0;
+      var options = new StreamingOptions
+      {
+        GateByShape = knownDeviation,
+        DecodeRejected = !knownDeviation,
+        HangoverMs = 250, GuardMs = 160, MaxBurstSeconds = 16
+      };
+      // Keep compatibility with the older vendored SkyTlm in ordinary
+      // Windows builds; production Release stages the pinned native fork.
+      var native = typeof(StreamingPipeline).Assembly.GetType(
+        "VE3NEA.SkyTlm.Deframing.Unne1bDeframer");
+      var overrideProperty = typeof(StreamingOptions).GetProperty("DeframerOverride");
+      nativeDeframer = native != null && overrideProperty != null;
+      if (native != null && overrideProperty != null)
+      {
+        overrideProperty.SetValue(options, Activator.CreateInstance(native));
+        typeof(StreamingOptions).GetProperty("RecoverFadedTail")?.SetValue(options, true);
+      }
+      return options;
+    }
+
+    // Share the native/managed compatibility decision with the live receiver.
+    internal static IEnumerable<Frame> ResolveBurst(SoftSymbols soft, IEnumerable<Frame> frames, bool native)
+    {
+      return native ? frames : Decode(soft);
+    }
+
     internal static IEnumerable<Frame> Decode(SoftSymbols symbols)
     {
       float[] soft = symbols.Soft;
@@ -112,12 +141,59 @@ namespace SkyRoof
           yield return frame with
           {
             SoftBitOffset = i + 1 - SyncBits,
-            SoftBitEnd = dataStart + 8 * length
+            SoftBitEnd = dataStart + 8 * length,
+            CorrectedBits = syncErrors + repaired
           };
           i = dataStart + 8 * length - 1;
           break;
         }
       }
+    }
+
+    // Same-recording demodulation hypotheses only: exact sync, same header,
+    // same approximate RF position and strong agreement. No bit-flip search.
+    internal sealed record SoftPacket(int BitOffset, float[] Values, byte[] Wire);
+
+    internal static IEnumerable<SoftPacket> SoftPackets(float[] soft)
+    {
+      ushort window = 0;
+      for (int i = 0; i < soft.Length; i++)
+      {
+        window = (ushort)((window << 1) | SoftBits.Hard(soft[i]));
+        if (i < SyncBits - 1 || i + 9 > soft.Length) continue;
+        int invert = window == SyncWord ? 0 : window == unchecked((ushort)~SyncWord) ? 1 : -1;
+        if (invert < 0) continue;
+        int start = i + 1;
+        int header = ReadByte(soft, start, invert);
+        if ((header & 15) != 12 || !PacketLengths.TryGetValue(header >> 4, out int length) ||
+            start + length * 8 > soft.Length) continue;
+        var values = soft.AsSpan(start, length * 8).ToArray();
+        if (invert == 1) values = Array.ConvertAll(values, value => -value);
+        yield return new(start - SyncBits, values, ReadPacket(soft, start, length, invert));
+      }
+    }
+
+    internal static Frame? Combine(SoftPacket a, SoftPacket b)
+    {
+      if (a.Wire.Length != b.Wire.Length || a.Wire[0] != b.Wire[0] ||
+          TryParsePacket(a.Wire) is not null || TryParsePacket(b.Wire) is not null) return null;
+      int bits = a.Values.Length;
+      if (bits == 0 || b.Values.Length != bits) return null;
+      double scaleA = a.Values.Average(v => Math.Abs((double)v));
+      double scaleB = b.Values.Average(v => Math.Abs((double)v));
+      if (!(scaleA > 0) || !(scaleB > 0) || !double.IsFinite(scaleA) || !double.IsFinite(scaleB)) return null;
+      int agree = 0;
+      var combined = new float[bits];
+      for (int i = 0; i < bits; i++)
+      {
+        if (!float.IsFinite(a.Values[i]) || !float.IsFinite(b.Values[i])) return null;
+        if (SoftBits.Hard(a.Values[i]) == SoftBits.Hard(b.Values[i])) agree++;
+        combined[i] = (float)(a.Values[i] / scaleA + b.Values[i] / scaleB);
+      }
+      if (agree < .90 * bits) return null;
+      var wire = ReadPacket(combined, 0, a.Wire.Length, 0);
+      var frame = TryParsePacket(wire);
+      return frame is null ? null : frame with { Note = frame.Note + "; CRC-verified same-IQ soft combination" };
     }
 
     private static byte[] ReadPacket(float[] soft, int start, int length,

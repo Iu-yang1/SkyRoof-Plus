@@ -1,0 +1,138 @@
+name: Offline Replay Public Corpus and Gigabyte Benchmark
+on:
+  pull_request:
+    paths: ['src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Foundation/**','SkyRoof/DSP/**','scripts/test-replay-*.ps1','scripts/test-replay-reference.py','.github/workflows/remote-replay-public-validation.yml']
+  workflow_dispatch:
+    inputs:
+      require_all_satellites_verified:
+        description: 'Require independently verified positive IQ coverage for every satellite'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  public-audio:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: Iu-yang1/VE3NEA.SkySignals-Plus
+          ref: 72137519f9f4d59ebbc3fc0a788405ce2e2e37f5
+          path: SkySignals-Plus
+          persist-credentials: false
+      - run: ./scripts/stage-skytlm-fork.ps1 -IncludeSstv
+      - run: dotnet publish src/SkyRoof.Remote.Dsp -c Release -r win-x64 --self-contained false -o artifacts/replay-dsp -warnaserror
+      - uses: actions/checkout@v4
+        with:
+          repository: daniestevez/satellite-recordings
+          ref: 952ddfe53f62a150c53559249c83370630254cab
+          path: recorded-rf
+          persist-credentials: false
+      - run: dotnet artifacts/replay-dsp/SkyRoof.Remote.Dsp.dll --telemetry-public-audio-test recorded-rf artifacts/public-audio.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-audio-evidence
+          path: artifacts/public-audio.json
+          if-no-files-found: warn
+  public-iq:
+    needs: public-iq-reference
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: Iu-yang1/VE3NEA.SkySignals-Plus
+          ref: 72137519f9f4d59ebbc3fc0a788405ce2e2e37f5
+          path: SkySignals-Plus
+          persist-credentials: false
+      - run: ./scripts/stage-skytlm-fork.ps1 -IncludeSstv
+      - run: dotnet publish src/SkyRoof.Remote.Dsp -c Release -r win-x64 --self-contained false -o artifacts/replay-dsp -warnaserror
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-iq-reference-evidence
+          path: artifacts/public-iq-reference
+      - name: Compare production with independently verified IQ payloads
+        env:
+          REQUIRE_FULL_RF: ${{ inputs.require_all_satellites_verified || false }}
+        run: |
+          $strict = $env:REQUIRE_FULL_RF -eq "true"
+          ./scripts/test-replay-public-corpus.ps1 -Dsp artifacts/replay-dsp/SkyRoof.Remote.Dsp.dll -ReferenceReport artifacts/public-iq-reference/reference.json -RequireAllSatellitesVerified:$strict
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-iq-evidence
+          path: |
+            artifacts/public-replay-corpus/coverage.json
+            artifacts/public-replay-corpus/**/concurrent-benchmark.json
+          if-no-files-found: warn
+  gigabyte:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: Iu-yang1/VE3NEA.SkySignals-Plus
+          ref: 72137519f9f4d59ebbc3fc0a788405ce2e2e37f5
+          path: SkySignals-Plus
+          persist-credentials: false
+      - run: ./scripts/stage-skytlm-fork.ps1 -IncludeSstv
+      - run: dotnet publish src/SkyRoof.Remote.Dsp -c Release -r win-x64 --self-contained false -o artifacts/replay-dsp -warnaserror
+      - run: ./scripts/fetch-unne1b-real-iq.ps1
+      - run: ./scripts/test-replay-gigabyte.ps1 -Dsp artifacts/replay-dsp/SkyRoof.Remote.Dsp.dll
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gigabyte-evidence
+          path: |
+            artifacts/replay-gigabyte/source.json
+            artifacts/replay-gigabyte/channels-*/concurrent-benchmark.json
+          if-no-files-found: warn
+  public-iq-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: daniestevez/gr-satellites
+          ref: 40ecbe75b642bab3e9d38fa74cc87285158753f7
+          path: reference-satyaml
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: daniestevez/satellite-recordings
+          ref: 952ddfe53f62a150c53559249c83370630254cab
+          path: reference-audio
+          persist-credentials: false
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          activate-environment: satellite-reference
+          python-version: '3.11'
+          channels: conda-forge
+          channel-priority: strict
+      - name: Install independent GNU Radio reference decoder
+        shell: bash -el {0}
+        run: conda install --yes 'gnuradio-satellites=5.9.0'
+      - name: Decode identical public IQ observations independently
+        shell: bash -el {0}
+        run: python scripts/test-replay-reference.py --satyaml reference-satyaml/python/satyaml --destination artifacts/public-iq-reference --positive-audio reference-audio/quetzal1.wav
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-iq-reference-evidence
+          path: artifacts/public-iq-reference/
+          if-no-files-found: warn

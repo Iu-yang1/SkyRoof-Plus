@@ -7,6 +7,7 @@ namespace SkyRoof.Remote.Dsp;
 internal sealed class TelemetryModem : IDisposable
 {
     private readonly StreamingPipeline? _pipeline;
+    private readonly Ax25DiscriminatorRecovery? _direct;
     private readonly TelemetryMediaAssembler? _media;
     private readonly TelemetrySstvAssembler? _sstv;
     private delegate Complex32[] ConvertPcm(ReadOnlySpan<float> pcm);
@@ -16,22 +17,30 @@ internal sealed class TelemetryModem : IDisposable
     private readonly bool _unne;
 
     public TelemetryModem(TelemetryRxConfiguration config, Action<Frame, bool> frame,
-        Action<TelemetryMediaProduct>? product = null, Action<object>? sstvStatus = null)
+        Action<TelemetryMediaProduct>? product = null, Action<object>? sstvStatus = null, bool offlineReplay = false,
+        Action<double, float[]>? softBurst = null)
     {
         _frame = frame;
         if (config.DecodeSstv || config.SstvOnly)
         {
             if (config.Input is not ("fm-discriminator" or "iq-cf32" or "tone-audio"))
                 throw new ArgumentException("SSTV requires FM discriminator audio or CF32 IQ.");
-            if (product is not null) _sstv = new TelemetrySstvAssembler(product, config, sstvStatus);
+            if (product is not null) _sstv = new TelemetrySstvAssembler(product, config, sstvStatus, offlineReplay);
         }
         if (config.SstvOnly) return;
         var signal = CreateSignal(config);
-        if (config.DecodeMedia && product is not null && !IsUnne(config))
-            _media = new TelemetryMediaAssembler(signal, config.NoradId, product);
         _unne = IsUnne(config) && signal.Framing == Framing.HADES;
+        if (config.DecodeMedia && product is not null)
+            _media = new TelemetryMediaAssembler(signal, config.NoradId, product, _unne, offlineReplay);
         if (config.NoradId == 61781 && signal.Framing == Framing.CCSDS && config.DownlinkHz == 435400000)
             _asrtu = new AsrtuTmShortKissTransport();
+        if (config.Input == "fm-discriminator-direct")
+        {
+            if (signal.Framing != Framing.AX25G3RUH || signal.Modulation != Modulation.FSK)
+                throw new ArgumentException("Direct discriminator input requires FSK AX.25.");
+            _direct = new(signal, OnFrame);
+            return;
+        }
         if (config.Input == "iq-cf32") _convert = null;
         else if (config.Input == "fm-discriminator" || signal.Modulation == Modulation.AFSK && config.Input == "tone-audio")
             {
@@ -44,13 +53,23 @@ internal sealed class TelemetryModem : IDisposable
             _convert = samples => tone.Convert(samples);
         }
         bool nativeUnne = false;
-        _pipeline = _unne ? new StreamingPipeline(signal, BuildUnneOptions(signal, out nativeUnne)) : new StreamingPipeline(signal);
+        _pipeline = _unne ? new StreamingPipeline(signal, Unne1bDeframer.StreamingSettings(signal, out nativeUnne)) : new StreamingPipeline(signal);
         if (_unne)
             _pipeline.BurstDecoded += report =>
             {
-                foreach (var packet in nativeUnne ? report.Frames : Unne1bDeframer.Decode(report.Soft))
-                    _frame(packet with { BurstIndex = report.Index, TimeSeconds = report.TimeSeconds,
-                        CfoHz = report.Burst.CfoHz, SnrDb = report.Burst.SnrDb }, false);
+                softBurst?.Invoke(report.TimeSeconds, report.Soft.Soft);
+                foreach (var packet in Unne1bDeframer.ResolveBurst(report.Soft, report.Frames, nativeUnne))
+                {
+                    // Native frames already have per-frame coordinates from the pipeline.
+                    // The fallback has only the burst coordinate.
+                    var decoded = nativeUnne && packet.TimeSeconds > 0 && double.IsFinite(packet.TimeSeconds) ? packet : packet with
+                    {
+                        BurstIndex = report.Index, TimeSeconds = report.TimeSeconds,
+                        CfoHz = report.Burst.CfoHz, SnrDb = report.Burst.SnrDb
+                    };
+                    _frame(decoded, false);
+                    _media?.Push(decoded);
+                }
             };
         else _pipeline.FrameDecoded += OnFrame;
     }
@@ -62,7 +81,7 @@ internal sealed class TelemetryModem : IDisposable
             !Enum.TryParse<Framing>(c.Framing, true, out var framing) || !Enum.IsDefined(framing) || framing == Framing.Unknown ||
             !double.IsFinite(c.Baud) || c.Baud <= 0 || c.Baud >= 24000 ||
             !double.IsFinite(c.DeviationHz) || c.DeviationHz < 0 ||
-            c.Input is not ("tone-audio" or "fm-discriminator" or "real-if" or "iq-cf32") ||
+            c.Input is not ("tone-audio" or "fm-discriminator" or "fm-discriminator-direct" or "real-if" or "iq-cf32") ||
             (c.Input != "iq-cf32" && c.CenterHz is <= 0 or >= 24000))
             throw new ArgumentException("Invalid telemetry modem profile.");
         return new SignalParams(c.Baud, modulation, framing, 48000, c.DeviationHz > 0 ? c.DeviationHz : null)
@@ -96,6 +115,7 @@ internal sealed class TelemetryModem : IDisposable
     public void Push(ReadOnlySpan<float> pcm, DateTime sampleEndUtc = default)
     {
         _sstv?.PushAudio(pcm, sampleEndUtc);
+        _direct?.Push(pcm);
         if (_pipeline is null) return;
         Complex32[] iq = (_convert ?? throw new InvalidOperationException("PCM cannot feed complex IQ mode."))(pcm);
         _pipeline.Push(iq);
@@ -105,21 +125,6 @@ internal sealed class TelemetryModem : IDisposable
     {
         _pipeline?.Push(iq);
         _sstv?.PushIq(iq);
-    }
-
-    private static StreamingOptions BuildUnneOptions(SignalParams signal, out bool native)
-    {
-        var options = new StreamingOptions { GateByShape = signal.Deviation is > 0,
-            DecodeRejected = signal.Deviation is null, HangoverMs = 250, GuardMs = 160, MaxBurstSeconds = 16 };
-        var type = typeof(StreamingPipeline).Assembly.GetType("VE3NEA.SkyTlm.Deframing.Unne1bDeframer");
-        var property = typeof(StreamingOptions).GetProperty("DeframerOverride");
-        native = type is not null && property is not null;
-        if (type is not null && property is not null)
-        {
-            property.SetValue(options, Activator.CreateInstance(type));
-            typeof(StreamingOptions).GetProperty("RecoverFadedTail")?.SetValue(options, true);
-        }
-        return options;
     }
 
     private void OnFrame(Frame frame)
@@ -132,6 +137,7 @@ internal sealed class TelemetryModem : IDisposable
 
     public void Flush()
     {
+        _direct?.Flush();
         _pipeline?.Flush();
         _media?.Flush();
         _sstv?.Flush();

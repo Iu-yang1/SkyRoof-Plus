@@ -12,12 +12,16 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     private readonly SstvDecoder _decoder = new();
     private readonly TelemetryAfskFmIqConverter _audio = new(3300);
     private bool _flushed;
+    private readonly bool _offlineReplay;
+    private Complex32 _priorIq;
+    private bool _hasPriorIq;
     private readonly SstvLiveRasterReceiver _raster = new();
     private readonly SstvAfFrequencyShifter _shift = new();
     private readonly SstvReceiveSpectrum _spectrum = new();
     private TelemetryRxConfiguration _config;
     private readonly Action<object>? _status;
     private string _rasterKey = "";
+    private double? _rasterStartSeconds;
     private readonly string _observationSession = Guid.NewGuid().ToString("N");
     private long _samplesReceived;
     private long _observedIndex = -1;
@@ -28,14 +32,19 @@ internal sealed class TelemetrySstvAssembler : IDisposable
     private readonly Dictionary<int, long> _lastPreview = new();
 
     internal TelemetrySstvAssembler(Action<TelemetryMediaProduct> publish, TelemetryRxConfiguration? config = null,
-        Action<object>? status = null)
+        Action<object>? status = null, bool offlineReplay = false)
     {
+        _offlineReplay = offlineReplay;
         _config = config?.Clone() ?? new();
+        // The managed raster needs AF, not complex RF samples. Only an offline
+        // attempt opts into this route; the existing live IQ path is unchanged.
+        if (_offlineReplay && RequiresManagedIq(_config)) _config.SstvManagedNative = true;
         _status = status;
         _raster.FrameStarted += anchor =>
         {
             _recording.Mark(anchor);
             _rasterKey = "sstv-raster:" + Guid.NewGuid().ToString("N");
+            _rasterStartSeconds = anchor.StartSample / 48000.0;
         };
         _raster.ImageReady += (image, mode, final, offset) => PublishRaster(image, mode, final, offset, publish);
         _raster.ReceiveStateChanged += state => _status?.Invoke(new { state = "sstv-state", detail = state, config = _config });
@@ -86,7 +95,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
         {
             image.Save(output, ImageFormat.Png);
             publish(new("png", output.ToArray(), $"SSTV {mode} · {image.Width}×{image.Height}",
-                _raster.ReceivedRows, image.Height, final && _raster.ReceivedRows == image.Height, _rasterKey, final));
+                _raster.ReceivedRows, image.Height, final && _raster.ReceivedRows == image.Height, _rasterKey, final, _rasterStartSeconds));
             if (final && _config.SstvSaveAudio) PublishRecording(mode, publish);
         }
     }
@@ -96,7 +105,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
         var capture = _recording.Snapshot();
         if (capture.Anchor == null || capture.Pcm.Length == 0) return;
         publish(new("wav", capture.ToWav(), $"SSTV raw AF · {mode} · {capture.Pcm.Length / 48000.0:F1}s",
-            capture.Pcm.Length, capture.Pcm.Length, true, _rasterKey + ":audio"));
+            capture.Pcm.Length, capture.Pcm.Length, true, _rasterKey + ":audio", StartSeconds: capture.FirstSample / 48000.0));
     }
 
     private void PublishImage(SstvImageEvent image, Action<TelemetryMediaProduct> publish)
@@ -116,7 +125,7 @@ internal sealed class TelemetrySstvAssembler : IDisposable
             int received = image.Planes?.RowRendered.Count(row => row) ?? image.ValidRows;
             publish(new("png", output.ToArray(), $"SSTV {image.Mode} · {image.Image.Width}×{image.Image.Height}",
                 received, image.Image.Height, image.Final && received == image.Image.Height,
-                "sstv:" + image.ImageId, image.Final));
+                "sstv:" + image.ImageId, image.Final, image.StartSeconds));
     }
 
     internal void PushAudio(ReadOnlySpan<float> samples, DateTime sampleEndUtc = default)
@@ -159,13 +168,47 @@ internal sealed class TelemetrySstvAssembler : IDisposable
             rawOffsetHz = observation.ShiftedOffsetHz - _config.SstvAfShiftHz };
     }
 
-    internal void PushIq(ReadOnlySpan<Complex32> samples) => _decoder.Process(samples);
+    private static bool RequiresManagedIq(TelemetryRxConfiguration c) =>
+        c.SstvManagedNative || c.SstvManualMode.Length > 0 || c.SstvAutoStartSync ||
+        c.SstvAfShiftHz != 0 || c.SstvClockPpm != 0 || c.SstvAutoSlant ||
+        c.SstvAutoResync || c.SstvAutoRestart || c.SstvAutoStop ||
+        c.SstvFilterPreset != 0 || c.SstvBlackOffsetHz != 0 ||
+        c.SstvWhiteOffsetHz != 0 || c.SstvSaveAudio;
+
+    internal void PushIq(ReadOnlySpan<Complex32> samples)
+    {
+        if (!_offlineReplay || !_config.SstvManagedNative)
+        {
+            _decoder.Process(samples);
+            return;
+        }
+
+        // Phase-difference FM discriminator, continuous across blocks.
+        // 3300 Hz matches the existing AF -> FM bridge's normalization.
+        var af = new float[samples.Length];
+        int n = 0;
+        foreach (var x in samples)
+        {
+            if (_hasPriorIq)
+            {
+                double re = x.Real * _priorIq.Real + x.Imaginary * _priorIq.Imaginary;
+                double im = x.Imaginary * _priorIq.Real - x.Real * _priorIq.Imaginary;
+                double value = Math.Atan2(im, re) * 48000 / (2 * Math.PI * 3300);
+                af[n] = double.IsFinite(value) ? (float)Math.Clamp(value, -1, 1) : 0;
+            }
+            _priorIq = x;
+            _hasPriorIq = true;
+            n++;
+        }
+        PushAudio(af);
+    }
 
     internal void Flush()
     {
         if (_flushed) return;
         _flushed = true;
-        _decoder.Flush();
+        if (_offlineReplay && _config.SstvManagedNative) _raster.FinishReplay();
+        else _decoder.Flush();
     }
 
     public void Dispose()

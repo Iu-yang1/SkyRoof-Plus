@@ -12,6 +12,9 @@ internal sealed class StationCatalogRefreshService(ILogger<StationCatalogRefresh
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("SkyRoof-Remote/1.7");
         await Task.WhenAll(
+            RunSourceAsync("SatYAML", CatalogPaths.Satyaml, TimeSpan.FromDays(7),
+                ct => CatalogSatyamlFetcher.FetchAsync(http, new Uri(Environment.GetEnvironmentVariable("SKYROOF_SATYAML_URL") ??
+                    "https://codeload.github.com/daniestevez/gr-satellites/zip/refs/heads/main"), ct), stoppingToken),
             RunSourceAsync("SatNOGS", CatalogPaths.Satnogs, TimeSpan.FromHours(24),
                 ct => CatalogOnlineFetcher.FetchSatnogsAsync(http, new Uri((Environment.GetEnvironmentVariable("SKYROOF_SATNOGS_API") ?? SatnogsApi).TrimEnd('/') + "/"), ct), stoppingToken),
             RunSourceAsync("CelesTrak", CatalogPaths.Celestrak, TimeSpan.FromHours(6),

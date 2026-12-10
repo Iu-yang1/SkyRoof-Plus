@@ -30,7 +30,10 @@ internal sealed partial class StationIpcForm : RemoteLocalizedForm
         client = stationClient;
         if (hostOrigin is not null) autoHost.Text = hostOrigin;
         Text = "SkyRoof Remote · " + name;
-        ClientSize = new Size(1000, 730);
+        var workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(Math.Min(1440, Math.Max(760, workArea.Width - 40)),
+            Math.Min(860, Math.Max(520, workArea.Height - 80)));
         MinimumSize = new Size(760, 520);
         var layout = new FlowLayoutPanel
         {
@@ -62,7 +65,7 @@ internal sealed partial class StationIpcForm : RemoteLocalizedForm
         radioPage.Controls.Add(layout);
         workspace = new RemoteDockWorkspace(new[]
         {
-            radioPage, CreateSignalsPage(), CreateDigitalPage(), CreateTrackingPage(), CreateAutoPage(), CreatePassesPage(), CreateEarthPage(), CreateQsoPage(), CreateRecorderPage(), CreateAfcPage(), CreateArica2Page()
+            radioPage, CreateSignalsPage(), CreateDigitalPage(), CreateTrackingPage(), CreateAutoPage(), CreatePassesPage(), CreateEarthPage(), CreateQsoPage(), CreateRecorderPage(), CreateAfcPage(), CreateArica2Page(), CreateOfflineTelemetryPage()
         }, RemoteLayoutPath(name, hostOrigin, localServer));
         workspace.AddSettingsAction(() =>
         {
@@ -79,6 +82,16 @@ internal sealed partial class StationIpcForm : RemoteLocalizedForm
         Deactivate += async (_, _) => await ReleasePttAsync();
         FormClosed += (_, _) => ReleaseResources();
         Disposed += (_, _) => ReleaseResources();
+    }
+
+    private TabPage CreateOfflineTelemetryPage()
+    {
+        var page = new TabPage("Offline Telemetry");
+        if (client is IOfflineReplayClient replay)
+            page.Controls.Add(new OfflineTelemetryWorkspace(replay) { Dock = DockStyle.Fill });
+        else
+            page.Controls.Add(new Label { Dock = DockStyle.Fill, Text = "Offline telemetry is unavailable on this connection." });
+        return page;
     }
 
     private TabPage CreateArica2Page()

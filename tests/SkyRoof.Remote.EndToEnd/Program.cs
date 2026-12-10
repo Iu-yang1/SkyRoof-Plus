@@ -10,13 +10,14 @@ using SkyRoof.Remote.Ipc;
 
 if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
 await EopChecks.RunAsync();
-if (args.Length != 3) throw new ArgumentException("Device.dll Station.dll Host.dll required");
+if (args.Length is not (3 or 4)) throw new ArgumentException("Device.dll Station.dll Host.dll [DSP.dll] required");
 var deviceDll = Path.GetFullPath(args[0]);
 var stationDll = Path.GetFullPath(args[1]);
 var hostDll = Path.GetFullPath(args[2]);
 var suffix = Guid.NewGuid().ToString("N");
 var devicePipe = "skyroof-e2e-device-" + suffix;
 var stationPipe = "skyroof-e2e-station-" + suffix;
+var dspPipe = "skyroof-e2e-dsp-" + suffix;
 var journal = Path.Combine(Path.GetTempPath(), "skyroof-e2e-ptt-" + suffix + ".json");
 var db = Path.Combine(Path.GetTempPath(), "skyroof-e2e-db-" + suffix + ".db");
 var trackingFile = Path.Combine(Path.GetTempPath(), "skyroof-e2e-tracking-" + suffix + ".json");
@@ -68,6 +69,8 @@ stationInfo.Environment.Remove("SKYROOF_SDR_DEVICE_ARGS");
 stationInfo.Environment["SKYROOF_RX_AUDIO_CHANNELS"] = "1";
 stationInfo.Environment["SKYROOF_DEVICE_PIPE"] = devicePipe;
 stationInfo.Environment["SKYROOF_STATION_PIPE"] = stationPipe;
+stationInfo.Environment["SKYROOF_DSP_PIPE"] = dspPipe;
+stationInfo.Environment["SKYROOF_REPLAY_DIRECTORY"] = trackingFile + "-replay";
 stationInfo.Environment["SKYROOF_TRACKING_JOB_FILE"] = trackingFile;
 stationInfo.Environment["SKYROOF_LOGBOOK_DIRECTORY"] = trackingFile + "-logbook";
 stationInfo.Environment["SKYROOF_WAVELOG_QSO_URL"] = wavelog.Endpoint;
@@ -101,6 +104,23 @@ hostInfo.Environment["SKYROOF_AUTH_DB"] = db;
 hostInfo.Environment["SKYROOF_BOOTSTRAP_ADMIN_USER"] = "remote-admin";
 hostInfo.Environment["SKYROOF_BOOTSTRAP_ADMIN_PASSWORD"] = "SimulatedStationP@ssw0rd2026";
 
+Process? StartReplayDsp()
+{
+    if (args.Length != 4) return null;
+    var info = Setup(Path.GetFullPath(args[3]));
+    info.Environment["SKYROOF_DSP_PIPE"] = dspPipe;
+    info.Environment["SKYROOF_RX_AUDIO_BUS"] = "replay-e2e-rx-" + suffix;
+    info.Environment["SKYROOF_AF_SPECTRUM_BUS"] = "replay-e2e-af-" + suffix;
+    info.Environment["SKYROOF_FT4_RESULTS_BUS"] = "replay-e2e-ft4-" + suffix;
+    info.Environment["SKYROOF_CW_RESULTS_BUS"] = "replay-e2e-cw-" + suffix;
+    info.Environment["SKYROOF_Q65_RESULTS_BUS"] = "replay-e2e-q65-" + suffix;
+    info.Environment["SKYROOF_NATIVE_DIGITAL_RESULTS_BUS"] = "replay-e2e-digital-" + suffix;
+    info.Environment["SKYROOF_TELEMETRY_RESULTS_BUS"] = "replay-e2e-tlm-" + suffix;
+    info.Environment["SKYROOF_CW_HISTORY_DIRECTORY"] = trackingFile + "-replay-cw";
+    info.Environment["SKYROOF_TELEMETRY_ARCHIVE_DIRECTORY"] = trackingFile + "-replay-live-tlm";
+    return Process.Start(info) ?? throw new InvalidOperationException("DSP start failed");
+}
+using var dsp = StartReplayDsp();
 using var device = Process.Start(deviceInfo) ?? throw new InvalidOperationException("Device start failed");
 using var station = Process.Start(stationInfo) ?? throw new InvalidOperationException("Station start failed");
 using var host = Process.Start(hostInfo) ?? throw new InvalidOperationException("Host start failed");
@@ -145,6 +165,7 @@ try
     using var tokenDoc = JsonDocument.Parse(await tokenReply.Content.ReadAsStringAsync());
     var token = tokenDoc.RootElement.GetProperty("token").GetString()!;
     var tokenId = tokenDoc.RootElement.GetProperty("id").GetGuid();
+    if (dsp is not null) await ReplayChecks.RunAsync(stationPipe, nativeUrl, token, anonymous, admin, radio);
     await StationRuntimeChecks.RunAsync(stationPipe, anonymous, admin, radio);
     var added = await admin.PostAsJsonAsync("/api/v1/admin/users", new {
         userName = "field-operator", password = "SimulationOperatorP@ssw0rd!", role = "Operator"
@@ -284,6 +305,13 @@ finally
         if (!process.HasExited) process.Kill(entireProcessTree: true);
     }
     await Task.WhenAll(host.WaitForExitAsync(), station.WaitForExitAsync(), device.WaitForExitAsync());
+    if (dsp is not null)
+    {
+        if (!dsp.HasExited) dsp.Kill(entireProcessTree: true);
+        await dsp.WaitForExitAsync();
+    }
+    foreach (string directory in new[] { "-replay", "-replay-cw", "-replay-live-tlm" })
+        if (Directory.Exists(trackingFile + directory)) Directory.Delete(trackingFile + directory, true);
     if (File.Exists(journal)) File.Delete(journal);
     if (File.Exists(trackingFile)) File.Delete(trackingFile);
     if (Directory.Exists(trackingFile + "-logbook")) Directory.Delete(trackingFile + "-logbook", true);
