@@ -39,7 +39,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     private readonly Q65ConsoleSession session = new();
     private bool astroBusy;
-    private readonly NumericUpDown report = Number(-50, 49, -20);
+    private readonly NumericUpDown report = Number(-50, 50, -20);
     private volatile bool closed;
 
     public Q65ConsolePanel(Context ctx)

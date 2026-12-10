@@ -66,7 +66,7 @@ internal sealed partial class Q65ConsolePanel
         var utc = DateTimeOffset.FromUnixTimeSeconds(slot * seconds);
         foreach (var row in rows)
         {
-            AddDecode(row.Averaged ? averaged : decoded, utc, row);
+            AddDecode(row.Averaged ? averaged : decoded, utc, seconds, row);
             ObserveReport(row);
         }
         rxStatus.Text = UiLocalizationService.Format("Q65.Decoded", utc.ToString("HH:mm:ss"), rows.Length);
@@ -98,7 +98,7 @@ internal sealed partial class Q65ConsolePanel
         var spectrum = session.TakeSpectrum();
         if (spectrum != null) ctx.Q65WideGraphPanel?.Push(spectrum);
         UpdateTimeBar();
-        audioLevel.Text = session.Receiver is { } rx ? $"AF: {rx.AudioLevel:F1} dBFS" : "AF: —";
+        audioLevel.Text = session.Receiver is { } rx ? $"AF: {rx.AudioLevel:F1} dBFS · PCM {rx.CapturedSlots}/{rx.DroppedSlots} · FFT drop {rx.DroppedSpectrumFrames} · gaps {rx.Discontinuities}" : "AF: —";
         if (astroBusy) return;
         astroBusy = true;
         string local = ctx.Settings.User.Square, peer = dxGrid.Text.Trim();
@@ -202,7 +202,9 @@ internal sealed partial class Q65ConsolePanel
                     Armed = (utc, _) => Post(() => { armedUtc = utc; txStatus.Text = UiLocalizationService.Format("Q65.Armed", utc.ToString("HH:mm:ss.fff")); }),
                     PlaybackStarted = () => Post(() => { armedUtc = null; txStatus.Text = T(tune ? "Tuning" : "Transmitting"); })
                 };
-                long slot = await Task.Run(() => LocalQ65Transmit.SendAsync(request, radio, Conflict,
+                bool requiresRx = session.State.AutomaticExchangeActive;
+                long slot = await Task.Run(() => LocalQ65Transmit.SendAsync(request, radio,
+                    () => Conflict() || (requiresRx && rx?.IsActive != true),
                     value => Post(() => { if (value == "PTT OFF confirmed.") txStatus.Text = T("PttOff"); }), token), token);
                 if (slot >= 0)
                 {

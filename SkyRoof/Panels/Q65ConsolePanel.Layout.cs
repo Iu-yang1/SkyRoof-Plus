@@ -248,11 +248,13 @@ internal sealed partial class Q65ConsolePanel
     private void EraseDecodes() { decoded.Rows.Clear(); averaged.Rows.Clear(); }
     private void ClearAverage() { session.Receiver?.ClearAverage(); averaged.Rows.Clear(); }
 
-    private void AddDecode(DataGridView grid, DateTimeOffset utc, Q65Decode row)
+    private sealed record DecodeEntry(DateTimeOffset Utc, int Seconds, Q65Decode Row);
+
+    private void AddDecode(DataGridView grid, DateTimeOffset utc, int seconds, Q65Decode row)
     {
         int index = grid.Rows.Add(utc.ToString("HH:mm:ss"), row.SnrDb.ToString("F1"), row.DtSeconds.ToString("F2"),
             row.FrequencyHz.ToString("F1"), row.ApType == 0 ? "—" : row.ApType.ToString(), row.Text);
-        grid.Rows[index].Tag = row;
+        grid.Rows[index].Tag = new DecodeEntry(utc, seconds, row);
         ColorRow(grid.Rows[index], row.Text, false);
         grid.Rows[index].Cells[4].ToolTipText = row.ApType == 0 ? T("ApUnavailable") : row.ApType.ToString();
         if (row.SyncScore.HasValue || row.SyncCv.HasValue)
@@ -264,7 +266,9 @@ internal sealed partial class Q65ConsolePanel
 
     private void SelectDecode(DataGridView grid, int index)
     {
-        if (index < 0 || grid.Rows[index].Tag is not Q65Decode row) return;
+        if (index < 0 || grid.Rows[index].Tag is not DecodeEntry entry) return;
+        var row = entry.Row;
+        ctx.Q65WideGraphPanel?.HighlightDecode(entry.Utc, entry.Seconds, row.FrequencyHz, row.Text);
         var fields = row.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (fields.Length < 2) return;
         string own = ctx.Settings.User.Call.Trim().ToUpperInvariant();

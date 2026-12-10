@@ -11,8 +11,12 @@ internal sealed class LocalQ65Receive : IDisposable
     private const int Rate = 48000;
     private readonly Q65Geometry geometry;
     private Q65RxConfiguration config;
-    private readonly Channel<(long Slot, short[] Pcm)> pending = Channel.CreateBounded<(long, short[])>(
-        new BoundedChannelOptions(2) { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest });
+    private readonly Channel<(long Slot, short[] Pcm)> pending;
+    private long capturedSlots, droppedSlots, droppedSpectrumFrames, discontinuities;
+    internal long CapturedSlots => Interlocked.Read(ref capturedSlots);
+    internal long DroppedSlots => Interlocked.Read(ref droppedSlots);
+    internal long DroppedSpectrumFrames => Interlocked.Read(ref droppedSpectrumFrames);
+    internal long Discontinuities => Interlocked.Read(ref discontinuities);
     private readonly Channel<(long Slot, Q65Decode[] Rows)> decoded = Channel.CreateBounded<(long, Q65Decode[])>(
         new BoundedChannelOptions(4) { SingleReader = true, SingleWriter = true, FullMode = BoundedChannelFullMode.DropOldest });
     private readonly CancellationTokenSource stop = new();
@@ -40,6 +44,9 @@ internal sealed class LocalQ65Receive : IDisposable
     public LocalQ65Receive(Q65Geometry geometry, Q65RxConfiguration config,
         Action<long, Q65Decode[]> results, Action<string> status, Action<Q65SpectrumFrame> spectrum)
     {
+        pending = Channel.CreateBounded<(long, short[])>(new BoundedChannelOptions(2)
+        { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest },
+            _ => Interlocked.Increment(ref droppedSlots));
         this.geometry = geometry;
         this.config = config.Clone();
         this.results = results;
@@ -61,6 +68,7 @@ internal sealed class LocalQ65Receive : IDisposable
             long first = end - e.Count;
             if (nextSample < 0 || Math.Abs(first - nextSample) > Rate / 4)
             {
+                if (nextSample >= 0) Interlocked.Increment(ref discontinuities);
                 nextSample = first;
                 slot = null;
                 fftCount = 0;
@@ -78,6 +86,7 @@ internal sealed class LocalQ65Receive : IDisposable
                     {
                         long id = nextSample / length;
                         Volatile.Write(ref lastCapture, new CapturedSlot(id, slot));
+                        Interlocked.Increment(ref capturedSlots);
                         pending.Writer.TryWrite((id, slot));
                         slot = null;
                     }
@@ -89,7 +98,11 @@ internal sealed class LocalQ65Receive : IDisposable
                     // If display is slow, drop only a display frame, not PCM.
                     var frame = ArrayPool<float>.Shared.Rent(fftInput.Length);
                     fftInput.CopyTo(frame, 0);
-                    if (!fftPending.Writer.TryWrite((frame, nextSample + 1))) ArrayPool<float>.Shared.Return(frame);
+                    if (!fftPending.Writer.TryWrite((frame, nextSample + 1)))
+                    {
+                        Interlocked.Increment(ref droppedSpectrumFrames);
+                        ArrayPool<float>.Shared.Return(frame);
+                    }
                     fftCount = 0;
                 }
                 nextSample++;
@@ -153,56 +166,70 @@ internal sealed class LocalQ65Receive : IDisposable
 
     private async Task DecodeLoopAsync()
     {
-        Q65Decoder? single = null, average = null;
+        Q65Decoder? single = null;
+        var average = new Q65Decoder?[2];
+        var applied = new Q65RxConfiguration?[2];
+        var lastSlot = new long[] { long.MinValue, long.MinValue };
+        var periods = new int[2];
         Q65RxConfiguration? previous = null;
-        long lastSlot = -2;
+        void Reset(int parity)
+        {
+            average[parity]?.Dispose();
+            average[parity] = null;
+            applied[parity] = null;
+            periods[parity] = 0;
+            lastSlot[parity] = long.MinValue;
+        }
         try
         {
             await foreach (var entry in pending.Reader.ReadAllAsync(stop.Token))
             {
                 var current = Volatile.Read(ref config);
-                bool gap = entry.Slot != lastSlot + 1;
                 var singleConfig = current.Clone(); singleConfig.Averaging = false;
-                if (single == null)
-                    single = new Q65Decoder(geometry, singleConfig);
-                else if (!current.Equals(previous))
-                    single.UpdateConfiguration(singleConfig);
-
-                // Native Q65 with AVG uses MultiPeriod::step; without AVG it
-                // takes a separate DecodeRequest path. Keep separate handles
-                // rather than misclassifying all rows when AVG is selected.
+                if (single == null) single = new Q65Decoder(geometry, singleConfig);
+                else if (!current.Equals(previous)) single.UpdateConfiguration(singleConfig);
                 bool clear = Interlocked.Exchange(ref clearAverage, 0) != 0;
                 bool changedPeer = previous != null && (previous.MyCall != current.MyCall ||
                     previous.HisCall != current.HisCall || previous.HisGrid != current.HisGrid);
-                if (gap || clear || changedPeer || !current.Averaging)
-                {
-                    average?.Dispose(); average = null;
-                }
+                if (clear || changedPeer || !current.Averaging) { Reset(0); Reset(1); }
+                int parity = (int)(entry.Slot & 1);
+                // Native MultiPeriod requires consecutive indices; map same-parity
+                // UTC slots to consecutive indices without mixing opposite slots.
                 if (current.Averaging)
                 {
-                    var averageConfig = current.Clone(); averageConfig.Averaging = true;
-                    if (average == null) average = new Q65Decoder(geometry, averageConfig);
-                    else if (!current.Equals(previous)) average.UpdateConfiguration(averageConfig);
+                    if (lastSlot[parity] != entry.Slot - 2) Reset(parity);
+                    var cfg = current.Clone(); cfg.Averaging = true;
+                    if (average[parity] == null) average[parity] = new Q65Decoder(geometry, cfg);
+                    else if (!cfg.Equals(applied[parity])) average[parity]!.UpdateConfiguration(cfg);
+                    applied[parity] = cfg;
                 }
                 status($"Decoding UTC slot {entry.Slot}");
                 var rows = single.Decode(entry.Pcm, entry.Slot, Rate);
-                if (average != null)
-                    rows = rows.Concat(average.Decode(entry.Pcm, entry.Slot, Rate)
-                        .Select(row => row with { Averaged = true })).ToArray();
+                if (average[parity] is { } avg)
+                {
+                    var extra = avg.Decode(entry.Pcm, entry.Slot / 2, Rate);
+                    periods[parity] = Math.Min(periods[parity] + 1, 8);
+                    lastSlot[parity] = entry.Slot;
+                    // A first-period MultiPeriod result has not accumulated
+                    // multiple periods. Preserve distinct results as single.
+                    if (periods[parity] > 1)
+                        rows = rows.Concat(extra.Select(row => row with { Averaged = true })).ToArray();
+                    else
+                        rows = rows.Concat(extra.Where(row => !rows.Any(r =>
+                            r.Text == row.Text && Math.Abs(r.FrequencyHz - row.FrequencyHz) <= 4))).ToArray();
+                }
                 if (!stop.IsCancellationRequested)
                 {
-                    // Same message from both paths must not advance a QSO twice.
                     decoded.Writer.TryWrite((entry.Slot, rows.GroupBy(row => row.Text)
                         .Select(group => group.OrderByDescending(row => row.SnrDb).First()).ToArray()));
                     results(entry.Slot, rows);
                 }
                 previous = current;
-                lastSlot = entry.Slot;
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         catch (Exception ex) { status("RX: " + ex.Message); decoded.Writer.TryComplete(ex); }
-        finally { single?.Dispose(); average?.Dispose(); decoded.Writer.TryComplete(); }
+        finally { single?.Dispose(); Reset(0); Reset(1); decoded.Writer.TryComplete(); }
     }
 
     public bool IsActive => !worker.IsCompleted;

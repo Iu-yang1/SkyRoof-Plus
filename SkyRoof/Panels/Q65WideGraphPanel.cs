@@ -105,4 +105,5 @@ internal sealed class Q65WideGraphPanel : DockContent
 
     private void SelectFrequency(int x) => ctx.Q65ConsolePanel?.SetGraphFrequency(graph.FrequencyAt(x), ModifierKeys);
     internal void Push(Q65SpectrumFrame frame) => graph.Push(frame);
+    internal void HighlightDecode(DateTimeOffset utc, int seconds, float hz, string message) => graph.HighlightDecode(utc, seconds, hz, message);
 }

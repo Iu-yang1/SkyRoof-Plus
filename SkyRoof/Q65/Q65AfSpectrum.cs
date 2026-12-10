@@ -52,6 +52,13 @@ internal sealed class Q65Waterfall : Control
     private int rxHz = 1500, txHz = 1500, tolerance = 100;
     private float occupied;
     private bool cumulative;
+    private (DateTimeOffset Utc, int Seconds, float Hz, string Message)? selectedDecode;
+
+    internal void HighlightDecode(DateTimeOffset utc, int seconds, float hz, string message)
+    {
+        selectedDecode = (utc, seconds, hz, message);
+        Invalidate();
+    }
 
     public Q65Waterfall()
     {
@@ -178,6 +185,28 @@ internal sealed class Q65Waterfall : Control
                 int y = scale + plot + age * waterfallHeight / HistoryRows;
                 e.Graphics.DrawLine(divider, 0, y, Width, y);
                 e.Graphics.DrawString(newer.Utc.ToString("HH:mm:ss"), Font, Brushes.White, 2, y);
+            }
+        }
+        if (selectedDecode is { } selection)
+        {
+            float x = (float)X(selection.Hz);
+            if (x >= 0 && x < Width)
+            {
+                int firstAge = -1, lastAge = -1;
+                for (int age = 0; age < count; age++)
+                {
+                    var frame = history[(newest - age + HistoryRows) % HistoryRows]!;
+                    if (frame.Utc <= selection.Utc || frame.Utc > selection.Utc.AddSeconds(selection.Seconds)) continue;
+                    if (firstAge < 0) firstAge = age;
+                    lastAge = age;
+                }
+                if (firstAge >= 0)
+                {
+                    int top = scale + plot + firstAge * waterfallHeight / HistoryRows;
+                    int bottom = scale + plot + (lastAge + 1) * waterfallHeight / HistoryRows;
+                    e.Graphics.DrawLine(Pens.Gold, x, top, x, bottom);
+                    e.Graphics.DrawString(selection.Message, Font, Brushes.Gold, Math.Min(x + 4, Math.Max(0, Width - 160)), top);
+                }
             }
         }
         if (plot > 2 && spectrum is { Length: > 1 } levels)
