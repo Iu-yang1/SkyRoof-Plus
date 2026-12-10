@@ -89,8 +89,8 @@ internal sealed partial class Q65ConsolePanel
         using var dialog = new SaveFileDialog { Filter = "Text (*.txt)|*.txt", FileName = $"Q65-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         try { File.WriteAllLines(dialog.FileName, DecodeLines()); }
-        catch (IOException ex) { rxStatus.Text = ex.Message; }
-        catch (UnauthorizedAccessException ex) { rxStatus.Text = ex.Message; }
+        catch (IOException ex) { SetRxStatus(new("RxError", ex.Message)); }
+        catch (UnauthorizedAccessException ex) { SetRxStatus(new("RxError", ex.Message)); }
     }
 
     private void ArchiveMessage(DateTimeOffset utc, string origin, float hz, string text)
@@ -103,7 +103,7 @@ internal sealed partial class Q65ConsolePanel
             File.AppendAllText(Path.Combine(path, utc.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ".txt"),
                 $"{utc:O}\t{origin}\t{hz.ToString("F1", CultureInfo.InvariantCulture)}\t{text}{Environment.NewLine}");
         }
-        catch (IOException ex) { rxStatus.Text = ex.Message; }
-        catch (UnauthorizedAccessException ex) { rxStatus.Text = ex.Message; }
+        catch (IOException ex) { SetRxStatus(new("RxError", ex.Message)); }
+        catch (UnauthorizedAccessException ex) { SetRxStatus(new("RxError", ex.Message)); }
     }
 }

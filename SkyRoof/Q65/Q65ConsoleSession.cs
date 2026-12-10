@@ -16,7 +16,8 @@ internal sealed class Q65ConsoleSession
     private readonly object spectrumGate = new();
     private readonly Queue<Q65SpectrumFrame> spectrumHistory = new();
     private CancellationTokenSource? transmission;
-    private bool automaticExchange;
+    private volatile bool automaticExchange;
+    internal bool AutomaticRequired => automaticExchange;
 
     internal LocalQ65Receive? Receiver => Volatile.Read(ref receiver);
     internal Q65ConsoleState State => new(Receiver?.IsActive == true,

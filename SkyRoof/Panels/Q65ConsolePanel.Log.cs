@@ -7,10 +7,10 @@ internal sealed partial class Q65ConsolePanel
     private void ShowLogQso()
     {
         string call = dxCall.Text.Trim().ToUpperInvariant();
-        if (!Utils.CallsignRegex.IsMatch(call)) { txStatus.Text = T("InvalidCall"); return; }
+        if (!Utils.CallsignRegex.IsMatch(call)) { SetTxStatus(new("InvalidCall")); return; }
         var hz = (long)Math.Round(rfMHz.Value * 1_000_000);
         string band = Q65LogBand.FromHz(hz);
-        if (band.Length == 0) { txStatus.Text = T("UnknownBand"); return; }
+        if (band.Length == 0) { SetTxStatus(new("UnknownBand")); return; }
         string Format(int? value) => value?.ToString("+00;-00;+00", CultureInfo.InvariantCulture) ?? "";
         LoqFt4QsoDialog.PopUp(ctx, new QsoInfo
         {

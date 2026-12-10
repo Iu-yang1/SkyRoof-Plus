@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <None Include="..\Vendor\ft4_coder\ft4_coder.dll" Link="ft4_coder.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Vendor\Mfsk\x64\mfsk.dll" Link="mfsk.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\Vendor\Mfsk\x64\mfsk.dll')" />
     <None Include="..\Vendor\HamNoise\x64\hamnoise_skyroof.dll"
           Link="hamnoise_skyroof.dll"
           Condition="Exists('..\Vendor\HamNoise\x64\hamnoise_skyroof.dll')">

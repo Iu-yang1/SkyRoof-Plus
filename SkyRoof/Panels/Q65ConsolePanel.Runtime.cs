@@ -128,6 +128,14 @@ internal sealed partial class Q65ConsolePanel
 
     private bool updatingMessage;
     private int autoEpoch;
+    private CancellationTokenSource? autoReceiveWait;
+
+    private void OnAutoChanged()
+    {
+        autoEpoch++;
+        autoReceiveWait?.Cancel();
+        if (!auto.Checked) session.TakeManualControl();
+    }
     private DateTimeOffset? armedUtc;
     private DateTime? qsoStarted;
     private int? receivedReport, sentReport;
@@ -245,9 +253,8 @@ internal sealed partial class Q65ConsolePanel
             session.TakeAutomaticControl();
             int epoch = autoEpoch;
             var sequence = NewSequence();
-            await LocalQ65AutoSession.RunAsync(sequence, (int)attempts.Value,
-                new(Transmit, receiver.WaitForSlotAsync, value => { if (!closed) SetTxStatus(value); }),
-                token, new(nextSlot, () => auto.Checked && epoch == autoEpoch, UpdateAutomaticMessage));
+            await RunAutomaticExchangeAsync(sequence, receiver, Transmit, token,
+                new(nextSlot, () => auto.Checked && epoch == autoEpoch, UpdateAutomaticMessage));
             if (epoch != autoEpoch) continue;
             if (sequence.Stage == Ft4Exchange.Complete)
             {
@@ -256,6 +263,25 @@ internal sealed partial class Q65ConsolePanel
             }
             if (sequence.Finished) return;
         }
+    }
+
+    private async Task RunAutomaticExchangeAsync(Ft4QsoSequence sequence, LocalQ65Receive receiver,
+        Func<string, long, CancellationToken, Task<long>> transmit, CancellationToken token, LocalQ65AutoSession.Options options)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+        autoReceiveWait = wait;
+        try
+        {
+            await LocalQ65AutoSession.RunAsync(sequence, (int)attempts.Value,
+                new(transmit, (slot, _) => receiver.WaitForSlotAsync(slot, wait.Token),
+                    value => { if (!closed) SetTxStatus(value); }), token, options);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && wait.IsCancellationRequested)
+        {
+            // Auto Seq was toggled. The surrounding authorization loop
+            // applies the operator's latest choice at the next safe slot.
+        }
+        finally { autoReceiveWait = null; }
     }
 
     private async Task<long> TransmitAsync(TxContext context, string text, long minimum, CancellationToken token)
@@ -272,7 +298,7 @@ internal sealed partial class Q65ConsolePanel
         };
         var requiredRx = session.State.AutomaticExchangeActive ? session.Receiver : null;
         bool Conflict() => CompetingAudio() || !ReferenceEquals(ctx.CatControl.Tx, context.Radio) ||
-            (requiredRx != null && !requiredRx.IsActive);
+            (requiredRx != null && !requiredRx.IsActive && session.AutomaticRequired);
         long slot = await Task.Run(() => LocalQ65Transmit.SendAsync(request, context.Radio, Conflict,
             value => Post(() => { if (value == "PTT OFF confirmed.") SetTxStatus(new("PttOff")); }), token), token);
         if (slot >= 0)

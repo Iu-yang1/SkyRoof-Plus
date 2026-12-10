@@ -53,6 +53,76 @@ public sealed class BilingualUiDpiAndSessionTests
   [InlineData(125)]
   [InlineData(150)]
   [InlineData(200)]
+  public void ActualQ65WorkspacePreservesSessionAndManualMessagesAcrossLocales(int percent)
+  {
+    Sta(() => VerifyQ65Workspace(percent));
+  }
+
+  private static void VerifyQ65Workspace(int percent)
+  {
+    UiLanguage before = SettingsLanguage.Current;
+    try
+    {
+      var ctx = StubContext();
+      using var owner = new Form();
+      ctx.BindPresentation(Q65Presentation(owner));
+      ctx.CatControl = new CatControl();
+      ctx.Settings.User.Call = "K1ABC";
+      ctx.Settings.User.Square = "FN42";
+      using var panel = new Q65ConsolePanel(ctx);
+      using var wide = new Q65WideGraphPanel(ctx);
+      using var astronomy = new Q65AstronomicalDataPanel(ctx);
+      Field<System.Windows.Forms.Timer>(panel, "timer").Stop();
+      Field<System.Windows.Forms.Timer>(wide, "timer").Stop();
+      Field<System.Windows.Forms.Timer>(astronomy, "timer").Stop();
+      var session = Field<Q65ConsoleSession>(panel, "session");
+      var tx = Field<TextBox[]>(panel, "txMessages");
+      tx[0].Text = "W1XYZ K1ABC -20";
+      var dx = Field<TextBox>(panel, "dxCall");
+      dx.Text = "W1XYZ";
+      using var host = ReparentControlsToCanvas(panel, new Size(1180, 720));
+      using var scale = new UniformControlScale(host, scaleRootBounds: false, maxScale: 2f);
+      float ratio = percent / 100f;
+      host.Size = new Size((int)(1180 * ratio), (int)(720 * ratio));
+      scale.Apply(ratio);
+      foreach (UiLanguage language in new[] { UiLanguage.English, UiLanguage.SimplifiedChinese, UiLanguage.English })
+      {
+        UiLocalizationService.Apply(language);
+        panel.SetGraphFrequency(1234, Keys.None);
+        Assert.Equal(1234, panel.RxFrequency);
+        Assert.Equal("W1XYZ K1ABC -20", tx[0].Text);
+        Assert.Same(session, Field<Q65ConsoleSession>(panel, "session"));
+        Assert.False(session.State.Receiving);
+        Assert.False(session.State.TransmissionActive);
+        Assert.Equal(UiLocalizationService.Get("Q65.Title"), panel.Text);
+        Assert.Equal(UiLocalizationService.Get("Q65.WideGraph"), wide.Text);
+        Assert.Equal(UiLocalizationService.Get("Q65.Astronomy"), astronomy.Text);
+        Assert.Equal(UiLocalizationService.Get("Q65.Stopped"), Field<Label>(panel, "rxStatus").Text);
+        host.PerformLayout();
+        Application.DoEvents();
+        string suffix = language == UiLanguage.English ? "en" : "zh";
+        SaveControlCapture(host, $"q65-{suffix}-{percent}.png");
+      }
+    }
+    finally { UiLocalizationService.Apply(before); }
+  }
+
+  private static DesktopPresentationBindings Q65Presentation(Form owner) => new()
+  {
+    Owner = owner, SetPanelOpen = (_, _) => { }, UpdateCwConsoleMenuText = () => { },
+    UpdateIcomDirectLanMeterBar = () => { }, CreateSpectrumAnalyzer = () => { },
+    DestroySpectrumAnalyzer = () => { }, ConfigureWaterfall = () => { }, SetWaterfallSpeed = () => { },
+    RefreshTimeDisplay = () => { }, ShowCatStatus = () => { }, ShowRotatorStatus = () => { },
+    ShowSatDataStatus = () => { }, SetLocation = () => { }, ApplyOutputStreamSettings = () => { },
+    ApplyIfAfSettings = () => { }, ApplyKissServerSettings = () => { }, ApplyAudioSettings = () => { },
+    ShowRotatorManualControl = _ => { }, ShowFloatingPanel = _ => { }, SuggestSdrSettings = _ => { }
+  };
+
+  [Theory]
+  [InlineData(100)]
+  [InlineData(125)]
+  [InlineData(150)]
+  [InlineData(200)]
   public void ActualSstvViewsRenderBothLanguagesAndRetainOperatorState(int percent)
   {
     Sta(() =>

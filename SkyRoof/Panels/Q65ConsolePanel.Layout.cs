@@ -178,7 +178,7 @@ internal sealed partial class Q65ConsolePanel
         left.Controls.Add(Row(L("TxDevice"), txDevice));
         left.Controls.Add(Row(q65Cat));
         left.Controls.Add(Row(dopplerMode));
-        left.Controls.Add(Row(utcClock, audioLevel));
+        left.Controls.Add(Row(utcClock));
         return left;
     }
 
@@ -214,6 +214,7 @@ internal sealed partial class Q65ConsolePanel
             txMessages[n] = new TextBox { Dock = DockStyle.Fill };
             right.Controls.Add(nextTx[n], 0, n + 1); right.Controls.Add(txMessages[n], 1, n + 1);
             nextTx[n].CheckedChanged += (_, _) => { if (nextTx[index].Checked) message.Text = txMessages[index].Text; };
+            nextTx[n].Click += (_, _) => { if (session.State.AutomaticExchangeActive) auto.Checked = false; };
             txMessages[n].TextChanged += (_, _) => { if (nextTx[index].Checked) message.Text = txMessages[index].Text; };
         }
         nextTx[5].Checked = true;
@@ -231,6 +232,8 @@ internal sealed partial class Q65ConsolePanel
         status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
         status.Controls.Add(Row(rxStatus, txStatus, sendingMessage), 0, 0);
         status.Controls.Add(timeBar, 1, 0);
+        status.Controls.Add(audioLevel, 0, 1);
+        status.SetColumnSpan(audioLevel, 2);
         return status;
     }
 
@@ -255,7 +258,12 @@ internal sealed partial class Q65ConsolePanel
         submode.Items.AddRange(Q65Codec.Submodes.Where(x => x[..^1] == period.Text).Select(x => (object)x[^1..]).ToArray());
         submode.SelectedItem = value[^1..];
         selectingMode = false;
-        OccupiedBandwidth = 64 * Geometry().ToneSpacing;
+        try { OccupiedBandwidth = 64 * Geometry().ToneSpacing; }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or InvalidDataException)
+        {
+            OccupiedBandwidth = 0;
+            SetRxStatus(new("RxError", ex.Message));
+        }
     }
 
     private readonly string[] generatedMessages = new string[6];

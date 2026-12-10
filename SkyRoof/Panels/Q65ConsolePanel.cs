@@ -83,13 +83,14 @@ internal sealed partial class Q65ConsolePanel : DockContent
         };
         dopplerMode.SelectedIndexChanged += (_, _) => { if (!localizingDoppler) ChangeDoppler(); };
         halt.Click += (_, _) => session.CancelTransmission();
-        auto.CheckedChanged += (_, _) => { autoEpoch++; if (!auto.Checked) session.TakeManualControl(); };
+        auto.CheckedChanged += (_, _) => OnAutoChanged();
 
         timer.Tick += async (_, _) => await RefreshAstronomyAsync();
         timer.Start();
         ctx.Q65ConsolePanel = this;
         ctx.Presentation.SetPanelOpen(DesktopPanel.Q65Console, true);
         FormClosing += (_, _) => CloseSession();
+        Disposed += (_, _) => CloseSession(save: false);
     }
 
     private static ComboBox Choice(int width) => new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = width };
@@ -110,16 +111,17 @@ internal sealed partial class Q65ConsolePanel : DockContent
         catch (InvalidOperationException) when (closed || IsDisposed) { }
     }
 
-    private void CloseSession()
+    private void CloseSession(bool save = true)
     {
-        SavePreferences();
+        if (closed) return;
+        if (save) SavePreferences();
         closed = true;
         timer.Stop();
         timer.Dispose();
-        StopReceive();
+        if (save) StopReceive(); else session.StopReceive();
         session.CancelTransmission();
         if (!session.State.TransmissionActive) ReleaseDoppler();
-        ctx.Q65ConsolePanel = null;
+        if (ReferenceEquals(ctx.Q65ConsolePanel, this)) ctx.Q65ConsolePanel = null;
         ctx.Presentation.SetPanelOpen(DesktopPanel.Q65Console, false);
     }
 }

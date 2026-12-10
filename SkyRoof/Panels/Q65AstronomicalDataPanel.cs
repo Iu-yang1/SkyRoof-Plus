@@ -32,11 +32,16 @@ internal sealed class Q65AstronomicalDataPanel : DockContent
         timer.Tick += (_, _) => Render();
         timer.Start();
         ctx.Q65AstronomicalDataPanel = this;
-        FormClosed += (_, _) =>
+        bool released = false;
+        void Release()
         {
+            if (released) return;
+            released = true;
             timer.Stop(); timer.Dispose();
             if (ReferenceEquals(ctx.Q65AstronomicalDataPanel, this)) ctx.Q65AstronomicalDataPanel = null;
-        };
+        }
+        FormClosed += (_, _) => Release();
+        Disposed += (_, _) => Release();
         Render();
     }
 

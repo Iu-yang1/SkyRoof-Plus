@@ -63,11 +63,16 @@ internal sealed class Q65WideGraphPanel : DockContent
         };
         timer.Start();
         ctx.Q65WideGraphPanel = this;
-        FormClosed += (_, _) =>
+        bool released = false;
+        void Release()
         {
+            if (released) return;
+            released = true;
             timer.Stop(); timer.Dispose();
             if (ReferenceEquals(ctx.Q65WideGraphPanel, this)) ctx.Q65WideGraphPanel = null;
-        };
+        }
+        FormClosed += (_, _) => Release();
+        Disposed += (_, _) => Release();
     }
 
     private static NumericUpDown Number(int min, int max, int increment = 1) =>
