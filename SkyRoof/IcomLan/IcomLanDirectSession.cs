@@ -319,11 +319,35 @@ namespace SkyRoof
       ClientName = NormalizeClientName(clientName);
     }
 
+    private IcomNativeWaveform? digitalWaveform;
+
+    internal IcomNativeWaveform ReserveDigitalWaveform(byte[] pcm)
+    {
+      if (!IsTxUdpReady || !AudioOptions.Transmit.Enabled)
+        throw new IOException("Icom network TX audio is not negotiated.");
+      var waveform = new IcomNativeWaveform(pcm, checked((int)NegotiatedTxRate));
+      while (true)
+      {
+        var previous = Volatile.Read(ref digitalWaveform);
+        if (!IsTxUdpReady || !AudioOptions.Transmit.Enabled ||
+            (previous != null && (!previous.IsDisposed || IsPttActive?.Invoke() == true)))
+        {
+          waveform.Dispose();
+          throw new IOException("Native TX session disconnected or already has a digital audio owner.");
+        }
+        if (Interlocked.CompareExchange(ref digitalWaveform, waveform, previous) == previous)
+        {
+          if (!IsTxUdpReady) waveform.Fail(new IOException("Native TX session disconnected."));
+          return waveform;
+        }
+      }
+    }
+
     internal bool TryQueueTransmitAudio(float[] samples, int count)
     {
       // This transport never asserts PTT. An active CAT PTT readback is
       // required at both capture and UDP-send time; stale audio is discarded.
-      if (!AudioOptions.Transmit.Enabled || !AudioTxReady ||
+      if (Volatile.Read(ref digitalWaveform) != null || !AudioOptions.Transmit.Enabled || !AudioTxReady ||
           count <= 0 || count > samples.Length)
         return false;
       if (IsPttActive?.Invoke() != true)
@@ -711,6 +735,7 @@ namespace SkyRoof
     private async Task CloseAuthenticatedSessionAsync(
       UdpClient control, UdpClient civ, UdpClient audio)
     {
+      Volatile.Read(ref digitalWaveform)?.Fail(new IOException("Native Icom TX session disconnected."));
       AudioTxReady = false;
       AudioLinkConnected = false;
       AudioTxNegotiationComplete = false;
@@ -2328,6 +2353,7 @@ namespace SkyRoof
           IsStreaming && IsPttActive?.Invoke() == true;
         if (!keyed)
         {
+          RetireDigitalWaveformOnRx();
           if (wasKeyed)
             Interlocked.Increment(ref AudioTxPttInterruptions);
           wasKeyed = false;
@@ -2339,6 +2365,7 @@ namespace SkyRoof
           continue;
         }
         wasKeyed = true;
+        if (await TrySendDigitalFrameAsync(audio, pcm, voiceAgc, token)) continue;
 
         long previousOverflow = pcm.OverflowSamples;
         while (TxAudio.Reader.TryRead(out float[]? captured))
@@ -2357,13 +2384,37 @@ namespace SkyRoof
       }
     }
 
-    private async Task SendTxPcmFrameAsync(
-      UdpClient audio, float[] frame,
-      IcomLanTxVoiceAgc agc, CancellationToken token)
+    private void RetireDigitalWaveformOnRx()
     {
-      float gain = Math.Clamp(
+      var current = Volatile.Read(ref digitalWaveform);
+      if (current == null) return;
+      current.PttLost();
+      if (current.IsDisposed) Interlocked.CompareExchange(ref digitalWaveform, null, current);
+    }
+
+    private async Task<bool> TrySendDigitalFrameAsync(UdpClient audio,
+      IcomLanTxAudioPacerBuffer voice, IcomLanTxVoiceAgc agc, CancellationToken token)
+    {
+      var current = Volatile.Read(ref digitalWaveform);
+      if (current == null) return false;
+      voice.Reset();
+      agc.Reset();
+      while (TxAudio.Reader.TryRead(out _)) { }
+      float[] frame = current.NextFrame();
+      Interlocked.Increment(ref AudioTxFrames);
+      if (await SendTxPcmFrameAsync(audio, frame, agc, token, digital: true))
+        current.ConfirmFrame();
+      else current.PttLost();
+      return true;
+    }
+
+    private async Task<bool> SendTxPcmFrameAsync(
+      UdpClient audio, float[] frame,
+      IcomLanTxVoiceAgc agc, CancellationToken token, bool digital = false)
+    {
+      float gain = digital ? 1f : Math.Clamp(
         AudioOptions.Transmit.MicrophoneGain, 0, 200) / 100f;
-      bool useAgc = AudioOptions.Transmit.Agc.Enabled;
+      bool useAgc = !digital && AudioOptions.Transmit.Agc.Enabled;
       // When the AGC is active, preserve pre-AGC peaks above full scale
       // until the AGC limiter has a chance to attenuate them. Clamping
       // before the AGC would irreversibly distort a 200% mic-gain peak.
@@ -2382,7 +2433,7 @@ namespace SkyRoof
       // All parts of a 20-ms frame use consecutive UDP sequences.
       for (int offset = 0; offset < frame.Length; offset += maxSamples)
       {
-        if (!IsStreaming || IsPttActive?.Invoke() != true) break;
+        if (!IsStreaming || IsPttActive?.Invoke() != true) return false;
         int length = Math.Min(maxSamples, frame.Length - offset);
         ushort sequence = AudioOuterSeq++;
         byte[] datagram = IcomLanLpcmAudioCodec.EncodeTransmit(
@@ -2408,6 +2459,7 @@ namespace SkyRoof
       Volatile.Write(ref LastSentAudioDbfs,
         rms > 0 ? 20 * Math.Log10(rms) : -120);
       Interlocked.Exchange(ref LastSentAudioTicks, DateTime.UtcNow.Ticks);
+      return true;
     }
 
     internal static double ScaleTxPcm(
@@ -2830,6 +2882,7 @@ namespace SkyRoof
     {
       if (Disposed) return;
       Disposed = true;
+      Volatile.Read(ref digitalWaveform)?.Fail(new IOException("Native Icom TX session disposed."));
 
       try { Control?.Close(); }
       catch (Exception ex) { Log.Debug("Icom Direct LAN control socket disposal failed ({Type})", ex.GetType().Name); }

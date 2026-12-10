@@ -461,6 +461,13 @@ namespace SkyRoof
     private void DirectSession_MeterReceived(IcomMeterReading reading) =>
       MeterReceived?.Invoke(reading);
 
+    internal IcomNativeWaveform ReserveDigitalWaveform(byte[] pcm)
+    {
+      IcomLanDirectSession? session;
+      lock (DirectSessionSync) session = DirectSession;
+      return (session ?? throw new IOException("No authenticated TX session.")).ReserveDigitalWaveform(pcm);
+    }
+
     internal bool TryQueueTransmitAudio(float[] samples, int count)
     {
       lock (DirectSessionSync)

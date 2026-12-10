@@ -57,6 +57,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
         rxDevice.Items.Add(new DeviceChoice(Q65ConsoleSession.NativeLanDeviceId, "Icom LAN/WLAN AF / IF→AF"));
         rxDevice.DisplayMember = txDevice.DisplayMember = nameof(DeviceChoice.Name);
         rxDevice.Items.AddRange(Soundcard.ListDevices(DataFlow.Capture).Select(d => (object)new DeviceChoice(d.Id, d.Name)).ToArray());
+        txDevice.Items.Add(new DeviceChoice(IcomNativeWaveform.DeviceId, "Icom LAN/WLAN TX"));
         txDevice.Items.AddRange(Soundcard.ListDevices(DataFlow.Render).Select(d => (object)new DeviceChoice(d.Id, d.Name)).ToArray());
         rxDevice.SelectedIndex = 0;
         txDevice.SelectedIndex = -1;

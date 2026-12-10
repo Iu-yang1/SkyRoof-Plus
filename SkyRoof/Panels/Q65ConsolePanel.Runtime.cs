@@ -301,7 +301,7 @@ internal sealed partial class Q65ConsolePanel
         bool Conflict() => CompetingAudio() || !ReferenceEquals(ctx.CatControl.Tx, context.Radio) ||
             (requiredRx != null && !requiredRx.IsActive && session.AutomaticRequired);
         long slot = await Task.Run(() => LocalQ65Transmit.SendAsync(request, context.Radio, Conflict,
-            value => Post(() => { if (value == "PTT OFF confirmed.") SetTxStatus(new("PttOff")); }), token), token);
+            value => Post(() => { if (value == "PTT OFF confirmed.") SetTxStatus(new("PttOff")); }), token, ctx.Runtime), token);
         if (slot >= 0)
         {
             RecordTransmission(slot, context.Geometry.Seconds, text, request.Hz);

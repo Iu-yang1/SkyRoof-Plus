@@ -403,6 +403,7 @@
     <Compile Include="../src/SkyRoof.Remote.Station/ReplayBatchCoordinator.cs" Link="RemoteDesktop/ReplayShared/ReplayBatchCoordinator.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/ReplayAricaRecovery.cs" Link="RemoteDesktop/ReplayShared/ReplayAricaRecovery.cs" />
     <Compile Include="../src/SkyRoof.Remote.Station/ReplaySegmentPlanner.cs" Link="RemoteDesktop/ReplayShared/ReplaySegmentPlanner.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Media/IcomLanAudioResampler.cs" Link="IcomLan/IcomLanAudioResampler.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/IcomLan/IcomLanRfScopeFrame.cs" Link="RemoteDesktop/IcomLanRfScopeFrame.cs" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
     <Content Include="../SkyRoof.Orbit.Orekit.Smoke/TestData/tai-utc.dat"

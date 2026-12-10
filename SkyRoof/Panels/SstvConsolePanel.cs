@@ -1277,6 +1277,7 @@ namespace SkyRoof
       }
       try
       {
+        txOutputBox.Items.Add(new DeviceEntry(IcomNativeWaveform.DeviceId, "Icom LAN/WLAN TX"));
         foreach (AudioDeviceEntry d in Soundcard.ListDevices(DataFlow.Render))
           txOutputBox.Items.Add(new DeviceEntry(d.Id, d.Name));
         // Never choose Windows' default speaker as the TX audio route.

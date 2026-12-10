@@ -157,25 +157,11 @@ namespace SkyRoof.SSTV
             reader.TotalTime.TotalSeconds > SstvTxPolicy.MaximumAudioDurationSeconds)
           throw new InvalidOperationException("SSTV 音频格式或发送时长不符合要求。");
 
-        // Pre-initialize WASAPI (device, format, shared mode) BEFORE PTT.
-        using var enumerator = new MMDeviceEnumerator();
-        using var endpoint = enumerator.GetDevice(outputDeviceId);
-        if (endpoint.State != DeviceState.Active ||
-            endpoint.DataFlow != DataFlow.Render)
-          throw new InvalidOperationException("选择的设备不是可用的发射音频输出。");
-
-        using var player = new WasapiOut(
-          endpoint, AudioClientShareMode.Shared, false, 100);
-        var volume = new VolumeSampleProvider(reader.ToSampleProvider())
-        {
-          Volume = 0.35f
-        };
-        player.Init(new SampleToWaveProvider(volume));
-
-        var playbackCompleted = new TaskCompletionSource<Exception?>(
-          TaskCreationOptions.RunContinuationsAsynchronously);
-        player.PlaybackStopped += (_, e) =>
-          playbackCompleted.TrySetResult(e.Exception);
+        var volume = new VolumeSampleProvider(reader.ToSampleProvider()) { Volume = 0.35f };
+        IWaveProvider source = outputDeviceId == IcomNativeWaveform.DeviceId
+          ? new SampleToWaveProvider16(volume) : new SampleToWaveProvider(volume);
+        using var player = new IcomDigitalPlayback(ctx, outputDeviceId, source);
+        Task<Exception?> playbackCompleted = player.Completion;
 
         status?.Invoke("正在确认电台状态...");
         if (local.IsCancellationRequested) local.Token.ThrowIfCancellationRequested();
@@ -183,7 +169,7 @@ namespace SkyRoof.SSTV
         pttRequested = true;
         await ConfirmKeyAsync(guard, local.Token);
 
-        await PlayAsync(new Playback(player, reader, playbackCompleted.Task), guard, raster, status, local.Token);
+        await PlayAsync(new Playback(player, reader, playbackCompleted), guard, raster, status, local.Token);
         audioFinished = true;
       }
       catch
@@ -264,7 +250,7 @@ namespace SkyRoof.SSTV
           throw new InvalidOperationException("上行电台状态发生变化，发送已取消。");
     }
 
-    private sealed record Playback(WasapiOut Player, WaveFileReader Reader, Task<Exception?> Completed);
+    private sealed record Playback(IcomDigitalPlayback Player, WaveFileReader Reader, Task<Exception?> Completed);
 
     private async Task PlayAsync(Playback playback, SstvTxGuard guard, RasterProgress? raster,
       Action<string>? status, CancellationToken token)
@@ -285,8 +271,7 @@ namespace SkyRoof.SSTV
               "发射机 PTT 状态变化，已紧急停止发射。");
           // WASAPI reports bytes rendered in its output format, not source bytes
           // read into its buffer. Do not label this as an RF readback.
-          double renderedSeconds = Math.Clamp((double)player.GetPosition() /
-            player.OutputWaveFormat.AverageBytesPerSecond, 0, reader.TotalTime.TotalSeconds);
+          double renderedSeconds = Math.Clamp(player.PositionSeconds, 0, reader.TotalTime.TotalSeconds);
           string progress = $"SSTV AF {renderedSeconds:F1}/{reader.TotalTime.TotalSeconds:F1} s (rendered)";
           status?.Invoke(raster is { } scan
             ? $"{progress} · {SstvRasterTiming.RenderedRows(scan.Mode, renderedSeconds, scan.Options)}/{scan.Mode.Height} rows"
