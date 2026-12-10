@@ -115,7 +115,7 @@ internal sealed partial class Q65ConsolePanel
             autoRunning = automatic;
             SetTxControls(false);
             var request = new LocalQ65Transmit.Request(geometry, message.Text.Trim(), (float)txHz.Value,
-                (float)gain.Value / 100, device.Id, odd.Checked, (long)delay.Value);
+                (float)gain.Value / 100, device.Id, odd.Checked) { DelayMs = (long)delay.Value };
             var frequency = CaptureTxDoppler(radio, request.Hz);
             bool Conflict() => CompetingAudio() || !ReferenceEquals(ctx.CatControl.Tx, radio) ||
                 (automatic && rx?.IsActive != true);

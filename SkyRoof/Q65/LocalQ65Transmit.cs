@@ -10,8 +10,9 @@ namespace SkyRoof;
 internal static class LocalQ65Transmit
 {
     internal sealed record Request(Q65Geometry Geometry, string Message, float Hz, float Gain,
-        string Device, bool Odd, long DelayMs)
+        string Device, bool Odd)
     {
+        public long DelayMs { get; init; }
         public long MinimumSlot { get; init; }
         public Func<DateTimeOffset, double>? TxFrequency { get; init; }
     }
