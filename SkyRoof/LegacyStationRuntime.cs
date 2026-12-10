@@ -25,6 +25,8 @@ internal sealed partial class LegacyStationRuntime
         if (!cat.Enabled || !cat.NativeWlan)
         {
             EmbeddedSkyCat.Apply(cat);
+            if (ctx.DirectLanMediaOwner?.Capture?.ExternalCatPipeName != null)
+                ctx.DirectLanMediaOwner.ReconfigureIfActive();
             return;
         }
 
@@ -37,6 +39,8 @@ internal sealed partial class LegacyStationRuntime
         {
             Log.Warning("IC-705 native WLAN requires a matching Direct LAN profile and network credentials.");
             EmbeddedSkyCat.Apply(cat);
+            if (ctx.DirectLanMediaOwner?.Capture?.ExternalCatPipeName != null)
+                ctx.DirectLanMediaOwner.Stop();
             return;
         }
 

@@ -52,6 +52,7 @@ namespace SkyRoof.CW
                 0.5,
                 10)));
 
+      ctx.NativeLanAfAvailable += OnNativeAf;
       captureInput.Retry = true;
       loopbackInput.Retry = true;
 
@@ -86,6 +87,8 @@ namespace SkyRoof.CW
         {
           CwReceiveAudioSource.SDR =>
             "SDR",
+          CwReceiveAudioSource.NativeIcomAf =>
+            "Icom LAN/WLAN AF",
           CwReceiveAudioSource.WasapiCapture =>
             settings.CaptureDeviceId ??
             "<none>",
@@ -142,6 +145,14 @@ namespace SkyRoof.CW
         args.Utc);
     }
 
+    private void OnNativeAf(DataEventArgs<float> args, bool discontinuity)
+    {
+      if (disposed || !Ingress.Enabled || Ingress.Source != CwReceiveAudioSource.NativeIcomAf)
+        return;
+      if (discontinuity) Ingress.ResetTimeline();
+      Ingress.Append(CwReceiveAudioSource.NativeIcomAf, args.Data, args.Count, args.Utc);
+    }
+
     public CwAudioInputStatus GetStatus()
     {
       CwConsoleSettings settings =
@@ -158,6 +169,12 @@ namespace SkyRoof.CW
           deviceName =
             ctx.Sdr?.Info?.Name ??
             "SDR";
+          break;
+
+        case CwReceiveAudioSource.NativeIcomAf:
+          running = settings.ReceiveEnabled && Ingress.LastAcceptedUtc is DateTime last &&
+            DateTime.UtcNow - last < TimeSpan.FromSeconds(2);
+          deviceName = "Icom LAN/WLAN AF";
           break;
 
         case CwReceiveAudioSource.WasapiCapture:
@@ -195,6 +212,8 @@ namespace SkyRoof.CW
       {
         CwReceiveAudioSource.SDR =>
           "SkyRoof SDR audio",
+        CwReceiveAudioSource.NativeIcomAf =>
+          "Icom LAN/WLAN AF / IF→AF",
         CwReceiveAudioSource.WasapiCapture =>
           "IC-9700 USB AF input",
         CwReceiveAudioSource.RsBa1Loopback =>
@@ -208,6 +227,8 @@ namespace SkyRoof.CW
       {
         CwReceiveAudioSource.SDR =>
           "internal 48 kHz AF",
+        CwReceiveAudioSource.NativeIcomAf =>
+          "authenticated network 48 kHz AF or demodulated IF; no Windows audio device",
         CwReceiveAudioSource.WasapiCapture =>
           "Windows recording input; radio USB output must be AF, not IF",
         CwReceiveAudioSource.RsBa1Loopback =>
@@ -289,6 +310,7 @@ namespace SkyRoof.CW
       if (disposed)
         return;
       disposed = true;
+      ctx.NativeLanAfAvailable -= OnNativeAf;
 
       captureInput.SamplesAvailable -=
         CaptureInput_SamplesAvailable;

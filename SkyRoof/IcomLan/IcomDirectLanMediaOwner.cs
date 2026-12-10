@@ -14,6 +14,7 @@ namespace SkyRoof
     private IcomLanSpectrumCapture? capture;
     private IcomDirectLanAudioDevices? devices;
     private IcomDirectLanSettings? appliedOptions;
+    private ConnectionIdentity? appliedConnection;
     private Task priorAudioShutdown = Task.CompletedTask;
     internal event Action<int, IcomLanLpcmAudioCodec.RxFrame>? RawAudioFrameReceived;
     private IcomMeterSnapshot meters = new();
@@ -43,14 +44,25 @@ namespace SkyRoof
       source == IcomLanSpectrumSource.DirectLan &&
       (settings.Receive.Enabled || settings.Transmit.Enabled);
 
+    private sealed record ConnectionIdentity(string Address, int ControlPort, string Username,
+      string Password, string ClientName, IcomScopeRadioModel Model, bool FastSweep, string? PipeName);
+
+    internal static bool NativeCatRequested(Settings settings) =>
+      settings.Cat.Embedded.Enabled && settings.Cat.Embedded.NativeWlan &&
+      settings.IcomLanSpectrum.Source == IcomLanSpectrumSource.DirectLan &&
+      settings.IcomLanSpectrum.RadioModel == IcomScopeRadioModel.Ic705;
+
     internal IcomLanSpectrumCapture GetOrStart()
     {
-      bool nativeCat = ctx.Settings.Cat.Embedded.Enabled && ctx.Settings.Cat.Embedded.NativeWlan;
+      bool nativeCat = NativeCatRequested(ctx.Settings);
       string? pipeName = nativeCat ? CatPipeName : null;
-      if (capture != null && capture.ExternalCatPipeName == pipeName) return capture;
+      IcomLanSpectrumSettings settings = ctx.Settings.IcomLanSpectrum;
+      var identity = new ConnectionIdentity(settings.RadioAddress, settings.DirectLanControlPort,
+        settings.DirectLanUsername, settings.DirectLanPassword, settings.DirectLanClientName,
+        settings.RadioModel, settings.DirectLanFastSweep, pipeName);
+      if (capture != null && appliedConnection == identity) return capture;
       if (capture != null) Stop();
 
-      IcomLanSpectrumSettings settings = ctx.Settings.IcomLanSpectrum;
       IcomDirectLanSettings audio = ctx.Settings.IcomDirectLan;
       var current = new IcomLanSpectrumCapture(
         settings.RadioAddress,
@@ -77,6 +89,7 @@ namespace SkyRoof
       devices = localAudio;
       capture = current;
       appliedOptions = audio;
+      appliedConnection = identity;
       try
       {
         localAudio.Start();
@@ -88,6 +101,7 @@ namespace SkyRoof
         capture = null;
         devices = null;
         appliedOptions = null;
+      appliedConnection = null;
         current.AudioFrameReceived -= OnAudioFrame;
         current.MeterReceived -= OnMeter;
         localAudio.Dispose();
@@ -161,6 +175,7 @@ namespace SkyRoof
       capture = null;
       devices = null;
       appliedOptions = null;
+      appliedConnection = null;
       if (oldCapture == null) return;
       oldCapture.AudioFrameReceived -= OnAudioFrame;
       oldCapture.MeterReceived -= OnMeter;
@@ -178,7 +193,7 @@ namespace SkyRoof
     {
       if (!IsActive) return;
       Stop();
-      if ((ctx.Settings.Cat.Embedded.Enabled && ctx.Settings.Cat.Embedded.NativeWlan) ||
+      if (NativeCatRequested(ctx.Settings) ||
           PreserveAudioOnScopeStop(
             ctx.Settings.IcomLanSpectrum.Source, ctx.Settings.IcomDirectLan))
         GetOrStart();

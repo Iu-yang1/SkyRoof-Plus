@@ -851,27 +851,9 @@ namespace SkyRoof
           catCommand = catCommands.Reader.ReadAsync(readerLifetime.Token).AsTask();
         }
         else if (completed == controlReceive)
-        {
-          UdpReceiveResult result = await controlReceive;
-          DatagramCount++;
-          await HandleControlPacketAsync(
-            control,
-            result.Buffer,
-            token);
-
-          controlReceive = control.ReceiveAsync(readerLifetime.Token).AsTask();
-        }
+          controlReceive = await ReceiveStreamingPacketAsync(control, controlReceive, HandleControlPacketAsync, readerLifetime.Token, token);
         else if (completed == civReceive)
-        {
-          UdpReceiveResult result = await civReceive;
-          DatagramCount++;
-          await HandleCivPacketAsync(
-            civ,
-            result.Buffer,
-            token);
-
-          civReceive = civ.ReceiveAsync(readerLifetime.Token).AsTask();
-        }
+          civReceive = await ReceiveStreamingPacketAsync(civ, civReceive, HandleCivPacketAsync, readerLifetime.Token, token);
         else
         {
           if (!await tick)
@@ -901,6 +883,16 @@ namespace SkyRoof
           Log.Debug(ex, "Direct LAN receive readers stopped during media teardown");
         }
       }
+    }
+
+    private async Task<Task<UdpReceiveResult>> ReceiveStreamingPacketAsync(UdpClient socket,
+      Task<UdpReceiveResult> pending, Func<UdpClient, byte[], CancellationToken, Task> handle,
+      CancellationToken receiveToken, CancellationToken token)
+    {
+      UdpReceiveResult result = await pending;
+      DatagramCount++;
+      await handle(socket, result.Buffer, token);
+      return socket.ReceiveAsync(receiveToken).AsTask();
     }
 
     private static async Task<Task> WaitForStreamWorkAsync(Task control, Task civ, Task tick,

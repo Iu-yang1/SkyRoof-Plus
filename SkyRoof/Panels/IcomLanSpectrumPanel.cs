@@ -3602,8 +3602,9 @@ namespace SkyRoof
       if (restart)
         StartCapture();
       else if (retainedAudio && UsingDirectLanSource &&
-               IcomDirectLanMediaOwner.PreserveAudioOnScopeStop(
-                 IcomLanSpectrumSource.DirectLan, ctx.Settings.IcomDirectLan))
+               (IcomDirectLanMediaOwner.NativeCatRequested(ctx.Settings) ||
+                IcomDirectLanMediaOwner.PreserveAudioOnScopeStop(
+                  IcomLanSpectrumSource.DirectLan, ctx.Settings.IcomDirectLan)))
         ctx.DirectLanMediaOwner?.GetOrStart();
     }
 

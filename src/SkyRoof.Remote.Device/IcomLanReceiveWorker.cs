@@ -39,6 +39,14 @@ internal sealed partial class IcomLanReceiveWorker(ILogger<IcomLanReceiveWorker>
         }
     }
 
+    internal static void ValidateExpectedModel(string? expected, string? actual)
+    {
+        if (string.IsNullOrWhiteSpace(expected) || expected.Equals("Auto", StringComparison.OrdinalIgnoreCase))
+            return;
+        if (!string.Equals(expected.Trim(), actual, StringComparison.OrdinalIgnoreCase))
+            throw new IOException($"Configured Icom model {expected} does not match authenticated model {actual}.");
+    }
+
     private async Task RunSessionAsync(string host, int port,
         string user, string password, CancellationToken ct)
     {
@@ -60,6 +68,8 @@ internal sealed partial class IcomLanReceiveWorker(ILogger<IcomLanReceiveWorker>
                 LocalCivPort = civ.LocalPort, LocalAudioPort = audio.LocalPort,
                 PreferredRxRate = rate, RxCodec = codecValue, PreferredTxRate = txRate
             }, ct);
+        ValidateExpectedModel(Environment.GetEnvironmentVariable("SKYROOF_ICOM_LAN_MODEL"),
+            control.Capabilities?.RadioName);
         if (control.NegotiatedRxRate == 0)
             throw new InvalidOperationException("Radio capabilities do not offer an RX audio rate.");
         await civ.ConnectAsync(host, control.RemoteCivPort, ct);
