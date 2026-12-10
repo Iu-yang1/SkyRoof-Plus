@@ -10,9 +10,14 @@ internal sealed partial class Q65ConsolePanel
     private (DopplerInput Input, long Slot, CatControlEngine Engine)? lastRxPlan;
     private bool changingCat;
 
-    private DopplerInput CaptureDoppler(double af) => new(ctx.Settings.User.Square,
-        ctx.Settings.User.Altitude, dxGrid.Text.Trim(), (double)rfMHz.Value * 1e6,
-        Geometry().Seconds, catDoppler.Checked);
+    private DopplerInput CaptureDoppler(double af) => new(
+        Local: ctx.Settings.User.Square,
+        Height: ctx.Settings.User.Altitude,
+        Peer: dxGrid.Text.Trim(),
+        Dial: (double)rfMHz.Value * 1e6,
+        Af: af,
+        Period: Geometry().Seconds,
+        Eme: catDoppler.Checked);
 
     private void ChangeDoppler()
     {
