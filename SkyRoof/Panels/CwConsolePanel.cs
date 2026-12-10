@@ -128,9 +128,8 @@ namespace SkyRoof
 
       Text = UiLocalizationService.Get("Panel.CwConsole");
       Name = "CwConsolePanel";
-      // Keep the Console usable as a compact floating tool window. The old
-      // 1040x900 / 720x720 geometry was unnecessarily tall on 1080p displays.
-      ClientSize = new Size(1180, 780);
+      // Reserve room for the two-row macro deck; the floating host clamps to the monitor.
+      ClientSize = new Size(1180, 820);
       MinimumSize = new Size(720, 560);
       KeyPreview = true;
 
@@ -275,6 +274,7 @@ namespace SkyRoof
     private void BuildUi()
     {
       var root = CreateSkimmerRootLayout();
+      skimmerRoot = root;
       root.BackColor = CwConsolePalette.Surface;
       root.Controls.Add(BuildTopToolbar(), 0, 0);
       root.Controls.Add(BuildStatusBar(), 0, 1);
