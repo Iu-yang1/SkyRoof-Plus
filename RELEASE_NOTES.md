@@ -1,15 +1,18 @@
 # SkyRoof-Plus v.2.0.4
 
-## 2026-12-10 — 离线遥测解码器 V1.1 与 CW 工作台布局
+## 2026-12-10 — Standalone Q65 / EME、统一 MFSK 与离线遥测
 
-独立累计迭代，保留 v.2.0.3 及所有历史发布资产。包含已合并的 #264 和 #265。
+独立累计迭代，包含 #264、#265、#266，保留 v.2.0.3 及全部历史发布资产。
 
-- **离线遥测：** IQ 文件读取、信道化、回放生命周期和独立归档；共享遥测字段与 ARICA-2、UNNE-1B、SSTV 专用恢复路径。完善记录 UTC 来源、取消与结束状态、帧/产品时间、SSTV IQ 至托管 AF 与部分 EOF 处理，以及 ARICA-2 流式证据与结果流关闭。
-- **CW 工作台：** 扩展底部工作区和 TX 面板宽度、保持宏行可读性、紧凑停靠区滚动、按字体比例缩放表格尺寸，以及限制初始浮动窗口在显示器工作区域内；新增默认/紧凑布局和 100–200% 模拟缩放测试。不改变 CW 键控、TX 联锁、DSP 或快捷键语义。
-- **验收边界：** 用户允许部分离线遥测真实录制样本、完整过境及长时间性能专项延后验收；本次不声明全量真实样本解码、精确产品时间或全部 SSTV 实际图像恢复已经验证。保留现有集成 CI 测试与发布门禁；FT4 定时发射、CAT/PTT、浏览器、安装升级及资产完整性不属于离线样本豁免。离线遥测后续阶段的独立 Station/DSP/Host 工作区和真实 RF 验收仍需继续验证。
-- **发布：** 以本版本不可变源提交的 Windows 构建、aislop、完整集成验证和 SHA-256 资产检查为准；安装器签名以流水线结果为准。
+- **Standalone Q65：** 独立 View 菜单和停靠工作台，SDR AF / 声卡接收、瀑布、原生 UTC 时隙解码、AP / AVG、EME delay、手动宏及定时发射；本地 Auto QSO 复用标准交换状态机，支持指定呼号和 CQ、有限重试、奇偶时隙推迟及取消。
+- **EME CAT：** 独立 Q65 CAT 所有权，无需卫星上行记录；Orekit 双站月面正向/反向光行时与频率比，USB 音频参考及变频器 LO 偏移，RX 时隙中心、TX 波形中心补偿，CAT 调谐在 PTT 前完成。
+- **FT4 / Q65：** 统一 MFSK 0.17.0 开发提交 `8ce588da3c77178eb0e599236870852bccd5fe6b`，C ABI v3；FT4 300 ms 原生波形放置、旧托管解码接口适配及宽带回波校准回归。提前 CAT 准备并保留 80 ms 首帧调度容限、PTT 硬件确认和取消恢复。
+- **离线遥测：** IQ 文件读取、信道化、回放生命周期和独立归档；共享遥测字段与 ARICA-2、UNNE-1B、SSTV 专用恢复路径。完善记录 UTC 来源、取消与结束状态、帧/产品时间、SSTV IQ 至托管 AF 与部分 EOF 处理、ARICA-2 流式证据与结果流关闭。
+- **CW 工作台：** 扩展底部工作区和 TX 面板宽度，保持宏行可读性，紧凑停靠区滚动、字体比例缩放及浮动窗口工作区限制；新增默认/紧凑布局及 100–200% 模拟缩放测试，不改变 CW 键控语义。
+- **候选验收：** PR #266 的最终源码 `f8fdeb7` 全部 16 项 CI 成功，Windows 单元测试 2301/2301、可选性能测试 6/6；原生 FT4/Q65、CAT、Media、浏览器、整包安装升级及 aislop 验证通过。正式发布仍以最终 master 不可变源码重新构建及资产 SHA-256 验证为准。
+- **验收边界：** 完整时隙解码可能推迟一次同奇偶 TX；未实现时隙内连续基带去啁啾，未实测 Standalone WASAPI 射频起始精度、EME 灵敏度或真实台站通联。用户允许部分离线遥测真实样本、完整过境和长时间性能专项延后；不宣称全量实际 SSTV 图像或真实 RF 恢复已验证。保留现有构建、aislop、CAT/PTT、浏览器、安装升级及资产完整性门禁。安装器未签名。
 
-**English:** Independent cumulative 2.0.4 iteration with offline IQ telemetry replay and recovery (phase 1–2), and CW console bottom workspace layout fixes. Real-recording corpus coverage, full-pass recovery and long-duration performance acceptance remain incomplete; existing build, integrated device/media, browser, installation and asset integrity gates are retained.
+**English:** Cumulative stable 2.0.4 iteration adds the standalone Q65 RX/TX workspace and local automatic QSO, two-station Orekit light-time CAT Doppler, MFSK 0.17 development ABI v3 for FT4/Q65, timed TX preparation fixes, offline IQ telemetry replay and CW workspace layout improvements. Candidate f8fdeb7 passed all 16 workflows and 2301 Windows tests plus six optional benchmark tests. Final master source and release assets remain gated by the existing integrated publisher. Real RF, continuous intra-slot baseband dechirp, full-pass recording coverage and field acceptance are not claimed.
 
 ---
 

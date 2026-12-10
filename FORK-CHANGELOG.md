@@ -1,8 +1,10 @@
-# SkyRoof Fork v.2.0.4 / Offline telemetry V1.1 and CW console layout
+# SkyRoof Fork v.2.0.4 / Standalone Q65 EME, MFSK and offline telemetry
 
+- Standalone Q65 RX/TX dock, local automatic exchange and exact UTC slot handling; independent CAT ownership and two-station Orekit light-time Doppler (#266).
+- MFSK 0.17 development ABI v3 for FT4/Q65, delayed CAT preparation regression, FT4 waveform timing and wideband echo regression.
 - Offline IQ reader, channelization, replay lifecycle and isolated archive; ARICA-2, UNNE-1B and SSTV recovery convergence (#264).
 - CW workspace bottom deck, macro readability, compact scrolling and DPI layout tests (#265).
-- Independent integrated release; real-recording corpus and field acceptance remain separate from the required build and integration gates.
+- Candidate f8fdeb7: 16/16 workflows, 2301/2301 Windows tests, 6/6 benchmark tests. Independent integrated release; final master CI and real-radio/real-recording field acceptance remain distinct.
 
 ---
 
