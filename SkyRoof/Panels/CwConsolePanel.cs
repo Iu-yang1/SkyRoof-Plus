@@ -130,7 +130,7 @@ namespace SkyRoof
       Name = "CwConsolePanel";
       // Keep the Console usable as a compact floating tool window. The old
       // 1040x900 / 720x720 geometry was unnecessarily tall on 1080p displays.
-      ClientSize = new Size(1080, 700);
+      ClientSize = new Size(1180, 780);
       MinimumSize = new Size(720, 560);
       KeyPreview = true;
 
@@ -282,7 +282,7 @@ namespace SkyRoof
       ConfigureSkimmerWorkspace();
       root.Controls.Add(WorkSplit, 0, 2);
       root.Controls.Add(BuildQsoDeck(), 0, 3);
-      Controls.Add(root);
+      Controls.Add(CreateSkimmerScrollHost(root));
     }
 
     private Control BuildTopToolbar()
@@ -471,6 +471,7 @@ namespace SkyRoof
         RowCount = 4,
         Dock = DockStyle.Fill,
         AutoScroll = false,
+        MinimumSize = new Size(700, 590),
         Padding = new Padding(6)
       };
       root.ColumnStyles.Add(
@@ -478,8 +479,29 @@ namespace SkyRoof
       root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
       root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
       root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-      root.RowStyles.Add(new RowStyle(SizeType.Absolute, 270));
+      root.RowStyles.Add(new RowStyle(SizeType.Absolute, 350));
       return root;
+    }
+
+    internal static Panel CreateSkimmerScrollHost(TableLayoutPanel root)
+    {
+      var host = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = new Padding(0) };
+      root.Dock = DockStyle.None;
+      root.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+      root.Location = Point.Empty;
+      host.Controls.Add(root);
+      host.Layout += (_, _) =>
+      {
+        if (host.AutoScrollMinSize != root.MinimumSize)
+          host.AutoScrollMinSize = root.MinimumSize;
+        Size viewport = host.ClientSize;
+        Size required = new(
+          Math.Max(viewport.Width, root.MinimumSize.Width),
+          Math.Max(viewport.Height, root.MinimumSize.Height));
+        if (root.Size != required) root.Size = required;
+      };
+      host.PerformLayout();
+      return host;
     }
 
     private void ConfigureSkimmerWorkspace()
