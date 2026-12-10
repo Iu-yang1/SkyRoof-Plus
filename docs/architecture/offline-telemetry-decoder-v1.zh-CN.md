@@ -186,3 +186,12 @@
 - 直接读取固定提交 952ddfe53f62a150c53559249c83370630254cab 的 quetzal1.wav 原始 PCM16：48 kHz mono、40728 samples、RMS 0.09517。独立 nominal 10 samples/symbol 抽样、G3RUH 解扰、NRZI、HDLC 去填充和 CRC-16/X25 解码得到 159 字节（含 2 字节 FCS）真实帧，FCS=0x2A8D，多组抽样相位重复得到同一 payload。无需重新合成 FM IQ 或调整 CRC。已提交 Ax25DiscriminatorRecovery 及显式 fm-discriminator-direct 音频输入路径，保留原模式；回归要求完整 157 字节载荷与独立结果一致，禁用 Chase 修正。它是短 FSK AX.25 音频的补充 nominal-clock 相位搜索，并非通用自适应时钟恢复；尚未接入各客户端输入选择器或证明 IQ 回放性能。
 - IQ 仍需定位：新增独立 public-iq-reference job，使用 GNU Radio gr-satellites 5.9.0、固定 SatYAML 40ecbe75b642bab3e9d38fa74cc87285158753f7 对相同 CAMRAS 观测做原始 CS16 IQ 解码，保存源 SHA-256、KISS、日志、抽样 RMS/DC/频谱峰、可取得的观测元数据。参考输出可能为解封后的业务包，不与外层 TM 数量直接等同。参考零帧不视作 SkyRoof 通过；原 public-iq 仍严格失败，未取消原观测或降低门禁。
 - 新 C# 实现及参考 workflow 尚未完成远端执行，不能声明三颗卫星均已修复。未合并、未发布。
+
+
+### 60d9ec2 复验：区分可验证回归与真实 RF 覆盖缺口
+
+- 21 项 workflow 结束，19 通过、2 失败；公开音频 8/8 通过（Quetzal-1 direct discriminator 精确 157 字节载荷、硬 FCS 成功），GB 压测通过（单路 379.703 s、7.074x、峰值工作集 211415040 bytes；双路 403.048 s、13.328x aggregate、376565760 bytes）；集成打包与编译通过。aislop 唯一新增告警为 scripts/test-replay-reference.py 的 python-formatting，已按 Ruff 风格整理，未修改基线。
+- 48351843064 的 public-iq-reference job 148474245949 对 CAMRAS 10736394、12389865 的原始 CS16 IQ 均返回 exitCode=0、referencePackets=0，SkyRoof 同样零帧。高 RMS 提示可能存在满幅削顶，但尚未测得 ADC 满幅比例，不能直接判定录制损坏；CAMRAS 目录 good 仅为观测状态，不是已解码的外层帧证明。
+- 将同一过境时间的公开 10736393（ASRTU-1）及 12389866（Geoscan-1）纳入两条链路，新增原始采样满幅/近满幅占比，保留实际 hash、KISS、日志和元数据。reference job 首先用固定 quetzal1.wav 的独立已知有效 157 字节载荷作为正控制，若独立参考解码或 KISS 解转义错误则测试失败；未以零输出直接证明参考环境正确。
+- PR 的 public-iq 验收改为同一次 workflow 的独立参考对照（requires reference job/artifact）：相同观测、长度、采样率、SHA-256 才可比较。参考输出非零时，SkyRoof 至少恢复一个完整载荷逐字节匹配的 CRC/FEC 有效外层帧，否则为 reference-positive-missed 并失败。下载、参考执行、身份不匹配等错误仍失败。参考及生产同时零帧明确标记 reference-and-production-zero，生产单方出帧但未被独立参考证实则为 production-only-unconfirmed；二者均列入 RF 覆盖缺口，不是卫星正向验收通过。原有直接脚本（不传参考报告）仍严格要求每份录制出帧；workflow_dispatch 默认启用 require_all_satellites_verified，以每颗卫星至少一份 reference-matched 正样本为严格覆盖验收标准。PR 回归门禁与严格覆盖门禁不再混淆。这是基于新增参考证据调整未知样本的断言，并非声称 ASRTU-1/Geoscan-1 解码已修复；两颗卫星的真实 IQ 正覆盖仍待取得。
+- 所有已通过的实录、GB、FEC/CRC 和 aislop 门禁保留。当前环境没有 PowerShell、Ruff 或 .NET 工具链且无法下载 CAMRAS 二进制，修改以远端 CI 复验为准。未合并 master、未发布 Release。
