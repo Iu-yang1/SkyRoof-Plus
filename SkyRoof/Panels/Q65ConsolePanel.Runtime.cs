@@ -145,8 +145,7 @@ internal sealed partial class Q65ConsolePanel
         var contact = LocalQ65AutoSession.ParseContact(row);
         if (contact == null || !string.Equals(contact.To, ctx.Settings.User.Call.Trim(), StringComparison.OrdinalIgnoreCase)
             || !string.Equals(contact.From, dxCall.Text.Trim(), StringComparison.OrdinalIgnoreCase)) return;
-        if (int.TryParse(contact.Exchange.TrimStart('R'), System.Globalization.NumberStyles.AllowLeadingSign,
-            System.Globalization.CultureInfo.InvariantCulture, out int value))
+        if (Ft4QsoSequence.TryReport(contact.Exchange, out int value))
         {
             reportPeer = contact.From; receivedReport = value;
         }

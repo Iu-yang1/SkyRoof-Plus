@@ -77,6 +77,9 @@ public sealed class LocalQ65AutoSessionTests
     [InlineData("K1ABC W1XYZ FN42", "W1XYZ", "FN42", 1)]
     [InlineData("K1ABC W1XYZ -35", "W1XYZ", null, 2)]
     [InlineData("W2XYZ W1XYZ -20", "W1XYZ", null, 0)]
+    [InlineData("K1ABC W1XYZ RR73", "W1XYZ", null, 4)]
+    [InlineData("K1ABC W1XYZ RRR", "W1XYZ", null, 4)]
+    [InlineData("K1ABC W1XYZ 73", "W1XYZ", null, 4)]
     public void SelectedDecodeUsesTransmittingStationAndOppositeParity(string text, string peer, string? grid, int next)
     {
         var selected = Assert.IsType<Q65DecodeSelection>(Q65DecodeSelection.From(Row(text), "K1ABC", 100));
@@ -98,5 +101,53 @@ public sealed class LocalQ65AutoSessionTests
         Assert.Null(sequence.ReportSent);
         var staleAck = Ft4QsoSequence.ForQ65("K1ABC", "FN42", "W1XYZ", 3, new("K1ABC", "W1XYZ", "RR73", -40));
         Assert.Equal(Ft4Exchange.Grid, staleAck.Stage);
+    }
+    [Theory]
+    [InlineData("FT4")]
+    [InlineData("FT8")]
+    [InlineData("MSK144")]
+    [InlineData("Q65")]
+    public void ReservedAcknowledgmentsNeverBecomeGridOrSignalReport(string mode)
+    {
+        var sequence = mode switch
+        {
+            "FT8" => Ft4QsoSequence.ForFt8("K1ABC", "FN42", "W1XYZ", 3),
+            "MSK144" => Ft4QsoSequence.ForMsk144("K1ABC", "FN42", "W1XYZ", 3),
+            "Q65" => Ft4QsoSequence.ForQ65("K1ABC", "FN42", "W1XYZ", 3),
+            _ => new Ft4QsoSequence("K1ABC", "FN42", "W1XYZ", 3)
+        };
+        sequence.Sent();
+        foreach (string ack in new[] { "RR73", "RRR", "73" })
+        {
+            sequence.Observe([new("K1ABC", "W1XYZ", ack, -5)]);
+            Assert.Equal(Ft4Exchange.Grid, sequence.Stage);
+            Assert.Null(sequence.PeerGrid);
+            Assert.False(Ft4QsoSequence.TryReport(ack, out _));
+        }
+        sequence.Observe([new("K1ABC", "W1XYZ", "FN31", -5)]);
+        Assert.Equal(Ft4Exchange.Report, sequence.Stage);
+        Assert.Equal("FN31", sequence.PeerGrid);
+        sequence.Sent();
+        sequence.Observe([new("K1ABC", "W1XYZ", "-05", -5)]);
+        Assert.Equal(Ft4Exchange.RogerReport, sequence.Stage);
+        sequence.Sent();
+        sequence.Observe([new("K1ABC", "W1XYZ", "RR73", -5)]);
+        Assert.Equal(Ft4Exchange.Final73, sequence.Stage);
+        Assert.Equal("FN31", sequence.PeerGrid);
+        Assert.Equal(-5, sequence.ReportReceived);
+    }
+
+    [Fact]
+    public void AcknowledgmentCannotCompleteSeededSequenceBeforeSendingReport()
+    {
+        var sequence = Ft4QsoSequence.ForQ65("K1ABC", "FN42", "W1XYZ", 3,
+            new("K1ABC", "W1XYZ", "-35", -40));
+        sequence.Observe([new("K1ABC", "W1XYZ", "RR73", -5)]);
+        Assert.Equal(Ft4Exchange.RogerReport, sequence.Stage);
+        Assert.Null(sequence.ReportSent);
+        sequence.Sent();
+        sequence.Observe([new("K1ABC", "W1XYZ", "RR73", -5)]);
+        Assert.Equal(Ft4Exchange.Final73, sequence.Stage);
+        Assert.Null(sequence.PeerGrid);
     }
 }

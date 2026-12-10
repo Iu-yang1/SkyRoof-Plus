@@ -134,3 +134,5 @@
 2026-12-10：MFSK main 278b29f 的 Git tree 与已验收 41d6bcb 完全一致，统一三处固定 SHA 和许可来源；新增同 runner 双 native build、5 种周期同 PCM SHA256 与文本/AF/DT/SNR 等价检查及中位耗时、CPU、managed allocations、working set JSON；此为原生对照而非整机 CPU/RAM 实测。Orekit smoke 新增 DE430 双站/自身 4 历元有限差分、144/432/1296 MHz 误差输出和共同窗口边界检查，并在本 PR 触发。待 CI；不宣称实机 CAT/RF 或 UI 人工视觉验收已通过。
 
 2026-12-10：解码行选择修正为发信方而非第三方被呼叫方；CQ DX、向本台发来的网格/报告、相反 TX parity 和无效占位符均新增测试。显式选中实际报告时 Q65 状态机可从对应标准交换起步，不把 RRR/RR73 推断成已发送报告。实际桌面 LocalQ65Receive 48 kHz native PCM 测试模拟慢频谱消费者，要求完整 slot 解码、PCM 丢弃为零；另测 Clear Avg 过滤在途旧结果。待新 CI。
+
+2026-12-10：HEAD 1b9eeeb Windows Compile Check 48488280894 与 Integrated Package 48488280882 desktop-client 同一失败（2333/2334）：RR73 符合 Maidenhead 四字符正则，错误推进 Grid→Report。修复共享序列的保留确认词优先级、PeerGrid 写入及 Q65 解码选择/报告解析（73 不能作为 SNR 报告），保留原失败断言并新增 FT4/FT8/MSK144/Q65 跨模式回归。Native Q65 ABI、Orekit、Foundation Simulation、aislop 在原 HEAD 均通过；新提交待 CI。

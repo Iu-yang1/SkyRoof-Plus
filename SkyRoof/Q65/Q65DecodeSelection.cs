@@ -20,7 +20,7 @@ internal sealed record Q65DecodeSelection(string Peer, string? Grid, int NextMes
         string peer = (cq ? fields[^2] : fields[1]).Trim('<', '>');
         if (peer == local || !Utils.CallsignRegex.IsMatch(peer)) return null;
         string exchange = fields[^1];
-        bool grid = Regex.IsMatch(exchange, "^[A-R]{2}[0-9]{2}$");
+        bool grid = Ft4QsoSequence.IsGridExchange(exchange);
         var directed = !cq && fields[0].Trim('<', '>') == local ? LocalQ65AutoSession.ParseContact(row) : null;
         int next = directed == null ? 0 : NextMessageIndex(exchange, grid);
         return new(peer, grid ? exchange : null, next, (slot & 1) == 0, directed);

@@ -40,7 +40,7 @@ public sealed class Ft4QsoSequence
     private void SeedSelectedContact(Ft4DecodedContact contact)
     {
         if (contact.To != _call || contact.From != Peer || Stage != Ft4Exchange.Grid) return;
-        if (Regex.IsMatch(contact.Exchange, "^[A-R]{2}[0-9]{2}$"))
+        if (IsGridExchange(contact.Exchange))
         {
             PeerGrid = contact.Exchange;
             Stage = Ft4Exchange.Report;
@@ -104,7 +104,7 @@ public sealed class Ft4QsoSequence
             var next = Next(item.Exchange);
             if (next is null || (int)next.Value < (int)Stage) continue;
             Peer = item.From;
-            if (Regex.IsMatch(item.Exchange, "^[A-R]{2}[0-9]{2}$")) PeerGrid = item.Exchange;
+            if (IsGridExchange(item.Exchange)) PeerGrid = item.Exchange;
             if (TryReport(item.Exchange, out int report)) ReportReceived = report;
             if (next.Value != Stage) { Stage = next.Value; _attempts = 0; _snr = item.Snr; }
             return;
@@ -118,18 +118,23 @@ public sealed class Ft4QsoSequence
 
     private Ft4Exchange? Next(string exchange)
     {
-        if (exchange == "73" && Stage == Ft4Exchange.Rr73) return Ft4Exchange.Complete;
-        if (exchange is "RR73" or "RRR" && (int)Stage >= (int)Ft4Exchange.RogerReport) return Ft4Exchange.Final73;
+        if (exchange == "73") return Stage == Ft4Exchange.Rr73 ? Ft4Exchange.Complete : null;
+        if (exchange is "RR73" or "RRR")
+            return (int)Stage >= (int)Ft4Exchange.RogerReport && ReportSent.HasValue ? Ft4Exchange.Final73 : null;
         if (TryReport(exchange, out _))
         {
             if (exchange.StartsWith('R')) return ReportSent.HasValue ? Ft4Exchange.Rr73 : null;
             return Ft4Exchange.RogerReport;
         }
-        if (Regex.IsMatch(exchange, "^[A-R]{2}[0-9]{2}$")) return Ft4Exchange.Report;
+        if (IsGridExchange(exchange)) return Ft4Exchange.Report;
         return null;
     }
 
-    private static bool TryReport(string value, out int report)
+    // RR73 is a reserved acknowledgment in a directed WSJT exchange, even
+    // though its spelling is also a syntactically valid Maidenhead square.
+    public static bool IsGridExchange(string value) => value != "RR73" && Regex.IsMatch(value, "^[A-R]{2}[0-9]{2}$");
+
+    public static bool TryReport(string value, out int report)
     {
         report = 0;
         if (!Regex.IsMatch(value, "^R?[+-][0-9]{2}$")) return false;
