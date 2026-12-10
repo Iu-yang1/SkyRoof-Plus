@@ -112,6 +112,12 @@ jobs:
           ref: 40ecbe75b642bab3e9d38fa74cc87285158753f7
           path: reference-satyaml
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: daniestevez/satellite-recordings
+          ref: 952ddfe53f62a150c53559249c83370630254cab
+          path: reference-audio
+          persist-credentials: false
       - uses: conda-incubator/setup-miniconda@v3
         with:
           activate-environment: satellite-reference
@@ -123,7 +129,7 @@ jobs:
         run: conda install --yes 'gnuradio-satellites=5.9.0'
       - name: Decode identical public IQ observations independently
         shell: bash -el {0}
-        run: python scripts/test-replay-reference.py --satyaml reference-satyaml/python/satyaml --destination artifacts/public-iq-reference
+        run: python scripts/test-replay-reference.py --satyaml reference-satyaml/python/satyaml --destination artifacts/public-iq-reference --positive-audio reference-audio/quetzal1.wav
       - uses: actions/upload-artifact@v4
         if: always()
         with:
