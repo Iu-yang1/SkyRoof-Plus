@@ -121,7 +121,8 @@ namespace SkyRoof
       });
     private long ScopeControlWritesSent;
 
-    internal bool ScopeControlReady => IsStreaming && !Disposed;
+    internal string? ExternalCatPipeName { get; init; }
+    internal bool ScopeControlReady => ExternalCatPipeName == null && IsStreaming && !Disposed;
 
     internal bool TryQueueScopeControl(IcomScopeControlRequest request)
     {
@@ -489,6 +490,9 @@ namespace SkyRoof
           $"(CI-V 0x{RadioCivAddress:X2}), configured Scope model is " +
           $"'{ExpectedScopeProfile.Model}'. Select the matching model.");
 
+      if (ExternalCatPipeName != null && (ExpectedScopeProfile.Model != "IC-705" || RadioCivAddress != 0xA4))
+        throw new NotSupportedException("Native SkyCAT requires the IC-705 rig profile and CI-V address A4.");
+
       NegotiatedRxRate = AudioOptions.Receive.Enabled
         ? ChooseSampleRate(AudioOptions.Receive.SampleRate, RadioRxSampleCapabilities)
         : 0;
@@ -651,8 +655,9 @@ namespace SkyRoof
 
       try
       {
-        await SendScopeConfigurationAsync(civ, token);
-        if (PreferFastScopeSweep)
+        if (ExternalCatPipeName == null)
+          await SendScopeConfigurationAsync(civ, token);
+        if (ExternalCatPipeName == null && PreferFastScopeSweep)
         {
           foreach (byte[] frame in BuildFastSweepCommands(
                      RadioCivAddress, ExpectedScopeProfile.ReceiverCount))
@@ -822,6 +827,9 @@ namespace SkyRoof
       // consume a correlated logout reply on the same control socket.
       using var readerLifetime =
         CancellationTokenSource.CreateLinkedTokenSource(token);
+      using var bridge = ExternalCatPipeName == null ? null : new IcomWlanCatBridge(ExternalCatPipeName);
+      if (bridge != null) CivDataReceived += bridge.Offer;
+      Task? catExit = bridge?.RunAsync((frame, ct) => SendCivDataAsync(civ, frame, ct), readerLifetime.Token);
       Task<UdpReceiveResult> controlReceive =
         control.ReceiveAsync(readerLifetime.Token).AsTask();
       Task<UdpReceiveResult> civReceive =
@@ -833,9 +841,15 @@ namespace SkyRoof
       {
       while (!token.IsCancellationRequested)
       {
-        Task completed = audioWorkerExit == null
-          ? await Task.WhenAny(controlReceive, civReceive, tick)
-          : await Task.WhenAny(controlReceive, civReceive, tick, audioWorkerExit);
+        var active = new List<Task> { controlReceive, civReceive, tick };
+        if (audioWorkerExit != null) active.Add(audioWorkerExit);
+        if (catExit != null) active.Add(catExit);
+        Task completed = await Task.WhenAny(active);
+        if (catExit != null && completed == catExit)
+        {
+          await catExit;
+          throw new IOException("SkyCAT CI-V pipe disconnected; renew the authenticated WLAN grant.");
+        }
 
         if (audioWorkerExit != null && completed == audioWorkerExit)
         {
@@ -883,9 +897,10 @@ namespace SkyRoof
       finally
       {
         readerLifetime.Cancel();
+        if (bridge != null) CivDataReceived -= bridge.Offer;
         try
         {
-          await Task.WhenAll(controlReceive, civReceive)
+          await Task.WhenAll(controlReceive, civReceive, catExit ?? Task.CompletedTask)
             .WaitAsync(TimeSpan.FromMilliseconds(500));
         }
         catch (OperationCanceledException) when (readerLifetime.IsCancellationRequested) { }
@@ -904,6 +919,9 @@ namespace SkyRoof
       DateTime now = DateTime.UtcNow;
 
       await MaintainControlSessionAsync(control, civ, now, token);
+      // SkyCAT exclusively owns command/ACK transactions when attached.
+      // Direct scope/meter/MOD polling cannot compete for a generic FB ACK.
+      if (ExternalCatPipeName != null) { ReportAudioDiagnostics(now); return; }
 
       // At most one operator scope write per 50-ms tick; keep the native
       // session responsive to auth, pings, audio and incoming 475-bin sweeps.
@@ -1225,7 +1243,8 @@ namespace SkyRoof
         }
       }
       filterSurvey.Observe(payload, RadioCivAddress, DateTime.UtcNow);
-      await ApplyRadioModReadbackAsync(civ, payload, token);
+      if (ExternalCatPipeName == null)
+        await ApplyRadioModReadbackAsync(civ, payload, token);
       CivDataReceived?.Invoke(payload);
     }
 

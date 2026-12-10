@@ -29,6 +29,11 @@ namespace SkyRoof
     [Description("Select a detected Windows COM port. Reopen the dropdown to scan again; disconnected saved ports and manual entries are supported. Never open a port in two CAT servers.")]
     public string SerialPort { get; set; } = "";
 
+    [DefaultValue(false)]
+    [DisplayName("IC-705 Native WLAN (experimental)")]
+    [Description("Use the authenticated Direct LAN CI-V stream instead of a COM port. Select IC-705-wireless and configure Direct LAN IP, username and password under Icom LAN Spectrum.")]
+    public bool NativeWlan { get; set; }
+
     [DefaultValue(115200)]
     [DisplayName("Serial Baud Rate")]
     public int BaudRate { get; set; } = 115200;
@@ -70,9 +75,11 @@ namespace SkyRoof
       if(!Enabled)return null;
       if(string.IsNullOrWhiteSpace(Model))
         return "SkyCAT radio model is required.";
-      if(string.IsNullOrWhiteSpace(SerialPort))
+      if(NativeWlan && Model.Trim() != "30850" && !string.Equals(Model.Trim(), "IC-705-wireless", StringComparison.OrdinalIgnoreCase))
+        return "Native WLAN requires the IC-705-wireless (30850) model.";
+      if(!NativeWlan && string.IsNullOrWhiteSpace(SerialPort))
         return "Set the CI-V serial port before enabling embedded SkyCAT.";
-      if(BaudRate<300 || BaudRate>4000000)
+      if(!NativeWlan && (BaudRate<300 || BaudRate>4000000))
         return "SkyCAT baud rate is out of range.";
       var ports=new List<int>{CatPort,SpectrumPort};
       if(WsjtXEnabled)ports.Add(WsjtXPort);
@@ -88,7 +95,7 @@ namespace SkyRoof
     internal Options BuildOptions() => new()
     {
       Model=Model.Trim(),
-      RigFile=SerialPort.Trim(),
+      RigFile=NativeWlan ? "WLAN" : SerialPort.Trim(),
       SerialSpeed=BaudRate,
       Port=CatPort,
       AllowRemote=false,
@@ -103,11 +110,11 @@ namespace SkyRoof
     };
 
     internal string ConfigurationKey() =>
-      string.Join("|",Enabled,Model.Trim(),SerialPort.Trim(),BaudRate,
+      string.Join("|",Enabled,NativeWlan,Model.Trim(),SerialPort.Trim(),BaudRate,
         CatPort,WsjtXEnabled,WsjtXPort,SpectrumPort,
         SwitchEnabled,SwitchPort,CwEnabled,CwPort);
 
     public override string ToString() =>
-      Enabled ? $"{EmbeddedSkyCatModelConverter.GetDisplayName(Model)} / {SerialPort} (child process)" : "Off";
+      Enabled ? $"{EmbeddedSkyCatModelConverter.GetDisplayName(Model)} / {(NativeWlan ? "WLAN" : SerialPort)} (child process)" : "Off";
   }
 }

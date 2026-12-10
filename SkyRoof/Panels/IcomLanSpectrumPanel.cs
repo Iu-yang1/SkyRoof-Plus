@@ -1760,8 +1760,8 @@ namespace SkyRoof
       IcomLanSpectrumCapture capture, bool terminateDirectLanMedia)
     {
       bool keepAudio = capture.IsDirectLan && !terminateDirectLanMedia &&
-        IcomDirectLanMediaOwner.PreserveAudioOnScopeStop(
-          IcomLanSpectrumSource.DirectLan, ctx.Settings.IcomDirectLan);
+        (capture.ExternalCatPipeName != null || IcomDirectLanMediaOwner.PreserveAudioOnScopeStop(
+          IcomLanSpectrumSource.DirectLan, ctx.Settings.IcomDirectLan));
       if (capture.IsDirectLan)
       {
         if (!keepAudio) ctx.DirectLanMediaOwner?.Stop();
@@ -2214,8 +2214,8 @@ namespace SkyRoof
     {
       IcomLanSpectrumSettings settings = ctx.Settings.IcomLanSpectrum;
       if (Capture == null || SkyCatScopeControl != null ||
-          IcomScopeController.ResolveControlPath(
-            settings.Source, settings.ControlPath) != IcomScopeControlPath.SkyCat ||
+          (Capture.ExternalCatPipeName == null && IcomScopeController.ResolveControlPath(
+            settings.Source, settings.ControlPath) != IcomScopeControlPath.SkyCat) ||
           FilterBackend != null)
         return;
 
@@ -3351,7 +3351,8 @@ namespace SkyRoof
 
     private void RequestScopeOutputIfDue(bool force)
     {
-      if (UsingDirectLanSource)
+      bool nativeCat = Capture?.ExternalCatPipeName != null;
+      if (UsingDirectLanSource && !nativeCat)
         return;
 
       IcomLanSpectrumSettings settings =
@@ -3359,7 +3360,7 @@ namespace SkyRoof
 
       ScopeController.RequestOutputIfDue(
         settings.Source,
-        settings.ControlPath,
+        nativeCat ? IcomScopeControlPath.SkyCat : settings.ControlPath,
         force);
     }
 

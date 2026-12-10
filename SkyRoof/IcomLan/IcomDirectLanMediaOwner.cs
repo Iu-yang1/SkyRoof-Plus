@@ -18,6 +18,7 @@ namespace SkyRoof
     internal event Action<int, IcomLanLpcmAudioCodec.RxFrame>? RawAudioFrameReceived;
     private IcomMeterSnapshot meters = new();
     private readonly object meterSync = new();
+    internal string CatPipeName { get; } = "SkyRoof-Icom705-" + Guid.NewGuid().ToString("N");
 
     internal IcomDirectLanMediaOwner(Context ctx) : this(ctx.Runtime,
       () => ctx.IcomLanSpectrumPanel?.HasRecentExternalMeterReadback == true) { }
@@ -44,7 +45,10 @@ namespace SkyRoof
 
     internal IcomLanSpectrumCapture GetOrStart()
     {
-      if (capture != null) return capture;
+      bool nativeCat = ctx.Settings.Cat.Embedded.Enabled && ctx.Settings.Cat.Embedded.NativeWlan;
+      string? pipeName = nativeCat ? CatPipeName : null;
+      if (capture != null && capture.ExternalCatPipeName == pipeName) return capture;
+      if (capture != null) Stop();
 
       IcomLanSpectrumSettings settings = ctx.Settings.IcomLanSpectrum;
       IcomDirectLanSettings audio = ctx.Settings.IcomDirectLan;
@@ -62,7 +66,8 @@ namespace SkyRoof
         directLanPttActive: () =>
           ctx.CatControl.Tx?.Ptt == true || ctx.CatControl.Rx?.Ptt == true,
         directLanExternalMeterReadback: () =>
-          ctx.CatControl.HasIcomMeterReadbackBackend && recentExternalMeterReadback());
+          ctx.CatControl.HasIcomMeterReadbackBackend && recentExternalMeterReadback(),
+        externalCatPipeName: pipeName);
       var localAudio = new IcomDirectLanAudioDevices(
         audio, current,
         (rate, frame) => ForwardRawAudioFrame(rate, frame),
@@ -162,7 +167,8 @@ namespace SkyRoof
     {
       if (!IsActive) return;
       Stop();
-      if (PreserveAudioOnScopeStop(
+      if ((ctx.Settings.Cat.Embedded.Enabled && ctx.Settings.Cat.Embedded.NativeWlan) ||
+          PreserveAudioOnScopeStop(
             ctx.Settings.IcomLanSpectrum.Source, ctx.Settings.IcomDirectLan))
         GetOrStart();
     }
