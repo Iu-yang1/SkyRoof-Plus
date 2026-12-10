@@ -35,6 +35,7 @@ public partial class MainForm
             DesktopPanel.EarthView => EarthViewMNU,
             DesktopPanel.FrequencyControl => FrequencyControlMNU,
             DesktopPanel.Ft4Console => Ft4ConsoleMNU,
+            DesktopPanel.Q65Console => Q65ConsoleMNU,
             DesktopPanel.GroupView => GroupViewMNU,
             DesktopPanel.IcomLanSpectrum => IcomLanSpectrumMNU,
             DesktopPanel.OnvifCamera => OnvifCameraMNU,

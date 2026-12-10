@@ -23,6 +23,7 @@ internal enum DesktopPanel
     Timeline,
     Transmitters,
     Waterfall,
+    Q65Console,
 }
 
 // A presentation-only contract: a panel can notify or open its host without

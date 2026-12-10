@@ -203,7 +203,43 @@ namespace SkyRoof
     public void SetPtt(bool ptt)
     {
       LogInfo($"SetPtt {ptt}");
-      lock (pttRequestSync) RequestedPtt = ptt;
+      lock (pttRequestSync)
+      {
+        if (ptt && timedAudioPttLease)
+        {
+          LogInfo("PTT ON already reserved by timed audio transaction");
+          return;
+        }
+        RequestedPtt = ptt;
+      }
+    }
+
+    private bool timedAudioPttLease;
+    internal bool HasTimedAudioPttLease
+    {
+      get { lock (pttRequestSync) return timedAudioPttLease; }
+    }
+
+    internal bool TryBeginTimedAudioPtt()
+    {
+      lock (pttRequestSync)
+      {
+        if (!CanPtt() || Ptt || PttMayBeOwnedByApplication || RequestedPtt.HasValue || timedAudioPttLease)
+          return false;
+        timedAudioPttLease = true;
+        RequestedPtt = true;
+        return true;
+      }
+    }
+
+    internal void EndTimedAudioPtt()
+    {
+      lock (pttRequestSync)
+      {
+        if (!timedAudioPttLease) return;
+        ReleaseApplicationPtt();
+        timedAudioPttLease = false;
+      }
     }
 
     internal void ReleaseApplicationPtt()

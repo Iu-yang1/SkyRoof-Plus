@@ -111,6 +111,7 @@ namespace SkyRoof
       InitializeComponent();
       ConfigureOfflineTelemetryMenu();
       ConfigureCwConsoleMenuItem();
+      ConfigureQ65ConsoleMenuItem();
       ConfigureSstvConsoleMenuItem();
       ConfigureOnvifCameraMenu();
       ConfigureIfAfLinkBar();
@@ -2292,6 +2293,7 @@ namespace SkyRoof
         "SkyRoof.WaterfallPanel" => new WaterfallPanel(ctx),
         "SkyRoof.QsoEntryPanel" => new QsoEntryPanel(ctx),
         "SkyRoof.Ft4ConsolePanel" => new Ft4ConsolePanel(ctx),
+        "SkyRoof.Q65ConsolePanel" => new Q65ConsolePanel(ctx),
         "SkyRoof.CwConsolePanel" => new CwConsolePanel(ctx),
         "SkyRoof.SstvConsolePanel" => new SstvConsolePanel(ctx),
         "SkyRoof.RecorderPanel" => new RecorderPanel(ctx),
