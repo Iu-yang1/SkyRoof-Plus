@@ -27,6 +27,8 @@ public sealed class StationRuntimeState
     internal IcomDirectLanMediaOwner? DirectLanMediaOwner;
     public CwReceiveWorker? CwReceiveWorker;
     public CwTransmitController? CwTransmit;
+    internal Func<bool>? LegacyDigitalAudioActive;
+    internal bool OtherAudioTxActive => CwTransmit?.TxCatWritesFrozen == true || LegacyDigitalAudioActive?.Invoke() == true;
 
     // soundcards
     public readonly OutputSoundcard<float> SpeakerSoundcard = new();

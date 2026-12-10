@@ -77,6 +77,9 @@ internal static unsafe class MfskQ65Abi
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern nint mfsk_decoder_open(uint mode, ref Params parameters, nint extras, out int status);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int mfsk_decoder_decode_f32(nint decoder, float* samples, nuint count,
+        uint sampleRate, long period, Row* output, nuint capacity, out nuint rows);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int mfsk_decoder_decode_i16(nint decoder, short* samples, nuint count,
         uint sampleRate, long period, Row* output, nuint capacity, out nuint rows);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]

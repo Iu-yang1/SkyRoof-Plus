@@ -74,7 +74,9 @@ public sealed partial class StationDeviceService
         if (beforeAssert is not null) await beforeAssert(token);
         journal.Save(command.TransactionId, command.SessionId);
         await cat.SetPttAsync(true, token);
-        if (!await cat.ReadPttAsync(token))
+        // Native CI-V SetPttAsync already performs correlated physical-state readback.
+        // Other backends retain the explicit confirmation; avoid a redundant native round trip.
+        if (cat is not NativeIcomCatBackend && !await cat.ReadPttAsync(token))
             throw new IOException("PTT assertion not confirmed by CAT readback.");
         _owner = new DeviceOwner(command.TransactionId, command.SessionId, digital,
             requestedHz, requestedMode, requestedSource, ++_epoch);

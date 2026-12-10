@@ -358,7 +358,10 @@
   <ItemGroup>
     <ProjectReference Include="../SkyRoof.Orbit.Contracts/SkyRoof.Orbit.Contracts.csproj" />
     <ProjectReference Include="../src/SkyRoof.Remote.Ipc.Contracts/SkyRoof.Remote.Ipc.Contracts.csproj" />
+    <Compile Include="../src/SkyRoof.Remote.Dsp/MfskQ65Abi.cs;../src/SkyRoof.Remote.Dsp/Q65Codec.cs;../src/SkyRoof.Remote.Dsp/Q65Decoder.cs" Link="Q65/Shared/%(Filename)%(Extension)" />
+    <None Include="../Vendor/Mfsk/x64/mfsk.dll" Link="mfsk.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../Vendor/Mfsk/x64/mfsk.dll')" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Digital/Q65SlotTiming.cs" Link="RemoteDesktop/Q65SlotTiming.cs" />
+    <Compile Include="../src/SkyRoof.Remote.Foundation/Digital/Ft4QsoSequence.cs" Link="Q65/Shared/Ft4QsoSequence.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Digital/NativeDigitalSlotTiming.cs" Link="RemoteDesktop/NativeDigitalSlotTiming.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/IqChannelizer.cs" Link="RemoteDesktop/IqChannelizer.cs" />
     <Compile Include="../src/SkyRoof.Remote.Foundation/Signals/ReplayIqReader.cs" Link="RemoteDesktop/ReplayShared/ReplayIqReader.cs" />

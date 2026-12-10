@@ -47,8 +47,8 @@ internal static class Ft4Codec
         };
         lock (Gate)
             NativeFT4Coder.decode_ft4(samples, ref stage, ref center, ref upper,
-                AsciiBuffer(myCall, NativeFT4Coder.MAX_CALL_LENGTH),
-                AsciiBuffer(hisCall, NativeFT4Coder.MAX_CALL_LENGTH), callback);
+                (AsciiBuffer(myCall, NativeFT4Coder.MAX_CALL_LENGTH),
+                AsciiBuffer(hisCall, NativeFT4Coder.MAX_CALL_LENGTH)), callback);
         GC.KeepAlive(callback);
         return messages.ToArray();
     }

@@ -35,7 +35,7 @@ internal sealed class AutoQsoRadio(DspControlForwarder dsp, DeviceControlForward
     internal static long Ft4Target(long slot)
     {
         long delay = long.TryParse(Environment.GetEnvironmentVariable("SKYROOF_FT4_TX_DELAY_MS"), out long ms) ? ms : 0;
-        return checked(slot * 7_500_000_000L + 150_000_000 - delay * 1_000_000);
+        return checked(slot * 7_500_000_000L + 300_000_000 - delay * 1_000_000);
     }
 
     internal async Task<long> ResolveFrequencyAsync(string jobId, long manualHz, long target, CancellationToken token)

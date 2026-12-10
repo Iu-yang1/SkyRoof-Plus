@@ -7,7 +7,7 @@ public partial class MainForm
     private LegacyRuntimeBindings CreateRuntimeBindings() => new(
         () => ctx.FrequencyControl.RadioLink.DownlinkMode,
         () => ctx.RecorderPanel?.isPlayingBack == true,
-        e => ctx.Ft4ConsolePanel?.AddSamplesFromSdr(e),
+        e => { ctx.Ft4ConsolePanel?.AddSamplesFromSdr(e); ctx.Q65ConsolePanel?.AddSamplesFromSdr(e); },
         e => ctx.RecorderPanel?.AddAudioSamples(e),
         e => ctx.RecorderPanel?.AddIqSamples(e),
         e => ctx.TelemetryPanel?.ProcessSamples(e),

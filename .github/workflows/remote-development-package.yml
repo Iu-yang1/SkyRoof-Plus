@@ -94,6 +94,8 @@ jobs:
       - name: Verify packaged Q65 ABI
         shell: pwsh
         run: |
+          dotnet artifacts/remote-v1/Dsp/SkyRoof.Remote.Dsp.dll --ft4-self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet artifacts/remote-v1/Dsp/SkyRoof.Remote.Dsp.dll --q65-self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify actual SSDV / Codec2 / SSTV media decoder

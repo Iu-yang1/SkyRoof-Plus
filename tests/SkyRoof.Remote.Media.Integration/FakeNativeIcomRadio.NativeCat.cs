@@ -6,6 +6,9 @@ internal sealed partial class FakeNativeIcomRadio
 {
     private readonly CancellationTokenSource _nativeCatDone = new();
     private readonly FakeNativeSatelliteState _catState = new();
+    private int _nextPttOnAckDelayMs;
+
+    public void DelayNextPttOnAck(int milliseconds) => Interlocked.Exchange(ref _nextPttOnAckDelayMs, milliseconds);
 
     public void SetOperatingMode(bool satellite, bool split) => _catState.SetOperatingMode(satellite, split);
 
@@ -39,6 +42,11 @@ internal sealed partial class FakeNativeIcomRadio
                 sequence++;
                 byte[] reply = IcomLanCivPacketCodec.Encode(response, CivSid, local, sequence);
                 BinaryPrimitives.WriteUInt16LittleEndian(reply.AsSpan(6), sequence);
+                if (frame.AsSpan(4, frame.Length - 5).SequenceEqual(new byte[] { 0x1C, 0, 1 }))
+                {
+                    int delay = Interlocked.Exchange(ref _nextPttOnAckDelayMs, 0);
+                    if (delay > 0) await Task.Delay(delay, lifetime.Token);
+                }
                 await _civ.SendAsync(reply, peer, lifetime.Token);
             }
         }

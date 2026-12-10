@@ -15,10 +15,10 @@ namespace SkyRoof
 
   public partial class Ft4Sender : IDisposable
   {  
-    public const int PttOnMargin = 150; // milliseconds
+    public static readonly int PttOnMargin = NativeFT4Coder.TxStartMs; // waveform offset after UTC slot start
     public const int PttOffMargin = 300;
-    private const double PttOnSeconds = PttOnMargin * 1e-3;
-    private const int PttOnSampleCount = (int)(PttOnSeconds * NativeFT4Coder.SAMPLING_RATE);
+    private static readonly double PttOnSeconds = PttOnMargin * 1e-3;
+    private static readonly int PttOnSampleCount = (int)(PttOnSeconds * NativeFT4Coder.SAMPLING_RATE);
     private const int RampSampleCount = NativeFT4Coder.SAMPLES_PER_SYMBOL;
     private const double RampSeconds = RampSampleCount / (double)NativeFT4Coder.SAMPLING_RATE;
     private const int LeadSampleCount = NativeFT4Coder.SAMPLING_RATE;

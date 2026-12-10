@@ -82,7 +82,7 @@ namespace SkyRoof
       DecodedSlotNumber = Slot.SlotNumber;
 
       NativeFT4Coder.decode_ft4(samples, ref stage, ref RxAudioFrequency, ref CutoffFrequency,
-        Buffers.MyCall, Buffers.HisCall, DecodedMessageCallback);
+        (Buffers.MyCall, Buffers.HisCall), DecodedMessageCallback);
 
       // saparator if no messages decoded
       MessageDecoded?.Invoke(this, new([], Slot.CurrentSlotStartTime));

@@ -36,11 +36,11 @@ namespace VE3NEA
     public const long SLOTS_PER_DAY = 11520; // 86400 / 7.5
     public const int TIME_SLOTS_PER_MINUTE = 4;
 
-    [DllImport("ft4_coder", CallingConvention = CallingConvention.Cdecl)]
-    public static extern void encode_ft4(byte[] message, ref float txAudioFrequency, float[] audioSamples);
+    [DllImport("ft4_coder", EntryPoint = "encode_ft4", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void legacy_encode_ft4(byte[] message, ref float txAudioFrequency, float[] audioSamples);
 
-    [DllImport("ft4_coder", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-    public static extern void decode_ft4(
+    [DllImport("ft4_coder", EntryPoint = "decode_ft4", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern void legacy_decode_ft4(
         [In] float[] audio_samples,
         ref QsoStage nQSOProgress,
         ref int nfqso,
@@ -48,6 +48,23 @@ namespace VE3NEA
         [In] byte[] mycall,
         [In] byte[] hiscall,
         DecodedMessageCallback callback);
+
+    // Packaged builds stage mfsk.dll; isolated legacy builds retain the previous ABI.
+    public static bool UsesMfsk { get; } = File.Exists(Path.Combine(AppContext.BaseDirectory, "mfsk.dll"));
+    public static int TxStartMs => UsesMfsk ? 300 : 150;
+
+    public static void encode_ft4(byte[] message, ref float frequency, float[] audio)
+    {
+      if (UsesMfsk) MfskFt4Adapter.Encode(message, frequency, audio);
+      else legacy_encode_ft4(message, ref frequency, audio);
+    }
+
+    public static void decode_ft4(float[] audio, ref QsoStage stage, ref int center, ref int upper,
+        (byte[] MyCall, byte[] HisCall) calls, DecodedMessageCallback callback)
+    {
+      if (UsesMfsk) MfskFt4Adapter.Decode(audio, stage, center, upper, calls, callback);
+      else legacy_decode_ft4(audio, ref stage, ref center, ref upper, calls.MyCall, calls.HisCall, callback);
+    }
 
     // callback delegate
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

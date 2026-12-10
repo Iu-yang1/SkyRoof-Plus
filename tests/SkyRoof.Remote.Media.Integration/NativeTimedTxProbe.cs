@@ -13,7 +13,9 @@ internal static class NativeTimedTxProbe
         byte[] pcm = new byte[frames * 1920];
         for (int i = 0; i < pcm.Length / 2; i++)
             BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i * 2), (short)(6000 + i % 960));
-        long target = (DateTime.UtcNow.AddSeconds(2).Ticks - DateTime.UnixEpoch.Ticks) * 100;
+        long target = (DateTime.UtcNow.AddSeconds(3).Ticks - DateTime.UnixEpoch.Ticks) * 100;
+        // A delayed but valid CAT acknowledgement must not shift or truncate the PCM waveform.
+        fake.DelayNextPttOnAck(900);
         var request = new TimedTxRequest
         {
             JobId = Guid.NewGuid().ToString("N"), SessionId = "timed-test",

@@ -54,7 +54,7 @@ public sealed class Ft4WidebandEchoCalibrationTests
         {
             if(Marshal.PtrToStringAnsi(ptr) is { } raw)messages.Add(raw);
         };
-        NativeFT4Coder.decode_ft4(slot,ref stage,ref centerHz,ref upperHz,myCall,hisCall,callback);
+        NativeFT4Coder.decode_ft4(slot,ref stage,ref centerHz,ref upperHz,(myCall,hisCall),callback);
         GC.KeepAlive(callback);
         return messages;
     }
