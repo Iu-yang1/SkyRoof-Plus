@@ -615,6 +615,7 @@ namespace SkyRoof
         dockScalers.Add(panel, scaler);
       }
       scaler.Apply(factor);
+      if (panel is CwConsolePanel cw) cw.ApplyWorkspaceScale(factor);
       var minimum = scaler.OriginalMinimumSize;
       panel.MinimumSize = new Size(UniformControlScale.Pixel(minimum.Width, factor),
         UniformControlScale.Pixel(minimum.Height, factor));
@@ -2255,12 +2256,12 @@ namespace SkyRoof
     public void ShowFloatingPanel(DockContent panel)
     {
       RegisterDockScale(panel);
-      if (panel is OfflineTelemetryPanel)
+      if (panel is OfflineTelemetryPanel or CwConsolePanel)
       {
         var area = Screen.FromControl(this).WorkingArea;
         double dpi = DeviceDpi / 96.0;
-        int width = Math.Min(area.Width, (int)Math.Round(1440 * dpi));
-        int height = Math.Min(area.Height, (int)Math.Round(900 * dpi));
+        int width = Math.Min(area.Width, (int)Math.Round((panel is CwConsolePanel ? 1180 : 1440) * dpi));
+        int height = Math.Min(area.Height, (int)Math.Round((panel is CwConsolePanel ? 820 : 900) * dpi));
         panel.Show(DockHost, new Rectangle(area.Left + (area.Width - width) / 2,
           area.Top + (area.Height - height) / 2, width, height));
         return;

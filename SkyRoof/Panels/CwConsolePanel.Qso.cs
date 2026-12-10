@@ -25,13 +25,19 @@ namespace SkyRoof
       SentRstBox.Text.Trim(),ReceivedRstBox.Text.Trim());
     private CwQsoStep CurrentQsoStep=>QsoStepBox.SelectedItem is CwQsoStep step?step:CwQsoStep.Call;
 
+    internal static TableLayoutPanel CreateQsoStripLayout()
+    {
+      var strip = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 7, RowCount = 2, Margin = new Padding(0) };
+      foreach (int width in new[] { 0, 60, 60, 110, 88, 94, 82 })
+        strip.ColumnStyles.Add(width == 0 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.Absolute, width));
+      strip.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+      strip.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+      return strip;
+    }
+
     private Control BuildQsoStrip()
     {
-      var strip=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=7,RowCount=2,Margin=new Padding(0)};
-      foreach(int width in new[]{0,60,60,110,88,94,82})
-        strip.ColumnStyles.Add(width==0?new ColumnStyle(SizeType.Percent,100):new ColumnStyle(SizeType.Absolute,width));
-      strip.RowStyles.Add(new RowStyle(SizeType.Absolute,20));
-      strip.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+      var strip = CreateQsoStripLayout();
       AddQsoField(strip,0,"CALL",QsoCallBox);
       AddQsoField(strip,1,"RST TX",SentRstBox);
       AddQsoField(strip,2,"RST RX",ReceivedRstBox);
