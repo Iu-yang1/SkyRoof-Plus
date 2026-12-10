@@ -27,6 +27,9 @@ internal sealed partial class Q65ConsolePanel : DockContent
         stopRx = new() { Text = "Stop RX", AutoSize = true },
         send = new() { Text = "TX next slot", AutoSize = true },
         halt = new() { Text = "Halt TX", AutoSize = true };
+    private readonly Button auto = new() { Text = "Auto QSO", AutoSize = true };
+    private readonly NumericUpDown attempts = Number(1, 20, 5);
+    private readonly CheckBox catDoppler = new() { Text = "EME CAT Doppler", AutoSize = true };
     private readonly Q65Waterfall waterfall = new() { Dock = DockStyle.Fill };
     private readonly DataGridView decoded = new() { Dock = DockStyle.Fill, ReadOnly = true,
         AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
@@ -56,13 +59,16 @@ internal sealed partial class Q65ConsolePanel : DockContent
         txDevice.Items.AddRange(Soundcard.ListDevices(DataFlow.Render).Select(d => (object)new DeviceChoice(d.Id, d.Name)).ToArray());
         rxDevice.SelectedIndex = 0;
         txDevice.SelectedIndex = -1;
-        rfMHz.DecimalPlaces = 3;
-        rfMHz.Increment = .001M;
+        rfMHz.DecimalPlaces = 6;
+        rfMHz.Increment = .000001M;
+        rfMHz.Width = 115;
         message.Text = $"CQ {ctx.Settings.User.Call} {ctx.Settings.User.Square[..Math.Min(4, ctx.Settings.User.Square.Length)]}";
         BuildLayout();
         start.Click += (_, _) => StartReceive();
         stopRx.Click += (_, _) => StopReceive();
         send.Click += async (_, _) => await SendAsync();
+        auto.Click += async (_, _) => await SendAsync(automatic: true);
+        catDoppler.CheckedChanged += (_, _) => ChangeDoppler();
         halt.Click += (_, _) => tx?.Cancel();
         waterfall.MouseDown += (_, e) => rxHz.Value = Math.Clamp(e.X * 4000 / Math.Max(1, waterfall.Width), 100, 4000);
         timer.Tick += async (_, _) => await RefreshAstronomyAsync();
@@ -98,9 +104,9 @@ internal sealed partial class Q65ConsolePanel : DockContent
         decoded.Columns[5].FillWeight = 300;
         layout.Controls.Add(decoded, 0, 2);
         layout.Controls.Add(Row(rxStatus), 0, 3);
-        layout.Controls.Add(Row(Caption("DX call"), dxCall, Caption("DX grid"), dxGrid, Caption("RF MHz"), rfMHz), 0, 4);
+        layout.Controls.Add(Row(Caption("DX call"), dxCall, Caption("DX grid"), dxGrid, Caption("USB dial MHz"), rfMHz, catDoppler), 0, 4);
         layout.Controls.Add(Row(Caption("TX AF"), txHz, Caption("Gain %"), gain, Caption("AF delay ms"), delay,
-            odd, txDevice, message, send, halt, txStatus), 0, 5);
+            odd, txDevice, message, send, auto, Caption("Attempts"), attempts, halt, txStatus), 0, 5);
         layout.Controls.Add(Row(Caption("Report"), report, Macro("CQ", 0), Macro("Call", 1),
             Macro("Report", 2), Macro("R report", 3), Macro("RR73", 4), Macro("73", 5)), 0, 6);
         layout.Controls.Add(Row(astro), 0, 7);
@@ -143,6 +149,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
         timer.Dispose();
         StopReceive();
         tx?.Cancel();
+        if (tx == null) ReleaseDoppler();
         ctx.Q65ConsolePanel = null;
         ctx.Presentation.SetPanelOpen(DesktopPanel.Q65Console, false);
     }

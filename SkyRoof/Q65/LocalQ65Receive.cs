@@ -12,6 +12,8 @@ internal sealed class LocalQ65Receive : IDisposable
     private readonly Q65RxConfiguration config;
     private readonly Channel<(long Slot, short[] Pcm)> pending = Channel.CreateBounded<(long, short[])>(
         new BoundedChannelOptions(2) { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest });
+    private readonly Channel<(long Slot, Q65Decode[] Rows)> decoded = Channel.CreateBounded<(long, Q65Decode[])>(
+        new BoundedChannelOptions(4) { SingleReader = true, SingleWriter = true, FullMode = BoundedChannelFullMode.DropOldest });
     private readonly CancellationTokenSource stop = new();
     private readonly object gate = new();
     private readonly Action<long, Q65Decode[]> results;
@@ -91,13 +93,37 @@ internal sealed class LocalQ65Receive : IDisposable
                 }
                 status($"Decoding UTC slot {entry.Slot}");
                 var rows = decoder.Decode(entry.Pcm, entry.Slot, Rate);
-                if (!stop.IsCancellationRequested) results(entry.Slot, rows);
+                if (!stop.IsCancellationRequested)
+                {
+                    decoded.Writer.TryWrite((entry.Slot, rows));
+                    results(entry.Slot, rows);
+                }
                 lastSlot = entry.Slot;
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-        catch (Exception ex) { status("RX: " + ex.Message); }
-        finally { decoder?.Dispose(); }
+        catch (Exception ex) { status("RX: " + ex.Message); decoded.Writer.TryComplete(ex); }
+        finally { decoder?.Dispose(); decoded.Writer.TryComplete(); }
+    }
+
+    public async Task<Q65Decode[]?> WaitForSlotAsync(long expected, CancellationToken token)
+    {
+        var deadline = DateTimeOffset.FromUnixTimeSeconds(checked((expected + 1) * geometry.Seconds))
+            .AddSeconds(Math.Max(15, geometry.Seconds / 2));
+        var remaining = deadline - DateTimeOffset.UtcNow;
+        if (remaining <= TimeSpan.Zero) return null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(remaining);
+        try
+        {
+            while (true)
+            {
+                var result = await decoded.Reader.ReadAsync(timeout.Token);
+                if (result.Slot < expected) continue;
+                return result.Slot == expected ? result.Rows : null;
+            }
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
     }
 
     public void Dispose()

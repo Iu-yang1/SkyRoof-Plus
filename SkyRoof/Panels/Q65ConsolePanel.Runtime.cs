@@ -1,4 +1,5 @@
 using SkyRoof.Remote.Dsp;
+using SkyRoof.Remote.Foundation.Digital;
 using SkyRoof.Remote.Ipc;
 using VE3NEA;
 
@@ -46,6 +47,7 @@ internal sealed partial class Q65ConsolePanel
 
     private void StopReceive()
     {
+        if (autoRunning) tx?.Cancel();
         Interlocked.Exchange(ref receiver, null)?.Dispose();
         input?.Dispose();
         input = null;
@@ -82,28 +84,63 @@ internal sealed partial class Q65ConsolePanel
 
     private bool CompetingAudio() => ctx.Runtime.OtherAudioTxActive;
 
-    private async Task SendAsync()
+    private bool autoRunning;
+
+    private async Task SendAsync(bool automatic = false)
     {
         if (tx != null) return;
-        var cancellation = new CancellationTokenSource();
-        tx = cancellation;
-        send.Enabled = false;
+        CancellationTokenSource? cancellation = null;
         try
         {
             var device = txDevice.SelectedItem as DeviceChoice ?? throw new InvalidOperationException("Select TX audio endpoint.");
-            var radio = ctx.CatControl.Tx ?? throw new InvalidOperationException("No TX CAT engine.");
-            var request = new LocalQ65Transmit.Request(Geometry(), message.Text.Trim(), (float)txHz.Value,
+            var radio = ctx.CatControl.Tx ?? throw new InvalidOperationException("No TX CAT engine; enable configured TX CAT or EME CAT Doppler.");
+            var geometry = Geometry();
+            string peer = dxCall.Text.Trim().ToUpperInvariant();
+            string grid = ctx.Settings.User.Square.Trim().ToUpperInvariant();
+            var sequence = automatic
+                ? Ft4QsoSequence.ForQ65(ctx.Settings.User.Call, grid[..Math.Min(4, grid.Length)], peer, (int)attempts.Value)
+                : null;
+            if (automatic && catDoppler.Checked && string.IsNullOrWhiteSpace(peer))
+                throw new InvalidOperationException("Set DX call for two-station Doppler Auto QSO, or use CQ with CAT Doppler off.");
+            if (automatic)
+            {
+                StartReceive();
+                if (receiver == null) throw new InvalidOperationException("Auto QSO requires a running RX source.");
+            }
+            var rx = receiver;
+            cancellation = new CancellationTokenSource();
+            tx = cancellation;
+            autoRunning = automatic;
+            SetTxControls(false);
+            var request = new LocalQ65Transmit.Request(geometry, message.Text.Trim(), (float)txHz.Value,
                 (float)gain.Value / 100, device.Id, odd.Checked, (long)delay.Value);
-            await Task.Run(() => LocalQ65Transmit.SendAsync(request, radio,
-                CompetingAudio, text => Post(() => txStatus.Text = text), cancellation.Token));
+            var frequency = CaptureTxDoppler(radio, request.Hz);
+            bool Conflict() => CompetingAudio() || !ReferenceEquals(ctx.CatControl.Tx, radio);
+            Task<long> Transmit(string text, long minSlot, CancellationToken token) =>
+                Task.Run(() => LocalQ65Transmit.SendAsync(request with { Message = text }, radio, Conflict,
+                    value => Post(() => txStatus.Text = value), token, minSlot, frequency), token);
+            if (sequence != null)
+                await LocalQ65AutoSession.RunAsync(sequence, (int)attempts.Value, Transmit,
+                    rx!.WaitForSlotAsync, value => { if (!closed) txStatus.Text = value; }, cancellation.Token);
+            else
+                await Transmit(request.Message, 0, cancellation.Token);
         }
         catch (OperationCanceledException) { if (!closed) txStatus.Text = "TX cancelled; check PTT status."; }
         catch (Exception ex) { if (!closed) txStatus.Text = ex.Message; }
         finally
         {
             tx = null;
-            cancellation.Dispose();
-            if (!closed) send.Enabled = true;
+            autoRunning = false;
+            cancellation?.Dispose();
+            if (closed || !catDoppler.Checked) ReleaseDoppler();
+            if (!closed) SetTxControls(true);
         }
+    }
+
+    private void SetTxControls(bool enabled)
+    {
+        foreach (Control control in new Control[] { send, auto, mode, rxDevice, txDevice, rxHz, txHz,
+            tolerance, avg, ap, eme, drift, dxCall, dxGrid, rfMHz, gain, delay, odd, attempts, start })
+            control.Enabled = enabled;
     }
 }

@@ -12,8 +12,9 @@ internal static class LocalQ65Transmit
     internal sealed record Request(Q65Geometry Geometry, string Message, float Hz, float Gain,
         string Device, bool Odd, long DelayMs);
 
-    public static async Task SendAsync(Request request, CatControlEngine radio,
-        Func<bool> competingAudio, Action<string> status, CancellationToken token)
+    public static async Task<long> SendAsync(Request request, CatControlEngine radio,
+        Func<bool> competingAudio, Action<string> status, CancellationToken token, long minimumSlot = 0,
+        Func<DateTimeOffset, double>? txFrequency = null)
     {
         var pcm = Q65Codec.Encode(request.Geometry, request.Message, request.Hz, request.Gain, 48000);
         byte[] bytes = MemoryMarshal.AsBytes(pcm.AsSpan()).ToArray();
@@ -28,7 +29,7 @@ internal static class LocalQ65Transmit
         var now = DateTimeOffset.UtcNow;
         long ns = (now.UtcTicks - DateTime.UnixEpoch.Ticks) * 100;
         long slot = Q65SlotTiming.Select(ns, request.Geometry.Seconds,
-            request.Geometry.TxStartSamples12k, request.DelayMs, request.Odd);
+            request.Geometry.TxStartSamples12k, request.DelayMs, request.Odd, minimumSlot);
         long target = Q65SlotTiming.Target(slot, request.Geometry.Seconds,
             request.Geometry.TxStartSamples12k, request.DelayMs);
         var utc = DateTimeOffset.UnixEpoch.AddTicks(target / 100);
@@ -39,8 +40,10 @@ internal static class LocalQ65Transmit
         try
         {
             await WaitAsync(clock, due - TimeSpan.FromSeconds(2.5), token);
+            // Predict at the middle of the emitted waveform, not at CAT key time.
+            double? frequency = txFrequency?.Invoke(utc.AddMilliseconds(request.DelayMs).AddSeconds(source.TotalTime.TotalSeconds / 2));
             var requested = DateTime.UtcNow;
-            if (competingAudio() || !radio.TryBeginTimedAudioPtt())
+            if (competingAudio() || !radio.TryBeginTimedAudioPtt(frequency))
                 throw new InvalidOperationException("Radio or another audio transmitter is active.");
             keyed = true;
             while (!ConfirmedOn(radio, requested))
@@ -79,6 +82,7 @@ internal static class LocalQ65Transmit
                 }
             }
         }
+        return slot;
     }
 
     private static bool ConfirmedOn(CatControlEngine radio, DateTime requested) =>
