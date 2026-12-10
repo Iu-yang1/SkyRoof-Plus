@@ -9,6 +9,7 @@ namespace SkyRoof;
 internal sealed partial class Q65ConsolePanel : DockContent
 {
     private readonly Context ctx;
+    private sealed record DeviceChoice(string Id, string Name);
     private readonly ComboBox mode = Choice(80), rxDevice = Choice(220), txDevice = Choice(220);
     private readonly NumericUpDown rxHz = Number(100, 4000, 1500), txHz = Number(100, 4000, 1500),
         tolerance = Number(1, 1000, 100), gain = Number(1, 100, 25), delay = Number(0, 2000, 100),
@@ -35,6 +36,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
     private LocalQ65Receive? receiver;
     private bool sdr;
     private bool astroBusy;
+    private readonly NumericUpDown report = Number(-50, 49, -20);
     private float[]? latestSpectrum;
     private CancellationTokenSource? tx;
     private volatile bool closed;
@@ -48,12 +50,12 @@ internal sealed partial class Q65ConsolePanel : DockContent
         Height = 740;
         mode.Items.AddRange(Q65Codec.Submodes.Cast<object>().ToArray());
         mode.SelectedItem = "60B";
-        rxDevice.Items.Add(new AudioDeviceEntry("", "SDR AF"));
-        rxDevice.DisplayMember = txDevice.DisplayMember = nameof(AudioDeviceEntry.Name);
-        rxDevice.Items.AddRange(Soundcard.ListDevices(DataFlow.Capture).Cast<object>().ToArray());
-        txDevice.Items.AddRange(Soundcard.ListDevices(DataFlow.Render).Cast<object>().ToArray());
+        rxDevice.Items.Add(new DeviceChoice("", "SDR AF"));
+        rxDevice.DisplayMember = txDevice.DisplayMember = nameof(DeviceChoice.Name);
+        rxDevice.Items.AddRange(Soundcard.ListDevices(DataFlow.Capture).Select(d => (object)new DeviceChoice(d.Id, d.Name)).ToArray());
+        txDevice.Items.AddRange(Soundcard.ListDevices(DataFlow.Render).Select(d => (object)new DeviceChoice(d.Id, d.Name)).ToArray());
         rxDevice.SelectedIndex = 0;
-        if (txDevice.Items.Count > 0) txDevice.SelectedIndex = 0;
+        txDevice.SelectedIndex = -1;
         rfMHz.DecimalPlaces = 3;
         rfMHz.Increment = .001M;
         message.Text = $"CQ {ctx.Settings.User.Call} {ctx.Settings.User.Square[..Math.Min(4, ctx.Settings.User.Square.Length)]}";
@@ -83,11 +85,11 @@ internal sealed partial class Q65ConsolePanel : DockContent
 
     private void BuildLayout()
     {
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7, Padding = new Padding(5) };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8, Padding = new Padding(5) };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
-        for (int i = 0; i < 4; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (int i = 0; i < 5; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(Row(Caption("Submode"), mode, Caption("RX AF"), rxHz, Caption("Tolerance"), tolerance,
             avg, ap, eme, Caption("Max drift"), drift, rxDevice, start, stopRx), 0, 0);
         layout.Controls.Add(waterfall, 0, 1);
@@ -99,8 +101,32 @@ internal sealed partial class Q65ConsolePanel : DockContent
         layout.Controls.Add(Row(Caption("DX call"), dxCall, Caption("DX grid"), dxGrid, Caption("RF MHz"), rfMHz), 0, 4);
         layout.Controls.Add(Row(Caption("TX AF"), txHz, Caption("Gain %"), gain, Caption("AF delay ms"), delay,
             odd, txDevice, message, send, halt, txStatus), 0, 5);
-        layout.Controls.Add(Row(astro), 0, 6);
+        layout.Controls.Add(Row(Caption("Report"), report, Macro("CQ", 0), Macro("Call", 1),
+            Macro("Report", 2), Macro("R report", 3), Macro("RR73", 4), Macro("73", 5)), 0, 6);
+        layout.Controls.Add(Row(astro), 0, 7);
         Controls.Add(layout);
+    }
+
+    private Button Macro(string caption, int kind)
+    {
+        var button = new Button { Text = caption, AutoSize = true };
+        button.Click += (_, _) =>
+        {
+            string own = ctx.Settings.User.Call.Trim().ToUpperInvariant();
+            string peer = dxCall.Text.Trim().ToUpperInvariant();
+            string grid = ctx.Settings.User.Square[..Math.Min(4, ctx.Settings.User.Square.Length)].ToUpperInvariant();
+            string snr = ((int)report.Value).ToString("+00;-00;+00", System.Globalization.CultureInfo.InvariantCulture);
+            message.Text = kind switch
+            {
+                0 => $"CQ {own} {grid}",
+                1 => $"{peer} {own} {grid}",
+                2 => $"{peer} {own} {snr}",
+                3 => $"{peer} {own} R{snr}",
+                4 => $"{peer} {own} RR73",
+                _ => $"{peer} {own} 73"
+            };
+        };
+        return button;
     }
 
     private void Post(Action action)

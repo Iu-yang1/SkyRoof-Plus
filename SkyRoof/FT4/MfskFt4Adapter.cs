@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using static SkyRoof.Remote.Dsp.MfskQ65Abi;
@@ -65,7 +64,7 @@ internal static unsafe class MfskFt4Adapter
         fixed (Row* result = rows)
         {
             result[0].Size = (uint)sizeof(Row);
-            return mfsk_decoder_decode_f32(decoder, samples, (nuint)slot.Length, Rate, -1,
+            return mfsk_decoder_decode_f32(decoder, samples, (nuint)slot.Length, Rate, long.MinValue,
                 result, (nuint)rows.Length, out count);
         }
     }

@@ -32,6 +32,7 @@ namespace SkyRoof
       Log.Information("Creating Ft4ConsolePanel");
 
       ctx.Ft4ConsolePanel = this;
+      ctx.Runtime.LegacyDigitalAudioActive = () => Sender?.Mode is SenderMode.Sending or SenderMode.Tuning;
       ctx.Presentation.SetPanelOpen(DesktopPanel.Ft4Console, true);
 
       Decoder.Decode(); // prime the decoding engine
@@ -68,6 +69,7 @@ namespace SkyRoof
     {
       Log.Information("Closing Ft4ConsolePanel");
       ctx.Ft4ConsolePanel = null;
+      ctx.Runtime.LegacyDigitalAudioActive = null;
       ctx.Presentation.SetPanelOpen(DesktopPanel.Ft4Console, false);
       ctx.Settings.Ft4Console.SplitterDistance = SplitContainer.SplitterDistance;
 

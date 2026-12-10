@@ -51,6 +51,7 @@ namespace VE3NEA
 
     // Packaged builds stage mfsk.dll; isolated legacy builds retain the previous ABI.
     public static bool UsesMfsk { get; } = File.Exists(Path.Combine(AppContext.BaseDirectory, "mfsk.dll"));
+    public static int TxStartMs => UsesMfsk ? 300 : 150;
 
     public static void encode_ft4(byte[] message, ref float frequency, float[] audio)
     {

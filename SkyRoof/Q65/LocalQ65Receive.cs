@@ -22,6 +22,7 @@ internal sealed class LocalQ65Receive : IDisposable
     private long nextSample = -1;
     private short[]? slot;
     private bool disposed;
+    private readonly Task worker;
 
     public LocalQ65Receive(Q65Geometry geometry, Q65RxConfiguration config,
         Action<long, Q65Decode[]> results, Action<string> status, Action<float[]> spectrum)
@@ -31,7 +32,7 @@ internal sealed class LocalQ65Receive : IDisposable
         this.results = results;
         this.status = status;
         this.spectrum = spectrum;
-        _ = Task.Run(DecodeLoopAsync);
+        worker = Task.Run(DecodeLoopAsync);
     }
 
     public void Push(DataEventArgs<float> e)
@@ -108,5 +109,6 @@ internal sealed class LocalQ65Receive : IDisposable
             stop.Cancel();
             pending.Writer.TryComplete();
         }
+        _ = worker.ContinueWith(_ => stop.Dispose(), TaskScheduler.Default);
     }
 }

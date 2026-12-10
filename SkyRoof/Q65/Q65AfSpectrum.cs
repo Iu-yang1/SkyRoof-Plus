@@ -29,8 +29,8 @@ internal sealed class Q65Waterfall : Control
     public void Push(float[] levels)
     {
         using var old = (Bitmap)image.Clone();
-        using var g = Graphics.FromImage(image);
-        g.DrawImageUnscaled(old, 0, 1);
+        using (var g = Graphics.FromImage(image))
+            g.DrawImageUnscaled(old, 0, 1);
         for (int x = 0; x < image.Width; x++)
         {
             float db = levels[x * levels.Length / image.Width];

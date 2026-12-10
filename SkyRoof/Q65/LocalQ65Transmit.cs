@@ -39,10 +39,10 @@ internal static class LocalQ65Transmit
         try
         {
             await WaitAsync(clock, due - TimeSpan.FromSeconds(2.5), token);
+            var requested = DateTime.UtcNow;
             if (competingAudio() || !radio.TryBeginTimedAudioPtt())
                 throw new InvalidOperationException("Radio or another audio transmitter is active.");
             keyed = true;
-            var requested = DateTime.UtcNow;
             while (!ConfirmedOn(radio, requested))
             {
                 token.ThrowIfCancellationRequested();
@@ -97,7 +97,7 @@ internal static class LocalQ65Transmit
             }
             await Task.Delay(200);
         }
-        status("WARNING: PTT OFF not confirmed; inspect radio.");
+        throw new IOException("PTT OFF not confirmed; inspect radio immediately.");
     }
 
     private static async Task WaitAsync(Stopwatch clock, TimeSpan due, CancellationToken token)

@@ -21,7 +21,7 @@ internal sealed partial class Q65ConsolePanel
                 MyCall = ctx.Settings.User.Call, HisCall = dxCall.Text.Trim().ToUpperInvariant(),
                 HisGrid = dxGrid.Text.Trim().ToUpperInvariant(), MaxDrift = (uint)drift.Value
             };
-            var device = rxDevice.SelectedItem as AudioDeviceEntry ?? throw new InvalidOperationException("Select RX source.");
+            var device = rxDevice.SelectedItem as DeviceChoice ?? throw new InvalidOperationException("Select RX source.");
             sdr = device.Id.Length == 0;
             receiver = new LocalQ65Receive(geometry, configuration,
                 (slot, rows) => Post(() => ShowDecoded(geometry.Seconds, slot, rows)),
@@ -34,7 +34,7 @@ internal sealed partial class Q65ConsolePanel
                 input.Enabled = true;
                 if (!input.IsRunning) throw new IOException("RX soundcard could not start.");
             }
-            rxStatus.Text = $"RX {geometry.Submode}: waiting for full UTC slot";
+            rxStatus.Text = $"RX {geometry.Submode}: waiting for full UTC slot (restart RX to apply new settings)";
         }
         catch (Exception ex) { StopReceive(); rxStatus.Text = ex.Message; }
     }
@@ -80,8 +80,7 @@ internal sealed partial class Q65ConsolePanel
         finally { astroBusy = false; }
     }
 
-    private bool CompetingAudio() => ctx.CwTransmit?.TxCatWritesFrozen == true ||
-        ctx.Ft4ConsolePanel?.Sender?.Mode is SenderMode.Sending or SenderMode.Tuning;
+    private bool CompetingAudio() => ctx.Runtime.OtherAudioTxActive;
 
     private async Task SendAsync()
     {
@@ -91,7 +90,7 @@ internal sealed partial class Q65ConsolePanel
         send.Enabled = false;
         try
         {
-            var device = txDevice.SelectedItem as AudioDeviceEntry ?? throw new InvalidOperationException("Select TX audio endpoint.");
+            var device = txDevice.SelectedItem as DeviceChoice ?? throw new InvalidOperationException("Select TX audio endpoint.");
             var radio = ctx.CatControl.Tx ?? throw new InvalidOperationException("No TX CAT engine.");
             var request = new LocalQ65Transmit.Request(Geometry(), message.Text.Trim(), (float)txHz.Value,
                 (float)gain.Value / 100, device.Id, odd.Checked, (long)delay.Value);

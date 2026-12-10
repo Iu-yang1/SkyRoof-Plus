@@ -68,7 +68,7 @@ public static class TimedFt4Endpoints
         const long slot = 7_500_000_000;
         long delay = long.TryParse(Environment.GetEnvironmentVariable("SKYROOF_FT4_TX_DELAY_MS"),
             out long ms) ? ms : 0;
-        return checked(index * slot + 150_000_000 - delay * 1_000_000);
+        return checked(index * slot + 300_000_000 - delay * 1_000_000);
     }
 
     internal static async Task<bool> IsOperatorAsync(HttpContext context)
