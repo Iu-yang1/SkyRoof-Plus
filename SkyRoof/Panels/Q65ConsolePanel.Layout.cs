@@ -12,6 +12,9 @@ internal sealed partial class Q65ConsolePanel
     private readonly ProgressBar timeBar = new() { Dock = DockStyle.Fill };
     private readonly Label utcClock = new() { AutoSize = true };
     private readonly Label audioLevel = new() { AutoSize = true };
+    private readonly Label bandLabel = new() { AutoSize = true };
+    private Font? messageFont;
+    private ThemeMode? lastTheme;
     private readonly Label sendingMessage = new() { AutoSize = true };
     private readonly ComboBox period = Choice(76);
     private readonly ComboBox submode = Choice(56);
@@ -92,12 +95,15 @@ internal sealed partial class Q65ConsolePanel
         view.DropDownItems.Add(Menu("Astronomy", OpenAstronomy));
         var config = Menu("Configuration");
         config.DropDownItems.Add(Menu("Save", SavePreferences));
+        var save = Menu("SaveMenu"); save.DropDownItems.Add(Menu("SaveDecodes", SaveDecodes));
+        var tools = Menu("Tools"); tools.DropDownItems.Add(Menu("Preferences", EditMessagePreferences));
+        var help = Menu("Help"); help.DropDownItems.Add(Menu("OperationHelp", () => MessageBox.Show(this, T("OperationHelpText"), T("Title"))));
         var decode = Menu("Decode");
         decode.DropDownItems.Add(Menu("Erase", EraseDecodes));
         decode.DropDownItems.Add(Menu("ClearAvg", ClearAverage));
         var retry = Menu("Decode"); retry.Click += async (_, _) => await RedecodeAsync();
         decode.DropDownItems.Add(retry);
-        menu.Items.AddRange([file, config, view, decode]);
+        menu.Items.AddRange([file, config, view, decode, save, tools, help]);
         layout.Controls.Add(menu, 0, 0);
 
         var grids = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
@@ -114,7 +120,13 @@ internal sealed partial class Q65ConsolePanel
             grid.BackgroundColor = SystemColors.Window;
             grid.DefaultCellStyle.BackColor = SystemColors.Window;
             grid.DefaultCellStyle.ForeColor = SystemColors.WindowText;
-            grid.CellDoubleClick += (_, e) => SelectDecode(grid, e.RowIndex);
+            grid.CellDoubleClick += (_, e) => { if (!ctx.Settings.Q65Console.SingleClick) SelectDecode(grid, e.RowIndex); };
+            var contextMenu = new ContextMenuStrip();
+            contextMenu.Items.Add(Menu("SelectMessage", () => { if (grid.CurrentRow != null) SelectDecode(grid, grid.CurrentRow.Index); }));
+            contextMenu.Items.Add(Menu("CopyMessage", () => { if (grid.CurrentRow?.Cells[5].Value is string text && text.Length != 0) Clipboard.SetText(text); }));
+            contextMenu.Items.Add(Menu("Erase", grid.Rows.Clear));
+            grid.ContextMenuStrip = contextMenu;
+            grid.CellMouseDown += (_, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) grid.CurrentCell = grid.Rows[e.RowIndex].Cells[5]; };
             grid.CellClick += (_, e) => { if (ctx.Settings.Q65Console.SingleClick) SelectDecode(grid, e.RowIndex); };
         }
         grids.Controls.Add(decoded, 0, 1); grids.Controls.Add(averaged, 1, 1);
@@ -130,7 +142,7 @@ internal sealed partial class Q65ConsolePanel
         deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
         deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
         var left = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        left.Controls.Add(Row(L("Dial"), rfMHz));
+        left.Controls.Add(Row(L("Dial"), rfMHz, bandLabel));
         left.Controls.Add(Row(L("DXCall"), dxCall));
         left.Controls.Add(Row(L("DXGrid"), dxGrid));
         left.Controls.Add(Row(L("RxDevice"), rxDevice));
@@ -183,6 +195,8 @@ internal sealed partial class Q65ConsolePanel
         status.Controls.Add(timeBar, 1, 0);
         layout.Controls.Add(status, 0, 4);
         Controls.Add(layout);
+        ApplyMessageTheme();
+        Disposed += (_, _) => messageFont?.Dispose();
     }
 
     private void SelectPeriod()
@@ -226,7 +240,8 @@ internal sealed partial class Q65ConsolePanel
         if (closed) return;
         int n = decoded.Rows.Add(DateTimeOffset.FromUnixTimeSeconds(slot * seconds).ToString("HH:mm:ss"),
             "TX", "", hz.ToString("F1"), "", text);
-        decoded.Rows[n].DefaultCellStyle.BackColor = SystemColors.Control;
+        ColorRow(decoded.Rows[n], "", true);
+        ArchiveMessage(DateTimeOffset.FromUnixTimeSeconds(slot * seconds), "TX", hz, text);
         while (decoded.Rows.Count > 1000) decoded.Rows.RemoveAt(0);
     }
 
@@ -238,6 +253,11 @@ internal sealed partial class Q65ConsolePanel
         int index = grid.Rows.Add(utc.ToString("HH:mm:ss"), row.SnrDb.ToString("F1"), row.DtSeconds.ToString("F2"),
             row.FrequencyHz.ToString("F1"), row.ApType == 0 ? "—" : row.ApType.ToString(), row.Text);
         grid.Rows[index].Tag = row;
+        ColorRow(grid.Rows[index], row.Text, false);
+        grid.Rows[index].Cells[4].ToolTipText = row.ApType == 0 ? T("ApUnavailable") : row.ApType.ToString();
+        if (row.SyncScore.HasValue || row.SyncCv.HasValue)
+            grid.Rows[index].Cells[5].ToolTipText = $"Sync score: {row.SyncScore?.ToString("F3") ?? "—"}; CV: {row.SyncCv?.ToString("F3") ?? "—"}";
+        ArchiveMessage(utc, row.Averaged ? "AVG" : "RX", row.FrequencyHz, row.Text);
         while (grid.Rows.Count > 1000) grid.Rows.RemoveAt(0);
         grid.FirstDisplayedScrollingRowIndex = grid.Rows.Count - 1;
     }
@@ -260,6 +280,7 @@ internal sealed partial class Q65ConsolePanel
         report.Value = Math.Clamp((decimal)Math.Round(row.SnrDb), report.Minimum, report.Maximum);
         GenerateMessages();
         nextTx[0].Checked = true;
+        if (ctx.Settings.Q65Console.AutoEnableOnSelect && !session.State.TransmissionActive) _ = SendAsync(automatic: auto.Checked);
     }
 
     internal void SetGraphFrequency(int hz, Keys modifiers)
@@ -288,10 +309,12 @@ internal sealed partial class Q65ConsolePanel
     {
         var utc = DateTimeOffset.UtcNow;
         int seconds = int.TryParse(period.Text, out int value) ? value : 60;
+        if (lastTheme != Theme.Mode) ApplyMessageTheme();
+        bandLabel.Text = Q65LogBand.FromHz((long)(rfMHz.Value * 1_000_000));
         timeBar.Maximum = seconds;
         int progress = (int)(utc.ToUnixTimeSeconds() % seconds);
         timeBar.Value = progress;
-        utcClock.Text = $"{utc:HH:mm:ss} UTC · {progress}/{seconds} s" + (armedUtc is { } target ? $" · TX {target:HH:mm:ss}" : "");
+        utcClock.Text = $"{utc:HH:mm:ss} UTC · {progress}/{seconds} s · −{seconds - progress} s" + (armedUtc is { } target ? $" · TX {target:HH:mm:ss}" : "");
     }
 
     private void Localize()

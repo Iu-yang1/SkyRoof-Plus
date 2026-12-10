@@ -22,6 +22,14 @@ public sealed class Q65ConsoleSettings
     public int StartHz { get; set; }
     public int SpanHz { get; set; } = 4000;
     public bool SingleClick { get; set; }
+    public bool AutoEnableOnSelect { get; set; }
+    public bool LogEme { get; set; } = true;
+    public int CqColorArgb { get; set; }
+    public int DirectedColorArgb { get; set; }
+    public int TxColorArgb { get; set; }
+    public float MessageFontSize { get; set; } = 9;
+    public int WaterfallContrast { get; set; } = 80;
+    public bool SaveMessages { get; set; }
     public int SpectrumAverage { get; set; } = 1;
     public int Palette { get; set; }
     public int SpectrumPercent { get; set; } = 25;

@@ -40,8 +40,8 @@ public sealed class LocalQ65DopplerTests
         Assert.Equal(tone * self.ReceiveRatio, Rx(Q65DopplerMode.OwnEcho), 5);
         Assert.Equal(tone, Tx(Q65DopplerMode.FullToDx) * dx.TransmitRatio, 5);
         Assert.Equal(tone * dx.ReceiveRatio, Rx(Q65DopplerMode.FullToDx), 5);
-        Assert.Equal(tone, Tx(Q65DopplerMode.ConstantOnMoon) * self.LocalTransmitRatio, 5);
-        Assert.Equal(tone * self.LocalReceiveRatio, Rx(Q65DopplerMode.ConstantOnMoon), 5);
+        Assert.Equal(tone, Tx(Q65DopplerMode.ConstantOnMoon) * self.LocalTransmitRatio!.Value, 5);
+        Assert.Equal(tone * self.LocalReceiveRatio!.Value, Rx(Q65DopplerMode.ConstantOnMoon), 5);
         Assert.Equal(tone * peerEcho, Tx(Q65DopplerMode.OnDxEcho) * dx.TransmitRatio, 5);
         Assert.Equal(tone * dx.ReceiveRatio, Rx(Q65DopplerMode.OnDxEcho), 5);
         Assert.Equal(tone, Rx(Q65DopplerMode.CallDx));

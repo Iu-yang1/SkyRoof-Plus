@@ -942,4 +942,26 @@ STOP cancels</value></data>
   <data name="Q65.RequireMonitor" xml:space="preserve"><value>Auto Seq requires active monitoring.</value></data>
   <data name="Q65.InvalidCall" xml:space="preserve"><value>Enter a valid DX callsign.</value></data>
   <data name="Q65.UnknownBand" xml:space="preserve"><value>Frequency is outside known ADIF bands.</value></data>
+  <data name="Q65.SaveMenu" xml:space="preserve"><value>Save</value></data>
+  <data name="Q65.SaveDecodes" xml:space="preserve"><value>Save displayed messages</value></data>
+  <data name="Q65.Tools" xml:space="preserve"><value>Tools</value></data>
+  <data name="Q65.Help" xml:space="preserve"><value>Help</value></data>
+  <data name="Q65.Preferences" xml:space="preserve"><value>Operating preferences</value></data>
+  <data name="Q65.OperationHelp" xml:space="preserve"><value>Operating help</value></data>
+  <data name="Q65.OperationHelpText" xml:space="preserve"><value>Monitor receives continuously. Enable TX authorizes subsequent slots; Halt TX cancels. Shift sets TX AF, Ctrl sets both. Auto Seq advances only on valid replies.</value></data>
+  <data name="Q65.SelectMessage" xml:space="preserve"><value>Select message</value></data>
+  <data name="Q65.CopyMessage" xml:space="preserve"><value>Copy message</value></data>
+  <data name="Q65.AutoEnableOnSelect" xml:space="preserve"><value>Enable TX after selecting a decode</value></data>
+  <data name="Q65.ArchiveMessages" xml:space="preserve"><value>Archive messages by UTC date</value></data>
+  <data name="Q65.LogEme" xml:space="preserve"><value>Log propagation as EME</value></data>
+  <data name="Q65.MessageFont" xml:space="preserve"><value>Message font size</value></data>
+  <data name="Q65.CqColor" xml:space="preserve"><value>CQ color</value></data>
+  <data name="Q65.DirectedColor" xml:space="preserve"><value>Directed message color</value></data>
+  <data name="Q65.TxColor" xml:space="preserve"><value>TX color</value></data>
+  <data name="Q65.DefaultColors" xml:space="preserve"><value>Theme defaults</value></data>
+  <data name="Q65.Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Q65.Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Q65.Contrast" xml:space="preserve"><value>Contrast</value></data>
+  <data name="Q65.BothAF" xml:space="preserve"><value>Set RX and TX AF</value></data>
+  <data name="Q65.ApUnavailable" xml:space="preserve"><value>Native AP type unavailable or not reported</value></data>
 </root>

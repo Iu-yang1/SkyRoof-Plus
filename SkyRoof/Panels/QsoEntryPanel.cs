@@ -51,6 +51,7 @@ namespace SkyRoof
     private void ClearFields()
     {
       q65Draft = null;
+      LastSetMode = null;
       ClearFrames();
 
       SetUtc();

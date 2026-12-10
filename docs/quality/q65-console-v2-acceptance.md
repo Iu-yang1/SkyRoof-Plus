@@ -111,3 +111,5 @@
 2026-12-10：对照 WSJT-X 官方 2.7.0 用户指南 https://wsjt.sourceforge.io/wsjtx-doc/wsjtx-main-2.7.0.html 与 astro.cpp https://sources.debian.org/src/wsjtx/2.7.0%2Brepack-1/widgets/astro.cpp/，采用方向相关频率比而非简单加减 Hz；新增单程比、对端自身回波到达历元、八种模式及共同窗口。Call DX 捕获可用 CAT RX 读回或操作员基准频率；接收/发射 RF 均保留 LO 偏移及 PTT 前准备。测试待运行，EOP 独立数据文件历元未由现有接口公开，不编造。
 
 2026-12-10：Enable TX 手动授权持续相同奇偶时隙、Auto Seq 手动接管、已提交波形快照、Halt TX、15 秒 Tune 复用 PTT 确认和释放路径；加入 TX 行、调度 UTC 及 QSO 确认窗口。Q65 使用现有 managed ADIF logger（旧外部 DLL 未验证字段兼容性）；MFSK/Q65、频率、EME、起止时间及 APP_SKYROOF_Q65_SUBMODE；不向 FT4 UDP 或 AMSAT 上报。修复 RX 结果提前读取消耗后续时隙及旧声卡回调跨会话问题。均未执行构建/测试。
+
+2026-12-10：补齐保存/工具/帮助、上下文菜单、波段与倒计时、消息色彩/字号/存档、选择后自动发射偏好、频谱对比度，原生同步标量以 tooltip 展示；EME 日志传播方式由显式偏好决定而非 EME delay 自动推断。ADIF 规范 https://www.adif.org/318/ADIF_318.htm （MFSK/Q65、PROP_MODE=EME）。增加 ADIF、波段、Tune、手动接管、FFT 和 zoom 回归测试。尚未运行 CI。

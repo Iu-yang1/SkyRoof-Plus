@@ -147,6 +147,8 @@ internal sealed partial class Q65ConsolePanel
         {
             if (sequence.Peer is { } peer) dxCall.Text = peer;
             if (sequence.PeerGrid is { } grid) dxGrid.Text = grid;
+            if (sequence.ReportSent is { } actual) report.Value = Math.Clamp(actual, (int)report.Minimum, (int)report.Maximum);
+            GenerateMessages();
             if (sequence.Message is { } text)
             {
                 for (int n = 0; n < txMessages.Length; n++)

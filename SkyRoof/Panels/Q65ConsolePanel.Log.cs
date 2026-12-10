@@ -1,4 +1,5 @@
 using System.Globalization;
+using VE3NEA;
 namespace SkyRoof;
 
 internal sealed partial class Q65ConsolePanel
@@ -16,7 +17,7 @@ internal sealed partial class Q65ConsolePanel
             StationCallsign = ctx.Settings.User.Call, MyGridSquare = ctx.Settings.User.Square,
             Call = call, Grid = dxGrid.Text.Trim().ToUpperInvariant(),
             Mode = "MFSK", Submode = "Q65", Q65Mode = mode.Text,
-            Band = band, FrequencyHz = hz, PropagationMode = eme.Checked ? "EME" : "",
+            Band = band, FrequencyHz = hz, PropagationMode = ctx.Settings.Q65Console.LogEme ? "EME" : "",
             Utc = qsoStarted ?? DateTime.UtcNow, EndUtc = DateTime.UtcNow,
             Sent = Format(sentReport), Recv = Format(string.Equals(call, reportPeer, StringComparison.OrdinalIgnoreCase) ? receivedReport : null)
         });

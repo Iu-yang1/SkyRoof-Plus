@@ -2261,8 +2261,8 @@ namespace SkyRoof
       {
         var area = Screen.FromControl(this).WorkingArea;
         double dpi = DeviceDpi / 96.0;
-        int width = Math.Min(area.Width, (int)Math.Round((panel is CwConsolePanel ? 1180 : panel is OfflineTelemetryPanel ? 1440 : panel.Width) * dpi));
-        int height = Math.Min(area.Height, (int)Math.Round((panel is CwConsolePanel ? 820 : panel is OfflineTelemetryPanel ? 900 : panel.Height) * dpi));
+        int width = Math.Min(area.Width, (int)Math.Round((panel is CwConsolePanel ? 1180 : panel is OfflineTelemetryPanel ? 1440 : panel is Q65AstronomicalDataPanel ? 340 : 1060) * dpi));
+        int height = Math.Min(area.Height, (int)Math.Round((panel is CwConsolePanel ? 820 : panel is OfflineTelemetryPanel ? 900 : panel is Q65WideGraphPanel ? 320 : panel is Q65AstronomicalDataPanel ? 480 : 620) * dpi));
         panel.Show(DockHost, new Rectangle(area.Left + (area.Width - width) / 2,
           area.Top + (area.Height - height) / 2, width, height));
         return;

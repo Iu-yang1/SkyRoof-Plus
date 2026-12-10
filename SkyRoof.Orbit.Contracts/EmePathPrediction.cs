@@ -4,8 +4,8 @@ namespace SkyRoof.Orbit.Contracts;
 public sealed record EmePathPrediction(double ReceiveRatio, double TransmitRatio,
     double IncomingDelaySeconds, double OutgoingDelaySeconds)
 {
-    public double LocalReceiveRatio { get; init; } = double.NaN;
-    public double LocalTransmitRatio { get; init; } = double.NaN;
+    public double? LocalReceiveRatio { get; init; }
+    public double? LocalTransmitRatio { get; init; }
 }
 
 public interface IEmeOrbitTrack

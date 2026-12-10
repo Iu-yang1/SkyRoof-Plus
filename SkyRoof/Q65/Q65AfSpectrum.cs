@@ -104,7 +104,7 @@ internal sealed class Q65Waterfall : Control
             double hz = Math.Clamp(settings.StartHz, 0, 3900) +
                 x * Span(Width, settings.BinsPerPixel, settings.StartHz) / (ImageWidth - 1);
             int bin = Math.Clamp((int)Math.Round(hz * 32768 / 48000.0), 0, frame.Levels.Length - 1);
-            double n = Math.Clamp((DisplayDb(frame.Levels[bin], floor) + 100) / 80.0, 0, 1);
+            double n = Math.Clamp((DisplayDb(frame.Levels[bin], floor) + 100) / Math.Clamp(settings.WaterfallContrast, 20, 120), 0, 1);
             int r, g, b;
             switch (settings.Palette)
             {
@@ -149,7 +149,7 @@ internal sealed class Q65Waterfall : Control
     {
         base.OnResize(e);
         // During construction WinForms can resize before field initialization.
-        if (history != null && image != null) Rebuild();
+        if (!Disposing && !IsDisposed && history != null && image != null) Rebuild();
     }
 
     protected override void OnPaint(PaintEventArgs e)

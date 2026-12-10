@@ -49,13 +49,20 @@ internal static class Q65Astronomy
         _ => dial
     };
 
-    private static double RequireLeg(double ratio) => double.IsFinite(ratio) && ratio > 0
-        ? ratio : throw new InvalidOperationException("EME one-way ratio unavailable.");
+    private static double RequireLeg(double? ratio) => ratio is double value && double.IsFinite(value) && value > 0
+        ? value : throw new InvalidOperationException("EME one-way ratio unavailable.");
+
+    private static void RequirePeer(Q65DopplerMode mode, string peerGrid)
+    {
+        if (mode is (Q65DopplerMode.FullToDx or Q65DopplerMode.OnDxEcho) && string.IsNullOrWhiteSpace(peerGrid))
+            throw new InvalidOperationException("DX grid required for this Doppler reference.");
+    }
 
     internal static double CalculateRx(Q65DopplerMode mode, string localGrid, double height,
         string peerGrid, double dial, double af, DateTimeOffset utc)
     {
         if (mode is Q65DopplerMode.None or Q65DopplerMode.NominalCat or Q65DopplerMode.CallDx) return dial;
+        RequirePeer(mode, peerGrid);
         var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
         if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
         var local = Station(localGrid, height);
@@ -69,6 +76,7 @@ internal static class Q65Astronomy
         string peerGrid, double dial, double af, DateTimeOffset utc)
     {
         if (mode is Q65DopplerMode.None or Q65DopplerMode.NominalCat or Q65DopplerMode.OwnEcho or Q65DopplerMode.RxOnly) return dial;
+        RequirePeer(mode, peerGrid);
         var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
         if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
         var local = Station(localGrid, height);

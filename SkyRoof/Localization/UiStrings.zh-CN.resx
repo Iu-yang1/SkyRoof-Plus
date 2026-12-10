@@ -942,4 +942,26 @@
   <data name="Q65.RequireMonitor" xml:space="preserve"><value>自动序列需要正在监听。</value></data>
   <data name="Q65.InvalidCall" xml:space="preserve"><value>请输入有效的对方呼号。</value></data>
   <data name="Q65.UnknownBand" xml:space="preserve"><value>频率不在已知 ADIF 波段内。</value></data>
+  <data name="Q65.SaveMenu" xml:space="preserve"><value>保存</value></data>
+  <data name="Q65.SaveDecodes" xml:space="preserve"><value>保存显示消息</value></data>
+  <data name="Q65.Tools" xml:space="preserve"><value>工具</value></data>
+  <data name="Q65.Help" xml:space="preserve"><value>帮助</value></data>
+  <data name="Q65.Preferences" xml:space="preserve"><value>操作偏好</value></data>
+  <data name="Q65.OperationHelp" xml:space="preserve"><value>操作帮助</value></data>
+  <data name="Q65.OperationHelpText" xml:space="preserve"><value>Monitor 持续监听。Enable TX 授权后续时隙，Halt TX 取消。Shift 设置 TX AF，Ctrl 同时设置两者。自动序列仅按有效回复推进。</value></data>
+  <data name="Q65.SelectMessage" xml:space="preserve"><value>选择消息</value></data>
+  <data name="Q65.CopyMessage" xml:space="preserve"><value>复制消息</value></data>
+  <data name="Q65.AutoEnableOnSelect" xml:space="preserve"><value>选择解码后启用发射</value></data>
+  <data name="Q65.ArchiveMessages" xml:space="preserve"><value>按 UTC 日期保存消息</value></data>
+  <data name="Q65.LogEme" xml:space="preserve"><value>日志传播方式记录为 EME</value></data>
+  <data name="Q65.MessageFont" xml:space="preserve"><value>消息字号</value></data>
+  <data name="Q65.CqColor" xml:space="preserve"><value>CQ 颜色</value></data>
+  <data name="Q65.DirectedColor" xml:space="preserve"><value>定向消息颜色</value></data>
+  <data name="Q65.TxColor" xml:space="preserve"><value>发射消息颜色</value></data>
+  <data name="Q65.DefaultColors" xml:space="preserve"><value>主题默认颜色</value></data>
+  <data name="Q65.Apply" xml:space="preserve"><value>应用</value></data>
+  <data name="Q65.Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Q65.Contrast" xml:space="preserve"><value>对比度</value></data>
+  <data name="Q65.BothAF" xml:space="preserve"><value>同时设置收发音频频率</value></data>
+  <data name="Q65.ApUnavailable" xml:space="preserve"><value>原生 AP 类型未报告或不可用</value></data>
 </root>

@@ -46,4 +46,17 @@ public sealed class LocalQ65AutoSessionTests
             (_, _) => Task.FromResult<Q65Decode[]?>([]), _ => { }, stop.Token));
         Assert.Equal(1, sent);
     }
+    [Fact]
+    public async Task OperatorTakeoverDoesNotAdvanceAnotherAutomaticTransmission()
+    {
+        var sequence = Ft4QsoSequence.ForQ65("K1ABC", "FN42", "W1XYZ", 3);
+        bool automatic = true;
+        int sent = 0;
+        await LocalQ65AutoSession.RunAsync(sequence, 3,
+            (_, _, _) => { sent++; automatic = false; return Task.FromResult(10L); },
+            (_, _) => throw new InvalidOperationException("Manual takeover should not await another RX"),
+            _ => { }, CancellationToken.None, () => automatic);
+        Assert.Equal(1, sent);
+        Assert.False(sequence.Finished);
+    }
 }

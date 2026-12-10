@@ -6,7 +6,7 @@ internal sealed class Q65WideGraphPanel : DockContent
 {
     private readonly Context ctx;
     private readonly Q65Waterfall graph = new() { Dock = DockStyle.Fill };
-    private readonly NumericUpDown bins = Number(1, 16), start = Number(0, 3900, 100), navg = Number(1, 32), spec = Number(0, 80, 5);
+    private readonly NumericUpDown bins = Number(1, 16), start = Number(0, 3900, 100), navg = Number(1, 32), spec = Number(0, 80, 5), contrast = Number(20, 120, 5);
     private readonly ComboBox palette = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 96 };
     private readonly CheckBox flatten = new() { AutoSize = true }, cumulative = new() { AutoSize = true },
         singleClick = new() { AutoSize = true };
@@ -22,7 +22,7 @@ internal sealed class Q65WideGraphPanel : DockContent
         AutoScaleMode = AutoScaleMode.Dpi;
         var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
         tools.Controls.AddRange([L("Bins"), bins, L("StartHz"), start, L("NAvg"), navg, L("Palette"), palette,
-            flatten, L("SpecPct"), spec, cumulative, singleClick]);
+            flatten, L("SpecPct"), spec, L("Contrast"), contrast, cumulative, singleClick]);
         Controls.Add(graph);
         Controls.Add(tools);
         var settings = ctx.Settings.Q65Console;
@@ -30,14 +30,26 @@ internal sealed class Q65WideGraphPanel : DockContent
         start.Value = Math.Clamp(settings.StartHz, 0, 3900);
         navg.Value = Math.Clamp(settings.SpectrumAverage, 1, 32);
         spec.Value = Math.Clamp(settings.SpectrumPercent, 0, 80);
+        contrast.Value = Math.Clamp(settings.WaterfallContrast, 20, 120);
         flatten.Checked = settings.Flatten;
         cumulative.Checked = settings.CumulativeSpectrum;
         singleClick.Checked = settings.SingleClick;
-        foreach (var input in new[] { bins, start, navg, spec }) input.ValueChanged += (_, _) => Apply();
+        foreach (var input in new[] { bins, start, navg, spec, contrast }) input.ValueChanged += (_, _) => Apply();
         foreach (var check in new[] { flatten, cumulative, singleClick }) check.CheckedChanged += (_, _) => Apply();
         palette.SelectedIndexChanged += (_, _) => Apply();
-        graph.MouseDoubleClick += (_, e) => { if (!singleClick.Checked) SelectFrequency(e.X); };
-        graph.MouseClick += (_, e) => { if (singleClick.Checked && e.Button == MouseButtons.Left) SelectFrequency(e.X); };
+        graph.MouseDoubleClick += (_, e) => { if (!ctx.Settings.Q65Console.SingleClick) SelectFrequency(e.X); };
+        graph.MouseClick += (_, e) => { if (ctx.Settings.Q65Console.SingleClick && e.Button == MouseButtons.Left) SelectFrequency(e.X); };
+        var context = new ContextMenuStrip();
+        var rxHere = new ToolStripMenuItem();
+        var txHere = new ToolStripMenuItem();
+        var bothHere = new ToolStripMenuItem();
+        int clickedX = 0;
+        graph.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right) clickedX = e.X; };
+        rxHere.Click += (_, _) => ctx.Q65ConsolePanel?.SetGraphFrequency(graph.FrequencyAt(clickedX), Keys.None);
+        txHere.Click += (_, _) => ctx.Q65ConsolePanel?.SetGraphFrequency(graph.FrequencyAt(clickedX), Keys.Shift);
+        bothHere.Click += (_, _) => ctx.Q65ConsolePanel?.SetGraphFrequency(graph.FrequencyAt(clickedX), Keys.Control);
+        context.Items.AddRange([rxHere, txHere, bothHere]); graph.ContextMenuStrip = context;
+        UiLocalizationService.Bind(this, () => { rxHere.Text = UiLocalizationService.Get("Q65.RxAF"); txHere.Text = UiLocalizationService.Get("Q65.TxAF"); bothHere.Text = UiLocalizationService.Get("Q65.BothAF"); });
         graph.MouseWheel += (_, e) => bins.Value = Math.Clamp(bins.Value - Math.Sign(e.Delta), bins.Minimum, bins.Maximum);
         UiLocalizationService.Bind(this, Localize);
         graph.Configure(settings, cumulative.Checked);
@@ -45,6 +57,7 @@ internal sealed class Q65WideGraphPanel : DockContent
             foreach (var frame in panel.SpectrumHistory) graph.Push(frame);
         timer.Tick += (_, _) =>
         {
+            loading = true; singleClick.Checked = ctx.Settings.Q65Console.SingleClick; loading = false;
             if (ctx.Q65ConsolePanel is { } console)
                 graph.SetMarkers(console.RxFrequency, console.TxFrequency, console.FrequencyTolerance, console.OccupiedBandwidth);
         };
@@ -84,7 +97,7 @@ internal sealed class Q65WideGraphPanel : DockContent
         if (loading) return;
         var s = ctx.Settings.Q65Console;
         s.BinsPerPixel = (int)bins.Value; s.StartHz = (int)start.Value;
-        s.SpectrumAverage = (int)navg.Value; s.SpectrumPercent = (int)spec.Value;
+        s.SpectrumAverage = (int)navg.Value; s.SpectrumPercent = (int)spec.Value; s.WaterfallContrast = (int)contrast.Value;
         s.Flatten = flatten.Checked; s.CumulativeSpectrum = cumulative.Checked; s.SingleClick = singleClick.Checked;
         if (palette.SelectedIndex >= 0) s.Palette = palette.SelectedIndex;
         graph.Configure(s, cumulative.Checked);
