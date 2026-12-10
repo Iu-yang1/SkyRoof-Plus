@@ -829,7 +829,9 @@ namespace SkyRoof
         CancellationTokenSource.CreateLinkedTokenSource(token);
       using var bridge = ExternalCatPipeName == null ? null : new IcomWlanCatBridge(ExternalCatPipeName);
       if (bridge != null) CivDataReceived += bridge.Offer;
-      Task? catExit = bridge?.RunAsync((frame, ct) => SendCivDataAsync(civ, frame, ct), readerLifetime.Token);
+      var catCommands = Channel.CreateBounded<byte[]>(1);
+      Task? catExit = bridge?.RunAsync((frame, ct) => catCommands.Writer.WriteAsync(frame, ct).AsTask(), readerLifetime.Token);
+      Task<byte[]>? catCommand = bridge == null ? null : catCommands.Reader.ReadAsync(readerLifetime.Token).AsTask();
       Task<UdpReceiveResult> controlReceive =
         control.ReceiveAsync(readerLifetime.Token).AsTask();
       Task<UdpReceiveResult> civReceive =
@@ -844,6 +846,7 @@ namespace SkyRoof
         var active = new List<Task> { controlReceive, civReceive, tick };
         if (audioWorkerExit != null) active.Add(audioWorkerExit);
         if (catExit != null) active.Add(catExit);
+        if (catCommand != null) active.Add(catCommand);
         Task completed = await Task.WhenAny(active);
         if (catExit != null && completed == catExit)
         {
@@ -858,7 +861,12 @@ namespace SkyRoof
           throw new IOException(
             "Direct LAN audio UDP worker stopped unexpectedly; recovering authenticated media session.");
         }
-        if (completed == controlReceive)
+        if (catCommand != null && completed == catCommand)
+        {
+          await SendCivDataAsync(civ, await catCommand, token);
+          catCommand = catCommands.Reader.ReadAsync(readerLifetime.Token).AsTask();
+        }
+        else if (completed == controlReceive)
         {
           UdpReceiveResult result = await controlReceive;
           DatagramCount++;
@@ -900,7 +908,7 @@ namespace SkyRoof
         if (bridge != null) CivDataReceived -= bridge.Offer;
         try
         {
-          await Task.WhenAll(controlReceive, civReceive, catExit ?? Task.CompletedTask)
+          await Task.WhenAll(controlReceive, civReceive, catExit ?? Task.CompletedTask, catCommand ?? (Task)Task.CompletedTask)
             .WaitAsync(TimeSpan.FromMilliseconds(500));
         }
         catch (OperationCanceledException) when (readerLifetime.IsCancellationRequested) { }

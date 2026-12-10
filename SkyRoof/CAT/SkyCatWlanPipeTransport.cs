@@ -61,25 +61,32 @@ internal sealed class SkyCatWlanPipeTransport(string name) : ICatTransport
     {
         lock (gate)
         {
-            var deadline = Environment.TickCount64 + ReadTimeout;
-            while (pending.Count == 0)
-            {
-                if (pipe == null) throw new IOException("WLAN CI-V grant closed.");
-                long left = deadline - Environment.TickCount64;
-                if (left <= 0 || !Monitor.Wait(gate, (int)Math.Min(left, int.MaxValue)))
-                    throw new TimeoutException("WLAN CI-V reply timed out.");
-            }
+            WaitForData();
             int size = Math.Min(count, pending.Count);
             for (int i = 0; i < size; i++) buffer[offset + i] = pending.Dequeue();
             return size;
         }
     }
 
+    private void WaitForData()
+    {
+        var deadline = Environment.TickCount64 + ReadTimeout;
+        while (pending.Count == 0)
+        {
+            if (pipe == null) throw new IOException("WLAN CI-V grant closed.");
+            long left = deadline - Environment.TickCount64;
+            if (left <= 0 || !Monitor.Wait(gate, (int)Math.Min(left, int.MaxValue)))
+                throw new TimeoutException("WLAN CI-V reply timed out.");
+        }
+    }
+
     public int ReadByte()
     {
-        byte[] value = new byte[1];
-        Read(value, 0, 1);
-        return value[0];
+        lock (gate)
+        {
+            WaitForData();
+            return pending.Dequeue();
+        }
     }
 
     public void Write(byte[] buffer, int offset, int count)

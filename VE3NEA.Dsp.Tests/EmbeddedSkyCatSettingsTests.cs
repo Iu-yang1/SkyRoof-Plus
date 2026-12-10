@@ -48,6 +48,18 @@ namespace VE3NEA.Dsp.Tests
     }
 
     [Fact]
+    public void NativeWlanUsesWirelessProfileWithoutComPort()
+    {
+      var s = new EmbeddedSkyCatSettings { Enabled = true, NativeWlan = true, Model = "30850" };
+      Assert.Null(s.Validate());
+      Assert.Equal("WLAN", s.BuildOptions().RigFile);
+      s.Model = "3081";
+      Assert.NotNull(s.Validate());
+      s.NativeWlan = false;
+      Assert.Contains("serial", s.Validate()!, System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void AllEnabledEndpointsMustHaveDistinctPorts()
     {
       var s=new EmbeddedSkyCatSettings {Enabled=true,SerialPort="COM9",CwPort=4532};

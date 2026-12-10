@@ -1,0 +1,23 @@
+# IC-705 native WLAN / SkyCAT integration — development checkpoint
+
+## Scope
+One authenticated radio session owns control UDP, CI-V and negotiated RX/TX audio. SkyCAT's isolated worker consumes a same-user named pipe instead of a virtual COM device. The UDP event loop alone sends CI-V commands, including sequence and retransmission history updates. A broken pipe or CAT reply timeout retires the session. Existing serial CAT remains the default.
+
+## Configuration (development build only)
+1. On IC-705 enable WLAN and Remote Settings; configure the radio user, password and control port. CI-V address A4 is required by the current rig JSON.
+2. Select Icom LAN Spectrum model IC-705, source Direct LAN, actual IPv4, control port (default 50001), user and password.
+3. Select Embedded SkyCAT model IC-705-wireless (30850), enable Native WLAN and Embedded SkyCAT. Select Embedded SkyCAT for RX/TX CAT.
+4. For transmit audio select WLAN as DATA OFF MOD/DATA MOD on the radio; native bridge deliberately serializes all acknowledged commands in SkyCAT. Direct LAN background scope, meter, filter and auto-MOD commands are not sent concurrently; automatic MOD management must be migrated into that command owner. Use a dummy load for first RF validation.
+5. Select AF or 12 kHz IF on the radio to match the receiving application. Neither provides wideband complex IQ.
+
+## Capability boundary
+- Basic frequency/mode, simplex/split, PTT, CTCSS, scope 27 10/11 exist in the IC-705-wireless rig definition. Network integration and local bridge are candidates, not hardware verified.
+- RX/TX PCM, native scope waveform, IF-to-AF, external audio/VAC digital modes use the existing Direct LAN media pipeline; verify with radio and negotiated formats.
+- IC-9700-only meter/filter/control extensions, Command 17 CW hardware keying, complete digital audio routing and remote Station/Device backend require explicit IC-705 adaptation. No implied parity.
+- Single receiver, no full duplex/SAT main/sub simultaneous operation. Rotators/external SDR use their own transports. Do not run a competing RS-BA1/kappanhang session.
+- Direct LAN standalone MOD codec now uses IC-705 0117/0118/0119 and WLAN=03, IC-9700 remains 0114/0115/0116 LAN=05. No automatic write for an unverified model.
+
+References: Icom IC-705 CI-V Reference Guide and Advanced Manual; official RS-BA1 Version 2 capability page https://www.icomjapan.com/lineup/options/RS-BA1_Version2/
+
+## Acceptance
+Local injected transport and pipe tests, byte-vector MOD tests, Windows build, then physical WLAN login, read frequency/mode and waterfall, RX AF/IF audio, PTT on/off and loss/reconnect with dummy load, TX audio/modulation and CTCSS. Physical validation is pending. No release or master merge.
