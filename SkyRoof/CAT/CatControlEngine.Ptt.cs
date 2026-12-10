@@ -224,6 +224,7 @@ namespace SkyRoof
     private void TrySendArmingTone()
     {
       if (RequestedArmingTone is not double toneHz) return;
+      if (Q65FrequencyControl) { RequestedArmingTone = null; return; }
       RequestedArmingTone = null;
 
       if (!CanSendArmingTone() || commands.set_ctcss_tone is not { } toneCommand ||

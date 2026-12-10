@@ -20,6 +20,27 @@ namespace SkyRoof
     public CatControlEngine? Rx, Tx;
     private bool rxEngineIncludesTx;
     private bool rxEngineCrossband;
+    private object? q65CatOwner;
+    internal bool Q65CatActive => q65CatOwner != null;
+    internal bool OwnsQ65Cat(object owner) => ReferenceEquals(q65CatOwner, owner);
+
+    internal bool TryAcquireQ65Cat(object owner)
+    {
+      if (Q65CatActive) return OwnsQ65Cat(owner);
+      if (Rx?.Ptt == true || Tx?.Ptt == true || Tx?.PttMayBeOwnedByApplication == true || ctx.OtherAudioTxActive)
+        return false;
+      q65CatOwner = owner;
+      try { ApplyTune(); return true; }
+      catch { q65CatOwner = null; ApplyTune(); throw; }
+    }
+
+    internal bool ReleaseQ65Cat(object owner)
+    {
+      if (!OwnsQ65Cat(owner)) return false;
+      q65CatOwner = null;
+      ApplyTune();
+      return true;
+    }
 
     internal event Action<IcomScopeReadbackState>?
       IcomScopeReadbackReceived;
@@ -37,20 +58,22 @@ namespace SkyRoof
     internal void ApplyTune()
     {
       var link = Bindings.Link();
-      bool crossband = link.IsCrossBand;
+      bool crossband = !Q65CatActive && link.IsCrossBand;
       // Refuse to connect to a different process listening on the configured
       // loopback port if the embedded serial owner failed to start.
       bool embeddedEnabled=ctx.Settings.Cat.Embedded.Enabled &&
         Bindings.EmbeddedRunning();
       bool wantRx = ctx.Settings.Cat.RxCat.Enabled &&
         (!ctx.Settings.Cat.RxCat.UseEmbeddedSkyCat || embeddedEnabled);
-      bool wantTx = ctx.Settings.Cat.TxCat.Enabled && link.HasUplink &&
+      bool wantTx = ctx.Settings.Cat.TxCat.Enabled && (Q65CatActive || link.HasUplink) &&
         (!ctx.Settings.Cat.TxCat.UseEmbeddedSkyCat || embeddedEnabled);
       bool wantShare = wantTx && wantRx && IsSameEngine(ctx.Settings.Cat.TxCat, ctx.Settings.Cat.RxCat);
       bool rxAlsoTx = wantShare; // wantShare already implies wantTx
 
       SyncRxEngine(wantRx, rxAlsoTx, crossband);
       SyncTxEngine(wantTx, wantShare, crossband);
+      if (Rx != null) Rx.Q65FrequencyControl = Q65CatActive;
+      if (Tx != null) Tx.Q65FrequencyControl = Q65CatActive;
 
       Bindings.StatusChanged();
     }

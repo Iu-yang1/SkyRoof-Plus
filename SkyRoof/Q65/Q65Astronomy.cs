@@ -11,6 +11,22 @@ internal static class Q65Astronomy
         return new(point.Latitude, point.Longitude, height);
     }
 
+    internal static EmePathPrediction Predict(string localGrid, double height, string peerGrid, DateTimeOffset utc)
+    {
+        var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");
+        if (moon is not IEmeOrbitTrack eme) throw new InvalidOperationException("EME path unavailable.");
+        var local = Station(localGrid, height);
+        var peer = string.IsNullOrWhiteSpace(peerGrid) ? local : Station(peerGrid, 0);
+        return eme.PredictEmePath(local, peer, utc);
+    }
+
+    // Nominal frequency is the USB dial, not tone zero. Apply the ratio to
+    // the RF tone, then subtract the local audio offset to obtain the CAT dial.
+    internal static double RxDial(double dial, double af, EmePathPrediction path) =>
+        (dial + af) * path.ReceiveRatio - af;
+    internal static double TxDial(double dial, double af, EmePathPrediction path) =>
+        (dial + af) / path.TransmitRatio - af;
+
     public static string Read(string localGrid, double height, string peerGrid, double hz, DateTimeOffset utc)
     {
         var moon = OrbitBackendRegistry.CreateCelestialTrack("MOON");

@@ -77,6 +77,7 @@ internal sealed partial class Q65ConsolePanel
         {
             string value = await Task.Run(() => Q65Astronomy.Read(local, altitude, peer, hz, DateTimeOffset.UtcNow));
             if (!closed) astro.Text = value;
+            await RefreshDopplerRxAsync();
         }
         catch (Exception ex) { if (!closed) astro.Text = "Moon: " + ex.Message; }
         finally { astroBusy = false; }
@@ -132,7 +133,7 @@ internal sealed partial class Q65ConsolePanel
             tx = null;
             autoRunning = false;
             cancellation?.Dispose();
-            if (closed || !catDoppler.Checked) ReleaseDoppler();
+            if (closed || !q65Cat.Checked) ReleaseDoppler();
             if (!closed) SetTxControls(true);
         }
     }
@@ -140,7 +141,7 @@ internal sealed partial class Q65ConsolePanel
     private void SetTxControls(bool enabled)
     {
         foreach (Control control in new Control[] { send, auto, mode, rxDevice, txDevice, rxHz, txHz,
-            tolerance, avg, ap, eme, drift, dxCall, dxGrid, rfMHz, gain, delay, odd, attempts, start })
+            tolerance, avg, ap, eme, drift, dxCall, dxGrid, rfMHz, gain, delay, odd, attempts, start, q65Cat, catDoppler })
             control.Enabled = enabled;
     }
 }

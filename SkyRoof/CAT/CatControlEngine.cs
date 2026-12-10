@@ -205,7 +205,7 @@ namespace SkyRoof
       LogInfo($"SetPtt {ptt}");
       lock (pttRequestSync)
       {
-        if (ptt && timedAudioPttLease)
+        if (ptt && (timedAudioPttLease || Q65FrequencyControl))
         {
           LogInfo("PTT ON already reserved by timed audio transaction");
           return;
@@ -214,18 +214,37 @@ namespace SkyRoof
       }
     }
 
+    internal volatile bool Q65FrequencyControl;
+
+    // Q65 owns the model while enabled. Manual dial feedback cannot erase its
+    // requested frequency; the configured CAT tuning step remains authoritative.
+    internal void SetQ65RxFrequency(double hz)
+    {
+      if (!Q65FrequencyControl) return;
+      RequestedRxFrequency = RoundToStep(hz);
+      RequestedRxMode = Slicer.Mode.USB_D;
+    }
+
     private bool timedAudioPttLease;
     internal bool HasTimedAudioPttLease
     {
       get { lock (pttRequestSync) return timedAudioPttLease; }
     }
 
-    internal bool TryBeginTimedAudioPtt()
+    internal bool TryBeginTimedAudioPtt(double? q65FrequencyHz = null)
     {
       lock (pttRequestSync)
       {
         if (!CanPtt() || Ptt || PttMayBeOwnedByApplication || RequestedPtt.HasValue || timedAudioPttLease)
           return false;
+        if (Q65FrequencyControl != q65FrequencyHz.HasValue) return false;
+        if (q65FrequencyHz is double hz)
+        {
+          if (!double.IsFinite(hz) || hz <= 0) return false;
+          RequestedTxFrequency = RoundToStep(hz);
+          RequestedTxMode = Slicer.Mode.USB_D;
+          SetCtcssTone(CtcssTone, false);
+        }
         timedAudioPttLease = true;
         RequestedPtt = true;
         return true;

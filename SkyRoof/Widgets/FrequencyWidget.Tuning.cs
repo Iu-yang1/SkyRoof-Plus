@@ -271,6 +271,7 @@ namespace SkyRoof
 
     internal void RxTuned()
     {
+      if (ctx.CatControl.Q65CatActive) return;
       if (!RadioLink.HasDownlink)
         return;
 
@@ -302,6 +303,7 @@ namespace SkyRoof
 
     internal void TxTuned()
     {
+      if (ctx.CatControl.Q65CatActive) return;
       if (IsCatTuneFeedbackSuppressed())
       {
         RadioLinkToRadio();

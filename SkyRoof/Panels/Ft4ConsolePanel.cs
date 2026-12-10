@@ -331,7 +331,7 @@ namespace SkyRoof
 
     private bool CheckTxEnabled()
     {
-      if (ctx.CatControl.Tx?.HasTimedAudioPttLease == true)
+      if (ctx.CatControl.Q65CatActive || ctx.CatControl.Tx?.HasTimedAudioPttLease == true)
       {
         MessageBox.Show("Another timed audio transmission owns the radio.", "SkyRoof");
         return false;

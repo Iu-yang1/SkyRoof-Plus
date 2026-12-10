@@ -52,8 +52,16 @@ namespace SkyRoof
       RadioLink.ComputeFrequencies();
     }
 
+    internal void RestoreAfterQ65Cat()
+    {
+      SuppressCatTuneFeedback();
+      RadioLinkToRadio();
+      UpdateTxButton();
+    }
+
     private void RadioLinkToRadio()
     {
+      if (ctx.CatControl.Q65CatActive) return;
       // An uplink-only local record must not disturb the receive side. Only
       // touch the slicer/RX CAT path when a real downlink exists.
       if (RadioLink.HasDownlink)
@@ -108,6 +116,7 @@ namespace SkyRoof
     private void SendCatRxFrequency(double rxRf,
       AfcCatWriteSource source = AfcCatWriteSource.SatelliteModel)
     {
+      if (ctx.CatControl.Q65CatActive) return;
       var transverter = ctx.Settings.Transverter;
       double catFrequency = rxRf;
       if (transverter.RxCatOffsetEnabled)
@@ -132,6 +141,7 @@ namespace SkyRoof
 
     private void SendCatTxFrequency(double txRf)
     {
+      if (ctx.CatControl.Q65CatActive) return;
       var transverter = ctx.Settings.Transverter;
       double catFrequency = txRf;
       if (transverter.TxCatOffsetEnabled)

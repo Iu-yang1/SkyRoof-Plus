@@ -29,7 +29,8 @@ internal sealed partial class Q65ConsolePanel : DockContent
         halt = new() { Text = "Halt TX", AutoSize = true };
     private readonly Button auto = new() { Text = "Auto QSO", AutoSize = true };
     private readonly NumericUpDown attempts = Number(1, 20, 5);
-    private readonly CheckBox catDoppler = new() { Text = "EME CAT Doppler", AutoSize = true };
+    private readonly CheckBox q65Cat = new() { Text = "Q65 CAT", AutoSize = true },
+        catDoppler = new() { Text = "EME Doppler", AutoSize = true };
     private readonly Q65Waterfall waterfall = new() { Dock = DockStyle.Fill };
     private readonly DataGridView decoded = new() { Dock = DockStyle.Fill, ReadOnly = true,
         AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
@@ -68,7 +69,16 @@ internal sealed partial class Q65ConsolePanel : DockContent
         stopRx.Click += (_, _) => StopReceive();
         send.Click += async (_, _) => await SendAsync();
         auto.Click += async (_, _) => await SendAsync(automatic: true);
-        catDoppler.CheckedChanged += (_, _) => ChangeDoppler();
+        q65Cat.CheckedChanged += (_, _) =>
+        {
+            if (!q65Cat.Checked) catDoppler.Checked = false;
+            ChangeDoppler();
+        };
+        catDoppler.CheckedChanged += (_, _) =>
+        {
+            if (catDoppler.Checked) q65Cat.Checked = true;
+            ChangeDoppler();
+        };
         halt.Click += (_, _) => tx?.Cancel();
         waterfall.MouseDown += (_, e) => rxHz.Value = Math.Clamp(e.X * 4000 / Math.Max(1, waterfall.Width), 100, 4000);
         timer.Tick += async (_, _) => await RefreshAstronomyAsync();
@@ -104,7 +114,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
         decoded.Columns[5].FillWeight = 300;
         layout.Controls.Add(decoded, 0, 2);
         layout.Controls.Add(Row(rxStatus), 0, 3);
-        layout.Controls.Add(Row(Caption("DX call"), dxCall, Caption("DX grid"), dxGrid, Caption("USB dial MHz"), rfMHz, catDoppler), 0, 4);
+        layout.Controls.Add(Row(Caption("DX call"), dxCall, Caption("DX grid"), dxGrid, Caption("USB dial MHz"), rfMHz, q65Cat, catDoppler), 0, 4);
         layout.Controls.Add(Row(Caption("TX AF"), txHz, Caption("Gain %"), gain, Caption("AF delay ms"), delay,
             odd, txDevice, message, send, auto, Caption("Attempts"), attempts, halt, txStatus), 0, 5);
         layout.Controls.Add(Row(Caption("Report"), report, Macro("CQ", 0), Macro("Call", 1),

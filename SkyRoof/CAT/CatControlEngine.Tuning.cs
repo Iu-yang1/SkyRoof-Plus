@@ -16,7 +16,7 @@ namespace SkyRoof
       if (!readFrequency.HasValue) return;
       long frequency = readFrequency.Value;
 
-      DialKnobSpinning = !IgnoreDialKnob &&
+      DialKnobSpinning = !Q65FrequencyControl && !IgnoreDialKnob &&
         LastReadRxFrequency != 0 && // first read - ignore, no previous value
         IsDiff(frequency, LastReadRxFrequency) &&    // same freq as before, no change
         IsDiff(frequency, LastWrittenRxFrequency) && // new freq was written, ingnore
@@ -92,6 +92,15 @@ namespace SkyRoof
     {
       if (Ptt || CatMode == OperatingMode.RxOnly)
         return true;
+
+      if (Q65FrequencyControl)
+      {
+        if (RequestedTxFrequency <= 0) return false;
+        string command = CatMode == OperatingMode.Simplex
+          ? GetWriteRxFrequencyCommand(RequestedTxFrequency)
+          : GetWriteTxFrequencyCommand(RequestedTxFrequency);
+        if (command == string.Empty) return false;
+      }
 
       if (CatMode == OperatingMode.Simplex)
       {
