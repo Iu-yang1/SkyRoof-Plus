@@ -1,8 +1,13 @@
 name: Offline Replay Public Corpus and Gigabyte Benchmark
 on:
   pull_request:
-    paths: ['src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Foundation/**','SkyRoof/DSP/**','scripts/test-replay-*.ps1','.github/workflows/remote-replay-public-validation.yml']
+    paths: ['src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Foundation/**','SkyRoof/DSP/**','scripts/test-replay-*.ps1','scripts/test-replay-reference.py','.github/workflows/remote-replay-public-validation.yml']
   workflow_dispatch:
+    inputs:
+      require_all_satellites_verified:
+        description: 'Require independently verified positive IQ coverage for every satellite'
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -36,6 +41,7 @@ jobs:
           path: artifacts/public-audio.json
           if-no-files-found: warn
   public-iq:
+    needs: public-iq-reference
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -51,7 +57,16 @@ jobs:
           persist-credentials: false
       - run: ./scripts/stage-skytlm-fork.ps1 -IncludeSstv
       - run: dotnet publish src/SkyRoof.Remote.Dsp -c Release -r win-x64 --self-contained false -o artifacts/replay-dsp -warnaserror
-      - run: ./scripts/test-replay-public-corpus.ps1 -Dsp artifacts/replay-dsp/SkyRoof.Remote.Dsp.dll
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-iq-reference-evidence
+          path: artifacts/public-iq-reference
+      - name: Compare production with independently verified IQ payloads
+        env:
+          REQUIRE_FULL_RF: ${{ inputs.require_all_satellites_verified || false }}
+        run: |
+          $strict = $env:REQUIRE_FULL_RF -eq "true"
+          ./scripts/test-replay-public-corpus.ps1 -Dsp artifacts/replay-dsp/SkyRoof.Remote.Dsp.dll -ReferenceReport artifacts/public-iq-reference/reference.json -RequireAllSatellitesVerified:$strict
       - uses: actions/upload-artifact@v4
         if: always()
         with:
