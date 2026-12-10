@@ -11,7 +11,7 @@ internal sealed class LocalQ65Receive : IDisposable
     private const int Rate = 48000;
     private readonly Q65Geometry geometry;
     private Q65RxConfiguration config;
-    private readonly Channel<(long Slot, short[] Pcm)> pending;
+    private readonly Channel<(long Slot, short[] Pcm, long Epoch)> pending;
     private long capturedSlots, droppedSlots, droppedSpectrumFrames, discontinuities;
     internal long CapturedSlots => Interlocked.Read(ref capturedSlots);
     internal long DroppedSlots => Interlocked.Read(ref droppedSlots);
@@ -46,7 +46,7 @@ internal sealed class LocalQ65Receive : IDisposable
     public LocalQ65Receive(Q65Geometry geometry, Q65RxConfiguration config,
         Action<long, Q65Decode[]> results, Action<Q65Status> status, Action<Q65SpectrumFrame> spectrum)
     {
-        pending = Channel.CreateBounded<(long, short[])>(new BoundedChannelOptions(2)
+        pending = Channel.CreateBounded<(long, short[], long)>(new BoundedChannelOptions(2)
         { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest },
             _ => Interlocked.Increment(ref droppedSlots));
         this.geometry = geometry;
@@ -93,7 +93,7 @@ internal sealed class LocalQ65Receive : IDisposable
                         long id = nextSample / length;
                         Volatile.Write(ref lastCapture, new CapturedSlot(id, slot));
                         Interlocked.Increment(ref capturedSlots);
-                        pending.Writer.TryWrite((id, slot));
+                        pending.Writer.TryWrite((id, slot, AverageEpoch));
                         slot = null;
                     }
                 }
@@ -218,7 +218,7 @@ internal sealed class LocalQ65Receive : IDisposable
                 // Native MultiPeriod requires consecutive indices; map same-parity
                 // UTC slots to consecutive indices without mixing opposite slots.
                 int periods = 0;
-                if (current.Averaging)
+                if (current.Averaging && entry.Epoch == epoch)
                 {
                     var next = history[parity].Next(entry.Slot, epoch);
                     periods = next.Periods;
@@ -233,7 +233,7 @@ internal sealed class LocalQ65Receive : IDisposable
                 }
                 status(new("DecodingSlot", DateTimeOffset.FromUnixTimeSeconds(entry.Slot * geometry.Seconds).ToString("HH:mm:ss")));
                 var rows = single.Decode(entry.Pcm, entry.Slot, Rate);
-                if (average[parity] is { } avg)
+                if (periods > 0 && average[parity] is { } avg)
                 {
                     var extra = avg.Decode(entry.Pcm, entry.Slot / 2, Rate);
                     if (epoch != AverageEpoch) extra = [];
@@ -247,8 +247,7 @@ internal sealed class LocalQ65Receive : IDisposable
                 }
                 if (!stop.IsCancellationRequested)
                 {
-                    decoded.Writer.TryWrite((entry.Slot, rows.GroupBy(row => row.Text)
-                        .Select(group => group.OrderByDescending(row => row.SnrDb).First()).ToArray()));
+                    decoded.Writer.TryWrite((entry.Slot, rows));
                     results(entry.Slot, rows);
                 }
                 previous = current;
@@ -277,7 +276,8 @@ internal sealed class LocalQ65Receive : IDisposable
                 lookahead = null;
                 if (result.Slot < expected) continue;
                 if (result.Slot > expected) { lookahead = result; return null; }
-                return CurrentRows(result.Rows);
+                return CurrentRows(result.Rows).GroupBy(row => row.Text)
+                    .Select(group => group.OrderByDescending(row => row.SnrDb).First()).ToArray();
             }
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }

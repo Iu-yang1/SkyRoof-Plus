@@ -252,6 +252,7 @@ try
     var moon = celestialBackend.CreateCelestialTrack("Moon");
     var sun = celestialBackend.CreateCelestialTrack("Sun");
     var venus = celestialBackend.CreateCelestialTrack("Venus");
+    Q65EmeReferenceSuite.Run(moon, celestialGround, celestialEpoch);
     var moonObservation = moon.Observe(celestialGround, celestialEpoch);
     var sunObservation = sun.Observe(celestialGround, celestialEpoch);
     var venusObservation = venus.Observe(celestialGround, celestialEpoch);
