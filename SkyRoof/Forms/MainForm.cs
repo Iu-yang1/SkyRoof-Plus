@@ -615,6 +615,7 @@ namespace SkyRoof
         dockScalers.Add(panel, scaler);
       }
       scaler.Apply(factor);
+      if (panel is CwConsolePanel cw) cw.ApplyWorkspaceScale(factor);
       var minimum = scaler.OriginalMinimumSize;
       panel.MinimumSize = new Size(UniformControlScale.Pixel(minimum.Width, factor),
         UniformControlScale.Pixel(minimum.Height, factor));
