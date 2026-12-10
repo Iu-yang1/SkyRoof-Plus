@@ -22,11 +22,10 @@ CASES = (
 
 
 def download(url, destination):
-    with urllib.request.urlopen(url, timeout=60) as response, destination.open(
-        "wb"
-    ) as out:
-        while chunk := response.read(1024 * 1024):
-            out.write(chunk)
+    with urllib.request.urlopen(url, timeout=60) as response:
+        with destination.open("wb") as out:
+            while chunk := response.read(1024 * 1024):
+                out.write(chunk)
 
 
 def read_kiss(path):
@@ -82,9 +81,8 @@ def observation_info(oid, folder):
     try:
         with urllib.request.urlopen(url, timeout=20) as response:
             info = json.load(response)
-        (folder / "observation.json").write_text(
-            json.dumps(info, indent=2), encoding="utf-8"
-        )
+        metadata_path = folder / "observation.json"
+        metadata_path.write_text(json.dumps(info, indent=2), encoding="utf-8")
     except (OSError, ValueError) as error:
         (folder / "observation-error.txt").write_text(str(error), encoding="utf-8")
 
@@ -127,7 +125,11 @@ def verify(oid, name, args):
         ]
         with (folder / "decoder.log").open("w", encoding="utf-8") as log:
             process = subprocess.run(
-                command, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=600
+                command,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                check=False,
+                timeout=600,
             )
         frames = read_kiss(output)
         result.update(
@@ -153,9 +155,8 @@ def main():
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:
             results.append({"observation": oid, "satellite": name, "error": str(error)})
     print(json.dumps(results, indent=2))
-    (args.destination / "reference.json").write_text(
-        json.dumps(results, indent=2), encoding="utf-8"
-    )
+    report = args.destination / "reference.json"
+    report.write_text(json.dumps(results, indent=2), encoding="utf-8")
     return int(any("error" in result or result["exitCode"] != 0 for result in results))
 
 
