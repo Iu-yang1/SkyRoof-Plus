@@ -1,3 +1,18 @@
+# SkyRoof-Plus v.2.0.4
+
+## 2026-12-10 — 离线遥测解码器 V1.1 与 CW 工作台布局
+
+独立累计迭代，保留 v.2.0.3 及所有历史发布资产。包含已合并的 #264 和 #265。
+
+- **离线遥测：** IQ 文件读取、信道化、回放生命周期和独立归档；共享遥测字段与 ARICA-2、UNNE-1B、SSTV 专用恢复路径。完善记录 UTC 来源、取消与结束状态、帧/产品时间、SSTV IQ 至托管 AF 与部分 EOF 处理，以及 ARICA-2 流式证据与结果流关闭。
+- **CW 工作台：** 扩展底部工作区和 TX 面板宽度、保持宏行可读性、紧凑停靠区滚动、按字体比例缩放表格尺寸，以及限制初始浮动窗口在显示器工作区域内；新增默认/紧凑布局和 100–200% 模拟缩放测试。不改变 CW 键控、TX 联锁、DSP 或快捷键语义。
+- **验收边界：** 用户允许部分离线遥测真实录制样本、完整过境及长时间性能专项延后验收；本次不声明全量真实样本解码、精确产品时间或全部 SSTV 实际图像恢复已经验证。保留现有集成 CI 测试与发布门禁；FT4 定时发射、CAT/PTT、浏览器、安装升级及资产完整性不属于离线样本豁免。离线遥测后续阶段的独立 Station/DSP/Host 工作区和真实 RF 验收仍需继续验证。
+- **发布：** 以本版本不可变源提交的 Windows 构建、aislop、完整集成验证和 SHA-256 资产检查为准；安装器签名以流水线结果为准。
+
+**English:** Independent cumulative 2.0.4 iteration with offline IQ telemetry replay and recovery (phase 1–2), and CW console bottom workspace layout fixes. Real-recording corpus coverage, full-pass recovery and long-duration performance acceptance remain incomplete; existing build, integrated device/media, browser, installation and asset integrity gates are retained.
+
+---
+
 # SkyRoof-Plus v.2.0.3
 
 ## 2026-12-08 — ARICA-2 双向遥测、CW/SSTV 工作台与集成部署

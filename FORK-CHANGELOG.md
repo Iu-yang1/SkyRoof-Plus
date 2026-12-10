@@ -1,3 +1,11 @@
+# SkyRoof Fork v.2.0.4 / Offline telemetry V1.1 and CW console layout
+
+- Offline IQ reader, channelization, replay lifecycle and isolated archive; ARICA-2, UNNE-1B and SSTV recovery convergence (#264).
+- CW workspace bottom deck, macro readability, compact scrolling and DPI layout tests (#265).
+- Independent integrated release; real-recording corpus and field acceptance remain separate from the required build and integration gates.
+
+---
+
 # SkyRoof Fork v.2.0.3 / ARICA-2, CW/SSTV and SCM lifecycle
 
 - ARICA-2 image recovery, mailbox and bidirectional Station workspace, native waveform / external KISS, owned PTT and half-duplex tracking.
