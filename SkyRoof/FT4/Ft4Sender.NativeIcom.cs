@@ -23,7 +23,6 @@ public partial class Ft4Sender
         Stopping = false;
         var cancel = new CancellationTokenSource();
         nativeCancel = cancel;
-        NativeRunId++;
         var runtime = NativeRuntime ?? throw new InvalidOperationException("Native Icom runtime unavailable.");
         nativeTask = Task.Run(() => RunNativeAsync(runtime, mode, cancel.Token));
     }
@@ -100,7 +99,7 @@ public partial class Ft4Sender
     {
         var radio = runtime.CatControl.Tx ?? throw new IOException("Native FT4 requires an active TX CAT engine.");
         using var waveform = ReserveNativeAudio(runtime, tune);
-        bool keyed = false, notified = false;
+        bool keyed = false, notified = false, xitPrepared = false;
         NativeTransmissionCompleted = false;
         bool odd = TxOdd;
         NativeSlotNumber = target.AddMilliseconds(-PttOnMargin).Ticks / TimeSpan.FromMilliseconds(7500).Ticks;
@@ -109,7 +108,11 @@ public partial class Ft4Sender
         try
         {
             int xit = tune ? XitOffset : NativeEncoded is { } encoded ? encoded.LogicalAudioHz - encoded.ActualAudioHz : XitOffset;
-            if (NativePrepareXit is { } prepare) await prepare(xit, token);
+            if (NativePrepareXit is { } prepare)
+            {
+                xitPrepared = true;
+                await prepare(xit, token);
+            }
             token.ThrowIfCancellationRequested();
             var requested = DateTime.UtcNow;
             if (runtime.CwTransmit?.TxCatWritesFrozen == true || !radio.TryBeginTimedAudioPtt())
@@ -142,8 +145,8 @@ public partial class Ft4Sender
                 await Task.Delay(10, token);
             }
             if (await waveform.Completion is Exception failure) throw failure;
-            NativeTransmissionCompleted = true;
             await Task.Delay(PttOffMargin, token);
+            NativeTransmissionCompleted = true;
         }
         catch
         {
@@ -167,7 +170,7 @@ public partial class Ft4Sender
             {
                 try
                 {
-                    if (NativePrepareXit is { } clear) await clear(0, CancellationToken.None);
+                    if (xitPrepared && NativePrepareXit is { } clear) await clear(0, CancellationToken.None);
                 }
                 finally
                 {

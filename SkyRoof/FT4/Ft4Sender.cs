@@ -57,7 +57,7 @@ namespace SkyRoof
     public void StartTuning() => SetMode(SenderMode.Tuning);
     public void StartSending() => SetMode(SenderMode.Sending);
     public void Stop() => SetMode(SenderMode.Off);
-    public bool TxOdd;
+    public volatile bool TxOdd;
 
 
     public SendingStage SenderPhase = SendingStage.Idle;
@@ -171,6 +171,7 @@ namespace SkyRoof
       // starting audio
       else if (oldMode == SenderMode.Off)
       {
+        NativeRunId++;
         if (NativeRuntime is not null)
         {
           StartNativeWorker(newMode);

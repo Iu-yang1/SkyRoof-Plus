@@ -247,7 +247,8 @@ namespace SkyRoof
     {
       AudioWaterfall.SetFrequenciesFromMouseClick(e);
       UpdateControls();
-      ctx.FrequencyControl.SetXit(Sender.XitOffset);
+      if (!Sender.NativeRunning || Sender.Mode == SenderMode.Tuning)
+        ctx.FrequencyControl.SetXit(Sender.XitOffset);
     }
 
     private void AudioWaterfall_MouseMove(object sender, MouseEventArgs e)
@@ -370,6 +371,7 @@ namespace SkyRoof
       {
         AudioWaterfall.TxAudioFrequency = Sender.TxAudioFrequency = (int)TxSpinner.Value;
         Sender.SetMessage(Sequencer.Message!);
+        if (!Sender.NativeRunning || Sender.Mode == SenderMode.Tuning)
         ctx.FrequencyControl.SetXit(Sender.XitOffset);
       }
     }
@@ -461,20 +463,20 @@ namespace SkyRoof
       return item;
     }
 
-    private DecodedItem MakeTxItem()
+    private DecodedItem MakeTxItem(Ft4Sender.EncodedReference? encoded = null, long? slot = null)
     {
-      Sender.Slot.Utc = DateTime.UtcNow;
+      if (!slot.HasValue) Sender.Slot.Utc = DateTime.UtcNow;
 
       var item = new DecodedItem();
       item.Type = DecodedItemType.TxMessage;
       item.Utc = DateTime.UtcNow;
-      item.SlotNumber = Sender.Slot.SlotNumber;
+      item.SlotNumber = slot ?? Sender.Slot.SlotNumber;
 
       item.Tokens = [
         new DecodedItem.DisplayToken(" TX  0.0"),
-        new DecodedItem.DisplayToken($"{Sender.TxAudioFrequency,4:D}")
+        new DecodedItem.DisplayToken($"{encoded?.LogicalAudioHz ?? Sender.TxAudioFrequency,4:D}")
       ];
-      item.Tokens.AddRange(DecodedItem.SplitWords(Sequencer.Message ?? ""));
+      item.Tokens.AddRange(DecodedItem.SplitWords(encoded?.Message ?? Sequencer.Message ?? ""));
       item.RawText = "       " + item.Tokens.Select(t => t.text).Aggregate((a, b) => a + " " + b);
 
       return item;
@@ -482,7 +484,7 @@ namespace SkyRoof
 
     private void AddTxMessageToList(DecodedItem item)
     {
-      AddSeparator(Sender.Slot.SlotNumber);
+      AddSeparator(item.SlotNumber);
       MessageListWidget.AddTxMessage(item);
     }
 
@@ -545,6 +547,7 @@ namespace SkyRoof
     {
       if (nativeClosing || IsDisposed || !IsHandleCreated) return;
       var owner = Sender;
+      if (owner is null) return;
       long run = owner.NativeRunId;
       BeginInvoke(() =>
       {
@@ -582,7 +585,7 @@ namespace SkyRoof
 
         if (Ft4TimeBar1.Transmitting) // as opposed to tuning
         {
-          var item = MakeTxItem();
+          var item = native ? MakeTxItem(sent, slot) : MakeTxItem();
           AddTxMessageToList(item);
           SaveMessageToFile(item);
         }
@@ -595,7 +598,8 @@ namespace SkyRoof
       if (nativeClosing || owner is null) return;
       long run = owner.NativeRunId;
       bool native = owner.NativeRunning;
-      bool completed = !native || Sender.NativeTransmissionCompleted;
+      bool completed = !native || owner.NativeTransmissionCompleted;
+      var transmitted = owner.NativeEncoded;
 
       BeginInvoke(() =>
       {
@@ -614,7 +618,8 @@ namespace SkyRoof
           TxCountdown--;
           if (TxCountdown <= 0) Sender.Stop();
 
-          if (Sequencer.MessageType == Ft4MessageType.RR73 || Sequencer.MessageType == Ft4MessageType._73)
+          if ((!native || transmitted?.Message == Sequencer.Message) &&
+              (Sequencer.MessageType == Ft4MessageType.RR73 || Sequencer.MessageType == Ft4MessageType._73))
           {
             TxCountdown = 0;
             Sender.Stop();
@@ -721,7 +726,7 @@ namespace SkyRoof
       }
 
       Sender.SetMessage(Sequencer.Message!);
-      if (wasSending && oddChanged) Sender.Stop();
+      if (wasSending && oddChanged && !Sender.NativeRunning) Sender.Stop();
       Sender.StartSending();
       TxCountdown = ctx.Settings.Ft4Console.Transmit.TxWatchDog * NativeFT4Coder.TIME_SLOTS_PER_MINUTE;
 
@@ -729,10 +734,11 @@ namespace SkyRoof
       UpdateTxButtons();
       UpdateMessageButtons();
       UpdateControls();
-      ctx.FrequencyControl.SetXit(Sender.XitOffset);
+      if (!Sender.NativeRunning || Sender.Mode == SenderMode.Tuning)
+        ctx.FrequencyControl.SetXit(Sender.XitOffset);
 
       // changing the message on the fiy, show it in the list
-      if (wasSending && !oddChanged)
+      if (wasSending && !oddChanged && !Sender.NativeRunning)
       {
         var item = MakeTxItem();
         AddTxMessageToList(item);
