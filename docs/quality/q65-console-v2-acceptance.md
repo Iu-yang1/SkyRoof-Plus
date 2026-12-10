@@ -11,21 +11,21 @@
 
 | 编号 | 内容 | 状态 | 证据 |
 |---|---|---|---|
-| P0.1 | 重构 Q65 Console Session 与强类型状态 | 待验收 | 辅助窗口通过 Context 读取同一主会话；生命周期仍待全链路验收 |
-| P0.2 | 实现 WSJT-X 风格双解码区主窗口 | 待验收 | 双表格与三列控制区已接入；平均路径与完善菜单待完成 |
-| P0.3 | 独立 Wide Graph DockContent | 待验收 | 独立 DockContent 已接入；显示控制待扩充 |
-| P0.4 | 独立 Astronomical Data DockContent | 待验收 | 独立 DockContent 已接入；结构化数据待完成 |
-| P0.5 | Monitor / Enable TX / Auto Seq 分离 | 待验收 | 监听、停止、自动序列偏好和 Enable TX 分离；手动重复与动态覆盖待完善 |
-| P0.6 | Tx1～Tx6 标准消息及手动编辑 | 待验收 | 六条消息编辑、选择和生成已接入；编码及自动覆盖待验证 |
-| P0.7 | UTC 时隙进度及发射状态 | 待验收 | 绝对 UTC 进度及活动消息已接入；发射时刻结构化待完善 |
-| P0.8 | 中英文资源、运行时语言切换 | 待验收 | 首批菜单、控件和表头双语资源已接入；动态状态待补全 |
-| P0.9 | 主题、DPI、设置及布局持久化 | 待验收 | 配置、停靠恢复、DPI 初始适配已接入；实测待验证 |
-| P1.1 | Single-Period / Average 真实结果分类 | 待验收 | 真实 single 和 MultiPeriod 两个原生解码句柄，独立结果来源；性能与 AP 元数据尚待验证 |
-| P1.2 | Clear Avg、AP、重复解码生命周期 | 待验收 | Clear Avg、独立手动重新解码与原生参数更新已接入；生命周期测试待完成 |
+| P0.1 | 重构 Q65 Console Session 与强类型状态 | 待验收 | 独立会话持有 RX、TX 生命周期与频谱快照；共享三窗口，待测试 |
+| P0.2 | 实现 WSJT-X 风格双解码区主窗口 | 待验收 | WSJT-X 风格双解码区及菜单、日志入口、消息操作已接入 |
+| P0.3 | 独立 Wide Graph DockContent | 待验收 | 独立 DockContent 与频率缩放、色板、Flatten、对比度、累计显示 |
+| P0.4 | 独立 Astronomical Data DockContent | 待验收 | 独立 DockContent、Orekit 强类型快照、双站窗口及 CAT 读回 |
+| P0.5 | Monitor / Enable TX / Auto Seq 分离 | 待验收 | 监听、独立 Enable/Halt TX、Auto Seq 和手动接管已接入；运行时切换回 Auto Seq 仍待完善 |
+| P0.6 | Tx1～Tx6 标准消息及手动编辑 | 待验收 | 六条消息及手动编辑、自动序列已接入；自动生成覆盖编辑文本行为待核对 |
+| P0.7 | UTC 时隙进度及发射状态 | 待验收 | UTC 进度、Armed 实际发射目标时刻、当前活动消息 |
+| P0.8 | 中英文资源、运行时语言切换 | 待验收 | 中英文 UI 资源及运行中切换已接入；部分动态诊断仍为英文 |
+| P0.9 | 主题、DPI、设置及布局持久化 | 待验收 | 配置、停靠恢复、DPI 初始适配、主题及消息颜色已接入；实际窗口测试待做 |
+| P1.1 | Single-Period / Average 真实结果分类 | 待验收 | 独立单期路径、奇偶 AVG 句柄、首次单期不标 AVG；真实 AP subtype 受原生接口限制 |
+| P1.2 | Clear Avg、AP、重复解码生命周期 | 待验收 | Clear Avg、独立手动重新解码、AP 参数与原生设置更新；实际 AP subtype 受限 |
 | P1.3 | Wide Graph 频率标尺、缩放及显示参数 | 待验收 | 真实 FFT bin 标尺、Bins/Pixel、Start、色板、Flatten、Spec%、当前/累计独立显示已接入；验证待完成 |
-| P1.4 | RX/TX 标记及 FT4 / WSJT-X 鼠标交互 | 待验收 | 图频率坐标统一、RX/TX/容差/带宽标记、滚轮和单击偏好已接入；待验收 |
+| P1.4 | RX/TX 标记及 FT4 / WSJT-X 鼠标交互 | 待验收 | RX/TX/容差/带宽标记、鼠标交互、消息与 UTC 瀑布区间关联 |
 | P1.5 | FFT 工作线程与持久化瀑布缓存 | 待验收 | FFT worker + 池化采样缓冲、持久化 FFT scratch、环形 bitmap 与批量像素写入；待性能对照 |
-| P1.6 | 音频电平、解码状态与诊断 | 待验收 | 音频 RMS dBFS 与真实解码状态已接入；完整诊断待完善 |
+| P1.6 | 音频电平、解码状态与诊断 | 待验收 | RMS dBFS、解码状态、PCM 捕获/丢弃、FFT 丢帧和样本间断计数 |
 | P1.7 | QSO Entry / 日志 / ADIF 联动 | 待验收 | 已接入既有确认/编辑窗口与 managed ADIF；外部 logger DLL Q65 元数据兼容性未验证 |
 | P1.8 | 参数原位更新及下一时隙生效机制 | 待验收 | 配置快照与 native set_params/set_extras 在完整时隙之间调用；子模式改变重建 RX；行为待验证 |
 | P2.1 | 结构化 Orekit 天文数据 | 待验收 | OrbitObservation 与 EmePathPrediction 强类型快照，实际光行时和数据质量已接入 |
@@ -115,3 +115,10 @@
 2026-12-10：补齐保存/工具/帮助、上下文菜单、波段与倒计时、消息色彩/字号/存档、选择后自动发射偏好、频谱对比度，原生同步标量以 tooltip 展示；EME 日志传播方式由显式偏好决定而非 EME delay 自动推断。ADIF 规范 https://www.adif.org/318/ADIF_318.htm （MFSK/Q65、PROP_MODE=EME）。增加 ADIF、波段、Tune、手动接管、FFT 和 zoom 回归测试。尚未运行 CI。
 
 2026-12-10：AVG 分离奇偶时隙的原生句柄，使用连续同奇偶索引；首次单期结果不标 AVG。PCM 过载、FFT 丢帧和样本时间不连续计数显示；消息选择按实际 UTC 区间关联瀑布历史。自动序列发射请求检查对应 RX worker 仍有效。按用户授权，不设中途人工审核，主线候选统一进入现有 CI/aislop；原生 AP subtype / Q65 Sync 受限，实际硬件与性能对照仍待验收，未标通过。
+
+### 首轮集成候选
+
+- 不设置中间人工批准点；使用现有 Windows、集成与 aislop 工作流，不降低门禁。
+- P2.5 是条件项目：固定原生 Q65 实现未提供真实 sync 曲线或有效逐行同步标量；AP subtype 也没有可靠来源。源码：[decoder/q65.rs](https://github.com/Iu-yang1/mfsk-core-tx5dr/blob/8ce588da3c77178eb0e599236870852bccd5fe6b/mfsk-core/src/decoder/q65.rs)、[mfsk.h](https://github.com/Iu-yang1/mfsk-core-tx5dr/blob/8ce588da3c77178eb0e599236870852bccd5fe6b/mfsk-ffi/include/mfsk.h)。
+- 当前聊天环境无 Windows/.NET 编译工具；本轮尚无实际构建、单元测试、UI 实测或性能数据。不宣称 24 项通过。
+- 运行时重新启用 Auto Seq、自动生成对手动编辑的处理、动态状态本地化仍需后续收敛；此候选用于暴露集成问题，不作为发布版。

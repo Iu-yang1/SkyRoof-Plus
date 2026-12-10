@@ -21,7 +21,7 @@ internal sealed partial class Q65ConsolePanel
             grid.ColumnHeadersDefaultCellStyle.ForeColor = Theme.SpectrumText;
             grid.EnableHeadersVisualStyles = false;
             foreach (DataGridViewRow row in grid.Rows)
-                ColorRow(row, (row.Tag as SkyRoof.Remote.Dsp.Q65Decode)?.Text ?? "", row.Tag == null);
+                ColorRow(row, (row.Tag as DecodeEntry)?.Row.Text ?? "", row.Tag == null);
         }
         oldFont?.Dispose();
     }
