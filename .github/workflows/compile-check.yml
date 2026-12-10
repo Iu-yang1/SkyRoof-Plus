@@ -232,6 +232,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet build SkyRoof.Orbit.Orekit.Smoke/SkyRoof.Orbit.Orekit.Smoke.csproj -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "Orekit/IKVM build failed (exit $LASTEXITCODE); runtime staging and smoke testing cannot proceed." }
           ./scripts/stage-orekit-backend.ps1 -Configuration Release
 
       - name: Download and verify Orekit DE430 test ephemeris

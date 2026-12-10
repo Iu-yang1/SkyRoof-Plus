@@ -48,6 +48,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet build SkyRoof.Orbit.Orekit.Smoke/SkyRoof.Orbit.Orekit.Smoke.csproj -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "Orekit/IKVM build failed (exit $LASTEXITCODE); runtime staging and smoke testing cannot proceed." }
 
       - name: Fetch official IERS EOP into temporary smoke dataset
         shell: pwsh
