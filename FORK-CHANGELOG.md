@@ -1,3 +1,12 @@
+# SkyRoof Fork v.2.0.6 / IC-705 WLAN and full desktop version display
+
+- Native IC-705 single-receiver WLAN CAT, AF gain and modulation readback, shared SkyCAT transport, model-specific scope edges.
+- Persistent PTT journal recovery and retired-session isolation; clean AF discontinuities propagate to telemetry, with AF/IF/AFC synthetic regression.
+- Display full integrated patch version in desktop title and About; recognize integrated installer and compare numeric patch updates while retaining legacy tags.
+- PR #269 candidate passed core and packaged E2E; final master release uses unchanged quality and asset gates. Preserve prior releases; physical RF acceptance remains separate.
+
+---
+
 # SkyRoof Fork v.2.0.5 / Q65 Console V2 and atomic replay status
 
 - Shared Q65 docked workspace, single/average decoding, separate Monitor / Enable TX / Auto Seq, bounded FFT history and managed ADIF.

@@ -1,3 +1,20 @@
+# SkyRoof-Plus v.2.0.6
+
+## 2026-12-11 — IC-705 原生 WLAN 与完整客户端版本号
+
+独立正式迭代，合入 PR #269，保留 v.2.0.5 及历史发行资产。
+
+- **IC-705 WLAN：** 原生认证、CI-V 单接收机控制、固定频谱边界、AF Gain 与 WLAN 调制参数读回；本地 SkyCAT 及 Station 共享现有连接与事务模型，不套用 IC-9700 双接收机指令。
+- **可靠性：** WLAN 会话失效后重新认证、持久化 PTT Journal 与实际 RX 确认；旧会话不得干扰新 TX 所有权。保留 IC-9700 回归。
+- **接收信号链：** 原生 AF 录音/遥测入口，IF-to-AF Clean AF 间断标记传递；合成 48 kHz PCM 乱序、丢包、AFC 与遥测转换回归。
+- **客户端版本：** 主窗口和 About 显示完整三段式版本号；更新检查支持 v.2.x.y、标准桌面安装资产与补丁版本数值比较，同时兼容历史两段式版本。
+- **候选验收：** PR #269 的 e3b35b2 通过 10/10 核心工作流、2369/2369 Windows 测试及完整集成打包 #48704799877，含真实进程 SignalR→Host→Station→Device→IC-705 UDP 模拟、安装/升级/回滚和卸载。最终发行以 master 新版本重新构建、pinned aislop 及资产 SHA-256 校验为准。
+- **验收边界：** 尚未进行实际 IC-705 WLAN/RF、真实卫星遥测帧接收及现场机械/公网验收；合成信号与模拟电台结果不等于实机性能。安装器未签名。
+
+**English:** Stable 2.0.6 adds native IC-705 WLAN control, SkyCAT AF gain, persistent PTT recovery, clean-AF discontinuity propagation and full three-component desktop version display and update detection. The prior candidate passed core and packaged integration gates; final master artifacts are independently rebuilt and verified. Physical radio and RF acceptance remain separate.
+
+---
+
 # SkyRoof-Plus v.2.0.5
 
 ## 2026-12-10 — Q65 Console V2 / EME 与离线回放终态

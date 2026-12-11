@@ -31,9 +31,7 @@ namespace SkyRoof
         return;
       }
 
-      if (LatestVersion.Major > currentVersion.Major ||
-          (LatestVersion.Major == currentVersion.Major &&
-           LatestVersion.Minor > currentVersion.Minor))
+      if (IsUpdateAvailable(LatestVersion, currentVersion))
       {
         Log.Information("VersionChecker: fork update available: {Name}", LatestVersion.Name);
         UpdateAvailable?.Invoke(this, EventArgs.Empty);
@@ -41,6 +39,9 @@ namespace SkyRoof
       else
         Log.Information("VersionChecker: fork is up to date: {Name}", LatestVersion.Name);
     }
+
+    internal static bool IsUpdateAvailable(LatestVersionInfo latest, Version current) =>
+      latest.Known && latest.ReleaseVersion > new Version(current.Major, current.Minor, Math.Max(0, current.Build));
 
     private static HttpClient CreateHttpClient()
     {
@@ -66,6 +67,7 @@ namespace SkyRoof
         LatestVersion.Url = found.Url;
         LatestVersion.Major = found.Major;
         LatestVersion.Minor = found.Minor;
+        LatestVersion.Patch = found.Patch;
         LatestVersion.Known = true;
       }
       catch (Exception ex)
@@ -89,14 +91,14 @@ namespace SkyRoof
           continue;
 
         string tag = release.GetProperty("tag_name").GetString() ?? "";
-        Match match = Regex.Match(tag, @"^v\.(\d+)\.(\d+)$",
-          RegexOptions.CultureInvariant);
-        if (!match.Success ||
-            !int.TryParse(match.Groups[1].Value, out int major) ||
-            !int.TryParse(match.Groups[2].Value, out int minor))
+        if (!Regex.IsMatch(tag, @"^v\.\d+\.\d+(?:\.\d+)?$", RegexOptions.CultureInvariant) ||
+            !Version.TryParse(tag[2..], out var version))
           continue;
 
-        string installerName = $"SkyRoofSetup-{tag}.exe";
+        int patch = Math.Max(0, version.Build);
+        var releaseVersion = new Version(version.Major, version.Minor, patch);
+        string installerName = version.Build >= 0 && version.Major >= 2
+          ? "SkyRoofSetup.exe" : $"SkyRoofSetup-{tag}.exe";
         JsonElement assets = release.GetProperty("assets");
         if (assets.ValueKind != JsonValueKind.Array ||
             !assets.EnumerateArray().Any(asset =>
@@ -107,16 +109,16 @@ namespace SkyRoof
         if (string.IsNullOrWhiteSpace(url))
           continue;
 
-        if (latest == null || major > latest.Major ||
-            (major == latest.Major && minor > latest.Minor))
+        if (latest == null || releaseVersion > latest.ReleaseVersion)
         {
           latest = new LatestVersionInfo
           {
             Known = true,
             Name = $"SkyRoof-Plus {tag}",
             Url = url,
-            Major = major,
-            Minor = minor
+            Major = version.Major,
+            Minor = version.Minor,
+            Patch = patch
           };
         }
       }

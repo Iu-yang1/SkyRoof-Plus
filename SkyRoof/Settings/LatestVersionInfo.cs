@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -13,5 +13,7 @@ namespace SkyRoof
     public string? Url { get; set; }
     public int Major { get; set; }
     public int Minor { get; set; }
+    public int Patch { get; set; }
+    internal Version ReleaseVersion => new(Major, Minor, Patch);
   }
 }

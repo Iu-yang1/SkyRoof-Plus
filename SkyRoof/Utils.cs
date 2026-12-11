@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Net;
 using System.Reflection;
@@ -98,9 +98,15 @@ namespace VE3NEA
 
     internal static string GetVersionNumber()
     {
-      var version = typeof(Utils).Assembly.GetName().Version!;
-     return $"{version.Major}.{version.Minor}";
+      return FormatVersionNumber(typeof(Utils).Assembly.GetName().Version!);
     }
+
+    // SDK assembly versions have a fourth (revision) component, which is
+    // not part of the published product version. Preserve the old 1.x tags.
+    internal static string FormatVersionNumber(Version version) =>
+      version.Major >= 2 || version.Build > 0
+        ? $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}"
+        : $"{version.Major}.{version.Minor}";
 
     internal static string GetVersionString()
     {
