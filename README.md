@@ -57,7 +57,7 @@ The release contains desktop and Station installers, ZIP packages and SHA256SUMS
 
 Windows + Visual Studio 2026 + .NET 10; clone recursively or run `git submodule update --init --recursive` before building SkyRoof.sln.
 
-[Stable baseline](docs/architecture/release-baseline-v2.0.6.md) · [Changelog](FORK-CHANGELOG.md) · [Deployment](deploy/remote/windows/Integrated-Install.zh-CN.md) · [Issues](https://github.com/Iu-yang1/SkyRoof-Plus/issues)
+[Changelog](FORK-CHANGELOG.md) · [Deployment](deploy/remote/windows/Integrated-Install.zh-CN.md) · [Issues](https://github.com/Iu-yang1/SkyRoof-Plus/issues)
 
 Original SkyRoof is developed by Alex Shovkoplyas, VE3NEA. We preserve upstream attribution and acknowledge third-party projects and contributors.
 
