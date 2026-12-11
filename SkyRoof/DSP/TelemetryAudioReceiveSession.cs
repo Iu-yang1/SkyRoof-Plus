@@ -185,7 +185,7 @@ namespace SkyRoof
               "Start IF->AF before sharing demodulated audio.");
             sharedIf = afService;
             sharedIsAf = true;
-            afService.CleanDemodulatedAfAvailable += OnSamples;
+            afService.CleanDemodulatedAfFrameAvailable += OnNativeAf;
             break;
           case TelemetryReceiveSource.Capture12kIf:
           case TelemetryReceiveSource.CaptureAf:
@@ -353,7 +353,7 @@ namespace SkyRoof
       }
       if (sharedIf is IfAfService ifAf)
       {
-        if (sharedIsAf) ifAf.CleanDemodulatedAfAvailable -= OnSamples;
+        if (sharedIsAf) ifAf.CleanDemodulatedAfFrameAvailable -= OnNativeAf;
         if (sharedIsRaw) ifAf.RawIfFrameAvailable -= OnRawIfFrame;
         sharedIf = null;
       }

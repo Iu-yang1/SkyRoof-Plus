@@ -6,7 +6,7 @@ internal sealed partial class FakeNativeIcomRadio
 {
     private async Task ServeCivAsync(CancellationToken ct)
     {
-        var hello = await _civ.ReceiveAsync(ct);
+        var hello = await ReceiveGreetingAsync(_civ, ct);
         uint local = LocalSid(hello.Buffer);
         var peer = hello.RemoteEndPoint;
         _ = await _civ.ReceiveAsync(ct);
@@ -20,13 +20,13 @@ internal sealed partial class FakeNativeIcomRadio
         if (open.Buffer.Length != 22 || open.Buffer[16] != 0xC0 ||
             open.Buffer[21] != 5)
             throw new InvalidDataException("Native CI-V stream-open was not transmitted.");
-        await ServeCatProbeAsync(peer, local, ct);
+        if (!IsIc705) await ServeCatProbeAsync(peer, local, ct);
         await ServeNativeCatAsync(peer, local, ct);
     }
 
     private async Task ServeAudioAsync(CancellationToken ct)
     {
-        var hello = await _audio.ReceiveAsync(ct);
+        var hello = await ReceiveGreetingAsync(_audio, ct);
         uint local = LocalSid(hello.Buffer);
         var peer = hello.RemoteEndPoint;
         _ = await _audio.ReceiveAsync(ct);

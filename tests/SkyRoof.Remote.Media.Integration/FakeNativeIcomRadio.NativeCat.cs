@@ -7,6 +7,12 @@ internal sealed partial class FakeNativeIcomRadio
     private readonly CancellationTokenSource _nativeCatDone = new();
     private readonly FakeNativeSatelliteState _catState = new();
     private int _nextPttOnAckDelayMs;
+    private readonly FakeNativeIc705State _ic705 = new();
+    private int _dropNextPttOnAck;
+    public bool Ic705Ptt => _ic705.Ptt;
+    public int Ic705PttOnWrites => _ic705.PttOnWrites;
+    public int Ic705PttOffWrites => _ic705.PttOffWrites;
+    public void DropNextPttOnAck() => Interlocked.Exchange(ref _dropNextPttOnAck, 1);
 
     public void DelayNextPttOnAck(int milliseconds) => Interlocked.Exchange(ref _nextPttOnAckDelayMs, milliseconds);
 
@@ -35,15 +41,16 @@ internal sealed partial class FakeNativeIcomRadio
                 byte[] packet = (await _civ.ReceiveAsync(lifetime.Token)).Buffer;
                 if (!IcomLanCivPacketCodec.TryRead(packet, CivSid, local, out var payload)) continue;
                 byte[] frame = payload.ToArray();
-                if (frame.Length < 6 || frame[2] != 0xA2 || frame[3] != 0xE0)
+                if (frame.Length < 6 || frame[2] != RadioAddress || frame[3] != 0xE0)
                     throw new InvalidDataException("Unexpected native CI-V controller or radio address.");
-                byte[] data = _catState.Apply(frame[4..^1]);
-                byte[] response = [0xFE, 0xFE, 0xE0, 0xA2, .. data, 0xFD];
+                byte[] data = IsIc705 ? _ic705.Apply(frame[4..^1]) : _catState.Apply(frame[4..^1]);
+                byte[] response = [0xFE, 0xFE, 0xE0, RadioAddress, .. data, 0xFD];
                 sequence++;
                 byte[] reply = IcomLanCivPacketCodec.Encode(response, CivSid, local, sequence);
                 BinaryPrimitives.WriteUInt16LittleEndian(reply.AsSpan(6), sequence);
                 if (frame.AsSpan(4, frame.Length - 5).SequenceEqual(new byte[] { 0x1C, 0, 1 }))
                 {
+                    if (Interlocked.Exchange(ref _dropNextPttOnAck, 0) != 0) continue;
                     int delay = Interlocked.Exchange(ref _nextPttOnAckDelayMs, 0);
                     if (delay > 0) await Task.Delay(delay, lifetime.Token);
                 }

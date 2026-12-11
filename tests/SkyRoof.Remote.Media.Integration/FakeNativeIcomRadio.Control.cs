@@ -16,7 +16,7 @@ internal sealed partial class FakeNativeIcomRadio
 
     private async Task ServeControlAsync(CancellationToken ct)
     {
-        var greet = await _control.ReceiveAsync(ct);
+        var greet = await ReceiveGreetingAsync(_control, ct);
         uint local = LocalSid(greet.Buffer);
         var peer = greet.RemoteEndPoint;
         _ = await _control.ReceiveAsync(ct);
@@ -41,8 +41,8 @@ internal sealed partial class FakeNativeIcomRadio
         await _control.SendAsync(tokenReply, peer, ct);
         var capabilities = Reply(0x42 + 0x66, ControlSid, local,
             Sequence(capabilitiesRequest.Buffer), 2, 2, _auth);
-        System.Text.Encoding.ASCII.GetBytes("IC-9700").CopyTo(capabilities, 0x42 + 0x10);
-        capabilities[0x42 + 0x52] = 0xA2;
+        System.Text.Encoding.ASCII.GetBytes(RadioName).CopyTo(capabilities, 0x42 + 0x10);
+        capabilities[0x42 + 0x52] = RadioAddress;
         BinaryPrimitives.WriteUInt16BigEndian(capabilities.AsSpan(0x42 + 7, 2), 0x8010);
         BinaryPrimitives.WriteUInt16BigEndian(capabilities.AsSpan(0x42 + 0x53, 2), 0x0008);
         BinaryPrimitives.WriteUInt16BigEndian(capabilities.AsSpan(0x42 + 0x55, 2), 0x0008);

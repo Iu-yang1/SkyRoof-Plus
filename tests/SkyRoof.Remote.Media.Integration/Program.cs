@@ -366,7 +366,10 @@ try
         "Completed Icom stream continued to report an active producer");
     Console.WriteLine("PASS: Media flushes missing UDP packets while source gRPC remains open.");
     if (deviceDll is not null)
+    {
         await DeviceIcomAudioProbe.RunAsync(deviceDll, pipe, suffix, ring, client, ft4Paths);
+        await DeviceIcomAudioProbe.RunIc705Async(deviceDll, pipe, suffix, ft4Paths);
+    }
     Console.WriteLine("PASS: Icom LAN cross-process reorder, duplicate suppression and missing-sample gap.");
     Console.WriteLine("PASS: continuous 44.1 kHz Icom RX ASRC to 48 kHz SignalBus.");
     Console.WriteLine("PASS: Icom LAN UDP packet -> Media gRPC -> SignalBus PCM16 and SID rejection.");

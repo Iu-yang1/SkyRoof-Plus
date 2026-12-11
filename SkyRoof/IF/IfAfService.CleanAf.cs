@@ -10,20 +10,19 @@ namespace SkyRoof.IF
     /// and output leveling. Subscribers copy pooled data synchronously.</summary>
     public event EventHandler<DataEventArgs<float>>? CleanDemodulatedAfAvailable;
 
-    private void PublishCleanAf(EventHandler<DataEventArgs<float>> listener,
-      float[] samples, int count, DateTime utc)
+    // Stateful consumers must observe the same boundary as the IF demodulator:
+    // packet loss, queue overflow, source restart and operating mode changes.
+    internal event Action<DataEventArgs<float>, bool>? CleanDemodulatedAfFrameAvailable;
+    private bool HasCleanAfSubscribers => CleanDemodulatedAfAvailable != null ||
+      CleanDemodulatedAfFrameAvailable != null;
+
+    private void PublishCleanAf(float[] samples, int count, DateTime utc, bool discontinuity)
     {
-      try
-      {
-        listener.Invoke(this, new DataEventArgs<float>
-        {
-          Data = samples, Count = count, Utc = utc
-        });
-      }
-      catch (Exception ex)
-      {
-        Log.Warning(ex, "IF-AF clean PCM subscriber failed");
-      }
+      var frame = new DataEventArgs<float> { Data = samples, Count = count, Utc = utc };
+      try { CleanDemodulatedAfFrameAvailable?.Invoke(frame, discontinuity); }
+      catch (Exception ex) { Log.Warning(ex, "IF-AF clean PCM frame subscriber failed"); }
+      try { CleanDemodulatedAfAvailable?.Invoke(this, frame); }
+      catch (Exception ex) { Log.Warning(ex, "IF-AF clean PCM subscriber failed"); }
     }
   }
 }

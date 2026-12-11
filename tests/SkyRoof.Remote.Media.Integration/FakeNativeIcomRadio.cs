@@ -12,12 +12,29 @@ internal sealed partial class FakeNativeIcomRadio : IDisposable
     private readonly UdpClient _audio = new(new IPEndPoint(IPAddress.Loopback, 0));
     private readonly byte[] _auth = [0x34, 0x12, 0x78, 0x56, 0x34, 0x12];
 
+    public bool IsIc705 { get; init; }
+    private string RadioName => IsIc705 ? "IC-705" : "IC-9700";
+    private byte RadioAddress => IsIc705 ? (byte)0xA4 : (byte)0xA2;
+
     public int ControlPort => ((IPEndPoint)_control.Client.LocalEndPoint!).Port;
     public int CivPort => ((IPEndPoint)_civ.Client.LocalEndPoint!).Port;
     public int AudioPort => ((IPEndPoint)_audio.Client.LocalEndPoint!).Port;
 
     public Task RunAsync(CancellationToken ct) => Task.WhenAll(
         ServeControlAsync(ct), ServeCivAsync(ct), ServeAudioAsync(ct));
+
+    // Discard residual datagrams from a retired grant before accepting a
+    // new greeting on the same simulated radio port.
+    private static async Task<UdpReceiveResult> ReceiveGreetingAsync(UdpClient socket, CancellationToken ct)
+    {
+        while (true)
+        {
+            var request = await socket.ReceiveAsync(ct);
+            if (request.Buffer.Length == 16 &&
+                BinaryPrimitives.ReadUInt16LittleEndian(request.Buffer.AsSpan(4, 2)) == 3)
+                return request;
+        }
+    }
 
     private static byte[] Reply(int size, uint fromSid, uint toSid,
         ushort sequence, byte type, byte kind, byte[] authId)

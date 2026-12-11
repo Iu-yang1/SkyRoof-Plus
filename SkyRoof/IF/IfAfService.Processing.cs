@@ -31,21 +31,21 @@ namespace SkyRoof.IF
         audioConfig.FmSquelchSource, audioConfig.FmNoiseOpenDbfs);
       var leveler = new IfAfAudioLeveler(audioConfig);
       DateTime previous = default;
-      int previousSamples = 0;
       long expectedStart = -1;
         await foreach (var frame in reader.ReadAllAsync(stop))
         {
           if (version != generation) return;
           IfAfMode mode = (IfAfMode)Volatile.Read(ref requestedMode);
-          if (mode != dsp.Mode) dsp.Configure(mode);
+          bool modeChanged = mode != dsp.Mode;
+          if (modeChanged) dsp.Configure(mode);
           // Timestamp of captured block is its end. Discontinuities should
           // not splice unrelated IF phases into one decodable WSJT symbol.
-          bool discontinuity = frame.Discontinuity ||
+          bool discontinuity = modeChanged || expectedStart < 0 || frame.Discontinuity ||
             !FramesContinuous(expectedStart, frame.FirstSampleIndex);
           if (previous != default)
           {
             double elapsed = (frame.Utc - previous).TotalSeconds;
-            double expected = previousSamples / 48000.0;
+            double expected = frame.Data.Length / 48000.0;
             if (elapsed < -0.05 || elapsed > expected + .25)
               discontinuity = true;
           }
@@ -56,12 +56,11 @@ namespace SkyRoof.IF
           }
           expectedStart = frame.FirstSampleIndex + frame.Data.Length;
           previous = frame.Utc;
-          previousSamples = frame.Data.Length;
           double queueLagMs = (DateTime.UtcNow - frame.Utc).TotalMilliseconds;
           if (queueLagMs >= 0 && queueLagMs < 60000)
             Interlocked.Exchange(ref lastProcessingLagUs,
               (long)Math.Round(queueLagMs * 1000));
-          ProcessFrame(frame,dsp,leveler,mode);
+          ProcessFrame(frame,dsp,leveler,mode,discontinuity);
         }
       }
       catch (OperationCanceledException) when(stop.IsCancellationRequested)
@@ -75,13 +74,12 @@ namespace SkyRoof.IF
       }
     }
 
-    private void ProcessFrame(Frame frame,IfAfDemodulator dsp,IfAfAudioLeveler leveler,IfAfMode mode)
+    private void ProcessFrame(Frame frame,IfAfDemodulator dsp,IfAfAudioLeveler leveler,IfAfMode mode,bool discontinuity)
     {
       // WASAPI copies rented scratch AF before the buffer is returned.
       long startedTicks = Stopwatch.GetTimestamp();
       float[] af = ArrayPool<float>.Shared.Rent(frame.Data.Length);
-      var cleanListener = CleanDemodulatedAfAvailable;
-      float[]? cleanAf = cleanListener == null ? null :
+      float[]? cleanAf = !HasCleanAfSubscribers ? null :
         ArrayPool<float>.Shared.Rent(frame.Data.Length);
       try
       {
@@ -102,8 +100,7 @@ namespace SkyRoof.IF
         if (cleanAf != null)
         {
           dsp.Process(frame.Data, af.AsSpan(0, count), cleanAf.AsSpan(0, count));
-          if (cleanListener != null)
-            PublishCleanAf(cleanListener, cleanAf, count, frame.Utc);
+          PublishCleanAf(cleanAf, count, frame.Utc, discontinuity);
         }
         else dsp.Process(frame.Data, af.AsSpan(0, count));
         double inputPower = 0;
