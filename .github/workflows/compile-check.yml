@@ -8,12 +8,21 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      integrated:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
+    # The integrated workflow owns the full desktop build on ready/package PRs.
+    if: ${{ inputs.integrated || github.event_name != 'pull_request' || (github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:full') && !contains(github.event.pull_request.labels.*.name, 'ci:package')) }}
+    concurrency:
+      group: desktop-compile-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.integrated && 'package' || 'standalone' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: windows-latest
 
     steps:
@@ -202,7 +211,7 @@ jobs:
       # Intra-host comparison, matching the real/complex, warmed median
       # discipline of kfrlib/fft-benchmark. Not a cross-CPU speed claim.
       - name: Benchmark CW R2C against legacy complex FFT
-        if: github.event_name != 'push' || github.ref == 'refs/heads/master'
+        if: ${{ (inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name != 'push' || github.ref == 'refs/heads/master') }}
         env:
           SKYROOF_RUN_FFT_BENCHMARK: '1'
           SKYROOF_FFT_BENCHMARK_OUTPUT: ${{ github.workspace }}/artifacts/cw-fft-benchmark.jsonl
@@ -213,12 +222,12 @@ jobs:
           --logger "console;verbosity=normal"
 
       - name: Print FFT microbenchmark metrics
-        if: github.event_name != 'push' || github.ref == 'refs/heads/master'
+        if: ${{ (inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name != 'push' || github.ref == 'refs/heads/master') }}
         shell: pwsh
         run: Get-Content artifacts/cw-fft-benchmark.jsonl
 
       - name: Upload FFT microbenchmark metrics
-        if: github.event_name != 'push' || github.ref == 'refs/heads/master'
+        if: ${{ (inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name != 'push' || github.ref == 'refs/heads/master') }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cw-fft-r2c-benchmark
@@ -226,9 +235,11 @@ jobs:
           if-no-files-found: error
 
       - name: Restore isolated Orekit runtime (locked)
+        if: ${{ inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
         run: dotnet restore SkyRoof.Orbit.Orekit.Smoke/SkyRoof.Orbit.Orekit.Smoke.csproj --locked-mode
 
       - name: Build and stage Orekit IKVM assemblies
+        if: ${{ inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
         shell: pwsh
         run: |
           dotnet build SkyRoof.Orbit.Orekit.Smoke/SkyRoof.Orbit.Orekit.Smoke.csproj -c Release --no-restore
@@ -236,20 +247,25 @@ jobs:
           ./scripts/stage-orekit-backend.ps1 -Configuration Release
 
       - name: Download and verify Orekit DE430 test ephemeris
+        if: ${{ inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
         shell: pwsh
         run: ./scripts/download-orekit-de430.ps1 -DataDirectory SkyRoof.Orbit.Orekit.Smoke/TestData
 
       - name: Smoke test Orekit from Windows build
+        if: ${{ inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
         run: dotnet run --project SkyRoof.Orbit.Orekit.Smoke/SkyRoof.Orbit.Orekit.Smoke.csproj -c Release --no-build --no-restore -- SkyRoof.Orbit.Orekit.Smoke/TestData artifacts/orekit-release/p0-smoke.json
 
       - name: Install Inno Setup
+        if: ${{ inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
         shell: powershell
         run: choco upgrade innosetup --yes --no-progress
 
       - name: Restore installed-plugin smoke harness
+        if: ${{ inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
         run: dotnet restore SkyRoof.Orbit.InstallerSmoke/SkyRoof.Orbit.InstallerSmoke.csproj
 
       - name: Build unsigned test installer
+        if: ${{ inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
         shell: pwsh
         run: |
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
@@ -259,10 +275,12 @@ jobs:
 
       # Catch missing .NET runtime NuGet DLLs in the INSTALLED payload.
       - name: Verify installed runtime dependencies
+        if: ${{ inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
         shell: pwsh
         run: ./scripts/test-installer-payload.ps1
 
       - name: Upload test installer
+        if: ${{ inputs.integrated || github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: SkyRoof-base-frequency-test-installer

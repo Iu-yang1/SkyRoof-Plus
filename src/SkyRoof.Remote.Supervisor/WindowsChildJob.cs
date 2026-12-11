@@ -85,7 +85,7 @@ internal sealed class WindowsChildJob : IDisposable
         public UIntPtr PeakJobMemoryUsed;
     }
 
-    [DllImport("kernel32.dll", EntryPoint = "CreateJobObjectW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("kernel32.dll", EntryPoint = "CreateJobObjectW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern SafeFileHandle CreateJobObject(IntPtr attributes, string? name);
 
     [DllImport("kernel32.dll", SetLastError = true)]
