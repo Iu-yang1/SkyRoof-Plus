@@ -352,8 +352,8 @@ namespace SkyRoof
 
     private bool CheckTxEnabled()
     {
-      if (Sender.NativeRunning && Sender.Mode != SenderMode.Off) return true;
-      if (Sender.NativeBusy || ctx.CatControl.Q65CatActive || ctx.CatControl.Tx?.HasTimedAudioPttLease == true)
+      bool ownsNativeTx = Sender.NativeRunning && Sender.Mode != SenderMode.Off;
+      if (!ownsNativeTx && (Sender.NativeBusy || ctx.CatControl.Q65CatActive || ctx.CatControl.Tx?.HasTimedAudioPttLease == true))
       {
         MessageBox.Show("Another timed audio transmission owns the radio.", "SkyRoof");
         return false;

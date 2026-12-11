@@ -1281,8 +1281,9 @@ namespace SkyRoof
         }
       }
       filterSurvey.Observe(payload, RadioCivAddress, DateTime.UtcNow);
-      if (ExternalCatPipeName == null)
-        await ApplyRadioModReadbackAsync(civ, payload, token);
+      // Readbacks from the exclusive SkyCAT owner can update diagnostics;
+      // only the standalone owner may emit a corrective command.
+      await ApplyRadioModReadbackAsync(civ, payload, token);
       CivDataReceived?.Invoke(payload);
     }
 
@@ -1314,7 +1315,7 @@ namespace SkyRoof
         // while SkyRoof is actually streaming TX audio with CAT PTT asserted.
         long lastSentTicks = Interlocked.Read(ref LastSentAudioTicks);
         bool streamingPcTx = IcomLanModInputState.ShouldAutoSelect(
-          configuredAutoSelect, IsPttActive?.Invoke() == true,
+          configuredAutoSelect && ExternalCatPipeName == null, IsPttActive?.Invoke() == true,
           lastSentTicks, DateTime.UtcNow.Ticks);
         ModInputState.Apply(reading, configuredAutoSelect);
         if (ModInputState.TryGetCorrection(reading, streamingPcTx,

@@ -157,8 +157,8 @@ namespace SkyRoof
       Volatile.Write(ref description,
         $"DATA OFF={IcomLanModCivCodec.DescribeSource(dataOff, wlan)}, " +
         $"DATA={IcomLanModCivCodec.DescribeSource(data, wlan)}, " +
-        $"LAN MOD Level={IcomLanModCivCodec.DescribeLevel(lanLevel)}; " +
-        $"auto LAN source={(autoSelectLan ? "ON" : "OFF")}");
+        $"{(wlan ? "WLAN" : "LAN")} MOD Level={IcomLanModCivCodec.DescribeLevel(lanLevel)}; " +
+        $"auto {(wlan ? "WLAN" : "LAN")} source={(autoSelectLan ? "ON" : "OFF")}");
       return reading.Register is IcomLanModRegister.DataOffSource or
         IcomLanModRegister.DataSource;
     }

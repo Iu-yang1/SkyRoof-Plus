@@ -16,6 +16,14 @@ public class Ft4NativeSlotTests
     }
 
     [Theory]
+    [InlineData(100L, false, true)]
+    [InlineData(100L, true, false)]
+    [InlineData(101L, true, true)]
+    [InlineData(101L, false, false)]
+    public void NativeSlotCannotKeyAfterParityChanges(long slot, bool odd, bool expected) =>
+        Assert.Equal(expected, Ft4Sender.MatchesNativeSlot(slot, odd));
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void NativeSlotRetainsParityAndKeyLead(bool odd)

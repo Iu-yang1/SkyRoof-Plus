@@ -49,7 +49,7 @@ public partial class Ft4Sender
                     SenderPhase = SendingStage.Idle;
                     var start = NextNativeSlot(DateTime.UtcNow, TxOdd);
                     await WaitUntilAsync(start.AddMilliseconds(PttOnMargin).AddSeconds(-2.5), token);
-                    if (TxOdd != (((start.Ticks / TimeSpan.FromMilliseconds(7500).Ticks) & 1) != 0))
+                    if (!MatchesNativeSlot(start.Ticks / TimeSpan.FromMilliseconds(7500).Ticks, TxOdd))
                         continue;
                     await RunNativeTransmissionAsync(runtime, start.AddMilliseconds(PttOnMargin), false, token);
                 }
@@ -65,6 +65,8 @@ public partial class Ft4Sender
             SenderPhase = SendingStage.Idle;
         }
     }
+
+    internal static bool MatchesNativeSlot(long slot, bool odd) => (slot & 1) == (odd ? 1 : 0);
 
     internal static DateTime NextNativeSlot(DateTime now, bool odd)
     {
@@ -101,9 +103,9 @@ public partial class Ft4Sender
         using var waveform = ReserveNativeAudio(runtime, tune);
         bool keyed = false, notified = false, xitPrepared = false;
         NativeTransmissionCompleted = false;
-        bool odd = TxOdd;
         NativeSlotNumber = target.AddMilliseconds(-PttOnMargin).Ticks / TimeSpan.FromMilliseconds(7500).Ticks;
         Slot.Utc = target.AddMilliseconds(-PttOnMargin);
+        bool SlotChanged() => !tune && !MatchesNativeSlot(NativeSlotNumber, TxOdd);
         SenderPhase = SendingStage.Scheduled;
         try
         {
@@ -114,6 +116,7 @@ public partial class Ft4Sender
                 await prepare(xit, token);
             }
             token.ThrowIfCancellationRequested();
+            if (SlotChanged()) return;
             var requested = DateTime.UtcNow;
             if (runtime.CwTransmit?.TxCatWritesFrozen == true || !radio.TryBeginTimedAudioPtt())
                 throw new IOException("The TX CAT engine is already owned by another transmitter.");
@@ -121,10 +124,12 @@ public partial class Ft4Sender
             while (!ConfirmedNativePtt(radio, requested))
             {
                 token.ThrowIfCancellationRequested();
+                if (SlotChanged()) return;
                 if (DateTime.UtcNow >= target) throw new TimeoutException("FT4 PTT confirmation missed the slot.");
                 await Task.Delay(10, token);
             }
             await WaitUntilAsync(target, token);
+            if (SlotChanged()) return;
             if (DateTime.UtcNow - target > TimeSpan.FromMilliseconds(80) || !ConfirmedNativePtt(radio, requested))
                 throw new TimeoutException("FT4 AF start missed deadline or PTT was lost.");
             waveform.Start();
@@ -133,7 +138,7 @@ public partial class Ft4Sender
             while (!waveform.Completion.IsCompleted)
             {
                 token.ThrowIfCancellationRequested();
-                if (!tune && odd != TxOdd)
+                if (SlotChanged())
                 {
                     ChangedDuringSlot = NativeSlotNumber;
                     return;
