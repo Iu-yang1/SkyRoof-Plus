@@ -26,8 +26,7 @@ internal sealed partial class IcomLanReceiveWorker
                 var cat = new IcomLanSatelliteCat(civ, radio.CivAddress,
                     Environment.GetEnvironmentVariable("SKYROOF_ICOM_SPLIT_RX_VFO"), _splitSelectionRecovery, ic705);
                 await cat.RecoverSplitSelectionAsync(ct);
-                catSession.Attach(cat, tx);
-                await device.RecoverAfterRestartAsync(ct);
+                await device.AttachNativeSessionAsync(catSession, cat, tx, ct);
             }
             if (string.Equals(Environment.GetEnvironmentVariable("SKYROOF_ICOM_LAN_RF_SCOPE"),
                 "true", StringComparison.OrdinalIgnoreCase))

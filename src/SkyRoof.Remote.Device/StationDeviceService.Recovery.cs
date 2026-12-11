@@ -1,5 +1,6 @@
 using Grpc.Core;
 using SkyRoof.Remote.Ipc;
+using SkyRoof.Remote.Foundation.IcomLan;
 using System.Net.Sockets;
 
 namespace SkyRoof.Remote.Device;
@@ -10,6 +11,29 @@ public sealed partial class StationDeviceService
     {
         await _commands.WaitAsync(token);
         try { await RecoverOrphanedPttAsync(token); }
+        finally { _commands.Release(); }
+    }
+
+    internal async Task AttachNativeSessionAsync(NativeIcomCatSession session,
+        IcomLanSatelliteCat radio, NativeIcomTxAudio? audio, CancellationToken token)
+    {
+        await _commands.WaitAsync(token);
+        try
+        {
+            session.Attach(radio, audio);
+            try
+            {
+                await RecoverOrphanedPttAsync(token);
+                _rxHz = _txHz = 0;
+                _rxMode = _txMode = "";
+                ctcssApplyState = "unconfirmed";
+            }
+            catch
+            {
+                session.Detach();
+                throw;
+            }
+        }
         finally { _commands.Release(); }
     }
 

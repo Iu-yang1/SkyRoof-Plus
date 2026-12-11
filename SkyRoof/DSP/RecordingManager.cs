@@ -100,27 +100,7 @@ namespace SkyRoof
 
       if (activeAudioSource == RecordingAudioSource.IfRaw)
       {
-        var source = ctx.IfAf;
-        if (source?.IsRunning == true)
-        {
-          ifAfInput = source;
-          source.RawIfAvailable += ExternalAudioSamplesAvailable;
-          recordingSourceStatus = "Shared raw 12-kHz IF, 48-kHz mono";
-          return;
-        }
-        string? id = ctx.Settings.Audio.RecorderIfCaptureDeviceId ??
-          ctx.Settings.Telemetry.IfCaptureDeviceId;
-        if (string.IsNullOrWhiteSpace(id))
-          throw new InvalidOperationException("Select Recorder 12-kHz IF Capture Device or start IF->AF.");
-        captureInput = new InputSoundcard<float>(
-          id, SdrConst.AUDIO_SAMPLING_RATE,
-          captureBufferMilliseconds: 40, readerBlockSizeSamples: 1600,
-          channelChoice: ctx.Settings.IfAf.CaptureChannel);
-        captureInput.SamplesAvailable += ExternalAudioSamplesAvailable;
-        captureInput.Enabled = true;
-        if (!captureInput.IsRunning)
-          throw new InvalidOperationException("Raw IF capture did not start: " + captureInput.GetDisplayName());
-        recordingSourceStatus = "12-kHz IF capture: " + captureInput.GetDisplayName();
+        StartRawIfInput();
         return;
       }
 
@@ -179,6 +159,31 @@ namespace SkyRoof
       recordingSourceStatus = loopbackInput.IsRunning
         ? "RS-BA1 loopback: " + loopbackInput.GetDisplayName()
         : "RS-BA1 loopback failed to start: " + loopbackInput.GetDisplayName();
+    }
+
+    private void StartRawIfInput()
+    {
+      var source = ctx.IfAf;
+      if (source?.IsRunning == true)
+      {
+        ifAfInput = source;
+        source.RawIfAvailable += ExternalAudioSamplesAvailable;
+        recordingSourceStatus = "Shared raw 12-kHz IF, 48-kHz mono";
+        return;
+      }
+      string? id = ctx.Settings.Audio.RecorderIfCaptureDeviceId ??
+        ctx.Settings.Telemetry.IfCaptureDeviceId;
+      if (string.IsNullOrWhiteSpace(id))
+        throw new InvalidOperationException("Select Recorder 12-kHz IF Capture Device or start IF->AF.");
+      captureInput = new InputSoundcard<float>(
+        id, SdrConst.AUDIO_SAMPLING_RATE,
+        captureBufferMilliseconds: 40, readerBlockSizeSamples: 1600,
+        channelChoice: ctx.Settings.IfAf.CaptureChannel);
+      captureInput.SamplesAvailable += ExternalAudioSamplesAvailable;
+      captureInput.Enabled = true;
+      if (!captureInput.IsRunning)
+        throw new InvalidOperationException("Raw IF capture did not start: " + captureInput.GetDisplayName());
+      recordingSourceStatus = "12-kHz IF capture: " + captureInput.GetDisplayName();
     }
 
     private void StartExternalIqInput()

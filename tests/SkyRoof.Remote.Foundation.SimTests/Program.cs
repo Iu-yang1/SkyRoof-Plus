@@ -41,6 +41,7 @@ Test("Dedicated monotonic PCM wait respects deadline and cancellation", () =>
 });
 Test("Opt-in archive retention preserves unfinished and foreign data", ArchiveRetentionTests.Run);
 Test("IC-9700 radio parameters and scope readback", RadioParameterTests.Run);
+Test("IC-705 native UDP parameter and session recovery", IcomLanIc705SessionTests.Run);
 Test("SDR rational complex channelizer anti-aliasing", IqChannelizerProbe.Run);
 Test("Offline IQ recording reader", ReplayIqReaderProbe.Run);
 Test("Replay rational resampling", IqChannelizerProbe.RunReplay);

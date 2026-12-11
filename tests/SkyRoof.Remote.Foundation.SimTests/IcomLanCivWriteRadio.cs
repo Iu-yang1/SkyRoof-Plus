@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using SkyRoof.Remote.Foundation.IcomLan;
 
-internal sealed partial class IcomLanCivWriteRadio(UdpClient radio)
+internal sealed partial class IcomLanCivWriteRadio(UdpClient radio, byte address = 0xA2)
 {
     private const uint Sid = 0xAABBCCDD;
     private uint _local;
@@ -12,15 +12,7 @@ internal sealed partial class IcomLanCivWriteRadio(UdpClient radio)
 
     public async Task RunAsync(CancellationToken ct)
     {
-        var hello = await radio.ReceiveAsync(ct);
-        _peer = hello.RemoteEndPoint;
-        _local = BinaryPrimitives.ReadUInt32BigEndian(hello.Buffer.AsSpan(8));
-        _ = await radio.ReceiveAsync(ct);
-        await SendAsync(IcomLanControlCodec.ControlPacket(4, 0, Sid, _local), ct);
-        _ = await radio.ReceiveAsync(ct);
-        _ = await radio.ReceiveAsync(ct);
-        await SendAsync(IcomLanControlCodec.ControlPacket(6, 1, Sid, _local), ct);
-        _ = await radio.ReceiveAsync(ct);
+        await HandshakeAsync(ct);
         await ExchangeAsync([7, 0xD0], [0xFB], ct);
         await ExchangeAsync([5, 0, 0, 0x65, 0x35, 4], [0xFB], ct);
         await ExchangeAsync([3], [3, 0, 0, 0x65, 0x35, 4], ct);
@@ -35,9 +27,28 @@ internal sealed partial class IcomLanCivWriteRadio(UdpClient radio)
         await RunSplitToneCasesAsync(ct);
     }
 
-    private async Task ExchangeAsync(byte[] command, byte[] response, CancellationToken ct)
+    private async Task HandshakeAsync(CancellationToken ct)
     {
-        byte[] expected = new IcomCivQuery(0xA2, 0xE0, command, 0).BuildRequest();
+        UdpReceiveResult hello;
+        do
+        {
+            hello = await radio.ReceiveAsync(ct);
+        } while (hello.Buffer.Length != 16 ||
+                 BinaryPrimitives.ReadUInt16LittleEndian(hello.Buffer.AsSpan(4, 2)) != 3);
+        _sequence = 0;
+        _peer = hello.RemoteEndPoint;
+        _local = BinaryPrimitives.ReadUInt32BigEndian(hello.Buffer.AsSpan(8));
+        _ = await radio.ReceiveAsync(ct);
+        await SendAsync(IcomLanControlCodec.ControlPacket(4, 0, Sid, _local), ct);
+        _ = await radio.ReceiveAsync(ct);
+        _ = await radio.ReceiveAsync(ct);
+        await SendAsync(IcomLanControlCodec.ControlPacket(6, 1, Sid, _local), ct);
+        _ = await radio.ReceiveAsync(ct);
+    }
+
+    private async Task ReceiveCommandAsync(byte[] command, CancellationToken ct)
+    {
+        byte[] expected = new IcomCivQuery(address, 0xE0, command, 0).BuildRequest();
         while (true)
         {
             byte[] packet = (await radio.ReceiveAsync(ct)).Buffer;
@@ -46,7 +57,12 @@ internal sealed partial class IcomLanCivWriteRadio(UdpClient radio)
                 throw new InvalidOperationException("Unexpected native write/read request.");
             break;
         }
-        byte[] frame = [0xFE, 0xFE, 0xE0, 0xA2, .. response, 0xFD];
+    }
+
+    private async Task ExchangeAsync(byte[] command, byte[] response, CancellationToken ct)
+    {
+        await ReceiveCommandAsync(command, ct);
+        byte[] frame = [0xFE, 0xFE, 0xE0, address, .. response, 0xFD];
         ushort sequence = ++_sequence;
         byte[] reply = IcomLanCivPacketCodec.Encode(frame, Sid, _local, sequence);
         BinaryPrimitives.WriteUInt16LittleEndian(reply.AsSpan(6), sequence);
