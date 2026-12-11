@@ -57,7 +57,7 @@ SkyRoof Plus 是面向业余卫星通信、弱信号通信、EME 与远程台站
 
 Windows + Visual Studio 2026 + .NET 10；克隆时包含子模块，或先执行 `git submodule update --init --recursive` 后构建 SkyRoof.sln。
 
-[稳定基线](docs/architecture/release-baseline-v2.0.6.md) · [变更历史](FORK-CHANGELOG.md) · [部署](deploy/remote/windows/Integrated-Install.zh-CN.md) · [问题反馈](https://github.com/Iu-yang1/SkyRoof-Plus/issues)
+ [变更历史](FORK-CHANGELOG.md) · [部署](deploy/remote/windows/Integrated-Install.zh-CN.md) 
 
 原项目由 Alex Shovkoplyas（VE3NEA）开发，保留上游署名并感谢第三方项目及贡献者。
 
