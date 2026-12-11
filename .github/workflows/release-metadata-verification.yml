@@ -2,6 +2,7 @@ name: Release Metadata Verification
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     branches: [master]
     paths:
       - 'Directory.Build.props'
@@ -25,6 +26,7 @@ permissions:
 
 jobs:
   versioned-notes:
+    if: ${{ github.event_name != 'pull_request' || ((github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci:full')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

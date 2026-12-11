@@ -4,6 +4,7 @@ on:
     branches: [feature/remote-v1-multiprocess-foundation]
     paths: ['src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Foundation/**','protocols/ipc/telemetry_replay.proto','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Ipc.Contracts/**','protocols/ipc/device_control.proto','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Device.Integration/FakeRigctld.cs','.github/workflows/remote-end-to-end.yml']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths: ['src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Foundation/**','protocols/ipc/telemetry_replay.proto','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Ipc.Contracts/**','protocols/ipc/device_control.proto','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Device.Integration/FakeRigctld.cs','.github/workflows/remote-end-to-end.yml']
   workflow_dispatch:
     inputs:
@@ -15,6 +16,7 @@ permissions:
   contents: read
 jobs:
   authenticated-control:
+    if: ${{ github.event_name != 'pull_request' || ((github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci:full')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')) }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

@@ -4,6 +4,7 @@ on:
     branches: [feature/remote-v1-multiprocess-foundation]
     paths: ['src/SkyRoof.Remote.Web/**','src/SkyRoof.Remote.Host/**','.github/workflows/remote-browser-smoke.yml']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths: ['src/SkyRoof.Remote.Web/**','src/SkyRoof.Remote.Host/**','.github/workflows/remote-browser-smoke.yml']
   workflow_dispatch:
   workflow_call:
@@ -11,6 +12,7 @@ permissions:
   contents: read
 jobs:
   browser:
+    if: ${{ github.event_name != 'pull_request' || ((github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci:full')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
