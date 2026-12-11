@@ -75,7 +75,9 @@ namespace SkyRoof
         ? RecordingAudioSource.Sdr
         : ctx.IfAf?.IsRunning == true
           ? RecordingAudioSource.IfAfDemodulated
-          : RecordingAudioSource.RsBa1Loopback;
+          : StationRuntimeState.NativeAfConfigured(ctx.Settings)
+            ? RecordingAudioSource.NativeIcomAf
+            : RecordingAudioSource.RsBa1Loopback;
     }
 
     private string? ResolveCaptureDevice() =>
@@ -131,6 +133,14 @@ namespace SkyRoof
         ifAfInput = source;
         source.DemodulatedAfAvailable += ExternalAudioSamplesAvailable;
         recordingSourceStatus = "IF->AF direct decoded 48-kHz PCM (post-DSP)";
+        return;
+      }
+
+      if (activeAudioSource == RecordingAudioSource.NativeIcomAf)
+      {
+        ctx.NativeLanAfAvailable += NativeAudioSamplesAvailable;
+        ctx.EnsureNativeLanAf();
+        recordingSourceStatus = "Icom LAN/WLAN direct 48-kHz AF";
         return;
       }
 
@@ -215,8 +225,12 @@ namespace SkyRoof
       AddAudioSamples(args, external: true);
     }
 
+    private void NativeAudioSamplesAvailable(DataEventArgs<float> args, bool discontinuity) =>
+      AddAudioSamples(args, external: true);
+
     private void StopExternalAudioInput()
     {
+      ctx.NativeLanAfAvailable -= NativeAudioSamplesAvailable;
       var hub = ifAfInput;
       ifAfInput = null;
       if (hub != null)

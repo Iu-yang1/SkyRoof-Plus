@@ -76,6 +76,22 @@ namespace VE3NEA.Dsp.Tests
       ]).Should().Be(IcomLanSettingsAction.RenegotiateMedia);
     }
 
+    [Theory]
+    [InlineData(IcomLanSpectrumSource.DirectLan, true, false, true)]
+    [InlineData(IcomLanSpectrumSource.DirectLan, false, false, false)]
+    [InlineData(IcomLanSpectrumSource.DirectLan, true, true, false)]
+    [InlineData(IcomLanSpectrumSource.RsBa1, true, false, false)]
+    public void NativeAfSourceRequiresReceiveGrantAndNeverConsumesRawIf(
+      IcomLanSpectrumSource source, bool rx, bool networkIf, bool expected)
+    {
+      var settings = new Settings();
+      settings.IcomLanSpectrum.Source = source;
+      settings.IcomDirectLan.Receive.Enabled = rx;
+      settings.IfAf.Enabled = networkIf;
+      settings.IfAf.InputSource = SkyRoof.IF.IfAfInputSource.AuthenticatedLanIf;
+      StationRuntimeState.NativeAfConfigured(settings).Should().Be(expected);
+    }
+
     [Fact]
     public async Task SameRadioCannotStartOverlappingAuthenticatedMediaSessions()
     {

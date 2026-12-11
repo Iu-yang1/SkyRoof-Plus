@@ -21,6 +21,7 @@ namespace SkyRoof
     private InputSoundcard<float>? capture;
     private readonly LoopbackInputSoundcard loopback = new();
     private IfAfService? sharedIf;
+    private StationRuntimeState? nativeAf;
     private bool sharedIsAf;
     private bool sharedIsRaw;
     private IcomDirectLanMediaOwner? lanOwner;
@@ -97,7 +98,7 @@ namespace SkyRoof
       }
 
       bool shared = config.InputSource is TelemetryReceiveSource.Shared12kIf or
-        TelemetryReceiveSource.IfAfDemodulatedAf;
+        TelemetryReceiveSource.IfAfDemodulatedAf or TelemetryReceiveSource.NativeIcomAf;
       if (config.InputSource == TelemetryReceiveSource.IfAfDemodulatedAf &&
           ifAf?.IsRunning != true)
         throw new InvalidOperationException(
@@ -174,6 +175,11 @@ namespace SkyRoof
             }
             else StartCapture(config.IfCaptureDeviceId, config.IfCaptureChannel);
             break;
+          case TelemetryReceiveSource.NativeIcomAf:
+            nativeAf = state ?? throw new InvalidOperationException("Native AF requires station context.");
+            nativeAf.NativeLanAfAvailable += OnNativeAf;
+            nativeAf.EnsureNativeLanAf();
+            break;
           case TelemetryReceiveSource.IfAfDemodulatedAf:
             var afService = ifAf ?? throw new InvalidOperationException(
               "Start IF->AF before sharing demodulated audio.");
@@ -216,6 +222,9 @@ namespace SkyRoof
       // buffer is valid. The former extra allocation/copy doubled PCM churn.
       QueueAudio(e.Data.AsSpan(0, e.Count), e.Utc, false);
     }
+
+    private void OnNativeAf(DataEventArgs<float> e, bool discontinuity) =>
+      QueueAudio(e.Data.AsSpan(0, e.Count), e.Utc, discontinuity);
 
     private void OnRawIfFrame(RawIfPcmFrame frame) =>
       QueueAudio(frame.Samples, frame.Utc, frame.Discontinuity);
@@ -337,6 +346,11 @@ namespace SkyRoof
     internal void Stop()
     {
       Interlocked.Increment(ref epoch);
+      if (nativeAf != null)
+      {
+        nativeAf.NativeLanAfAvailable -= OnNativeAf;
+        nativeAf = null;
+      }
       if (sharedIf is IfAfService ifAf)
       {
         if (sharedIsAf) ifAf.CleanDemodulatedAfAvailable -= OnSamples;

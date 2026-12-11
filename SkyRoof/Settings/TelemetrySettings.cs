@@ -22,7 +22,8 @@ namespace SkyRoof
     Capture12kIf = 2,
     CaptureAf = 3,
     LoopbackAf = 4,
-    IfAfDemodulatedAf = 5
+    IfAfDemodulatedAf = 5,
+    NativeIcomAf = 6
   }
 
   // AF recordings of a digital transmitter can be either SSB audio
@@ -38,7 +39,7 @@ namespace SkyRoof
   {
     [Category("Receive input")]
     [DisplayName("Telemetry RX Input")]
-    [Description("SDR IQ (existing), shared raw 12-kHz IF, independent 12-kHz IF capture, AF capture, AF playback loopback, or IF->AF directly demodulated PCM.")]
+    [Description("SDR IQ (existing), shared raw 12-kHz IF, independent 12-kHz IF capture, AF capture, AF playback loopback, IF->AF directly demodulated PCM, or native Icom LAN/WLAN AF.")]
     [DefaultValue(TelemetryReceiveSource.SdrIq)]
     public TelemetryReceiveSource InputSource { get; set; } =
       TelemetryReceiveSource.SdrIq;
