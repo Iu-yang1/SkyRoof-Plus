@@ -98,7 +98,9 @@ namespace VE3NEA
 
     internal static string GetVersionNumber()
     {
-      return FormatVersionNumber(typeof(Utils).Assembly.GetName().Version!);
+      var version = typeof(Utils).Assembly.GetName().Version
+        ?? throw new InvalidOperationException("SkyRoof assembly version is missing.");
+      return FormatVersionNumber(version);
     }
 
     // SDK assembly versions have a fourth (revision) component, which is

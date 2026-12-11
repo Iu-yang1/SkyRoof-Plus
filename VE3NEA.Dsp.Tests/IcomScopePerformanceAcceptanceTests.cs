@@ -91,11 +91,15 @@ public sealed class IcomScopePerformanceAcceptanceTests
     }
     Assert.Equal(result.InputFrames, result.ProcessedFrames);
     Assert.Equal(0, result.DroppedSweeps);
-    Assert.Equal(result.InputFrames, result.FreshFrames);
+    Assert.Equal(result.InputFrames, result.LastPresentedFrame);
+    Assert.Equal(result.InputFrames, result.FreshFrames + result.CoalescedPresentations);
+    Assert.Equal(result.InputFrames, result.RetainedSweeps);
     Assert.Equal(475, result.NativeBins);
     // Report timing percentiles as diagnostics, not release gates:
     // shared CI runner scheduling is not a hardware presentation benchmark.
-    if (hz == 60) Assert.True(result.FreshFps >= 58, json);
+    // Latest snapshots may coalesce on a busy runner. All source rows must
+    // still survive in the history, and presentation must sustain near-source FPS.
+    Assert.True(result.FreshFps >= hz * (58.0 / 60), json);
   }
 
   private sealed record Result
@@ -105,6 +109,9 @@ public sealed class IcomScopePerformanceAcceptanceTests
     public int InputFrames { get; init; }
     public long ProcessedFrames { get; init; }
     public int FreshFrames { get; init; }
+    public int CoalescedPresentations { get; init; }
+    public int LastPresentedFrame { get; init; }
+    public int RetainedSweeps { get; init; }
     public long DroppedSweeps { get; init; }
     public int NativeBins { get; init; }
     public double FreshFps { get; init; }
@@ -134,7 +141,7 @@ public sealed class IcomScopePerformanceAcceptanceTests
     private readonly int[] gpuRow = new int[IcomScopeTextureTransfer.RowWords];
     private readonly int[] gpuMeta = new int[4 * 800];
     private IcomScopeWaterfallRow[]? previousRows;
-    private int fresh;
+    private int fresh, coalesced, lastPresentedFrame;
     private long first, last;
 
     internal ScopeScenario(bool gpu, int hz)
@@ -176,12 +183,27 @@ public sealed class IcomScopePerformanceAcceptanceTests
       {
         Backend = gpu ? "GPU upload surrogate" : "GDI+ 3840x2160 offscreen",
         SourceHz = hz, InputFrames = Count, ProcessedFrames = worker.ProcessedSweeps,
-        FreshFrames = fresh, DroppedSweeps = worker.DroppedSweeps, NativeBins = 475,
+        FreshFrames = fresh, CoalescedPresentations = coalesced,
+        LastPresentedFrame = lastPresentedFrame, RetainedSweeps = VerifyHistory(),
+        DroppedSweeps = worker.DroppedSweeps, NativeBins = 475,
         FreshFps = (fresh - Warmup - 1) * Stopwatch.Frequency / (double)Math.Max(1, last - first),
         P95IntervalMs = Percentile(intervals, .95), P99IntervalMs = Percentile(intervals, .99),
         MaxIntervalMs = Percentile(intervals, 1),
         P95LatencyMs = Percentile(latencies, .95), P99LatencyMs = Percentile(latencies, .99)
       };
+    }
+
+    private int VerifyHistory()
+    {
+      var snapshot = worker.Latest;
+      Assert.NotNull(snapshot);
+      var retained = snapshot.Waterfall.Rows
+        .Where(row => row.CapturedUtc.HasValue)
+        .Select(row => row.CapturedUtc.GetValueOrDefault())
+        .OrderBy(utc => utc).ToArray();
+      Assert.Equal(Enumerable.Range(1, Count)
+        .Select(i => DateTime.UnixEpoch.AddMilliseconds(i)), retained);
+      return retained.Length;
     }
 
     [DllImport("winmm.dll", ExactSpelling = true)]
@@ -246,6 +268,8 @@ public sealed class IcomScopePerformanceAcceptanceTests
         if (index <= previous) continue;
         Present(snapshot);
         long now = Stopwatch.GetTimestamp();
+        coalesced += index - previous - 1;
+        lastPresentedFrame = index + 1;
         fresh++;
         if (fresh == Warmup + 1) first = now;
         if (fresh > Warmup + 1) intervals.Add(now - last);

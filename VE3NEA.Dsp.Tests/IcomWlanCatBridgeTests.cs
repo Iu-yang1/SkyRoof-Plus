@@ -7,8 +7,17 @@ using Xunit;
 
 namespace VE3NEA.Dsp.Tests;
 
+// These tests drive a synchronous CAT client against asynchronous local pipe
+// peers. Do not compete with unrelated CPU-bound DSP fixtures for continuations.
+[CollectionDefinition("WlanCatBridge", DisableParallelization = true)]
+public sealed class WlanCatBridgeCollection { }
+
+[Collection("WlanCatBridge")]
 public sealed class IcomWlanCatBridgeTests
 {
+    private static Task RunBlockingAsync(Action action, CancellationToken token) =>
+        Task.Factory.StartNew(action, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     [Fact]
     public async Task CommandAndReplyUseOnePipeWithoutComPort()
     {
@@ -27,13 +36,13 @@ public sealed class IcomWlanCatBridgeTests
         var transport = new SkyCatWlanPipeTransport(name);
         try
         {
-            await Task.Run(transport.Open, deadline.Token);
+            await RunBlockingAsync(transport.Open, deadline.Token);
             Assert.True(transport.IsOpen);
             Assert.False(transport.EchoExpected);
             transport.Write(request, 0, request.Length);
             Assert.Equal(request, await received.Task.WaitAsync(deadline.Token));
             var actual = new byte[reply.Length];
-            await Task.Run(() =>
+            await RunBlockingAsync(() =>
             {
                 for (int i = 0; i < actual.Length; i++)
                     actual[i] = (byte)transport.ReadByte();
@@ -76,10 +85,10 @@ public sealed class IcomWlanCatBridgeTests
         var transport = new SkyCatWlanPipeTransport(name);
         try
         {
-            await Task.Run(transport.Open, deadline.Token);
+            await RunBlockingAsync(transport.Open, deadline.Token);
             var interpreter = new skycatd.CommandInterpreter(
                 new skycatd.Options { Model = "30850", RigFile = "WLAN" }, null, transport);
-            await Task.Run(() =>
+            await RunBlockingAsync(() =>
             {
                 Assert.Equal("RPRT 0", interpreter.Execute("U AF_GAIN 128"));
                 Assert.Equal("128", interpreter.Execute("U AF_GAIN_READ"));
