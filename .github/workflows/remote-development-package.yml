@@ -18,7 +18,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: integrated-package-${{ github.event.pull_request.number || github.run_id }}
+  group: integrated-package-${{ (github.event.action != 'labeled' || github.event.label.name == 'ci:package' || github.event.label.name == 'ci:full') && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   desktop-client:
