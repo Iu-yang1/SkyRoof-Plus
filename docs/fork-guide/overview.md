@@ -1,47 +1,32 @@
-# SkyRoof fork: overview and installation
+# SkyRoof Plus — overview and installation
 
 **Language:** English | [简体中文](../zh-cn/fork-guide/overview.md)
 
-This guide documents **[Iu-yang1/SkyRoof](https://github.com/Iu-yang1/SkyRoof)** at the fork's `master` branch, based on the upstream **VE3NEA/SkyRoof v1.59** codebase. It describes the implemented fork additions; it does not imply they are available in [upstream VE3NEA/SkyRoof](https://github.com/VE3NEA/SkyRoof). The original [English user guide](../users_guide/overview.md) remains the reference for basic panels, SDR operation, telemetry, SSTV/SSDV, FT4, ADIF, satellite groups and general settings.
+The stable baseline is v2.0.6, for satellite, weak-signal and remote-station operation. For inherited features see [original user guide](../users_guide/overview.md).
 
-## Installation and supported environment
+## Choose a mode
 
-- **Platform:** SkyRoof is a Windows desktop application built with .NET 10 / Windows Forms. Build the `SkyRoof.sln` using the toolchain and Windows build configuration documented by the [repository](https://github.com/Iu-yang1/SkyRoof). Check the current [Compile Check](https://github.com/Iu-yang1/SkyRoof-Plus/actions/workflows/compile-check.yml) before using a particular commit.
-- **Distribution:** See the [fork's Releases](https://github.com/Iu-yang1/SkyRoof-Plus/releases), [Actions](https://github.com/Iu-yang1/SkyRoof-Plus/actions) and the original [Download](../download.md) page. A successful compile-check or unsigned test-installer artifact is **not necessarily a signed public release**. The upstream v1.55 installer does **not** include all fork additions.
-- **Optional dependencies:** [SkyCAT fork](https://github.com/Iu-yang1/SkyCAT) for CAT/CI-V, [RS-BA1](https://www.icomjapan.com/) for IC-9700 remote operation, Hamlib `rotctld` for a rotator, and **WinDivert** for passive LAN spectrum capture. Each feature has separate setup requirements.
-- **Before first launch:** Set the correct station location and radio interfaces. For TX or moving antennas, start with PTT disengaged and the rotator in a safe position.
-
-## What the fork adds
-
-| Area | Features available in this fork |
+| Mode | Use |
 |---|---|
-| Satellite data | Configurable SatNOGS, CelesTrak OMM CSV, manual TLE/OMM sources, AutoTLE fallback; JPL DE440s/DE421 or compatible local BSP kernel for Moon/Sun/Venus |
-| Frequency and Doppler | Persistent per-transmitter base-frequency corrections, separate uplink/downlink controls, base/reset actions, tuning bar and corrected versus non-Doppler displays |
-| Transmitters | Locally defined, editable and removable transmitter records; uplink-only, downlink-only and two-way entries |
-| CAT and remote | SkyCAT integration, hardened CAT/PTT transitions, global physical/HID PTT key, CTCSS handling, FT4 safety updates and NAudio/WASAPI migration |
-| IC-9700 spectrum | New dockable scope with native SkyCAT source, RS-BA1 passive LAN capture and experimental independent Direct LAN; spectrum/waterfall and scope settings |
-| Telemetry IF/AF (v1.82) | USB / authenticated LAN real 12-kHz IF without VAC; post-FM AFSK audio handling; discontinuity recovery; CRC/CFO/SNR diagnostics and KISS virtual ports 0/1/2 |
-| Recorder replay (v1.82) | Record raw IF `.if.wav` or translated complex IQ `.iq.wav`; replay IF WAV into telemetry, reset decoder on seek and omit replay frames from SatNOGS uploads |
-| Rotator | Improved Hamlib rotctld state handling, manual direction-wheel card, tracking lockout and feedback-verified multi-waypoint PARK routes |
-| Interface | Light theme with blue/pink/white design (`#5BCEFA`, `#F5A9B8`, `#FFFFFF`), GitHub Light/Dark themes, RF gain via SkyCAT and selected RS-BA1 Windows playback AF gain |
-| Reliability | Recoverable settings backups, protected saved credentials, source validation and regression-tested packaging and Windows CI |
+| Standalone | Local hardware, no Station service required. |
+| Local Station / IPC | One station computer owns hardware; Desktop controls it locally. |
+| Server workspace / Remote client | Station at the radio site, Desktop connects locally or remotely. |
+| Web workspace | Browser connects to Station Host; shared supported station operations. |
 
-## Recommended IC-9700 coexistence architecture
+[Installation and station setup](station-quickstart.md) · [Download](../download.md)
 
-| Component | Connection | Ownership |
-|---|---|---|
-| RS-BA1 Remote Utility | IC-9700 LAN and its virtual CI-V COM | Remote LAN session, radio audio |
-| SkyCAT `skycatd` | One RS-BA1 CI-V virtual COM | Serial command queue and client arbitration |
-| SkyRoof CAT | `127.0.0.1:4532` | Satellite tuning, Doppler and radio control |
-| WSJT-X (optional) | SkyCAT `127.0.0.1:4534` | Restricted rigctl proxy |
-| SkyRoof native scope (optional) | SkyCAT `127.0.0.1:4535` or passive RS-BA1 LAN | Spectrum samples |
-| Remote Control Switch (optional) | SkyCAT `127.0.0.1:4537` | Restricted auxiliary radio settings; no VFO/tuning/PTT |
-| Hamlib rotctld | Default `127.0.0.1:4533` | Antenna pointing |
+## Operator guides
 
-**Important:** Distinct TCP ports do **not** create separate radio CI-V links. Only one program should own the underlying virtual COM. See [CAT and FT4](radio-and-ft4.md), [spectrum](spectrum.md) and the [SkyCAT guide](https://iu-yang1.github.io/SkyCAT/skycatd.html).
+| Topic | Guide |
+|---|---|
+| Orbit & tuning | [Satellite data](satellite-data-and-tuning.md) · [Orekit](../users_guide/orekit-orbit-engine.md) |
+| Radio & signal paths | [IC-705 WLAN](ic705-wlan.md) · [SkyCAT](embedded-skycat.md) · [IC-9700/FT4](radio-and-ft4.md) · [IF→AF](if-af-test.md) |
+| Frequency & spectrum | [AFC](afc.md) · [Spectrum](spectrum.md) |
+| Digital & telemetry | [Q65/EME](weak-signal-and-telemetry.md) · [CW](../users_guide/cw_console.md) · [SSTV](sstv-console.md) · [Telemetry replay](telemetry-if-af.md) |
+| Station equipment | [Rotator](rotator-and-ui.md) · [ONVIF](onvif-camera.md) |
 
-## Guide navigation
+SDR IQ, real 12-kHz IF, demodulated AF and Icom scope frames are distinct signal domains. Scope samples are not IQ. One owner arbitrates the physical CAT or authenticated network session; do not open standalone Direct LAN when Station owns the radio.
 
-[Satellite data and tuning](satellite-data-and-tuning.md) · [CAT, FT4 and remote](radio-and-ft4.md) · [IC-9700 spectrum](spectrum.md) · [Rotator and interface](rotator-and-ui.md) · [Troubleshooting and PR history](troubleshooting-and-history.md) · [Telemetry IF/AF and recorder replay](telemetry-if-af.md).
+CI passed; RF, firmware compatibility, mechanical movement, WAN and satellite services still need field acceptance. Older pages preserve implementation history; use the current setup guides and release notes for 2.x operation.
 
-**Feature-status convention:** A capability described as **experimental** is present in source code but should not be treated as production-ready. Pages describe the current repository implementation, not a promise that every radio/firmware supports every command.
+[Stable baseline](../architecture/release-baseline-v2.0.6.md) · [Release notes](https://github.com/Iu-yang1/SkyRoof-Plus/blob/v.2.0.6/RELEASE_NOTES.md)

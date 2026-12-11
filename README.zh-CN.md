@@ -2,62 +2,63 @@
 
 **语言：** [English](README.md) | 简体中文
 
-**SkyRoof Plus** 是面向业余无线电与卫星通信爱好者的 Windows 桌面软件，基于 [VE3NEA/SkyRoof](https://github.com/VE3NEA/SkyRoof) 开发。本 Fork 已整合上游 v1.59，并在此基础上持续增加新功能。下方 **Fork 扩展功能** 仅说明本仓库维护的扩展，**不代表上游版本全部具备**。
-
-[**下载最新版本**](https://github.com/Iu-yang1/SkyRoof-Plus/releases/latest) · [中文扩展指南](docs/zh-cn/fork-guide/overview.md) · [English Guide](docs/fork-guide/overview.md) · [在线文档](https://iu-yang1.github.io/SkyRoof/) · [更新日志](FORK-CHANGELOG.md) · [构建状态](https://github.com/Iu-yang1/SkyRoof-Plus/actions)
-
 <p align="center">
-  <img src="docs/images/skyroof_icon.png" alt="SkyRoof 图标" width="140">
+  <img src="docs/images/skyroof_icon.png" alt="SkyRoof Plus" width="112">
 </p>
+
+**综合性业余无线电与卫星地面站操作平台**
+
+SkyRoof Plus 是面向业余卫星通信、弱信号通信、EME 与远程台站的 Windows 开源软件。基于 [VE3NEA/SkyRoof](https://github.com/VE3NEA/SkyRoof)，将卫星跟踪与 SDR 接收的原有桌面体验扩展为统一的轨道计算、信号处理、电台控制与台站操作平台，同时保留独立桌面工作方式。
+
+[**下载最新版**](https://github.com/Iu-yang1/SkyRoof-Plus/releases/latest) · [English guide](docs/fork-guide/overview.md) · [中文指南](docs/zh-cn/fork-guide/overview.md) · [发行说明](RELEASE_NOTES.md) · [在线手册](https://iu-yang1.github.io/SkyRoof/)
+
+**稳定基线: [v2.0.6](https://github.com/Iu-yang1/SkyRoof-Plus/releases/tag/v.2.0.6) — 2026-12-11.** Windows x64 · .NET 10 · GPL-3.0
+
+## 运行方式
+
+| 模式 | 适用场景 |
+|---|---|
+| 独立桌面 | 本地硬件，无需 Station 服务。 |
+| 本机 Station / IPC | 台站电脑统一管理硬件，桌面通过本机 IPC 操作。 |
+| 服务端工作台 / 远程客户端 | 电台所在电脑运行 Station，桌面本地或远程连接。 |
+| Web 工作台 | 浏览器连接 Station Host，共享已支持的台站业务。 |
+
+同一个桌面安装器支持不同运行方式。通过 Station 操作时，不需要每个客户端分别抢占同一电台。
 
 ## Fork 扩展功能
 
-以下内容汇总截至 **SkyRoof Fork v1.82（2026 年 11 月 16 日）** 已整合的主要能力。具体设备设置、使用限制及验收进度以各功能文档为准。
+| 领域 | 新增或改进 |
+|---|---|
+| 轨道与频率 | Orekit / SGP.NET、TLE/OMM、可配置轨道来源及受支持的 JPL 星历；上下行独立基准校准、自定义转发器、双站 EME 光行时与多普勒。 |
+| 频率跟踪 | RX AFC V4（Adaptive/Fast/Sensitive），支持 FM、CW 与可辨识 SSB 参考；CAT 与受支持的 IF 软件补偿；独立确认的自身回波 TX 校准。 |
+| 电台集成 | 内置 SkyCAT、Hamlib、RS-BA1 共存、IC-9700 原生 LAN、IC-705 原生 WLAN、机型专属参数、CI-V 实际读回与 PTT 恢复。 |
+| 信号处理 | SDR IQ、48 kS/s 实数 12 kHz IF、原生 AF、SSB/CW/FM 软件解调、录音、断流处理及外部音频路由。 |
+| 频谱 | 在 SDR 瀑布之外增加 Icom 频谱、GPU/CPU 渲染、桌面 2D/3D、增量瀑布更新及多普勒历史频移。 |
+| 数字通信与 CW | FT4、独立 Q65（AP/AVG、UTC 时隙与 EME 辅助）、Station 多模式数字业务、CW 多信号跟踪、DeepCW、宏与键控。 |
+| SSTV 与遥测 | SSTV 收发工作台、模板及日志；卫星专用协议解析、IQ/IF 录制、离线回放、CRC/CFO/SNR 诊断及 ARICA-2 图像/消息业务。 |
+| 台站操作 | Device/Station/DSP/Media/Host/Supervisor 多进程、共享桌面/Web 工作台、旋转器反馈、多航点 PARK、RC-3040S LAN、ONVIF 及外部日志同步。 |
+| 界面与工程交付 | 中英文界面、主题、DPI/布局改善、配置持久化、自动化集成与安装升级回滚测试。 |
 
-| 领域 | 本 Fork 新增或改进的功能 | 详细文档 |
-|---|---|---|
-| **轨道来源与星历** | 支持自定义 SatNOGS、CelesTrak OMM、手动 TLE/OMM 数据源及后备下载；可使用 JPL DE440s/DE421 或本地 BSP 星历计算受支持的太阳系目标。 | [卫星数据](docs/zh-cn/fork-guide/satellite-data-and-tuning.md) |
-| **频率与转发器数据库** | 上下行独立 Base 频率修正、持久化偏移及重置；可以创建、编辑、删除仅上行、仅下行或双向转发器记录；支持多普勒联动调谐。 | [频率与转发器](docs/zh-cn/fork-guide/satellite-data-and-tuning.md) |
-| **CAT 与卫星远控** | 集成 IC-9700 的 SkyCAT/RS-BA1、受限 WSJT-X CAT 代理、CI-V/PTT 安全处理、CTCSS、人工 PTT 控制及 FT4 操作优化。 | [CAT 与 FT4](docs/zh-cn/fork-guide/radio-and-ft4.md) · [SkyCAT](docs/zh-cn/fork-guide/embedded-skycat.md) |
-| **IC-9700 LAN 频谱** | 可停靠频谱与瀑布图、接收通带标记、平均与缩放等控制；支持 SkyCAT 数据源或通过 WinDivert 被动捕获 RS-BA1 数据。独立 Direct LAN 路径仍属**实验功能**。 | [频谱指南](docs/zh-cn/fork-guide/spectrum.md) |
-| **IF → AF 解调与 WSJT-X** | 将 48 kS/s、**12 kHz 实数 IF** 转换为 SSB/CW/FM 音频，提供对应带宽、增益、有界缓冲及虚拟声卡输出；支持可选安装原版基础 VB-CABLE，状态栏显示 IF/DDC/AF/V-MIC 链路状态。 | [IF → AF 使用指南](docs/zh-cn/fork-guide/if-af-test.md) |
-| **遥测 IF/AF 接收（v1.82）** | 可从 IC-9700 USB 或认证 LAN 独立接收 **12 kHz 实数 IF → IQ**，无需先启动 IF→AF/VAC；独立处理鉴频后 AFSK，PCM 断流后恢复解码状态。新增输入、CRC、CFO/SNR 诊断及 KISS 帧协议分层输出。 | [遥测 IF/AF 指南](docs/zh-cn/fork-guide/telemetry-if-af.md) · [遥测面板](docs/users_guide/telemetry_panel.md) |
-| **Recorder 与遥测离线回放（v1.82）** | 录制 48 kHz 原始 IF `.if.wav` 或复数 IQ `.iq.wav`；离线 IF WAV 使用实时同一转换器解码，回放跳转重置解码状态，回放帧不上传 SatNOGS。 | [Recorder 手册](docs/users_guide/recorder_panel.md) · [遥测 IF/AF 指南](docs/zh-cn/fork-guide/telemetry-if-af.md) |
-| **多普勒辅助 AFC** | 利用 FM 及 CW/导频信号进行接收频偏估计，提供置信度门控、受限的**仅接收 RX CAT** 频率修正、失号 HoldLast 机制与调试界面；不修改上行或 TX 频率。 | [AFC 指南](docs/zh-cn/fork-guide/afc.md) |
-| **CW Console / Pileup** | Skimmer 风格横向瀑布图、多信号跟踪、最多八路接收槽位、DeepCW 辅助解码、连续消息记录、可选 HamNoise 处理，以及人工触发的 CI-V CW 发报和 F1–F8 宏。 | [CW 控制台](docs/zh-cn/users_guide/cw_console.md) |
-| **SSTV Console** | 可停靠 SSTV 收发、图库和通联日志；提供 **43 种发射配置**、VIS 处理、AF/IF 接收、图片和多达八层文字模板、UTC 通联记录及 ADIF 导出。接收能力取决于相应制式解码器。 | [SSTV 指南](docs/zh-cn/fork-guide/sstv-console.md) |
-| **旋转器与网络摄像头** | 基于实际反馈的多航点 PARK、跟踪与手动控制互锁、GS-232B/rotctld 增强、**RC-3040S 原生 LAN 控制**，以及支持硬件视频解码的 ONVIF 摄像头面板。 | [旋转器](docs/zh-cn/fork-guide/rotator-and-ui.md) · [RC-3040S（英文指南）](docs/fork-guide/rc3040s-lan.md) · [ONVIF](docs/zh-cn/fork-guide/onvif-camera.md) |
-| **界面与可靠性** | GitHub Light/Dark、粉蓝白主题，设置窗口与部分控制界面支持简体中文/English 切换；修复布局/DPI 问题，支持配置备份恢复、敏感凭据保护及 Windows 自动化回归测试。 | [Fork 概览](docs/zh-cn/fork-guide/overview.md) · [更新日志](FORK-CHANGELOG.md) |
+以上描述 Fork 的新增与改进，不将原有卫星跟踪、SDR 接收、通用遥测、SSTV/SSDV、FT4、日志和旋转器控制归为我们的原创功能。
 
-### IC-9700 + WSJT-X 接收链路示例
+## 快速开始
 
-`IC-9700 USB 12 kHz 实数 IF → SkyRoof IF/DDC/SSB-CW-FM DSP → AF → VB-CABLE → WSJT-X`
+选择桌面或 Station 安装包，配置呼号、台站位置及实际硬件。先确认接收与频率读回，再用假负载检查 PTT 与发射音频。
 
-将电台 **USB AF/IF Output** 设置为 **IF**，并选定 48 kHz Windows 录音端点及正确声道。在 SkyRoof 设置中启用 **12 kHz IF → AF / WSJT-X**，选择独立的虚拟播放端点（使用 VB-CABLE 时为 **CABLE Input**），最后在 WSJT-X 的录音输入中选择 **CABLE Output**。**严禁将该音频链路输出到电台的发射音频播放设备。** VB-CABLE 基础版为第三方 Donationware，请遵守[原厂许可条款](https://vb-audio.com/Services/licensing.htm)。
+[台站安装](docs/zh-cn/fork-guide/station-quickstart.md) · [IC-705 WLAN](docs/zh-cn/fork-guide/ic705-wlan.md) · [Q65 / EME 与遥测](docs/zh-cn/fork-guide/weak-signal-and-telemetry.md) · [AFC](docs/zh-cn/fork-guide/afc.md) · [CW](docs/zh-cn/users_guide/cw_console.md) · [SSTV](docs/zh-cn/fork-guide/sstv-console.md)
 
-[IF → AF 详细配置与限制](docs/zh-cn/fork-guide/if-af-test.md) · [SkyCAT 端口与 CAT 归属](docs/zh-cn/fork-guide/embedded-skycat.md)
+## 发行与验收
 
-### IC-9700 遥测：独立 IF 输入（v1.82）
+正式基线源码: [`7367a90`](https://github.com/Iu-yang1/SkyRoof-Plus/commit/7367a907cb249c9a60743b6cd3655427aa979e13). [集成发布](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/48711102077) · [编译与测试](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/48711102036) · [aislop](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/48711102105) — 均已通过。
 
-`IC-9700 USB IF / 认证 LAN IF → 48 kHz、12 kHz 实数 IF → SkyRoof IF→IQ → 遥测解调 → CRC/CCSDS/KISS`
+发行包含桌面、Station 安装器及 ZIP、SHA256SUMS.txt；安装器未签名。自动化验证不等于真实 RF 灵敏度、EME 通联、机械精度或公网实测。IC-705 单接收机/半双工；IC-905 与其他机型适配不代表全部功能等价。原生 WLAN/RF 与实验性卫星业务仍须实机确认。
 
-在 **Tools → Settings → Telemetry** 选择 **Shared12kIf**：兼容的 IF→AF 接收已运行时共享原始 IF，否则可独立使用 USB IF 采集或认证 Direct LAN IF。USB 使用 **USB AF/IF Output = IF**，Direct LAN 使用 **LAN AF/IF Output = IF**，核对输入为真实 48 kHz IF。**不必开启 IF→AF 的虚拟声卡输出。** 对已经 FM 鉴频的 AFSK 音频，应选择 **CaptureAf**、**LoopbackAf** 或 **IfAfDemodulatedAf**。悬停遥测状态栏可查看信号与解帧诊断。
+## 构建与贡献
 
-[遥测输入、KISS 端口和离线 IF 回放](docs/zh-cn/fork-guide/telemetry-if-af.md) · [Telemetry 设置手册（英文）](docs/users_guide/setting_up_telemetry_decoding.md)
+Windows + Visual Studio 2026 + .NET 10；克隆时包含子模块，或先执行 `git submodule update --init --recursive` 后构建 SkyRoof.sln。
 
-### 功能状态与安全说明
+[稳定基线](docs/architecture/release-baseline-v2.0.6.md) · [变更历史](FORK-CHANGELOG.md) · [部署](deploy/remote/windows/Integrated-Install.zh-CN.md) · [问题反馈](https://github.com/Iu-yang1/SkyRoof-Plus/issues)
 
-- **正式功能与实验功能：** 上述模块已在 Fork 源码及发行版中整合，但不同硬件上的表现可能不同。IC-9700 独立 Direct LAN 频谱仍属于实验功能；AFC 标定精度、音频设备实际时延、CW 解码性能、转台机械运动等仍须实机验证。
-- **发射及机械安全：** 使用前应确认实际频率、PTT 与 CAT 控制权、天线方位反馈及机械限位。CI 自动测试通过不等于射频设备和旋转器已完成实机验收。
-- **外部依赖：** 部分功能需要 RS-BA1、SkyCAT、WinDivert、VB-CABLE、ONVIF 摄像头或具备 GPU 解码能力的 mpv。应用安装程序可能未签名，实际请核对各次 [Release](https://github.com/Iu-yang1/SkyRoof-Plus/releases) 说明。
-- **文档范围：** Fork 文档集中说明上游之外的扩展；基础卫星预测、SDR 与遥测等可参考[上游用户手册](https://ve3nea.github.io/SkyRoof/)。现有在线 Fork 文档仍部署在 `/SkyRoof/` GitHub Pages 路径。
+原项目由 Alex Shovkoplyas（VE3NEA）开发，保留上游署名并感谢第三方项目及贡献者。
 
-## 编译项目
-
-在 Windows 上使用兼容的 **Visual Studio 2026** 打开 `SkyRoof.sln`，根据仓库要求安装对应 .NET / Windows Forms 工具链（当前为 **.NET 10**）。具体构建配置以 [Compile Check](https://github.com/Iu-yang1/SkyRoof-Plus/actions/workflows/compile-check.yml) 为准。另见 [Fork 安装说明](docs/zh-cn/fork-guide/overview.md)。
-
-## 致谢与交流
-
-- 原始项目：[VE3NEA/SkyRoof](https://github.com/VE3NEA/SkyRoof) · [上游网站](https://ve3nea.github.io/SkyRoof/)
-- 本 Fork：[更新历史](FORK-CHANGELOG.md) · [第三方依赖与致谢](docs/credits.md)
-- 交流社区：[SkyRoof Discussion Group](https://groups.google.com/g/skyroof)
+[上游用户手册](https://ve3nea.github.io/SkyRoof/) · [致谢](docs/credits.md) · [GPL-3.0](LICENSE) · [SkyRoof Discussion Group](https://groups.google.com/g/skyroof)

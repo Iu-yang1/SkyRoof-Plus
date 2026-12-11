@@ -1,47 +1,32 @@
-# SkyRoof Fork：概览与安装
+# SkyRoof Plus — 概览与安装
 
 **语言：** [English](../../fork-guide/overview.md) | 简体中文
 
-本文档对应 **[Iu-yang1/SkyRoof](https://github.com/Iu-yang1/SkyRoof)** 的 `master`，以 **VE3NEA/SkyRoof v1.59** 上游代码为基线，介绍 **fork 内已经合并的功能**，不代表上游 [VE3NEA/SkyRoof](https://github.com/VE3NEA/SkyRoof) 也提供这些扩展。原来的[英文用户手册](../../users_guide/overview.md)仍适用于基础面板、SDR 接收、遥测、SSTV/SSDV、FT4、ADIF 和卫星分组等通用功能。
+以 v2.0.6 为稳定基线，面向业余卫星、弱信号与远程台站。继承的基础功能可参考 [原用户手册](../../users_guide/overview.md).
 
-## 安装与运行环境
+## 选择运行方式
 
-- **平台：** Windows 桌面，基于 .NET 10 / Windows Forms。构建 `SkyRoof.sln` 时应使用仓库相应的 Windows/.NET 构建工具链；建议先核对 [Compile Check](https://github.com/Iu-yang1/SkyRoof-Plus/actions/workflows/compile-check.yml)。
-- **获取程序：** 参阅 fork [Releases](https://github.com/Iu-yang1/SkyRoof-Plus/releases)、[Actions](https://github.com/Iu-yang1/SkyRoof-Plus/actions) 及原有[下载说明](../../download.md)。**通过编译测试的构建产物或未签名测试安装包不等于正式签名发行版**；上游 v1.55 安装包不包含 fork 的全部扩展。
-- **可选依赖：** [SkyCAT fork](https://github.com/Iu-yang1/SkyCAT) 提供 CAT/CI-V；RS-BA1 提供 IC-9700 LAN 远控；Hamlib `rotctld` 提供转台接口；**WinDivert** 用于被动 LAN 频谱。
-- **首次使用：** 配置台站位置与正确的 CAT、音频、转台设备。发射及转动天线之前，先确保 PTT 未按下且转台处于安全方位。
-
-## 自 fork 以来的主要扩展
-
-| 领域 | 已经合并的功能 |
+| 模式 | 用途 |
 |---|---|
-| 卫星与轨道 | 自定义 SatNOGS、CelesTrak OMM CSV、手动 TLE/OMM 来源、AutoTLE 后备；JPL DE440s/DE421 或本地 BSP 对月球、太阳、金星的计算 |
-| 频率/多普勒 | 分上下行保存的 Base 频率校正、返回基准、重置数据库、参考频率滑动调谐、已校正和未应用多普勒的频率显示 |
-| 转发器 | 本地创建、编辑、删除转发器；允许只有上行、只有下行或两者都有 |
-| CAT/远控 | SkyCAT 连接、可靠 CAT/PTT、物理/HID 快捷 PTT、CTCSS、FT4 安全改进、NAudio/WASAPI |
-| IC-9700 频谱 | 独立停靠频谱页、SkyCAT 原生源、RS-BA1 被动 LAN 源、**实验性**独立 Direct LAN；示波与瀑布设置 |
-| 遥测 IF/AF（v1.82） | USB/认证 LAN 原始 12 kHz IF 无需 IF→AF 虚拟声卡；AFSK 鉴频后音频处理、断流恢复、CRC/CFO/SNR 诊断及 KISS 端口 0/1/2 |
-| Recorder 离线回放（v1.82） | 保存原始 IF `.if.wav` 或复数 IQ `.iq.wav`，IF WAV 直接送入遥测解调，跳转重置解码器并禁止回放帧上传 SatNOGS |
-| 转台 | rotctld 反馈及重试、方向轮快捷卡、跟踪期间手动操作锁定、按真实反馈逐点执行的多航点 PARK |
-| 主题与增益 | 粉蓝白浅色配色（`#5BCEFA`、`#F5A9B8`、`#FFFFFF`）、GitHub Light/Dark、SkyCAT RF GAIN 和指定 RS-BA1 播放会话的 AF GAIN |
-| 安全与可靠性 | 设置备份恢复、敏感凭据保护、下载数据校验和 Windows 构建测试 |
+| 独立桌面 | 本地硬件，无需 Station 服务。 |
+| 本机 Station / IPC | 台站电脑统一管理硬件，桌面通过本机 IPC 操作。 |
+| 服务端工作台 / 远程客户端 | 电台所在电脑运行 Station，桌面本地或远程连接。 |
+| Web 工作台 | 浏览器连接 Station Host，共享已支持的台站业务。 |
 
-## IC-9700 三软件并行的推荐架构
+[安装与台站配置](station-quickstart.md) · [下载](../../download.md)
 
-| 组件 | 接口 | 控制职责 |
-|---|---|---|
-| RS-BA1 Remote Utility | IC-9700 LAN、虚拟 CI-V COM | LAN 会话、电台音频 |
-| SkyCAT `skycatd` | 独占一个 RS-BA1 虚拟 COM | CAT 指令串行仲裁 |
-| SkyRoof CAT | `127.0.0.1:4532` | 卫星频率、模式、多普勒和电台控制 |
-| WSJT-X（可选） | `127.0.0.1:4534` | 受限 rigctl 代理 |
-| SkyRoof 频谱（可选） | SkyCAT `127.0.0.1:4535` 或 RS-BA1 被动 LAN | 频谱帧 |
-| Remote Control Switch（可选） | `127.0.0.1:4537` | 输入源、压缩器、功率等辅助设置，不操作 VFO/PTT |
-| Hamlib rotctld | 默认 `127.0.0.1:4533` | 天线指向 |
+## 业务指南
 
-**特别注意：** 不同 TCP 端口仍然共用同一条电台 CI-V 串口链路，不能让多个程序直接争抢虚拟 COM。参阅 [CAT 与 FT4](radio-and-ft4.md)、[频谱](spectrum.md)和 [SkyCAT 中文指南](https://iu-yang1.github.io/SkyCAT/zh-cn/skycatd.html)。
+| 领域 | 指南 |
+|---|---|
+| 轨道与调谐 | [卫星数据](satellite-data-and-tuning.md) · [Orekit](../users_guide/orekit-orbit-engine.md) |
+| 电台与信号源 | [IC-705 WLAN](ic705-wlan.md) · [SkyCAT](embedded-skycat.md) · [IC-9700/FT4](radio-and-ft4.md) · [IF→AF](if-af-test.md) |
+| 频率与频谱 | [AFC](afc.md) · [频谱](spectrum.md) |
+| 通信与遥测 | [Q65/EME](weak-signal-and-telemetry.md) · [CW](../users_guide/cw_console.md) · [SSTV](sstv-console.md) · [遥测与回放](telemetry-if-af.md) |
+| 台站设备 | [旋转器](rotator-and-ui.md) · [ONVIF](onvif-camera.md) |
 
-## 文档目录
+SDR IQ、12 kHz 实数 IF、解调后的 AF 和 Icom 频谱帧是不同信号域。不要将原生频谱当作 IQ。底层 CAT 或认证网络会话由一个所有者管理；Station 已连接电台时不要另开独立 Direct LAN。
 
-[卫星数据与频率](satellite-data-and-tuning.md) · [CAT、FT4 与远控](radio-and-ft4.md) · [IC-9700 频谱](spectrum.md) · [转台与主题](rotator-and-ui.md) · [排障与 PR 历史](troubleshooting-and-history.md) · [遥测 IF/AF 与离线回放](telemetry-if-af.md)。
+CI 已通过，真实射频、固件兼容、机械运动、公网和卫星业务仍需实机验收。旧页面保留历史实现说明，当前配置以新版指南与发行记录为准。
 
-**功能状态说明：** “实验性”指相关代码已经存在，但尚不应视为稳定生产方案；具体 CI-V 能力还取决于电台机型及固件。
+[稳定基线](../../architecture/release-baseline-v2.0.6.md) · [发行说明](https://github.com/Iu-yang1/SkyRoof-Plus/blob/v.2.0.6/RELEASE_NOTES.md)

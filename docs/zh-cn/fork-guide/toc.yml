@@ -2,6 +2,14 @@ name: Fork 扩展功能（简体中文）
 items:
   - name: 概览与安装
     href: overview.md
+  - name: 安装与台站入门
+    href: station-quickstart.md
+  - name: IC-705 原生 WLAN
+    href: ic705-wlan.md
+  - name: Q65、EME 与遥测工作流
+    href: weak-signal-and-telemetry.md
+  - name: SSTV 收发工作台
+    href: sstv-console.md
   - name: 卫星数据与频率调谐
     href: satellite-data-and-tuning.md
   - name: CAT、FT4 与电台集成
@@ -16,7 +24,7 @@ items:
     href: if-af-test.md
   - name: IC-9700 频谱
     href: spectrum.md
-  - name: 遥测 IF/AF 与 Recorder 回放（v1.82）
+  - name: 遥测 IF/AF 与 Recorder 回放
     href: telemetry-if-af.md
   - name: ONVIF 摄像机（GPU）
     href: onvif-camera.md

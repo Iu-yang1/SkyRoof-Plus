@@ -2,6 +2,14 @@ name: Fork Extensions (English)
 items:
   - name: Overview and installation
     href: overview.md
+  - name: Installation and station setup
+    href: station-quickstart.md
+  - name: IC-705 native WLAN
+    href: ic705-wlan.md
+  - name: Q65, EME and telemetry workflows
+    href: weak-signal-and-telemetry.md
+  - name: SSTV workspace
+    href: sstv-console.md
   - name: Satellite data and tuning
     href: satellite-data-and-tuning.md
   - name: CAT, FT4 and radio integration
@@ -16,7 +24,7 @@ items:
     href: if-af-test.md
   - name: IC-9700 spectrum
     href: spectrum.md
-  - name: Telemetry IF/AF and recorder replay (v1.82)
+  - name: Telemetry IF/AF and recorder replay
     href: telemetry-if-af.md
   - name: ONVIF camera (GPU)
     href: onvif-camera.md

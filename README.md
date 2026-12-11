@@ -2,62 +2,63 @@
 
 **Language:** English | [简体中文](README.zh-CN.md)
 
-A Windows application for amateur radio and satellite operators. **SkyRoof Plus** is a community fork of [VE3NEA/SkyRoof](https://github.com/VE3NEA/SkyRoof), incorporating upstream v1.59 and additional features maintained in this repository. Features listed under **Fork extensions** belong to this fork; they are **not necessarily available upstream**.
-
-[**Download latest release**](https://github.com/Iu-yang1/SkyRoof-Plus/releases/latest) · [English fork guide](docs/fork-guide/overview.md) · [中文扩展文档](docs/zh-cn/fork-guide/overview.md) · [Published documentation](https://iu-yang1.github.io/SkyRoof/) · [Changelog](FORK-CHANGELOG.md) · [Build status](https://github.com/Iu-yang1/SkyRoof-Plus/actions)
-
 <p align="center">
-  <img src="docs/images/skyroof_icon.png" alt="SkyRoof icon" width="140">
+  <img src="docs/images/skyroof_icon.png" alt="SkyRoof Plus" width="112">
 </p>
+
+**Integrated Amateur Radio & Satellite Ground Station**
+
+SkyRoof Plus is an open-source Windows platform for amateur satellite communication, weak-signal operation, EME and remote stations. Built on [VE3NEA/SkyRoof](https://github.com/VE3NEA/SkyRoof), it extends the satellite-aware SDR desktop into an integrated environment for orbit prediction, signal processing, radio control and station operation while preserving standalone use.
+
+[**Download**](https://github.com/Iu-yang1/SkyRoof-Plus/releases/latest) · [English guide](docs/fork-guide/overview.md) · [中文指南](docs/zh-cn/fork-guide/overview.md) · [Release notes](RELEASE_NOTES.md) · [Online manual](https://iu-yang1.github.io/SkyRoof/)
+
+**Stable baseline: [v2.0.6](https://github.com/Iu-yang1/SkyRoof-Plus/releases/tag/v.2.0.6) — 2026-12-11.** Windows x64 · .NET 10 · GPL-3.0
+
+## Operating modes
+
+| Mode | Use |
+|---|---|
+| Standalone | Local hardware, no Station service required. |
+| Local Station / IPC | One station computer owns hardware; Desktop controls it locally. |
+| Server workspace / Remote client | Station at the radio site, Desktop connects locally or remotely. |
+| Web workspace | Browser connects to Station Host; shared supported station operations. |
+
+The same desktop installer supports the different desktop modes. Station clients share one hardware owner instead of independently opening the radio.
 
 ## Fork extensions
 
-The following overview covers the features integrated through **SkyRoof Fork v1.82 (16 November 2026)**. See the linked guides for configuration, operational restrictions and validation status.
+| Domain | Added or enhanced |
+|---|---|
+| Orbit & frequency | Orekit / SGP.NET, TLE/OMM, configurable orbit sources and supported JPL ephemerides; independent uplink/downlink base corrections and editable transmitters; two-station EME light-time and Doppler. |
+| Frequency tracking | RX AFC V4 (Adaptive/Fast/Sensitive) for FM, CW and identifiable SSB references; CAT and supported software IF correction; independently identified TX own-echo calibration. |
+| Radio integration | Embedded SkyCAT, Hamlib, RS-BA1 coexistence, authenticated IC-9700 LAN and IC-705 WLAN, model-specific parameters, CI-V readback and PTT recovery. |
+| Signal processing | SDR IQ, 48-kS/s real 12-kHz IF, native AF, SSB/CW/FM demodulation, recording, discontinuity handling and external audio routing. |
+| Spectrum | Icom scope alongside the SDR waterfall; GPU/CPU rendering, desktop 2D/3D, incremental waterfall updates and Doppler-aware history. |
+| Digital & CW | FT4 and standalone Q65 with AP/AVG, UTC scheduling and EME assistance; Station digital workflows; multi-signal CW tracking, DeepCW, macros and keying. |
+| SSTV & telemetry | SSTV RX/TX workspace, templates and logging; satellite-specific decoding, raw IQ/IF recording, offline replay, CRC/CFO/SNR and ARICA-2 image/message workflows. |
+| Station operations | Device/Station/DSP/Media/Host/Supervisor processes, shared Desktop/Web operation, rotator feedback and waypoint PARK, RC-3040S LAN, ONVIF and external logbooks. |
+| Experience & delivery | English/Chinese UI, themes, DPI/layout improvements, configuration persistence, CI integration and installation/upgrade/rollback testing. |
 
-| Area | Added or enhanced in this fork | Details |
-|---|---|---|
-| **Orbit sources and ephemerides** | Configurable SatNOGS, CelesTrak OMM and manual TLE/OMM sources, fallbacks, and JPL DE440s/DE421/local BSP ephemerides for supported Solar System targets. | [Satellite data](docs/fork-guide/satellite-data-and-tuning.md) |
-| **Frequency tuning and transmitter database** | Independent uplink/downlink base-frequency offsets, persistent corrections and reset actions; custom transmitter records (uplink-only, downlink-only or both); Doppler-aware tuning controls. | [Frequency and transmitters](docs/fork-guide/satellite-data-and-tuning.md) |
-| **CAT and satellite remote operation** | SkyCAT/RS-BA1 integration for IC-9700, constrained WSJT-X CAT proxy, CI-V/PTT safeguards, CTCSS management, operator PTT controls and FT4 operating improvements. | [CAT & FT4](docs/fork-guide/radio-and-ft4.md) · [SkyCAT](docs/fork-guide/embedded-skycat.md) |
-| **IC-9700 LAN spectrum** | Dockable spectrum and waterfall, scope controls, passband overlay, averaging and zoom; SkyCAT stream or passive RS-BA1/WinDivert capture. Independent Direct LAN remains **experimental**. | [Spectrum guide](docs/fork-guide/spectrum.md) |
-| **IF → AF receiver for WSJT-X** | 48 kS/s **real 12-kHz IF** input, SSB/CW/FM DSP demodulation, mode-specific bandwidth/gain control, bounded buffering and virtual-cable AF output. Includes optional original basic VB-CABLE installer and IF/DDC/AF/V-MIC health indicators. | [IF → AF setup](docs/fork-guide/if-af-test.md) |
-| **Telemetry IF/AF reception (v1.82)** | Independent IC-9700 USB or authenticated LAN **12-kHz real IF → IQ** reception without mandatory IF→AF/VAC output; separate AFSK audio handling and downstream decoder recovery after PCM discontinuities. Displays input, CRC, CFO/SNR diagnostics and separates KISS frame layers. | [Telemetry IF/AF guide](docs/fork-guide/telemetry-if-af.md) · [Telemetry panel](docs/users_guide/telemetry_panel.md) |
-| **Recorder and telemetry replay (v1.82)** | Raw 48-kHz IF recording as `.if.wav`, complex baseband as `.iq.wav`; offline IF WAV telemetry replay through the live converter, decoder reset on seek and no SatNOGS upload during playback. | [Recorder manual](docs/users_guide/recorder_panel.md) · [IF/AF guide](docs/fork-guide/telemetry-if-af.md) |
-| **Doppler-assisted AFC** | FM and CW/pilot-based receive-frequency estimation, confidence gating, bounded **RX-only CAT** corrections, loss-of-signal HoldLast policy, spectrum and control diagnostics. It does **not** modify uplink/TX frequency. | [AFC guide](docs/fork-guide/afc.md) |
-| **CW Console / Pileup** | Skimmer-style horizontal waterfall, multi-signal tracking and up to eight receive lanes, DeepCW-assisted decoding, continuous transcripts, optional HamNoise cleanup, and operator-triggered CI-V CW keying with F1–F8 macros. | [CW Console](docs/users_guide/cw_console.md) |
-| **SSTV Console** | Dockable RX/TX, gallery and QSO log; 43 **transmit profiles**, VIS handling, AF/IF receive paths, editable images/templates with up to eight captions, UTC logging and ADIF export. Receive-mode support depends on the selected codec. | [SSTV guide](docs/fork-guide/sstv-console.md) |
-| **Rotator and camera** | Feedback-verified multi-waypoint PARK, tracking/manual-control interlocks, GS-232B/rotctld improvements, native **RC-3040S LAN** control, and an ONVIF network-camera viewer using supported hardware video decoding. | [Rotator](docs/fork-guide/rotator-and-ui.md) · [RC-3040S](docs/fork-guide/rc3040s-lan.md) · [ONVIF](docs/fork-guide/onvif-camera.md) |
-| **Interface and reliability** | GitHub Light/Dark and pink/blue/white themes, Chinese/English switching for Settings and selected control panels, layout/DPI fixes, configuration backup/recovery, credential protection, and Windows CI regression coverage. | [Fork overview](docs/fork-guide/overview.md) · [Changes](FORK-CHANGELOG.md) |
+These are fork-specific enhancements. Original satellite tracking, SDR reception, generic telemetry, SSTV/SSDV, FT4, logging and antenna control are inherited from SkyRoof.
 
-### IC-9700 and WSJT-X: example receive path
+## Get started
 
-`IC-9700 USB 12-kHz real IF → SkyRoof IF/DDC/SSB-CW-FM DSP → AF → VB-CABLE → WSJT-X`
+Choose the desktop or Station package, set callsign, station location and actual hardware. Verify reception and frequency readback before testing PTT and TX audio with a dummy load.
 
-Set the radio's **USB AF/IF Output** to **IF** and select the correct Windows capture channel at 48 kHz. In SkyRoof Settings, enable **12 kHz IF → AF / WSJT-X**, select a dedicated virtual-cable render endpoint (for VB-CABLE, **CABLE Input**), then choose **CABLE Output** as the recording input in WSJT-X. **Never select the radio's transmit audio playback endpoint** for this route. The original basic VB-CABLE package is third-party Donationware; respect the [vendor's licensing terms](https://vb-audio.com/Services/licensing.htm).
+[Station setup](docs/fork-guide/station-quickstart.md) · [IC-705 WLAN](docs/fork-guide/ic705-wlan.md) · [Q65 / EME and telemetry](docs/fork-guide/weak-signal-and-telemetry.md) · [AFC](docs/fork-guide/afc.md) · [CW](docs/users_guide/cw_console.md) · [SSTV](docs/fork-guide/sstv-console.md)
 
-[Detailed IF → AF configuration and caveats](docs/fork-guide/if-af-test.md) · [SkyCAT CAT/port ownership](docs/fork-guide/embedded-skycat.md)
+## Release and validation
 
-### IC-9700 telemetry: direct IF input (v1.82)
+Exact source baseline: [`7367a90`](https://github.com/Iu-yang1/SkyRoof-Plus/commit/7367a907cb249c9a60743b6cd3655427aa979e13). [Integrated release](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/48711102077) · [Compile/test](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/48711102036) · [aislop](https://github.com/Iu-yang1/SkyRoof-Plus/actions/runs/48711102105) — all passed.
 
-`IC-9700 USB IF / authenticated LAN IF → 48-kHz real 12-kHz IF → SkyRoof IF→IQ → telemetry modem → CRC/CCSDS/KISS`
+The release contains desktop and Station installers, ZIP packages and SHA256SUMS.txt. Installers are unsigned. Automated acceptance does not establish physical RF sensitivity, EME QSO performance, mechanical accuracy or WAN performance. IC-705 is single-receiver/half-duplex; other model adapters do not imply feature parity. Native WLAN/RF and experimental satellite services still require field validation.
 
-In **Tools → Settings → Telemetry**, choose **Shared12kIf**. With a compatible IF→AF service running, SkyRoof shares its raw IF; otherwise it can capture USB IF independently or use an authenticated Direct LAN IF source. Configure **USB AF/IF Output = IF** for USB, or **LAN AF/IF Output = IF** for Direct LAN, and verify the source carries genuine 48-kHz IF data. **This telemetry path requires no VAC render endpoint.** Already-FM-demodulated AFSK audio uses **CaptureAf**, **LoopbackAf** or **IfAfDemodulatedAf** instead. Hover over the Telemetry status line for stream and frame diagnostics.
+## Build and contribute
 
-[Telemetry input modes, KISS ports and offline replay](docs/fork-guide/telemetry-if-af.md) · [Telemetry decoder settings](docs/users_guide/setting_up_telemetry_decoding.md)
+Windows + Visual Studio 2026 + .NET 10; clone recursively or run `git submodule update --init --recursive` before building SkyRoof.sln.
 
-### Availability and safety notes
+[Stable baseline](docs/architecture/release-baseline-v2.0.6.md) · [Changelog](FORK-CHANGELOG.md) · [Deployment](deploy/remote/windows/Integrated-Install.zh-CN.md) · [Issues](https://github.com/Iu-yang1/SkyRoof-Plus/issues)
 
-- **Released versus experimental:** the fork's source and published releases include these modules, but hardware-specific behavior varies. In particular, independent IC-9700 Direct LAN spectrum access is experimental; AFC calibration/accuracy, radio-device latency, CW decode performance and rotator motion still require real-hardware validation.
-- **TX and motion safety:** use authorized radio settings, check PTT ownership and CAT control, and verify the antenna's real position and mechanical limits before enabling tracking or motor commands. A passing CI suite is not physical acceptance testing.
-- **Dependencies:** some capabilities require external software or hardware (e.g. RS-BA1, SkyCAT, WinDivert, VB-CABLE, an ONVIF camera and GPU-capable mpv). The application installer may be unsigned; inspect each [release](https://github.com/Iu-yang1/SkyRoof-Plus/releases).
-- **Documentation scope:** the fork guide describes additions beyond upstream SkyRoof; the [upstream user guide](https://ve3nea.github.io/SkyRoof/) remains useful for standard satellite planning, SDR and telemetry functions. The hosted fork guide currently uses the existing `/SkyRoof/` GitHub Pages path.
+Original SkyRoof is developed by Alex Shovkoplyas, VE3NEA. We preserve upstream attribution and acknowledge third-party projects and contributors.
 
-## Building the solution
-
-Open `SkyRoof.sln` with a compatible **Visual Studio 2026** Windows development environment and build using the repository's .NET / Windows Forms requirements (currently **.NET 10**). Check the [Compile Check workflow](https://github.com/Iu-yang1/SkyRoof-Plus/actions/workflows/compile-check.yml) for the tested configuration. See [fork installation guidance](docs/fork-guide/overview.md).
-
-## Credits and community
-
-- Original application: [VE3NEA/SkyRoof](https://github.com/VE3NEA/SkyRoof) · [upstream website](https://ve3nea.github.io/SkyRoof/)
-- Fork-specific changes: [SkyRoof Plus history](FORK-CHANGELOG.md) · [contributors and credits](docs/credits.md)
-- Community discussion: [SkyRoof Discussion Group](https://groups.google.com/g/skyroof)
+[Upstream guide](https://ve3nea.github.io/SkyRoof/) · [Credits](docs/credits.md) · [GPL-3.0](LICENSE) · [SkyRoof Discussion Group](https://groups.google.com/g/skyroof)

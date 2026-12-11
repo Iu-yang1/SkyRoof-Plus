@@ -1,28 +1,24 @@
-# Download
+# Download / 下载
 
-## Which build do I need?
+## SkyRoof Plus stable release
 
-**Latest published release:** [SkyRoof-Plus GitHub Releases](https://github.com/Iu-yang1/SkyRoof-Plus/releases).
-The next candidate, **v.1.70**, adds a selectable Orekit / IKVM orbit backend, native CCSDS OMM, IERS data management and a corrected station-relative Doppler range rate. Until v.1.70 is actually published, use the existing [v.1.69 release](https://github.com/Iu-yang1/SkyRoof-Plus/releases/tag/v.1.69).
+**[v2.0.6](https://github.com/Iu-yang1/SkyRoof-Plus/releases/tag/v.2.0.6) — 2026-12-11** · [Latest / 最新发行](https://github.com/Iu-yang1/SkyRoof-Plus/releases/latest)
 
-Use [GitHub Actions](https://github.com/Iu-yang1/SkyRoof-Plus/actions) for the latest build and verified installation smoke results. CI-produced unsigned test installers are **not** equivalent to signed production releases. Read the [English Orekit guide](users_guide/orekit-orbit-engine.md) or [Chinese guide](zh-cn/users_guide/orekit-orbit-engine.md) for backend selection, EOP and validation limits.
-A successful Compile Check may provide an **unsigned test installer**; it is separate from official upstream SkyRoof installations. See [SkyRoof-Plus deployment status](https://github.com/Iu-yang1/SkyRoof-Plus/deployments).
+| Asset | Purpose |
+|---|---|
+| [SkyRoofSetup.exe](https://github.com/Iu-yang1/SkyRoof-Plus/releases/download/v.2.0.6/SkyRoofSetup.exe) | Desktop / Standalone / remote client |
+| [SkyRoof-Remote-Station-Setup.exe](https://github.com/Iu-yang1/SkyRoof-Plus/releases/download/v.2.0.6/SkyRoof-Remote-Station-Setup.exe) | Station service + Web Host |
+| [SkyRoof-2.0.6-Integrated-win-x64.zip](https://github.com/Iu-yang1/SkyRoof-Plus/releases/download/v.2.0.6/SkyRoof-2.0.6-Integrated-win-x64.zip) | Both installers, same revision |
+| [SkyRoof-2.0.6-Station-win-x64.zip](https://github.com/Iu-yang1/SkyRoof-Plus/releases/download/v.2.0.6/SkyRoof-2.0.6-Station-win-x64.zip) | Independent station distribution |
+| [SHA256SUMS.txt](https://github.com/Iu-yang1/SkyRoof-Plus/releases/download/v.2.0.6/SHA256SUMS.txt) | Distribution integrity |
 
-The section below lists the **upstream VE3NEA releases**, not fork-specific builds.
+Windows x64, .NET 10; Station also requires ASP.NET Core 10 Runtime and PowerShell 7. Installers are unsigned; verify SHA256SUMS.txt. / 安装器未签名，请校验发行哈希。
 
-<br>
+[Installation](fork-guide/station-quickstart.md) · [中文安装](zh-cn/fork-guide/station-quickstart.md) · [All releases](https://github.com/Iu-yang1/SkyRoof-Plus/releases) · [Release notes](https://github.com/Iu-yang1/SkyRoof-Plus/blob/v.2.0.6/RELEASE_NOTES.md)
 
-### Current Version
+## Original VE3NEA SkyRoof
 
-[SkyRoof v.1.59](https://github.com/VE3NEA/SkyRoof/releases/download/v.1.59/SkyRoofSetup-v.1.59.exe)
-
-<br>
-
-### Previous Versions
-
-See [All Releases](https://github.com/VE3NEA/SkyRoof/releases)
-
-<br>
+Use [upstream releases](https://github.com/VE3NEA/SkyRoof/releases) for the original application. The historical upstream notes below are retained for reference, not the fork changelog.
 
 ### Release Notes
 

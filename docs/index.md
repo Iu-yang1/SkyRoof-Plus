@@ -2,93 +2,35 @@
 _layout: landing
 ---
 
-<center>
+# SkyRoof Plus
 
-# SkyRoof Plus fork v.1.82
+**Integrated Amateur Radio & Satellite Ground Station**  
+**综合性业余无线电与卫星地面站操作平台**
 
-A Windows application for Hams and satellite enthusiasts
+SkyRoof Plus extends the original SkyRoof by Alex Shovkoplyas, VE3NEA, for satellite tracking, weak-signal communication, EME, digital signal processing and local/remote station operation. It retains the original satellite-aware SDR desktop and adds shared Station and Web workflows.
 
-**open source**
+SkyRoof Plus 保留原有卫星跟踪与 SDR 核心体验，扩展原生电台网络控制、弱信号、EME、遥测及远程台站操作。
 
-_Copyright &copy; 2025 - 2026 Alex Shovkoplyas, VE3NEA_
+**Stable baseline / 稳定基线：[v2.0.6](https://github.com/Iu-yang1/SkyRoof-Plus/releases/tag/v.2.0.6)** · Windows x64 · .NET 10 · GPL-3.0
 
-![email](images/email_me.png)
+## Get started / 快速开始
 
-<br><br><br>
-[
-![Main Window](images/main_window_TH.png)
-](images/main_window.png)
-<br><br>
-</center>
+- [Download / 下载](download.md)
+- [English guide](fork-guide/overview.md) · [简体中文手册](zh-cn/fork-guide/overview.md)
+- [Station setup](fork-guide/station-quickstart.md) · [台站安装](zh-cn/fork-guide/station-quickstart.md)
+- [IC-705 WLAN](fork-guide/ic705-wlan.md) · [IC-705 原生 WLAN](zh-cn/fork-guide/ic705-wlan.md)
+- [Q65, EME and telemetry](fork-guide/weak-signal-and-telemetry.md) · [Q65、EME 与遥测](zh-cn/fork-guide/weak-signal-and-telemetry.md)
 
-## Features
+## Capabilities / 功能
 
-SkyRoof combines satellite tracking and SDR functions in one application, which opens some interesting possibilities.
-<br>
-For example, all satellite traces on the waterfall are labeled with satellite names, the boundaries of the transponder
-<br>
-segments follow the Doppler shift, and all frequency tuning is done visually, with a mouse.
+Orbit prediction, Doppler and AFC, native Icom network/serial CAT, SDR IQ and IF/AF processing, GPU scope, FT4/Q65/CW/SSTV, telemetry/replay, antenna control and station services.
 
-The main features of SkyRoof are:
+轨道预测、多普勒与 AFC、原生电台网络/串口 CAT、SDR IQ 与 IF/AF 处理、GPU 频谱、FT4/Q65/CW/SSTV、遥测回放、旋转器与台站服务。
 
-- detailed information about all satellites that transmit in the Ham bands;
-- satellite tracking in real time;
-- pass prediction for the selected satellites;
-- visual representation of the current satellite position and future passes, using:
-  - Sky View - the view of the sky from your location;
-  - Earth View - the view of the Earth from the satellite;
-  - Time Line - the satellite passes on the time scale;
-  - Pass List - the details of the predicted passes;
-- SDR-based waterfall display that covers the whole satellite segments on the VHF and UHF bands, with zoom and pan;
-- SDR-based SSB/CW/FM receiver with RIT and Doppler tracking;
-- audio and I/Q output to external programs via VAC or UDP;
-- frequency scale with satellite names and transponder segments, Doppler-corrected;
-- built-in telemetry decoder for FSK, AFSK, GFSK, GMSK and BPSK downlinks, with automatic frame submission to the SatNOGS network;
-- built-in SSTV image decoder for the Robot and PD modes, with no external program required;
-- built-in SSDV image decoder that rebuilds the pictures sent as data in the telemetry stream, and can
-  combine the receptions of several passes into one picture;
-- decoding and playback of the Codec2 voice messages that satellites transmit in their telemetry frames;
-- FT4 Console for making FT4 contacts through linear-transponder satellites, without an external program;
-- QSO logging with ADIF export, and a QSO Scheduler;
-- audio recording of satellite passes;
-- CAT control of an external transceiver;
-- antenna rotator control.
+CI-verified distribution does not imply physical RF, mechanical or WAN acceptance. [Release notes](https://github.com/Iu-yang1/SkyRoof-Plus/blob/v.2.0.6/RELEASE_NOTES.md).
 
-The program can work without an SDR, or even without any radio at all, but many useful functions are not available in this mode.
+## Original SkyRoof / 上游
 
-## Fork extensions · Fork 扩展文档
+[Original user guide](users_guide/overview.md) · [Upstream source](https://github.com/VE3NEA/SkyRoof) · [Credits](credits.md) · [Discussion group](https://groups.google.com/g/skyroof)
 
-This site includes the original SkyRoof user guide and the additional features
-implemented in the **[Iu-yang1/SkyRoof-Plus](https://github.com/Iu-yang1/SkyRoof-Plus)** fork,
-based on upstream v1.59. The fork-specific material covers custom orbit sources,
-JPL Moon/Sun/Venus targets, persisted Base frequencies, editable transmitters,
-SkyCAT/RS-BA1, IC-9700 scope, rotator PARK routes, themes, AF/RF gain,
-and v1.82 USB/LAN raw-IF telemetry, discontinuity recovery, KISS
-frame separation, receive diagnostics and offline IF WAV playback.
-
-- **[English: Fork Extensions guide](fork-guide/overview.md)**
-- [Telemetry IF/AF and Recorder replay (v1.82)](fork-guide/telemetry-if-af.md) · [中文：遥测 IF/AF 与离线回放](zh-cn/fork-guide/telemetry-if-af.md)
-- **[简体中文：Fork 扩展功能手册](zh-cn/fork-guide/overview.md)**
-- [Fork download/build information](https://github.com/Iu-yang1/SkyRoof-Plus/actions)
-- [GitHub Pages publishing history (Actions)](https://github.com/Iu-yang1/SkyRoof-Plus/actions/workflows/deploy-docfx.yml)
-
-> The upstream installer and documentation may not include these fork-only
-> additions. Direct IC-9700 authenticated LAN control is experimental; the
-> RS-BA1 passive spectrum source and SkyCAT CAT integration are separate.
-
-## See Also
-
-- [System Requirements](users_guide/system_requirements.md)
-
-- [User's Guide in Spanish](https://www.qsl.net/e/ea4bas//Manual/SkyRoof%20Manual_%20sp.pdf) TNX Miguel EA4BAS
-
-- [Setting Up Remote Access to SDR](https://groups.google.com/g/skyroof/c/ru5Pc9mim0w) TNX Paolo IZ1MLL
-
-- [SkyRoof + QSSTV](https://github.com/Acuantico/QSSTV-over-SkyRoof) TNX Acuántico Power
-- [SkyRoof / ACLog plugin](https://github.com/KV5J/SkyRoof-ACLog-Plugin) TNX Keith KV5J
-- [SoapySDR driver for FUNcube pro+](https://github.com/Zl9x/SOAPYFCDPP-Windows) TNX Mark ZL3AB
-- [SoapySDR driver for FlexRadio 6600](https://github.com/ea5wa/FlexSkyBridge) TNX EA5WA
-
-## Discussion Group
-
-- [SkyRoof](https://groups.google.com/g/skyroof) at Google Groups
+[SkyRoof Plus source](https://github.com/Iu-yang1/SkyRoof-Plus) · [Issues](https://github.com/Iu-yang1/SkyRoof-Plus/issues)
