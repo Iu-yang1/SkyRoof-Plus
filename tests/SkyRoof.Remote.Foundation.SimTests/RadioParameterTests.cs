@@ -23,7 +23,30 @@ internal static class RadioParameterTests
         Reject(() => gain.Encode("256"));
         Reject(() => IcomRadioParameter.Resolve("PTT", false, 0, 0));
         CheckCwPitch();
+        CheckIc705();
         Console.WriteLine("PASS: radio scope/gain/CW pitch typed parameter codec and validation.");
+    }
+
+    private static void CheckIc705()
+    {
+        var af = IcomRadioParameter.ResolveIc705("AF_GAIN", 0, 0);
+        var level = IcomRadioParameter.ResolveIc705("WLAN_MOD_LEVEL", 0, 0);
+        var off = IcomRadioParameter.ResolveIc705("DATA_OFF_MOD", 0, 0);
+        var data = IcomRadioParameter.ResolveIc705("DATA_MOD", 0, 0);
+        Check(af.Query.SequenceEqual(new byte[] { 0x14, 1 }), "IC-705 hardware AF gain");
+        Check(level.Query.SequenceEqual(new byte[] { 0x1A, 5, 1, 0x17 }), "WLAN MOD level");
+        Check(off.Query[^1] == 0x18 && data.Query[^1] == 0x19, "WLAN MOD selectors");
+        Check(af.Decode(af.Encode("255")) == "255", "AF gain roundtrip");
+        Check(level.Decode(level.Encode("127")) == "127", "MOD level roundtrip");
+        Check(off.Encode("WLAN").SequenceEqual(new byte[] { 3 }), "WLAN source");
+        Check(data.Decode([1]) == "USB", "IC-705 USB source");
+        Reject(() => level.Encode("256"));
+        Reject(() => data.Encode("ACC"));
+        RejectData(() => off.Decode([4]));
+        var edge = IcomRadioParameter.ResolveIc705("FIXED_EDGE", 17, 3);
+        Check(edge.Query.SequenceEqual(new byte[] { 0x27, 0x1E, 0x17, 3 }), "IC-705 BCD range");
+        Check(edge.Decode(edge.Encode("430000100 435000100")) == "430000100 435000100",
+            "IC-705 range 17 and 100 Hz resolution");
     }
 
     private static void CheckCwPitch()

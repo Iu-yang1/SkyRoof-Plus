@@ -18,7 +18,7 @@ const ic705Ranges = [0.03, 1.6, 2, 6, 8, 11, 15, 20, 22, 26, 30, 45, 60, 74.8, 1
 
 export function RadioParameterControls({ radioModel }: { radioModel?: string } = {}) {
   const single = radioModel === 'IC-705';
-  const availableChoices = single ? { ...choices, SELECT: ['MAIN'], MODE: ['CENTER', 'FIXED'], EDGE: ['1', '2', '3'] } : choices;
+  const availableChoices = single ? { ...choices, AF_GAIN: [], WLAN_MOD_LEVEL: [], DATA_OFF_MOD: ['MIC', 'USB', 'MIC/USB', 'WLAN'], DATA_MOD: ['MIC', 'USB', 'MIC/USB', 'WLAN'], SELECT: ['MAIN'], MODE: ['CENTER', 'FIXED'], EDGE: ['1', '2', '3'] } : choices;
   const hub = useContext(DeviceHubContext);
   const active = useContext(WorkspaceActiveContext);
   const [parameter, setParameter] = useState('RF_GAIN');

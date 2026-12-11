@@ -48,6 +48,7 @@ internal sealed class RemoteRadioParametersDialog : RemoteLocalizedForm
             range.Maximum = 17;
             edge.Maximum = 3;
             parameter.Items.Remove("MARKER");
+            parameter.Items.AddRange(["AF_GAIN", "WLAN_MOD_LEVEL", "DATA_OFF_MOD", "DATA_MOD"]);
             parameter.SelectedItem = "RF_GAIN";
             Text = "Station radio parameters · IC-705";
             UpdateChoices();
@@ -67,6 +68,7 @@ internal sealed class RemoteRadioParametersDialog : RemoteLocalizedForm
             "SPAN" => ["2500", "5000", "10000", "25000", "50000", "100000", "250000", "500000"],
             "EDGE" when singleReceiver => ["1", "2", "3"], "EDGE" => ["1", "2", "3", "4"], "SPEED" => ["FAST", "MID", "SLOW"], "TX" => ["0", "1"],
             "CENTER" => ["FILTER", "CARRIER", "ABS"], "VBW" => ["NARROW", "WIDE"],
+            "DATA_OFF_MOD" or "DATA_MOD" when singleReceiver => ["MIC", "USB", "MIC/USB", "WLAN"],
             "MARKER" => ["FILTER", "CARRIER"], _ => []
         };
         value.Items.AddRange(choices);

@@ -14,6 +14,11 @@ public sealed partial record IcomRadioParameter
             return new(name, [0x27, 0x1E, bcd, (byte)edge], 10,
                 $"U SCOPE_READ_EDGE {range} {edge}", $"U SCOPE_FIXED_EDGE {range} {edge}") { Ic705 = true };
         }
+        if (name == "AF_GAIN") return new(name, [0x14, 0x01], 2, "", "") { Ic705 = true };
+        if (name == "WLAN_MOD_LEVEL") return new(name, [0x1A, 0x05, 0x01, 0x17], 2, "", "") { Ic705 = true };
+        if (name is "DATA_OFF_MOD" or "DATA_MOD")
+            return new(name, [0x1A, 0x05, 0x01, name == "DATA_MOD" ? (byte)0x19 : (byte)0x18],
+                1, "", "", ["MIC", "USB", "MIC/USB", "WLAN"]) { Ic705 = true };
         if (name is "MARKER") throw new NotSupportedException("IC-705 guide does not define scope marker command 27 20.");
         var parameter = Resolve(name, false, range, edge) with { Ic705 = true };
         return name switch

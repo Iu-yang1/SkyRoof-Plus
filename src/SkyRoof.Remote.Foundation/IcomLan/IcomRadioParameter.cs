@@ -51,7 +51,7 @@ public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Le
         {
             "SPAN" => Frequency(ParseSpan(value)),
             "EDGE" => [(byte)ParseInteger(value, 1, Ic705 ? 3 : 4)],
-            "RF_GAIN" => EncodeGain(ParseInteger(value, 0, 255)),
+            "RF_GAIN" or "AF_GAIN" or "WLAN_MOD_LEVEL" => EncodeGain(ParseInteger(value, 0, 255)),
             "REF" => EncodeReference(value),
             "FIXED_EDGE" => EncodeEdges(value),
             _ => throw new ArgumentException("Unknown radio parameter.")
@@ -68,7 +68,7 @@ public sealed partial record IcomRadioParameter(string Key, byte[] Query, int Le
         {
             "SPAN" => DecodeFrequency(data).ToString(CultureInfo.InvariantCulture),
             "EDGE" => data[0].ToString(CultureInfo.InvariantCulture),
-            "RF_GAIN" => DecodeGain(data).ToString(CultureInfo.InvariantCulture),
+            "RF_GAIN" or "AF_GAIN" or "WLAN_MOD_LEVEL" => DecodeGain(data).ToString(CultureInfo.InvariantCulture),
             "REF" => DecodeReference(data).ToString("0.0", CultureInfo.InvariantCulture),
             "FIXED_EDGE" => $"{DecodeFrequency(data[..5])} {DecodeFrequency(data[5..])}",
             _ => throw new InvalidDataException("Unknown radio parameter.")
