@@ -993,4 +993,6 @@ STOP cancels</value></data>
   <data name="Q65.BandActivity" xml:space="preserve"><value>Band Activity</value></data>
   <data name="Q65.RxFrequencyMessages" xml:space="preserve"><value>RX Frequency</value></data>
   <data name="Q65.Source" xml:space="preserve"><value>Source</value></data>
+  <data name="Gain.HardwareAf" xml:space="preserve"><value>IC-705 hardware AF gain (0–255)</value></data>
+  <data name="Gain.SoftwareAf" xml:space="preserve"><value>Local / RS-BA1 audio gain</value></data>
 </root>

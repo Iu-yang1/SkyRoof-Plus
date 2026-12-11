@@ -993,4 +993,6 @@
   <data name="Q65.BandActivity" xml:space="preserve"><value>解码活动</value></data>
   <data name="Q65.RxFrequencyMessages" xml:space="preserve"><value>RX 频率消息</value></data>
   <data name="Q65.Source" xml:space="preserve"><value>来源</value></data>
+  <data name="Gain.HardwareAf" xml:space="preserve"><value>IC-705 电台硬件 AF 增益（0–255）</value></data>
+  <data name="Gain.SoftwareAf" xml:space="preserve"><value>本地 / RS-BA1 音频增益</value></data>
 </root>

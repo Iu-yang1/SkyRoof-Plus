@@ -50,4 +50,50 @@ public sealed class IcomWlanCatBridgeTests
             catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
         }
     }
+
+    [Fact]
+    public async Task Ic705AfGainUsesTheExistingWlanPipeAndConfirmsHardwareReadback()
+    {
+        string name = "SkyRoof-test-" + Guid.NewGuid().ToString("N");
+        using var bridge = new IcomWlanCatBridge(name);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        byte high = 0, low = 0;
+        Task server = bridge.RunAsync((frame, _) =>
+        {
+            Assert.Equal(new byte[] { 0xFE, 0xFE, 0xA4, 0xE0, 0x14, 0x01 }, frame[..6]);
+            if (frame.Length == 9)
+            {
+                high = frame[6]; low = frame[7];
+                bridge.Offer([0xFE, 0xFE, 0xE0, 0xA4, 0xFB, 0xFD]);
+            }
+            else
+            {
+                Assert.Equal(7, frame.Length);
+                bridge.Offer([0xFE, 0xFE, 0xE0, 0xA4, 0x14, 0x01, high, low, 0xFD]);
+            }
+            return Task.CompletedTask;
+        }, deadline.Token);
+        var transport = new SkyCatWlanPipeTransport(name);
+        try
+        {
+            await Task.Run(transport.Open, deadline.Token);
+            var interpreter = new skycatd.CommandInterpreter(
+                new skycatd.Options { Model = "30850", RigFile = "WLAN" }, null, transport);
+            await Task.Run(() =>
+            {
+                Assert.Equal("RPRT 0", interpreter.Execute("U AF_GAIN 128"));
+                Assert.Equal("128", interpreter.Execute("U AF_GAIN_READ"));
+                Assert.Equal("OK", skycatd.IcomSwitchCommands.Execute(interpreter.CommandSender, "SET AF_GAIN 0255"));
+                Assert.Equal("VALUE 0255", skycatd.IcomSwitchCommands.Execute(interpreter.CommandSender, "GET AF_GAIN"));
+                Assert.Equal("RPRT -1", interpreter.Execute("U AF_GAIN 256"));
+            }, deadline.Token);
+        }
+        finally
+        {
+            transport.Close();
+            deadline.Cancel();
+            try { await server; }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
+        }
+    }
 }
