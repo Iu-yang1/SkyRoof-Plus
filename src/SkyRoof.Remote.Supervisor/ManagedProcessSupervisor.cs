@@ -20,6 +20,7 @@ public sealed partial class ManagedProcessSupervisor(
     {
         public ManagedProcessSpec Spec { get; } = spec;
         public Process? Process { get; set; }
+        public WindowsChildJob? Job { get; set; }
         public int FailureCount { get; set; }
         public int? LastExitCode { get; set; }
         public DateTimeOffset NextStart { get; set; } = DateTimeOffset.MinValue;
@@ -59,16 +60,19 @@ public sealed partial class ManagedProcessSupervisor(
                         logger.LogWarning("Child {Child} exited with code {Code}.",
                             child.Spec.Name, process.ExitCode);
                         child.LastExitCode = process.ExitCode;
+                        child.Job?.Dispose();
+                        child.Job = null;
                         process.Dispose();
                         child.Process = null;
                         child.FailureCount++;
                         var wait = Math.Min(30, 1 << Math.Min(5, child.FailureCount - 1));
                         child.NextStart = DateTimeOffset.UtcNow.AddSeconds(wait);
                     }
+                    if (stoppingToken.IsCancellationRequested) break;
                     if (DateTimeOffset.UtcNow < child.NextStart) continue;
                     try
                     {
-                        child.Process = Launch(child.Spec);
+                        child.Process = Launch(child);
                         logger.LogInformation("Started child {Child}, PID {Pid}.",
                             child.Spec.Name, child.Process.Id);
                     }
@@ -90,8 +94,19 @@ public sealed partial class ManagedProcessSupervisor(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
         {
-            await ShutdownChildrenAsync(children, logger);
-            WriteDiagnostics(children, stopped: true);
+            try
+            {
+                await ShutdownChildrenAsync(children, logger);
+            }
+            finally
+            {
+                foreach (var child in children)
+                {
+                    child.Job?.Dispose();
+                    child.Job = null;
+                }
+                WriteDiagnostics(children, stopped: true);
+            }
         }
     }
 

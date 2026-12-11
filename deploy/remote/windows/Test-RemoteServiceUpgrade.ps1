@@ -64,6 +64,19 @@ function Get-FixtureProcesses {
         ($_.Name -eq 'dotnet.exe' -or $_.Name -like 'SkyRoof.Remote.*.exe')
     }
 }
+function Assert-NoVersionProcesses([string]$Version) {
+    $prefix = [IO.Path]::GetFullPath($Version).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    $deadline = [DateTimeOffset]::UtcNow.AddSeconds(10)
+    do {
+        $remaining = @(Get-FixtureProcesses | Where-Object {
+            $_.CommandLine.IndexOf($prefix, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        })
+        if ($remaining.Count -eq 0) { return }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTimeOffset]::UtcNow -lt $deadline)
+    $remaining | Select-Object ProcessId, ParentProcessId, Name, CommandLine | Format-Table -Wrap | Out-Host
+    throw "Previous package still owns processes after service switch: $Version"
+}
 function Remove-FixtureDirectory {
     # Verify shutdown separately from filesystem cleanup. A surviving child is
     # a real regression, not a reason to kill unrelated dotnet processes.
@@ -123,6 +136,7 @@ try {
     # here /health/live is deliberately the deterministic Host readiness target.
     & "$PSScriptRoot/Switch-RemoteServiceVersion.ps1" -ServiceName $svc -PackageRoot $new -Configuration $newCfg -HealthUrl "$url/health/live"
     Assert-Session $url $browser
+    Assert-NoVersionProcesses $old
     $newCommand = (Get-CimInstance Win32_Service -Filter "Name='$svc'").PathName
     if ($newCommand -notlike "*$newCfg*") { throw 'New SCM configuration not installed.' }
     Assert-HardwarePersistence $url $browser $newCfg $svc
@@ -137,6 +151,7 @@ try {
     if ((Get-CimInstance Win32_Service -Filter "Name='$svc'").PathName -ne $newCommand) { throw 'Rollback did not restore previous command.' }
     Wait-Live $url
     Assert-Session $url $browser
+    Assert-NoVersionProcesses $old
     Write-Host 'PASS: real SCM package switch, persisted authentication, failed replacement rollback and resumed previous Host.'
 } finally {
     if ($registered) { & "$PSScriptRoot/Remove-RemoteService.ps1" -ServiceName $svc }

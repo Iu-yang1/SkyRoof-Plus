@@ -41,6 +41,7 @@ start.ArgumentList.Add(supervisorDll);
 start.Environment["SKYROOF_SUPERVISOR_CONFIG"] = config;
 using var supervisor = Process.Start(start)
     ?? throw new InvalidOperationException("Supervisor did not start.");
+Process? ownedChild = null;
 try
 {
     var restarted = false;
@@ -68,17 +69,41 @@ try
                 x.GetProperty("lastExitCode").GetInt32() == 17) &&
                 rows.Any(x => x.GetProperty("name").GetString() == "unavailable-optional-component" &&
                     x.GetProperty("failureCount").GetInt32() > 0);
-            if (diagnosed) break;
+            if (diagnosed)
+            {
+                int pid = rows.Single(x => x.GetProperty("name").GetString() == "simulated-device")
+                    .GetProperty("pid").GetInt32();
+                ownedChild = Process.GetProcessById(pid);
+                _ = ownedChild.Handle;
+                break;
+            }
         }
         await Task.Delay(200);
     }
     if (!diagnosed) throw new InvalidOperationException("Supervisor diagnostics did not report crash and recovery.");
     Console.WriteLine("PASS: supervisor isolated missing child and independently restarted the healthy child's injected crash.");
+    if (OperatingSystem.IsWindows() && ownedChild is not null)
+    {
+        // Kill only the Supervisor; the OS job must terminate its child.
+        supervisor.Kill(entireProcessTree: false);
+        using var exitDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await supervisor.WaitForExitAsync(exitDeadline.Token);
+        await ownedChild.WaitForExitAsync(exitDeadline.Token);
+        Console.WriteLine("PASS: Windows job terminated child after abrupt Supervisor exit.");
+    }
 }
 finally
 {
     if (!supervisor.HasExited) supervisor.Kill(entireProcessTree: true);
     await supervisor.WaitForExitAsync();
+    if (ownedChild is not null)
+    {
+        using (ownedChild)
+        {
+            if (!ownedChild.HasExited) ownedChild.Kill(entireProcessTree: true);
+            await ownedChild.WaitForExitAsync();
+        }
+    }
 }
 
 if (OperatingSystem.IsWindows())
