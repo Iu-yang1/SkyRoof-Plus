@@ -1,5 +1,8 @@
 # Overview
 
+**SkyRoof Plus 2.x:** This page retains the upstream overview. For fork additions, package selection and current operating modes see [SkyRoof Plus guide](../fork-guide/overview.md) or [简体中文](../zh-cn/fork-guide/overview.md).
+
+
 SkyRoof is an open source, 64-bit Windows application for Hams and satellite enthusiasts,
 available on the terms of the GPL v.3 license. It combines satellite tracking and SDR functions in one program,
 which opens some interesting possibilities. For example, all satellite traces on the waterfall are labeled

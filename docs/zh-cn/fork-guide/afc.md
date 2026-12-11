@@ -1,5 +1,8 @@
 # FM / CW / SSB 多普勒辅助 AFC
 
+**当前 v2.0.6：** RX AFC V4 使用 Adaptive/Fast/Sensitive 与确认估计；可选 IF 软件修正和独立自身回波 TX 校准见[当前工作流](weak-signal-and-telemetry.md)。RX AFC 本身仍只修正接收。下方版本小节为历史实现。
+
+
 **语言：** [English](../../fork-guide/afc.md) | 简体中文
 
 AFC 使用单独的 12 kHz IF PCM 输入，在 SkyRoof 原有卫星多普勒与人工

@@ -1,5 +1,8 @@
 # Telemetry IF/AF Reception and Offline Replay (v1.82)
 
+**2.x update:** Native Icom AF, discontinuity-aware clean AF, offline IQ replay and ARICA-2 application workflows extend the original v1.82 paths below. See [current workflows](weak-signal-and-telemetry.md). Input-domain distinctions remain essential.
+
+
 **Language:** English | [简体中文](../zh-cn/fork-guide/telemetry-if-af.md)
 
 SkyRoof Plus v1.82 extends the built-in [Telemetry panel](../users_guide/telemetry_panel.md) with a real 12-kHz intermediate-frequency (IF) receiver for the IC-9700 and a compatible path for already FM-demodulated AFSK audio. It preserves the original SDR IQ source. **Receiving telemetry does not require an IF→AF virtual-cable playback endpoint.** This is separate from the optional [IF→AF / WSJT-X voice/audio chain](if-af-test.md).

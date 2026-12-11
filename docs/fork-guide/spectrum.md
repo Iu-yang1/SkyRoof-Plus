@@ -1,5 +1,8 @@
 # IC-9700 spectrum and waterfall
 
+**2.x update:** Model-specific IC-705 WLAN, native IC-9700 LAN, GPU/CPU rendering and desktop 2D/3D are available. For IC-705 follow [WLAN setup](ic705-wlan.md). IC-9700 examples below are model-specific; scope samples are not IQ.
+
+
 **Language:** English | [简体中文](../zh-cn/fork-guide/spectrum.md)
 
 The fork introduces a dockable **Icom LAN Spectrum** panel separate from SkyRoof's original SDR waterfall. It consumes IC-9700 CI-V **27 00** scope data (normally a **475-bin** spectrum sweep) and provides a scope trace, optional waterfall, frequency markers, peak hold, averaging and display controls. It is not a replacement for the original SDR's baseband samples or a demodulator.

@@ -1,5 +1,8 @@
 # CAT、IC-9700 远控、PTT 与 FT4
 
+**2.x 更新：** IC-705 原生 WLAN 见[配置指南](ic705-wlan.md)，统一 Station 见[台站入门](station-quickstart.md)。下方示例为原有 RS-BA1/串口共存方案。
+
+
 **语言：** [English](../../fork-guide/radio-and-ft4.md) | 简体中文
 
 ## CAT 控制架构

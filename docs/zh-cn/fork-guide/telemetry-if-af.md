@@ -1,5 +1,8 @@
 # 遥测 IF/AF 接收与离线回放（v1.82）
 
+**2.x 更新：** 原生 Icom AF、携带断流标记的 Clean AF、离线 IQ 回放及 ARICA-2 业务扩展了下方 v1.82 路径，见[当前工作流](weak-signal-and-telemetry.md)。信号域区分仍然适用。
+
+
 **语言：** [English](../../fork-guide/telemetry-if-af.md) | 简体中文
 
 SkyRoof Plus v1.82 为原有 [Telemetry 遥测面板](../../users_guide/telemetry_panel.md)增加 IC-9700 **12 kHz 实数 IF 接收**，并修复已完成 FM 鉴频的 AFSK 音频输入问题。保留原来的 SDR 复数 IQ 解码路径。**遥测 IF 接收不再要求先启动 IF→AF 虚拟声卡输出**，与为 WSJT-X 提供音频的 [IF→AF 接收链路](if-af-test.md)相互独立。

@@ -1,5 +1,8 @@
 # SkyRoof 内嵌 SkyCAT
 
+**v2.0.6：** IC-705 原生 WLAN 无需 COM 或重复配置 IP，参见 [IC-705 WLAN 配置](ic705-wlan.md)。以下串口步骤仅适用于串口后端。
+
+
 SkyRoof 可直接托管审查后的 [Iu-yang1/SkyCAT](https://github.com/Iu-yang1/SkyCAT) 1.8 版本，将 CI-V 串口、CAT、多普勒、CW Keyer 和 IC-9700 频谱端口统一纳入 SkyRoof 生命周期。**默认关闭**，升级安装后不会抢占你原来的电台串口。
 
 ## 配置

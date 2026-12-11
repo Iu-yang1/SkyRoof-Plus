@@ -1,5 +1,8 @@
 # Doppler-assisted FM / CW / SSB AFC
 
+**Current v2.0.6:** RX AFC V4 uses Adaptive/Fast/Sensitive and confirmed estimation. Optional software IF correction and independently identified TX own-echo calibration are described in [current workflows](weak-signal-and-telemetry.md). RX AFC itself remains receive-only. The versioned sections below document historical behavior.
+
+
 ## v1.62 fast AFC update (2026-11-01)
 
 Auto AFC no longer sends temporary CAT probe and restore commands. It starts with the nominal mode-based 12-kHz IF polarity (USB/FM/CW +1, LSB -1), or the operator's explicit +/-1 override. This is **a nominal assumption rather than verified hardware calibration**: different IF wiring, firmware, and converters can invert the response. The existing divergence fault, PTT freeze, signal confidence gate and correction clamp remain mandatory. IF analysis runs every ~250 ms after the first 0.5 s PCM window and the servo can move on the second valid observation. Hardware IC-9700 validation remains outstanding.

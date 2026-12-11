@@ -1,5 +1,8 @@
 # CAT, IC-9700 remote control, PTT and FT4
 
+**2.x update:** For IC-705 native WLAN see [WLAN setup](ic705-wlan.md); for Station see [station setup](station-quickstart.md). Examples below describe the existing RS-BA1/serial coexistence path.
+
+
 **Language:** English | [简体中文](../zh-cn/fork-guide/radio-and-ft4.md)
 
 ## CAT architecture

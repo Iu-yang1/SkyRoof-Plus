@@ -1,5 +1,8 @@
 # Embedded SkyCAT / 内嵌 SkyCAT
 
+**v2.0.6:** IC-705 native WLAN needs neither COM nor a second IP setting. Follow [IC-705 WLAN setup](ic705-wlan.md). Serial instructions below apply to the serial backend.
+
+
 ## English
 
 SkyRoof can host the pinned, upstream-synchronized SkyCAT 1.8 CAT server **in an isolated SkyRoof child process**. The existing external rigctld and separately launched skycatd options remain supported.
