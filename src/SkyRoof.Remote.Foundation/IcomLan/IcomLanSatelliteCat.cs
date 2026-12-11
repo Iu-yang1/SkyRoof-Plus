@@ -1,9 +1,11 @@
 namespace SkyRoof.Remote.Foundation.IcomLan;
 
 /// <summary>IC-9700 SAT mode: MAIN downlink, SUB uplink. Never use 25/26 in SAT mode.</summary>
-public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte radioAddress, string? splitRxVfo = null, IcomLanSatelliteCat.SplitSelectionRecovery? recovery = null)
+public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte radioAddress, string? splitRxVfo = null, IcomLanSatelliteCat.SplitSelectionRecovery? recovery = null, bool singleReceiver = false)
 {
     private IcomLanCivSocket CivSocket => socket;
+    private bool SingleReceiver => singleReceiver;
+    public string RadioModel => SingleReceiver ? "IC-705" : "IC-9700";
     private byte RadioAddress => radioAddress;
     private readonly IcomLanCivControl _control = new(socket, radioAddress);
     private readonly IcomLanCivReadbacks _readbacks = new(socket, radioAddress);
@@ -60,7 +62,7 @@ public sealed partial class IcomLanSatelliteCat(IcomLanCivSocket socket, byte ra
         OnPathAsync(true, async (splitTx, token) =>
         {
             var (_, data) = await ReadPathModeAsync(splitTx, token);
-            var mod = new IcomLanModulationControl(socket, radioAddress);
+            var mod = new IcomLanModulationControl(socket, radioAddress, SingleReceiver);
             if (await mod.ReadAsync(data, token) != IcomLanModulationInput.Lan)
                 await mod.SetAsync(data, IcomLanModulationInput.Lan, token);
             return true;

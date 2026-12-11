@@ -21,7 +21,7 @@ namespace SkyRoof
 
     internal bool RequestIcomNetworkReadback()
     {
-      if (!SupportsIcomRfGain)
+      if (!SupportsIcomRfGain || IsIc705ScopeModel)
         return false;
       lock (IcomNetworkReadbackSync)
       {

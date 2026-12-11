@@ -27,7 +27,8 @@ public sealed partial record IcomRadioParameter
     {
         if (Key == "FIXED_EDGE")
         {
-            string prefix = $"RANGE={Query[2]};EDGE={Query[3]};LOWER=";
+            int range = Ic705 ? (Query[2] >> 4) * 10 + (Query[2] & 15) : Query[2];
+            string prefix = $"RANGE={range};EDGE={Query[3]};LOWER=";
             if (!reply.StartsWith(prefix, StringComparison.Ordinal))
                 throw new IOException("Fixed-edge readback selector mismatch.");
             string[] edges = reply[prefix.Length..].Split(";UPPER=", StringSplitOptions.None);

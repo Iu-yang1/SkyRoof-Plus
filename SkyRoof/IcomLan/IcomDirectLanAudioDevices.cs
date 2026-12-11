@@ -16,7 +16,9 @@ namespace SkyRoof
     private readonly IcomLanSpectrumCapture capture;
     private readonly Action<int, IcomLanLpcmAudioCodec.RxFrame>? ifAudioConsumer;
     private readonly IcomNetworkIfPcmPipeline speakerPcm = new();
+    private readonly Action<IcomNetworkIfBlock>? afConsumer;
     private readonly object deviceSync = new();
+    private readonly object pcmDispatchSync = new();
     private readonly Channel<(int Rate, IcomLanLpcmAudioCodec.RxFrame Frame)> receiveQueue =
       Channel.CreateBounded<(int, IcomLanLpcmAudioCodec.RxFrame)>(
         new BoundedChannelOptions(24)
@@ -43,12 +45,13 @@ namespace SkyRoof
     internal IcomDirectLanAudioDevices(
       IcomDirectLanSettings options, IcomLanSpectrumCapture capture,
       Action<int, IcomLanLpcmAudioCodec.RxFrame>? ifAudioConsumer = null,
-      Task? priorEndpointShutdown = null)
+      Task? priorEndpointShutdown = null, Action<IcomNetworkIfBlock>? afConsumer = null)
     {
       this.options = options;
       this.priorEndpointShutdown = priorEndpointShutdown ?? Task.CompletedTask;
       this.capture = capture;
       this.ifAudioConsumer = ifAudioConsumer;
+      this.afConsumer = afConsumer;
     }
 
     internal void Start()
@@ -181,16 +184,8 @@ namespace SkyRoof
           try
           {
             ifAudioConsumer?.Invoke(item.Rate, item.Frame);
-            lock (deviceSync)
-            {
-              if (speakers == null) continue;
-              foreach (IcomNetworkIfBlock block in speakerPcm.Push(
-                         item.Rate, item.Frame, DateTime.UtcNow))
-              {
-                speakers.AddSamples(block.Samples);
-                Interlocked.Increment(ref renderedRx);
-              }
-            }
+            lock (pcmDispatchSync)
+              DeliverAf(speakerPcm.Push(item.Rate, item.Frame, DateTime.UtcNow));
           }
           catch (Exception ex)
           {
@@ -208,15 +203,29 @@ namespace SkyRoof
       {
         while (await timer.WaitForNextTickAsync(token))
         {
-          lock (deviceSync)
-          {
-            if (speakers == null) continue;
-            foreach (IcomNetworkIfBlock block in speakerPcm.Flush(DateTime.UtcNow))
-              speakers.AddSamples(block.Samples);
-          }
+          lock (pcmDispatchSync)
+            DeliverAf(speakerPcm.Flush(DateTime.UtcNow));
         }
       }
       catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private void DeliverAf(IReadOnlyList<IcomNetworkIfBlock> blocks)
+    {
+      foreach (var block in blocks)
+      {
+        lock (deviceSync)
+        {
+          if (disposed != 0) return;
+          if (speakers != null)
+          {
+            speakers.AddSamples(block.Samples);
+            Interlocked.Increment(ref renderedRx);
+          }
+        }
+        try { afConsumer?.Invoke(block); }
+        catch (Exception ex) { Log.Warning(ex, "Direct LAN AF subscriber failed"); }
+      }
     }
 
     public void Dispose()
@@ -233,7 +242,6 @@ namespace SkyRoof
         oldOutput = speakers;
         microphone = null;
         speakers = null;
-        speakerPcm.Reset();
       }
       if (oldInput != null)
         oldInput.SamplesAvailable -= OnMicrophoneSamples;

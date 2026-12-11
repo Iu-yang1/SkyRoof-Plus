@@ -4,6 +4,7 @@ namespace SkyRoof
   {
     SDR,
     WasapiCapture,
-    RsBa1Loopback
+    RsBa1Loopback,
+    NativeIcomAf
   }
 }

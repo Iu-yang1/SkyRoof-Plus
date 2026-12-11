@@ -24,6 +24,20 @@ internal static class IcomLanRfScopeTests
         receiver.Observe(frame);
         if (receiver.Latest(true)?.Samples[0] != 120 || receiver.Latest(false)?.Samples[0] != 80)
             throw new InvalidOperationException("MAIN/SUB scope state was mixed.");
-        Console.WriteLine("PASS: original native 27 00 RF decoder, MAIN/SUB, geometry and SignalBus wire format.");
+        var portable = new IcomLanRfScopeReceiver(0xA4, true);
+        frame[3] = 0xA4;
+        frame[6] = 0;
+        portable.Observe(frame);
+        if (portable.Latest(false)?.Samples[0] != 120)
+            throw new InvalidOperationException("IC-705 native scope not decoded.");
+        frame[6] = 1;
+        portable.Observe(frame);
+        if (portable.Latest(true) != null)
+            throw new InvalidOperationException("IC-705 exposed a nonexistent SUB receiver.");
+        var edge = IcomRadioParameter.ResolveIc705("FIXED_EDGE", 17, 3);
+        if (edge.Query[2] != 0x17 || edge.Decode(edge.Encode("430000100 440000000")) != "430000100 440000000" ||
+            edge.ParseSkyCatReadback("RANGE=17;EDGE=3;LOWER=430000100;UPPER=440000000") != "430000100 440000000")
+            throw new InvalidOperationException("IC-705 BCD fixed-edge profile mismatch.");
+        Console.WriteLine("PASS: native 27 00 RF decoder, IC-705 single receiver and BCD fixed-edge profile.");
     }
 }

@@ -2,9 +2,9 @@ namespace SkyRoof.Remote.Foundation.IcomLan;
 
 // Only the single native CI-V receive loop calls Observe. Readers sample
 // immutable latest complete sweeps, independently of CAT readback latency.
-public sealed class IcomLanRfScopeReceiver(byte radioAddress)
+public sealed class IcomLanRfScopeReceiver(byte radioAddress, bool singleReceiver = false)
 {
-    private readonly global::SkyRoof.IcomScopeAssembler _assembler = new();
+    private readonly global::SkyRoof.IcomScopeAssembler _assembler = new(singleReceiver ? global::SkyRoof.IcomRadioProfiles.Ic705 : global::SkyRoof.IcomRadioProfiles.Ic9700);
     private readonly IcomLanRfScopeFrame?[] _latest = new IcomLanRfScopeFrame?[2];
 
     public IcomLanRfScopeFrame? Latest(bool sub) => Volatile.Read(ref _latest[sub ? 1 : 0]);

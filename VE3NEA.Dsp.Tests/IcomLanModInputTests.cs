@@ -6,6 +6,25 @@ namespace VE3NEA.Dsp.Tests
 {
   public sealed class IcomLanModInputTests
   {
+    [Fact]
+    public void Ic705UsesWlanRegistersNotIc9700Registers()
+    {
+      IcomLanModCivCodec.BuildRead(0xA4, IcomLanModRegister.LanLevel, true)
+        .Should().Equal(0xFE, 0xFE, 0xA4, 0xE0, 0x1A, 0x05, 0x01, 0x17, 0xFD);
+      IcomLanModCivCodec.BuildSourceWrite(0xA4, IcomLanModRegister.DataOffSource, 3, true)
+        .Should().Equal(0xFE, 0xFE, 0xA4, 0xE0, 0x1A, 0x05, 0x01, 0x18, 0x03, 0xFD);
+      IcomLanModCivCodec.BuildSourceWrite(0xA4, IcomLanModRegister.DataSource, 3, true)
+        .Should().Equal(0xFE, 0xFE, 0xA4, 0xE0, 0x1A, 0x05, 0x01, 0x19, 0x03, 0xFD);
+      byte[] reply = [0xFE, 0xFE, 0xE0, 0xA4, 0x1A, 0x05, 0x01, 0x19, 3, 0xFD];
+      IcomLanModCivCodec.TryParse(reply, 0xA4, out var reading, true).Should().BeTrue();
+      IcomLanModCivCodec.TryParse(reply, 0xA4, out _, false).Should().BeFalse();
+      var state = new IcomLanModInputState(true);
+      state.Apply(reading, true);
+      state.ConfirmedWrongSource.Should().BeFalse();
+      state.Description.Should().Contain("DATA=WLAN");
+      state.TryGetCorrection(reading, true, out _).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(0x15)]
     [InlineData(0x16)]

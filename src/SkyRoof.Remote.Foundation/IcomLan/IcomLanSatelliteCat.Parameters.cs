@@ -5,12 +5,13 @@ public sealed partial class IcomLanSatelliteCat
     public async Task<string> ParameterAsync(string name, bool sub, string? value, int range, int edge,
         CancellationToken ct)
     {
-        var parameter = IcomRadioParameter.Resolve(name, sub, range, edge);
+        if (SingleReceiver && sub) throw new NotSupportedException("IC-705 has one receiver.");
+        var parameter = SingleReceiver ? IcomRadioParameter.ResolveIc705(name, range, edge) : IcomRadioParameter.Resolve(name, sub, range, edge);
         byte[]? expected = value is null ? null : parameter.Encode(value);
         await _bandGate.WaitAsync(ct);
         try
         {
-            if (name == "RF_GAIN") await _control.SelectBandAsync(sub, ct);
+            if (!SingleReceiver && name == "RF_GAIN") await _control.SelectBandAsync(sub, ct);
             try
             {
                 if (expected is not null) await _control.WriteAsync([.. parameter.Query, .. expected], ct);
@@ -22,7 +23,7 @@ public sealed partial class IcomLanSatelliteCat
             }
             finally
             {
-                if (name == "RF_GAIN" && sub && !CivSocket.QueryFailureTask.IsCompleted)
+                if (!SingleReceiver && name == "RF_GAIN" && sub && !CivSocket.QueryFailureTask.IsCompleted)
                     await _control.SelectBandAsync(false, ct);
             }
         }

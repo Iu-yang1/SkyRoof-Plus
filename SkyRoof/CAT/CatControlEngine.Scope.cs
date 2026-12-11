@@ -61,8 +61,7 @@ namespace SkyRoof
       try
       {
         IcomFixedEdgeReadbackState state =
-          IcomFixedEdgeReadbackState.Parse(
-            reply);
+          IcomFixedEdgeReadbackState.Parse(reply, IsIc705ScopeModel);
 
         IcomFixedEdgeReadbackReceived?.Invoke(
           state);
@@ -133,9 +132,9 @@ namespace SkyRoof
       lock (IcomScopeReadbackSync)
       {
         if (!IcomScopeReadbackPending ||
-            IcomScopeReadbackIndex >= IcomScopeReadbackFields.Length)
+            IcomScopeReadbackIndex >= ActiveIcomScopeReadbackFields.Length)
           return;
-        key = IcomScopeReadbackFields[IcomScopeReadbackIndex++];
+        key = ActiveIcomScopeReadbackFields[IcomScopeReadbackIndex++];
         generation = IcomScopeReadbackGeneration;
       }
 
@@ -156,7 +155,7 @@ namespace SkyRoof
             "SkyCAT scope field {Field} unavailable: {Reply}; continuing other fields.",
             key, reply ?? "<no reply>");
 
-        if (IcomScopeReadbackIndex != IcomScopeReadbackFields.Length)
+        if (IcomScopeReadbackIndex != ActiveIcomScopeReadbackFields.Length)
           return;
 
         IcomScopeReadbackPending = false;
@@ -174,7 +173,7 @@ namespace SkyRoof
         Log.Warning(
           "IC-9700 scope synchronization received zero of {Total} fields. " +
           "The 27 xx query path is unresponsive although the waveform stream may remain live.",
-          IcomScopeReadbackFields.Length);
+          ActiveIcomScopeReadbackFields.Length);
         return;
       }
       try
@@ -184,7 +183,7 @@ namespace SkyRoof
         if (state.IsPartial)
           Log.Warning(
             "IC-9700 scope synchronization partial ({Received}/{Total}); missing properties are preserved.",
-            successful, IcomScopeReadbackFields.Length);
+            successful, ActiveIcomScopeReadbackFields.Length);
       }
       catch (FormatException ex)
       {

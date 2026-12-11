@@ -18,15 +18,15 @@ internal sealed partial class IcomLanReceiveWorker
             if (native)
             {
                 var radio = control.Capabilities ?? throw new IOException("Missing radio capabilities.");
-                if (!string.Equals(radio.RadioName, "IC-9700", StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("Native satellite CAT requires an authenticated IC-9700 profile.");
+                bool ic705 = string.Equals(radio.RadioName, "IC-705", StringComparison.OrdinalIgnoreCase);
+                if (!ic705 && !string.Equals(radio.RadioName, "IC-9700", StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Native CAT requires an authenticated IC-9700 or IC-705 profile.");
                 var tx = control.NegotiatedTxRate == 0 ? null : new NativeIcomTxAudio(audio,
                     checked((int)control.NegotiatedTxRate), (IcomLanAudioCodec)control.NegotiatedTxCodec);
                 var cat = new IcomLanSatelliteCat(civ, radio.CivAddress,
-                    Environment.GetEnvironmentVariable("SKYROOF_ICOM_SPLIT_RX_VFO"), _splitSelectionRecovery);
+                    Environment.GetEnvironmentVariable("SKYROOF_ICOM_SPLIT_RX_VFO"), _splitSelectionRecovery, ic705);
                 await cat.RecoverSplitSelectionAsync(ct);
-                catSession.Attach(cat, tx);
-                await device.RecoverAfterRestartAsync(ct);
+                await device.AttachNativeSessionAsync(catSession, cat, tx, ct);
             }
             if (string.Equals(Environment.GetEnvironmentVariable("SKYROOF_ICOM_LAN_RF_SCOPE"),
                 "true", StringComparison.OrdinalIgnoreCase))

@@ -45,6 +45,7 @@ namespace SkyRoof
     internal event Action<IcomScopeReadbackState>?
       IcomScopeReadbackReceived;
     internal event Action<int>? IcomRfGainReadbackReceived;
+    internal event Action<int?>? IcomAfGainReadbackReceived;
     internal event Action<IcomNetworkReadbackState>? IcomNetworkReadbackReceived;
     internal event Action<IcomMeterReading>? IcomMeterReadbackReceived;
     internal event Action<IcomFixedEdgeReadbackState>?
@@ -107,6 +108,13 @@ namespace SkyRoof
       if (Tx != null && !ReferenceEquals(Tx, Rx) &&
           Tx.SupportsIcomRfGain)
         return Tx;
+      return null;
+    }
+
+    internal CatControlEngine? GetIcomAfGainBackend()
+    {
+      if (Rx is { IsRunning: true, SupportsIcomAfGain: true }) return Rx;
+      if (Tx is { IsRunning: true, SupportsIcomAfGain: true }) return Tx;
       return null;
     }
 
@@ -452,6 +460,10 @@ namespace SkyRoof
       engine.StatusChanged += (s, e) => Bindings.StatusChanged();
       engine.IcomRfGainReadbackReceived +=
         value => IcomRfGainReadbackReceived?.Invoke(value);
+      engine.IcomAfGainReadbackReceived += value =>
+      {
+        if (ReferenceEquals(engine, GetIcomAfGainBackend())) IcomAfGainReadbackReceived?.Invoke(value);
+      };
       engine.IcomNetworkReadbackReceived +=
         state => IcomNetworkReadbackReceived?.Invoke(state);
       engine.IcomMeterReadbackReceived +=
@@ -474,6 +486,10 @@ namespace SkyRoof
       engine.StatusChanged += (s, e) => Bindings.StatusChanged();
       engine.IcomRfGainReadbackReceived +=
         value => IcomRfGainReadbackReceived?.Invoke(value);
+      engine.IcomAfGainReadbackReceived += value =>
+      {
+        if (ReferenceEquals(engine, GetIcomAfGainBackend())) IcomAfGainReadbackReceived?.Invoke(value);
+      };
       engine.IcomNetworkReadbackReceived +=
         state => IcomNetworkReadbackReceived?.Invoke(state);
       engine.IcomMeterReadbackReceived +=

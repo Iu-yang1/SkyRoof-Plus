@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Serilog;
@@ -26,8 +26,12 @@ namespace SkyRoof
 
     public event EventHandler<DataEventArgs<string>>? MessageDecoded;
 
+    private int resetPending;
+    internal void MarkDiscontinuity() => Interlocked.Exchange(ref resetPending, 1);
+
     protected override void Process(DataEventArgs<float> args)
     {
+      if (Interlocked.Exchange(ref resetPending, 0) != 0) SampleCount = 0;
       AppendData(args);
 
       if (GetSlotToDecode()) Decode(SlotSamples);

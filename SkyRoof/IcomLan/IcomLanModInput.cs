@@ -19,24 +19,27 @@ namespace SkyRoof
   internal static class IcomLanModCivCodec
   {
     internal const int LanSource = 5;
+    internal static int NetworkSource(bool wlan) => wlan ? 3 : LanSource;
+    internal static byte WireRegister(IcomLanModRegister register, bool wlan) =>
+      (byte)((byte)register + (wlan ? 3 : 0));
 
-    internal static byte[] BuildRead(byte radio, IcomLanModRegister register) =>
-      [0xFE, 0xFE, radio, 0xE0, 0x1A, 0x05, 0x01, (byte)register, 0xFD];
+    internal static byte[] BuildRead(byte radio, IcomLanModRegister register, bool wlan = false) =>
+      [0xFE, 0xFE, radio, 0xE0, 0x1A, 0x05, 0x01, WireRegister(register, wlan), 0xFD];
 
     internal static byte[] BuildSourceWrite(
-      byte radio, IcomLanModRegister register, int value)
+      byte radio, IcomLanModRegister register, int value, bool wlan = false)
     {
       if (register is not (IcomLanModRegister.DataOffSource or
                             IcomLanModRegister.DataSource) ||
-          value is < 0 or > 5)
+          value < 0 || value > NetworkSource(wlan))
         throw new ArgumentOutOfRangeException(nameof(value));
 
       return [0xFE, 0xFE, radio, 0xE0, 0x1A, 0x05, 0x01,
-        (byte)register, (byte)value, 0xFD];
+        WireRegister(register, wlan), (byte)value, 0xFD];
     }
 
     internal static bool TryParse(
-      ReadOnlySpan<byte> frame, byte radio, out IcomLanModReading reading)
+      ReadOnlySpan<byte> frame, byte radio, out IcomLanModReading reading, bool wlan = false)
     {
       reading = default;
       if (frame.Length is not (10 or 11) ||
@@ -45,10 +48,10 @@ namespace SkyRoof
           frame[3] != radio ||
           frame[4] != 0x1A || frame[5] != 0x05 ||
           frame[6] != 0x01 || frame[^1] != 0xFD ||
-          !Enum.IsDefined(typeof(IcomLanModRegister), frame[7]))
+          !Enum.IsDefined(typeof(IcomLanModRegister), (byte)(frame[7] - (wlan ? 3 : 0))))
         return false;
 
-      var register = (IcomLanModRegister)frame[7];
+      var register = (IcomLanModRegister)(frame[7] - (wlan ? 3 : 0));
       if (register == IcomLanModRegister.LanLevel)
       {
         if (frame.Length != 11 ||
@@ -63,14 +66,15 @@ namespace SkyRoof
         return true;
       }
 
-      if (frame.Length != 10 || frame[8] > 5) return false;
+      if (frame.Length != 10 || frame[8] > NetworkSource(wlan)) return false;
       reading = new(register, frame[8]);
       return true;
     }
 
     private static bool Bcd(byte b) => (b >> 4) < 10 && (b & 15) < 10;
 
-    internal static string DescribeSource(int? value) =>
+    internal static string DescribeSource(int? value, bool wlan = false) =>
+      wlan ? value switch { 0 => "MIC", 1 => "USB", 2 => "MIC/USB", 3 => "WLAN", _ => "unconfirmed" } :
       value switch
       {
         0 => "MIC", 1 => "ACC", 2 => "MIC/ACC",
@@ -91,6 +95,13 @@ namespace SkyRoof
   /// </summary>
   internal sealed class IcomLanModInputState
   {
+    private readonly bool wlan;
+    private readonly int networkSource;
+    internal IcomLanModInputState(bool wlan = false)
+    {
+      this.wlan = wlan;
+      networkSource = IcomLanModCivCodec.NetworkSource(wlan);
+    }
     private int? dataOff;
     private int? data;
     private int? lanLevel;
@@ -140,14 +151,14 @@ namespace SkyRoof
       }
 
       Volatile.Write(ref confirmedWrong,
-        (dataOff.HasValue && dataOff.Value != 5 ||
-         data.HasValue && data.Value != 5) ? 1 : 0);
+        (dataOff.HasValue && dataOff.Value != networkSource ||
+         data.HasValue && data.Value != networkSource) ? 1 : 0);
       Volatile.Write(ref levelZero, lanLevel == 0 ? 1 : 0);
       Volatile.Write(ref description,
-        $"DATA OFF={IcomLanModCivCodec.DescribeSource(dataOff)}, " +
-        $"DATA={IcomLanModCivCodec.DescribeSource(data)}, " +
-        $"LAN MOD Level={IcomLanModCivCodec.DescribeLevel(lanLevel)}; " +
-        $"auto LAN source={(autoSelectLan ? "ON" : "OFF")}");
+        $"DATA OFF={IcomLanModCivCodec.DescribeSource(dataOff, wlan)}, " +
+        $"DATA={IcomLanModCivCodec.DescribeSource(data, wlan)}, " +
+        $"{(wlan ? "WLAN" : "LAN")} MOD Level={IcomLanModCivCodec.DescribeLevel(lanLevel)}; " +
+        $"auto {(wlan ? "WLAN" : "LAN")} source={(autoSelectLan ? "ON" : "OFF")}");
       return reading.Register is IcomLanModRegister.DataOffSource or
         IcomLanModRegister.DataSource;
     }
@@ -157,7 +168,7 @@ namespace SkyRoof
       out IcomLanModRegister register)
     {
       register = reading.Register;
-      if (!autoSelectLan || reading.Value == IcomLanModCivCodec.LanSource)
+      if (!autoSelectLan || reading.Value == networkSource)
         return false;
 
       // A CI-V write can be lost even on a healthy LAN. Retry only after a

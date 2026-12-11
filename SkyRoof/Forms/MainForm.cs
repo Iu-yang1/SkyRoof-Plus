@@ -172,6 +172,7 @@ namespace SkyRoof
       ctx.CatControl.Bind(CreateCatBindings());
       ctx.CatControl.IcomRfGainReadbackReceived +=
         GainWidget.ApplyRadioRfGainReadback;
+      ctx.CatControl.IcomAfGainReadbackReceived += GainWidget.ApplyRadioAfGainReadback;
       ctx.RotatorControl.ctx = ctx;
       SatellitePhotoWidget.ctx = ctx;
       ctx.AmsatStatusLoader.ctx = ctx.Runtime;

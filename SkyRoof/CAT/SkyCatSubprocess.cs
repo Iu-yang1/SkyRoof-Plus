@@ -14,7 +14,7 @@ namespace SkyRoof
   {
     internal static void Run(string[] args)
     {
-      if(args.Length!=3)return;
+      if(args.Length is not (3 or 4 or 5))return;
       try
       {
         // This branch runs BEFORE the single-instance guard or WinForms
@@ -22,7 +22,7 @@ namespace SkyRoof
         var config=JsonSerializer.Deserialize<EmbeddedSkyCatSettings>(
           Convert.FromBase64String(args[2])) ??
           throw new InvalidDataException("Invalid SkyCAT child config");
-        if(!config.Enabled || config.Validate()!=null)
+        if(!config.Enabled || config.Validate()!=null || config.NativeWlan != (args.Length >= 4))
           throw new InvalidDataException("SkyCAT child config rejected");
         using var parent=new NamedPipeClientStream(".",args[1],
           PipeDirection.InOut,PipeOptions.Asynchronous);
@@ -35,7 +35,9 @@ namespace SkyRoof
             retainedFileCountLimit:10,shared:true).CreateLogger();
         using var factory=new SerilogLoggerFactory(Log.Logger);
         var server=new CatServer(config.BuildOptions(),
-          factory.CreateLogger("SkyRoof.SkyCAT.Child"));
+          factory.CreateLogger("SkyRoof.SkyCAT.Child"),
+          config.NativeWlan ? new SkyCatWlanPipeTransport(args[3]) : null,
+          args.Length == 5 && args[4] == "auto-mod");
         Task runner=Task.Run(()=>server.Run());
         parent.WriteByte((byte)'R');
         parent.Flush();

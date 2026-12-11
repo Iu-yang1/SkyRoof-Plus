@@ -21,7 +21,7 @@ internal static class LocalQ65Transmit
     }
 
     public static async Task<long> SendAsync(Request request, CatControlEngine radio,
-        Func<bool> competingAudio, Action<string> status, CancellationToken token)
+        Func<bool> competingAudio, Action<string> status, CancellationToken token, StationRuntimeState? runtime = null)
     {
         var pcm = request.TuneSeconds > 0
             ? TunePcm(request.Hz, request.Gain, request.TuneSeconds)
@@ -29,12 +29,8 @@ internal static class LocalQ65Transmit
         byte[] bytes = MemoryMarshal.AsBytes(pcm.AsSpan()).ToArray();
         using var memory = new MemoryStream(bytes, writable: false);
         using var source = new RawSourceWaveStream(memory, new WaveFormat(48000, 16, 1));
-        using var enumerator = new MMDeviceEnumerator();
-        using var endpoint = enumerator.GetDevice(request.Device);
-        using var player = new WasapiOut(endpoint, AudioClientShareMode.Shared, false, 100);
-        player.Init(source);
-        var finished = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        player.PlaybackStopped += (_, e) => finished.TrySetResult(e.Exception);
+        using var player = new IcomDigitalPlayback(runtime, request.Device, source);
+        Task<Exception?> finished = player.Completion;
         var now = DateTimeOffset.UtcNow;
         long ns = (now.UtcTicks - DateTime.UnixEpoch.Ticks) * 100;
         long slot = request.TuneSeconds > 0 ? -1 : Q65SlotTiming.Select(ns, request.Geometry.Seconds,
@@ -69,14 +65,14 @@ internal static class LocalQ65Transmit
             request.PlaybackStarted?.Invoke();
             status(request.TuneSeconds > 0 ? "TX: tune" : "TX: sending Q65 AF");
             var deadline = due + source.TotalTime + TimeSpan.FromSeconds(3);
-            while (!finished.Task.IsCompleted)
+            while (!finished.IsCompleted)
             {
                 token.ThrowIfCancellationRequested();
                 if (competingAudio() || !ConfirmedOn(radio, requested) || clock.Elapsed > deadline)
                     throw new IOException("Q65 transmit interrupted: PTT, audio owner or playback timeout.");
-                await Task.WhenAny(finished.Task, Task.Delay(100, token));
+                await Task.WhenAny(finished, Task.Delay(100, token));
             }
-            if (await finished.Task is Exception error) throw error;
+            if (await finished is Exception error) throw error;
             if (source.Position < source.Length) throw new IOException("Q65 audio stopped before end of waveform.");
             await Task.Delay(200, token);
         }

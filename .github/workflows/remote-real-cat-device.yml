@@ -9,6 +9,9 @@ on:
   workflow_call:
 permissions:
   contents: read
+concurrency:
+  group: remote-real-cat-device-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   rigctld-device:
     runs-on: windows-latest

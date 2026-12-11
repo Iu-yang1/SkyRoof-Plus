@@ -16,6 +16,9 @@
     <!-- v1.90-google-mt1-replacement-20261124: authorized in-place installer rebuild with the user-confirmed Google HTTPS endpoint. Preserve existing Release metadata. -->
     <Version>2.0.5</Version>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- IKVM.Maven.Sdk 1.12.2 defaults to repo1.maven.org. Use the official
+         Apache Central endpoint instead; retain explicit caller overrides. -->
+    <MavenDefaultRepositories Condition="'$(MavenDefaultRepositories)' == ''">central=https://repo.maven.apache.org/maven2/</MavenDefaultRepositories>
   </PropertyGroup>
 
 </Project>

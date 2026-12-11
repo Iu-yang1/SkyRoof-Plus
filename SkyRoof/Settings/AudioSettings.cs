@@ -11,7 +11,8 @@ namespace SkyRoof
     WasapiCapture,
     RsBa1Loopback,
     IfAfDemodulated,
-    IfRaw
+    IfRaw,
+    NativeIcomAf
   }
 
   public enum RecordingIqSource
@@ -31,7 +32,7 @@ namespace SkyRoof
     public bool SpeakerEnabled = true;
 
     [DisplayName("Recorder Audio Source")]
-    [Description("Auto uses SDR when active, otherwise IF->AF demodulated PCM if running, then RS-BA1 playback. IF-AF Demodulated records direct 48-kHz post-DSP AF without reopening a soundcard.")]
+    [Description("Auto uses SDR when active, otherwise IF->AF demodulated PCM if running, then native Icom LAN/WLAN AF when configured, then RS-BA1 playback. IF-AF Demodulated records direct 48-kHz post-DSP AF without reopening a soundcard.")]
     [DefaultValue(RecordingAudioSource.Auto)]
     public RecordingAudioSource RecorderSource { get; set; } = RecordingAudioSource.Auto;
 

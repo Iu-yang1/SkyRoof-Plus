@@ -15,6 +15,7 @@ on:
       - '.gitattributes'
       - '.github/workflows/orekit-ikvm-p0.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
       - 'SkyRoof.Orbit.Orekit.Smoke/Q65EmeReferenceSuite.cs'
       - 'SkyRoof.Orbit.Orekit.Smoke/Program.cs'
@@ -28,6 +29,7 @@ permissions:
 
 jobs:
   orekit-p0:
+    if: ${{ github.event_name != 'pull_request' || ((github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci:full')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')) }}
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -48,6 +50,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet build SkyRoof.Orbit.Orekit.Smoke/SkyRoof.Orbit.Orekit.Smoke.csproj -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "Orekit/IKVM build failed (exit $LASTEXITCODE); runtime staging and smoke testing cannot proceed." }
 
       - name: Fetch official IERS EOP into temporary smoke dataset
         shell: pwsh

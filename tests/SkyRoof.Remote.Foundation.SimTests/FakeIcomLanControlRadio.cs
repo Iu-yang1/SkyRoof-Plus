@@ -8,6 +8,8 @@ internal sealed class FakeIcomLanControlRadio : IDisposable
     private readonly UdpClient _socket = new(new IPEndPoint(IPAddress.Loopback, 0));
     private readonly byte[] _token = [0x34, 0x12, 0x78, 0x56, 0x34, 0x12];
     private readonly byte[] _renewed = [0x34, 0x12, 0x90, 0x89, 0x78, 0x67];
+    public string RadioName { get; init; } = "IC-9700";
+    public byte CivAddress { get; init; } = 0xA2;
     public int Port => ((IPEndPoint)_socket.Client.LocalEndPoint!).Port;
 
     public async Task RunAsync(CancellationToken ct)
@@ -52,9 +54,9 @@ internal sealed class FakeIcomLanControlRadio : IDisposable
         var authReply = Reply(0x40, localSid, authSeq, 2, 5, _renewed);
         await _socket.SendAsync(authReply, hello.RemoteEndPoint, ct);
         var caps = Reply(0x42 + 0x66, localSid, capSeq, 2, 2, _token);
-        System.Text.Encoding.ASCII.GetBytes("IC-9700").CopyTo(caps, 0x42 + 0x10);
+        System.Text.Encoding.ASCII.GetBytes(RadioName).CopyTo(caps, 0x42 + 0x10);
         System.Text.Encoding.ASCII.GetBytes("Remote Audio").CopyTo(caps, 0x42 + 0x30);
-        caps[0x42 + 0x52] = 0xA2;
+        caps[0x42 + 0x52] = CivAddress;
         BinaryPrimitives.WriteUInt16BigEndian(caps.AsSpan(0x42 + 7, 2), 0x8010);
         BinaryPrimitives.WriteUInt16BigEndian(caps.AsSpan(0x42 + 0x53, 2), 0x018B);
         BinaryPrimitives.WriteUInt16BigEndian(caps.AsSpan(0x42 + 0x55, 2), 0x0008);

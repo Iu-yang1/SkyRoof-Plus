@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using VE3NEA;
 
 namespace SkyRoof.SSTV;
 
@@ -29,6 +30,19 @@ public sealed partial class SstvAudioReceiveSession
             worker = Task.Run(() => RunAsync(queue.Reader, source.Token,
                 SstvReceiveSource.CaptureAf, version, SstvIfModulation.Ssb));
             _ = worker.ContinueWith(task => queue.Writer.TryComplete(task.Exception), TaskScheduler.Default);
+        }
+    }
+
+    internal void TryFeedExternalAf(DataEventArgs<float> args, bool discontinuity)
+    {
+        lock (gate)
+        {
+            if (!externalAf || channel is null || args.Count <= 0) return;
+            int count = Math.Min(args.Count, args.Data.Length);
+            var copy = new float[count];
+            Array.Copy(args.Data, copy, count);
+            if (!channel.Writer.TryWrite(new AudioBlock(copy, args.Utc, discontinuity)))
+                Interlocked.Increment(ref dropped);
         }
     }
 

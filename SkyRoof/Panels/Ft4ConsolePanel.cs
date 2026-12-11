@@ -32,12 +32,14 @@ namespace SkyRoof
       Log.Information("Creating Ft4ConsolePanel");
 
       ctx.Ft4ConsolePanel = this;
-      ctx.Runtime.LegacyDigitalAudioActive = () => Sender?.Mode is SenderMode.Sending or SenderMode.Tuning;
+      var ownedSender = Sender;
+      ctx.Runtime.LegacyDigitalAudioActive = () => ownedSender.NativeBusy || ownedSender.Mode is SenderMode.Sending or SenderMode.Tuning;
       ctx.Presentation.SetPanelOpen(DesktopPanel.Ft4Console, true);
 
       Decoder.Decode(); // prime the decoding engine
       Decoder.MessageDecoded += Ft4Decoder_MessageDecoded;
       Soundcard.SamplesAvailable += (s, a) => AddSamplesFromSoundcard(a);
+      ctx.Runtime.NativeLanAfAvailable += AddSamplesFromNativeLan;
       Soundcard.Retry = true;
 
       AudioWaterfall.Ft4Decoder = Decoder;
@@ -50,6 +52,8 @@ namespace SkyRoof
 
       Sender.BeforeTransmit += Ft4Sender_BeforeTransmit;
       Sender.AfterTransmit += Ft4Sender_AfterTransmit;
+      Sender.NativePrepareXit = PrepareNativeFt4XitAsync;
+      Sender.NativeFailed += OnNativeFt4Failed;
 
       Sequencer = new(ctx.Settings.User.Call, ctx.Settings.User.Square);
 
@@ -67,18 +71,22 @@ namespace SkyRoof
 
     private void Ft4ConsolePanel_FormClosing(object sender, FormClosingEventArgs e)
     {
+      nativeClosing = true;
       Log.Information("Closing Ft4ConsolePanel");
       ctx.Ft4ConsolePanel = null;
-      ctx.Runtime.LegacyDigitalAudioActive = null;
+      // Preserve the active owner until asynchronous native PTT cleanup finishes.
+      if (!Sender.NativeBusy) ctx.Runtime.LegacyDigitalAudioActive = null;
       ctx.Presentation.SetPanelOpen(DesktopPanel.Ft4Console, false);
       ctx.Settings.Ft4Console.SplitterDistance = SplitContainer.SplitterDistance;
 
+      Sender.NativeFailed -= OnNativeFt4Failed;
       Sender?.Dispose();
       Sender = null;
       ctx.FrequencyControl.ReleaseApplicationPtt();
       ctx.FrequencyControl.SetXit(0);
       Soundcard?.Dispose();
       Soundcard = null;
+      ctx.Runtime.NativeLanAfAvailable -= AddSamplesFromNativeLan;
       Decoder?.Dispose();
       Decoder = null;
       WsjtxUdpSender.HighlightCallsignReceived -= WsjtxUdpSender_HighlightCallsignReceived;
@@ -111,7 +119,10 @@ namespace SkyRoof
       Decoder.MyCall = ctx.Settings.User.Call;
       Decoder.CutoffFrequency = sett.Receive.Bandwidth - 50;
 
-      Sender.Soundcard.SetDeviceId(sett.Transmit.TxSoundcard);
+      var nativeRuntime = sett.Transmit.NativeIcomTx ? ctx.Runtime : null;
+      if (Sender.NativeRuntime != nativeRuntime) Sender.Stop();
+      Sender.NativeRuntime = nativeRuntime;
+      if (nativeRuntime is null) Sender.Soundcard.SetDeviceId(sett.Transmit.TxSoundcard);
       Sender.XitEnabled = sett.Transmit.XitEnabled;
       TxGainSlider.Value = sett.Transmit.TxGain;
 
@@ -144,6 +155,15 @@ namespace SkyRoof
         if (AudioWaterfall.CanProcess) AudioWaterfall.SpectrumAnalyzer.StartProcessing(e);
         AmplitudeBar.UpdateAmplitude(e, 0.01f);
       }
+    }
+
+    private void AddSamplesFromNativeLan(DataEventArgs<float> e, bool discontinuity)
+    {
+      if (ctx.Settings.Ft4Console.Receive.AudioSource != Ft4AudioSource.NativeIcomAf) return;
+      if (discontinuity) Decoder?.MarkDiscontinuity();
+      Decoder?.StartProcessing(e);
+      if (AudioWaterfall.CanProcess) AudioWaterfall.SpectrumAnalyzer?.StartProcessing(e);
+      AmplitudeBar.UpdateAmplitude(e);
     }
 
     public void AddSamplesFromSoundcard(DataEventArgs<float> e)
@@ -227,7 +247,8 @@ namespace SkyRoof
     {
       AudioWaterfall.SetFrequenciesFromMouseClick(e);
       UpdateControls();
-      ctx.FrequencyControl.SetXit(Sender.XitOffset);
+      if (!Sender.NativeRunning || Sender.Mode == SenderMode.Tuning)
+        ctx.FrequencyControl.SetXit(Sender.XitOffset);
     }
 
     private void AudioWaterfall_MouseMove(object sender, MouseEventArgs e)
@@ -331,7 +352,8 @@ namespace SkyRoof
 
     private bool CheckTxEnabled()
     {
-      if (ctx.CatControl.Q65CatActive || ctx.CatControl.Tx?.HasTimedAudioPttLease == true)
+      bool ownsNativeTx = Sender.NativeRunning && Sender.Mode != SenderMode.Off;
+      if (!ownsNativeTx && (Sender.NativeBusy || ctx.CatControl.Q65CatActive || ctx.CatControl.Tx?.HasTimedAudioPttLease == true))
       {
         MessageBox.Show("Another timed audio transmission owns the radio.", "SkyRoof");
         return false;
@@ -349,6 +371,7 @@ namespace SkyRoof
       {
         AudioWaterfall.TxAudioFrequency = Sender.TxAudioFrequency = (int)TxSpinner.Value;
         Sender.SetMessage(Sequencer.Message!);
+        if (!Sender.NativeRunning || Sender.Mode == SenderMode.Tuning)
         ctx.FrequencyControl.SetXit(Sender.XitOffset);
       }
     }
@@ -440,20 +463,20 @@ namespace SkyRoof
       return item;
     }
 
-    private DecodedItem MakeTxItem()
+    private DecodedItem MakeTxItem(Ft4Sender.EncodedReference? encoded = null, long? slot = null)
     {
-      Sender.Slot.Utc = DateTime.UtcNow;
+      if (!slot.HasValue) Sender.Slot.Utc = DateTime.UtcNow;
 
       var item = new DecodedItem();
       item.Type = DecodedItemType.TxMessage;
       item.Utc = DateTime.UtcNow;
-      item.SlotNumber = Sender.Slot.SlotNumber;
+      item.SlotNumber = slot ?? Sender.Slot.SlotNumber;
 
       item.Tokens = [
         new DecodedItem.DisplayToken(" TX  0.0"),
-        new DecodedItem.DisplayToken($"{Sender.TxAudioFrequency,4:D}")
+        new DecodedItem.DisplayToken($"{encoded?.LogicalAudioHz ?? Sender.TxAudioFrequency,4:D}")
       ];
-      item.Tokens.AddRange(DecodedItem.SplitWords(Sequencer.Message ?? ""));
+      item.Tokens.AddRange(DecodedItem.SplitWords(encoded?.Message ?? Sequencer.Message ?? ""));
       item.RawText = "       " + item.Tokens.Select(t => t.text).Aggregate((a, b) => a + " " + b);
 
       return item;
@@ -461,7 +484,7 @@ namespace SkyRoof
 
     private void AddTxMessageToList(DecodedItem item)
     {
-      AddSeparator(Sender.Slot.SlotNumber);
+      AddSeparator(item.SlotNumber);
       MessageListWidget.AddTxMessage(item);
     }
 
@@ -498,25 +521,71 @@ namespace SkyRoof
     //--------------------------------------------------------------------------------------------------------------
     //                                                sender
     //--------------------------------------------------------------------------------------------------------------
+    private volatile bool nativeClosing;
+
+    private async Task PrepareNativeFt4XitAsync(int offset, CancellationToken token)
+    {
+      if (nativeClosing || IsDisposed || !IsHandleCreated)
+      {
+        if (offset == 0) return;
+        throw new OperationCanceledException("FT4 window is closing.");
+      }
+      using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+      limit.CancelAfter(TimeSpan.FromSeconds(2));
+      var pending = limit.Token;
+      var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+      BeginInvoke(() =>
+      {
+        if (pending.IsCancellationRequested || nativeClosing) { done.TrySetCanceled(pending); return; }
+        try { ctx.FrequencyControl.SetXit(offset); done.TrySetResult(); }
+        catch (Exception error) { done.TrySetException(error); }
+      });
+      await done.Task.WaitAsync(pending);
+    }
+
+    private void OnNativeFt4Failed(Exception error)
+    {
+      if (nativeClosing || IsDisposed || !IsHandleCreated) return;
+      var owner = Sender;
+      if (owner is null) return;
+      long run = owner.NativeRunId;
+      BeginInvoke(() =>
+      {
+        if (nativeClosing || Sender != owner || owner.NativeRunId != run) return;
+        owner.Stop();
+        UpdateTxButtons();
+        Log.Error(error, "FT4 native WLAN transmit failed");
+        MessageBox.Show(this, error.Message, "FT4", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+      });
+    }
+
     private void Ft4Sender_BeforeTransmit(object? sender, EventArgs e)
     {
-      Ft4TimeBar1.Transmitting = Sender.Mode == SenderMode.Sending;
-      var sent = Sender.LastEncoded;
-      long slot = Sender.Slot.SlotNumber;
+      var owner = Sender;
+      if (nativeClosing || owner is null) return;
+      long run = owner.NativeRunId;
+      bool native = owner.NativeRunning;
+      var sent = native ? Sender.NativeEncoded : Sender.LastEncoded;
+      long slot = native ? Sender.NativeSlotNumber : Sender.Slot.SlotNumber;
       bool digital = Sender.Mode == SenderMode.Sending;
 
       BeginInvoke(() =>
       {
-        ctx.FrequencyControl.SetXit(digital && sent != null
-          ? sent.LogicalAudioHz - sent.ActualAudioHz : Sender.XitOffset);
-        ctx.FrequencyControl.SetPtt(true);
+        if (nativeClosing || Sender != owner || owner.NativeRunId != run || (native && owner.Mode == SenderMode.Off)) return;
+        Ft4TimeBar1.Transmitting = digital;
+        if (!native)
+        {
+          ctx.FrequencyControl.SetXit(digital && sent != null
+            ? sent.LogicalAudioHz - sent.ActualAudioHz : Sender.XitOffset);
+          ctx.FrequencyControl.SetPtt(true);
+        }
         if (digital && sent != null && Sender.ChangedDuringSlot != slot)
           ctx.FrequencyControl.CaptureFt4Echo("native", slot, sent.Message, sent.LogicalAudioHz, sent.ActualAudioHz);
         UpdateTxButtons();
 
         if (Ft4TimeBar1.Transmitting) // as opposed to tuning
         {
-          var item = MakeTxItem();
+          var item = native ? MakeTxItem(sent, slot) : MakeTxItem();
           AddTxMessageToList(item);
           SaveMessageToFile(item);
         }
@@ -525,21 +594,32 @@ namespace SkyRoof
 
     private void Ft4Sender_AfterTransmit(object? sender, EventArgs e)
     {
-      Ft4TimeBar1.Transmitting = false;
+      var owner = Sender;
+      if (nativeClosing || owner is null) return;
+      long run = owner.NativeRunId;
+      bool native = owner.NativeRunning;
+      bool completed = !native || owner.NativeTransmissionCompleted;
+      var transmitted = owner.NativeEncoded;
 
       BeginInvoke(() =>
       {
-        ctx.FrequencyControl.ReleaseApplicationPtt();
-        ctx.FrequencyControl.SetXit(0);
+        if (nativeClosing || Sender != owner || owner.NativeRunId != run) return;
+        Ft4TimeBar1.Transmitting = false;
+        if (!native)
+        {
+          ctx.FrequencyControl.ReleaseApplicationPtt();
+          ctx.FrequencyControl.SetXit(0);
+        }
         if (Sender.ChangedDuringSlot >= 0)
           ctx.FrequencyControl.InvalidateFt4Echo("native", Sender.ChangedDuringSlot);
 
-        if (Sender.Mode == SenderMode.Sending) // and not tuning
+        if (completed && Sender.Mode == SenderMode.Sending) // and not tuning
         {
           TxCountdown--;
           if (TxCountdown <= 0) Sender.Stop();
 
-          if (Sequencer.MessageType == Ft4MessageType.RR73 || Sequencer.MessageType == Ft4MessageType._73)
+          if ((!native || transmitted?.Message == Sequencer.Message) &&
+              (Sequencer.MessageType == Ft4MessageType.RR73 || Sequencer.MessageType == Ft4MessageType._73))
           {
             TxCountdown = 0;
             Sender.Stop();
@@ -646,7 +726,7 @@ namespace SkyRoof
       }
 
       Sender.SetMessage(Sequencer.Message!);
-      if (wasSending && oddChanged) Sender.Stop();
+      if (wasSending && oddChanged && !Sender.NativeRunning) Sender.Stop();
       Sender.StartSending();
       TxCountdown = ctx.Settings.Ft4Console.Transmit.TxWatchDog * NativeFT4Coder.TIME_SLOTS_PER_MINUTE;
 
@@ -654,10 +734,11 @@ namespace SkyRoof
       UpdateTxButtons();
       UpdateMessageButtons();
       UpdateControls();
-      ctx.FrequencyControl.SetXit(Sender.XitOffset);
+      if (!Sender.NativeRunning || Sender.Mode == SenderMode.Tuning)
+        ctx.FrequencyControl.SetXit(Sender.XitOffset);
 
       // changing the message on the fiy, show it in the list
-      if (wasSending && !oddChanged)
+      if (wasSending && !oddChanged && !Sender.NativeRunning)
       {
         var item = MakeTxItem();
         AddTxMessageToList(item);

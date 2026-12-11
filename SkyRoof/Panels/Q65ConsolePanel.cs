@@ -54,8 +54,10 @@ internal sealed partial class Q65ConsolePanel : DockContent
         mode.Items.AddRange(Q65Codec.Submodes.Cast<object>().ToArray());
         mode.SelectedItem = "60B";
         rxDevice.Items.Add(new DeviceChoice("", "SDR AF"));
+        rxDevice.Items.Add(new DeviceChoice(Q65ConsoleSession.NativeLanDeviceId, "Icom LAN/WLAN AF / IF→AF"));
         rxDevice.DisplayMember = txDevice.DisplayMember = nameof(DeviceChoice.Name);
         rxDevice.Items.AddRange(Soundcard.ListDevices(DataFlow.Capture).Select(d => (object)new DeviceChoice(d.Id, d.Name)).ToArray());
+        txDevice.Items.Add(new DeviceChoice(IcomNativeWaveform.DeviceId, "Icom LAN/WLAN TX"));
         txDevice.Items.AddRange(Soundcard.ListDevices(DataFlow.Render).Select(d => (object)new DeviceChoice(d.Id, d.Name)).ToArray());
         rxDevice.SelectedIndex = 0;
         txDevice.SelectedIndex = -1;
@@ -88,6 +90,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
 
         timer.Tick += async (_, _) => await RefreshAstronomyAsync();
         timer.Start();
+        ctx.Runtime.NativeLanAfAvailable += session.PushNativeLan;
         ctx.Q65ConsolePanel = this;
         ctx.Presentation.SetPanelOpen(DesktopPanel.Q65Console, true);
         FormClosing += (_, _) => CloseSession();
@@ -117,6 +120,7 @@ internal sealed partial class Q65ConsolePanel : DockContent
         if (closed) return;
         if (save) SavePreferences();
         closed = true;
+        ctx.Runtime.NativeLanAfAvailable -= session.PushNativeLan;
         timer.Stop();
         timer.Dispose();
         if (save) StopReceive(); else session.StopReceive();

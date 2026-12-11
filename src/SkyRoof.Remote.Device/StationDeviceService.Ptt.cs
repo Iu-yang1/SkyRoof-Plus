@@ -30,6 +30,8 @@ public sealed partial class StationDeviceService
         var requestedSource = command.AudioSource.Length > 0 ? command.AudioSource
             : _owner?.AudioSource ?? "LAN";
         if (requestedHz <= 0) requestedHz = await cat.ReadTxFrequencyAsync(token);
+        if (requestedMode.Length == 0 && cat is NativeIcomCatBackend)
+            requestedMode = await cat.ReadModeAsync(true, token);
         var existing = _owner;
         var same = existing is not null && existing.FrequencyHz == requestedHz &&
             existing.Mode == requestedMode && existing.AudioSource == requestedSource;

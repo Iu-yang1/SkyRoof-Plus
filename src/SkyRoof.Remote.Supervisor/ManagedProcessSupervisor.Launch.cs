@@ -4,8 +4,9 @@ namespace SkyRoof.Remote.Supervisor;
 
 public sealed partial class ManagedProcessSupervisor
 {
-    private Process Launch(ManagedProcessSpec spec)
+    private Process Launch(Child child)
     {
+        var spec = child.Spec;
         if (string.IsNullOrWhiteSpace(spec.Name) || string.IsNullOrWhiteSpace(spec.Executable))
             throw new InvalidOperationException("Managed process must have a name and executable.");
         var start = new ProcessStartInfo(spec.Executable)
@@ -19,7 +20,28 @@ public sealed partial class ManagedProcessSupervisor
             start.Environment[name] = value;
         if (spec.Name == "Host" && configuration["ManagedConfigurationPath"] is { Length: > 0 } path)
             start.Environment["SKYROOF_MANAGED_CONFIG_PATH"] = path;
-        return Process.Start(start)
-            ?? throw new InvalidOperationException("Cannot start managed process " + spec.Name);
+        var job = WindowsChildJob.Create();
+        Process? process = null;
+        try
+        {
+            process = Process.Start(start)
+                ?? throw new InvalidOperationException("Cannot start managed process " + spec.Name);
+            job?.Attach(process);
+            child.Job = job;
+            return process;
+        }
+        catch
+        {
+            job?.Dispose();
+            if (process is not null)
+            {
+                try
+                {
+                    if (!process.HasExited) process.Kill(entireProcessTree: true);
+                }
+                finally { process.Dispose(); }
+            }
+            throw;
+        }
     }
 }

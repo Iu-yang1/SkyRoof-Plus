@@ -7,6 +7,7 @@ internal sealed class NativeIcomCatBackend(NativeIcomCatSession session) : IStat
     internal NativeCwKeyer CreateCwKeyer() => new(session.Current);
     internal NativeIcomTxAudio? Tx => session.Tx;
     internal string OperatingPath => session.Current.OperatingPath;
+    internal string RadioModel => session.Current.RadioModel;
     internal Task<bool> SetCtcssAsync(int tenthsHz, CancellationToken ct) => session.Current.SetCtcssAsync(tenthsHz, ct);
     internal Task<bool> ReadDualWatchAsync(CancellationToken ct) => session.Current.ReadDualWatchAsync(ct);
     internal Task<bool> SetDualWatchAsync(bool enabled, CancellationToken ct) => session.Current.SetDualWatchAsync(enabled, ct);

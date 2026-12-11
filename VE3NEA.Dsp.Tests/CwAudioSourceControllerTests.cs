@@ -127,6 +127,20 @@ namespace VE3NEA.Dsp.Tests
     }
 
     [Fact]
+    public void NativeIcomIngressRejectsOtherSourcesAndResetsOnSwitch()
+    {
+      var ingress = new CwPcmIngress();
+      var block = new float[960];
+      ingress.Configure(true, CwReceiveAudioSource.NativeIcomAf, "network");
+      ingress.Append(CwReceiveAudioSource.SDR, block, block.Length, T0).Should().BeFalse();
+      ingress.Append(CwReceiveAudioSource.NativeIcomAf, block, block.Length, T0).Should().BeTrue();
+      ingress.AcceptedSamples.Should().Be(960);
+      ingress.Configure(true, CwReceiveAudioSource.SDR);
+      ingress.Append(CwReceiveAudioSource.NativeIcomAf, block, block.Length, T0).Should().BeFalse();
+      ingress.AcceptedSamples.Should().Be(0);
+    }
+
+    [Fact]
     public void Ingress_DisabledSourceNeverAccumulatesPcm()
     {
       var ingress = new CwPcmIngress();

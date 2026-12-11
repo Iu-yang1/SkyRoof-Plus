@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 
 namespace SkyRoof.Remote.Supervisor;
@@ -20,6 +19,7 @@ public sealed partial class ManagedProcessSupervisor(
     {
         public ManagedProcessSpec Spec { get; } = spec;
         public Process? Process { get; set; }
+        public WindowsChildJob? Job { get; set; }
         public int FailureCount { get; set; }
         public int? LastExitCode { get; set; }
         public DateTimeOffset NextStart { get; set; } = DateTimeOffset.MinValue;
@@ -52,36 +52,8 @@ public sealed partial class ManagedProcessSupervisor(
             {
                 foreach (var child in children)
                 {
-                    var process = child.Process;
-                    if (process is { HasExited: false }) continue;
-                    if (process is not null)
-                    {
-                        logger.LogWarning("Child {Child} exited with code {Code}.",
-                            child.Spec.Name, process.ExitCode);
-                        child.LastExitCode = process.ExitCode;
-                        process.Dispose();
-                        child.Process = null;
-                        child.FailureCount++;
-                        var wait = Math.Min(30, 1 << Math.Min(5, child.FailureCount - 1));
-                        child.NextStart = DateTimeOffset.UtcNow.AddSeconds(wait);
-                    }
-                    if (DateTimeOffset.UtcNow < child.NextStart) continue;
-                    try
-                    {
-                        child.Process = Launch(child.Spec);
-                        logger.LogInformation("Started child {Child}, PID {Pid}.",
-                            child.Spec.Name, child.Process.Id);
-                    }
-                    catch (Exception ex) when (ex is Win32Exception or IOException
-                        or InvalidOperationException)
-                    {
-                        child.FailureCount++;
-                        var delay = Math.Min(30, 1 << Math.Min(5, child.FailureCount - 1));
-                        child.NextStart = DateTimeOffset.UtcNow.AddSeconds(delay);
-                        logger.LogError(ex,
-                            "Child {Child} launch failed; retry in {Delay}s. Other services remain running.",
-                            child.Spec.Name, delay);
-                    }
+                    if (stoppingToken.IsCancellationRequested) break;
+                    MaintainChild(child, stoppingToken);
                 }
                 WriteDiagnostics(children);
                 await timer.WaitForNextTickAsync(stoppingToken);
@@ -90,9 +62,19 @@ public sealed partial class ManagedProcessSupervisor(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
         {
-            await ShutdownChildrenAsync(children, logger);
-            WriteDiagnostics(children, stopped: true);
+            try
+            {
+                await ShutdownChildrenAsync(children, logger);
+            }
+            finally
+            {
+                foreach (var child in children)
+                {
+                    child.Job?.Dispose();
+                    child.Job = null;
+                }
+                WriteDiagnostics(children, stopped: true);
+            }
         }
     }
-
 }

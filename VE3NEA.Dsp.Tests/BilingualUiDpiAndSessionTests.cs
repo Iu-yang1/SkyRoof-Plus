@@ -48,6 +48,21 @@ public sealed class BilingualUiDpiAndSessionTests
     if (error is not null) throw new Xunit.Sdk.XunitException(error.ToString());
   }
 
+  [Fact]
+  public void NativeSstvOutputRequiresConfiguredNetworkProfile()
+  {
+    var settings = new Settings();
+    Assert.False(SstvConsolePanel.OffersNativeTx(settings));
+    settings.IcomLanSpectrum.Source = IcomLanSpectrumSource.DirectLan;
+    settings.IcomLanSpectrum.RadioAddress = "192.0.2.1";
+    settings.IcomLanSpectrum.DirectLanUsername = "test";
+    settings.IcomLanSpectrum.DirectLanPassword = "test";
+    settings.IcomDirectLan.Transmit.Enabled = true;
+    Assert.True(SstvConsolePanel.OffersNativeTx(settings));
+    settings.IcomDirectLan.Transmit.Enabled = false;
+    Assert.False(SstvConsolePanel.OffersNativeTx(settings));
+  }
+
   [Theory]
   [InlineData(100)]
   [InlineData(125)]

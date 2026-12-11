@@ -19,7 +19,36 @@ internal sealed partial class LegacyStationRuntime
         ctx.PlaybackAudio = RoutePlaybackAudio;
         ctx.PlaybackIq = RoutePlaybackIq;
     }
-    internal void ApplyEmbeddedSkyCatSettings() => EmbeddedSkyCat.Apply(ctx.Settings.Cat.Embedded);
+    internal void ApplyEmbeddedSkyCatSettings()
+    {
+        var cat = ctx.Settings.Cat.Embedded;
+        if (!cat.Enabled || !cat.NativeWlan)
+        {
+            EmbeddedSkyCat.Apply(cat);
+            if (ctx.DirectLanMediaOwner?.Capture?.ExternalCatPipeName != null)
+                ctx.DirectLanMediaOwner.ReconfigureIfActive();
+            return;
+        }
+
+        var lan = ctx.Settings.IcomLanSpectrum;
+        if (cat.Validate() != null || lan.RadioModel != IcomScopeRadioModel.Ic705 ||
+            lan.Source != IcomLanSpectrumSource.DirectLan ||
+            string.IsNullOrWhiteSpace(lan.RadioAddress) ||
+            string.IsNullOrWhiteSpace(lan.DirectLanUsername) ||
+            string.IsNullOrEmpty(lan.DirectLanPassword))
+        {
+            Log.Warning("IC-705 native WLAN requires a matching Direct LAN profile and network credentials.");
+            EmbeddedSkyCat.Apply(cat);
+            if (ctx.DirectLanMediaOwner?.Capture?.ExternalCatPipeName != null)
+                ctx.DirectLanMediaOwner.Stop();
+            return;
+        }
+
+        ctx.DirectLanMediaOwner ??= new IcomDirectLanMediaOwner(ctx, () => false);
+        ctx.DirectLanMediaOwner.GetOrStart();
+        EmbeddedSkyCat.Apply(cat, ctx.DirectLanMediaOwner.CatPipeName,
+            ctx.Settings.IcomDirectLan.Transmit.Enabled && ctx.Settings.IcomDirectLan.Transmit.AutoSelectLanModInput);
+    }
     internal EmbeddedSkyCatHost EmbeddedSkyCat { get; } = new();
 
     internal void Start(Action applyAudio, Action applyOutput, Action applyIfAf,
@@ -34,6 +63,10 @@ internal sealed partial class LegacyStationRuntime
         ctx.CwTransmit = new CwTransmitController(ctx.Settings.CwConsole, new CwOperatorTransmitInterlock());
         applyOutput();
         ctx.IfAf = new IfAfService();
+        ctx.IfAf.CleanDemodulatedAfAvailable += (_, samples) =>
+        {
+            if (ctx.UsesNetworkIf) ctx.PublishNativeLanAf(samples);
+        };
         applyIfAf();
         applyKiss();
         ctx.CatControl.ApplySettings();

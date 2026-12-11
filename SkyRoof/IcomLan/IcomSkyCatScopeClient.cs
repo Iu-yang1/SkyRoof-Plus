@@ -27,6 +27,8 @@ namespace SkyRoof
       "TX", "CENTER", "MARKER"
     ];
 
+    private bool IsIc705 => profile.Model == "IC-705";
+    private IEnumerable<string> ActiveReadbackKeys => IsIc705 ? ReadbackKeys.Where(key => !key.StartsWith("SUB.", StringComparison.Ordinal) && key != "MARKER") : ReadbackKeys;
     private readonly int Port;
     private readonly IcomRadioProfile profile;
     private IcomScopeFilterSurvey filterSurvey;
@@ -114,7 +116,7 @@ namespace SkyRoof
 
     internal bool RequestFixedEdgeReadback(int range, int edge)
     {
-      if (!IsReady || range is < 1 or > 3 || edge is < 1 or > 4)
+      if (!IsReady || range < 1 || range > (IsIc705 ? 17 : 3) || edge < 1 || edge > (IsIc705 ? 3 : 4))
         return false;
       return Jobs.Writer.TryWrite(
         new Work(WorkKind.FixedEdge, Range: range, Edge: edge));
@@ -231,7 +233,7 @@ namespace SkyRoof
         string? edge = await SendAsync(
           $"U SCOPE_READ_EDGE {work.Range} {work.Edge}", token);
         if (edge != null && !edge.StartsWith("RPRT ", StringComparison.Ordinal))
-          FixedEdgeReceived?.Invoke(IcomFixedEdgeReadbackState.Parse(edge));
+          FixedEdgeReceived?.Invoke(IcomFixedEdgeReadbackState.Parse(edge, IsIc705));
         return;
       }
 
@@ -255,7 +257,7 @@ namespace SkyRoof
     {
       var fields = new List<string>(ReadbackKeys.Length);
       bool first = true;
-      foreach (string key in ReadbackKeys)
+      foreach (string key in ActiveReadbackKeys)
       {
         if (!first)
           await Task.Delay(40, token);

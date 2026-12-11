@@ -54,6 +54,7 @@ namespace SkyRoof
             RecordingAudioSource.RsBa1Loopback => "Recorder.SourceLoopback",
             RecordingAudioSource.IfAfDemodulated => "Recorder.SourceIfAf",
             RecordingAudioSource.IfRaw => "Recorder.SourceRawIf",
+            RecordingAudioSource.NativeIcomAf => "Recorder.SourceNativeIcom",
             _ => "Recorder.SourceAuto"
           });
       foreach (ToolStripMenuItem item in iqSourceMenu.DropDownItems.OfType<ToolStripMenuItem>())
@@ -146,12 +147,13 @@ namespace SkyRoof
       {
         var item = new ToolStripMenuItem(source switch
         {
-          RecordingAudioSource.Auto => "Auto (SDR if running, else RS-BA1 playback)",
+          RecordingAudioSource.Auto => "Auto (SDR, IF->AF, native Icom AF, RS-BA1)",
           RecordingAudioSource.Sdr => "SkyRoof SDR",
           RecordingAudioSource.WasapiCapture => "Windows AF capture (USB / CABLE Output)",
           RecordingAudioSource.RsBa1Loopback => "RS-BA1 playback (WASAPI loopback)",
           RecordingAudioSource.IfAfDemodulated => "IF -> AF decoded PCM (direct, 48 kHz)",
           RecordingAudioSource.IfRaw => "Raw 12-kHz IF (48-kHz .if.wav)",
+          RecordingAudioSource.NativeIcomAf => "Icom LAN/WLAN native AF (48 kHz)",
           _ => source.ToString()
         }) { Tag = source };
 

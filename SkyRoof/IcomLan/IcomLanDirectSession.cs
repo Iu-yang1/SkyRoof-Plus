@@ -121,7 +121,8 @@ namespace SkyRoof
       });
     private long ScopeControlWritesSent;
 
-    internal bool ScopeControlReady => IsStreaming && !Disposed;
+    internal string? ExternalCatPipeName { get; init; }
+    internal bool ScopeControlReady => ExternalCatPipeName == null && IsStreaming && !Disposed;
 
     internal bool TryQueueScopeControl(IcomScopeControlRequest request)
     {
@@ -174,7 +175,9 @@ namespace SkyRoof
     private double LastAgcGainDb;
     private long AgcProcessedFrames;
     private long LastSentAudioTicks;
-    private readonly IcomLanModInputState ModInputState = new();
+    private readonly IcomLanModInputState ModInputState;
+    private bool UsesWlanModRegisters => ExpectedScopeProfile.Model == "IC-705";
+    private bool HasKnownModRegisters => UsesWlanModRegisters || ExpectedScopeProfile.Model == "IC-9700";
     private DateTime LastModInputPollUtc;
     private int NextModInputPollIndex;
     internal Func<bool>? ExternalMeterReadbackAvailable { get; init; }
@@ -309,17 +312,50 @@ namespace SkyRoof
       RadioAddress = address;
       ExpectedScopeProfile = expectedScopeProfile ?? IcomRadioProfiles.Ic9700;
       filterSurvey = new(ExpectedScopeProfile);
+      ModInputState = new(UsesWlanModRegisters);
       ControlPort = Math.Clamp(controlPort, 1, 65535);
       Username = username.Trim();
       Password = password;
       ClientName = NormalizeClientName(clientName);
     }
 
+    private IcomNativeWaveform? digitalWaveform;
+
+    internal IcomNativeWaveform ReserveDigitalWaveform(byte[] pcm) =>
+      ReserveDigitalAudio(rate => new IcomNativeWaveform(pcm, rate));
+
+    internal IcomNativeWaveform ReserveDigitalTone(Func<(double Hz, float Gain)> tone) =>
+      ReserveDigitalAudio(rate => new IcomNativeWaveform(tone, rate));
+
+    private IcomNativeWaveform ReserveDigitalAudio(Func<int, IcomNativeWaveform> create)
+    {
+      if (!IsTxUdpReady || !AudioOptions.Transmit.Enabled)
+        throw new IOException("Icom network TX audio is not negotiated.");
+      if (IsPttActive?.Invoke() == true)
+        throw new IOException("Radio is already transmitting; cannot reserve digital audio.");
+      var waveform = create(checked((int)NegotiatedTxRate));
+      while (true)
+      {
+        var previous = Volatile.Read(ref digitalWaveform);
+        if (!IsTxUdpReady || !AudioOptions.Transmit.Enabled || IsPttActive?.Invoke() == true ||
+            (previous != null && (!previous.IsDisposed || IsPttActive?.Invoke() == true)))
+        {
+          waveform.Dispose();
+          throw new IOException("Native TX session disconnected or already has a digital audio owner.");
+        }
+        if (Interlocked.CompareExchange(ref digitalWaveform, waveform, previous) == previous)
+        {
+          if (!IsTxUdpReady) waveform.Fail(new IOException("Native TX session disconnected."));
+          return waveform;
+        }
+      }
+    }
+
     internal bool TryQueueTransmitAudio(float[] samples, int count)
     {
       // This transport never asserts PTT. An active CAT PTT readback is
       // required at both capture and UDP-send time; stale audio is discarded.
-      if (!AudioOptions.Transmit.Enabled || !AudioTxReady ||
+      if (Volatile.Read(ref digitalWaveform) != null || !AudioOptions.Transmit.Enabled || !AudioTxReady ||
           count <= 0 || count > samples.Length)
         return false;
       if (IsPttActive?.Invoke() != true)
@@ -486,6 +522,9 @@ namespace SkyRoof
           $"(CI-V 0x{RadioCivAddress:X2}), configured Scope model is " +
           $"'{ExpectedScopeProfile.Model}'. Select the matching model.");
 
+      if (ExternalCatPipeName != null && (ExpectedScopeProfile.Model != "IC-705" || RadioCivAddress != 0xA4))
+        throw new NotSupportedException("Native SkyCAT requires the IC-705 rig profile and CI-V address A4.");
+
       NegotiatedRxRate = AudioOptions.Receive.Enabled
         ? ChooseSampleRate(AudioOptions.Receive.SampleRate, RadioRxSampleCapabilities)
         : 0;
@@ -648,8 +687,9 @@ namespace SkyRoof
 
       try
       {
-        await SendScopeConfigurationAsync(civ, token);
-        if (PreferFastScopeSweep)
+        if (ExternalCatPipeName == null)
+          await SendScopeConfigurationAsync(civ, token);
+        if (ExternalCatPipeName == null && PreferFastScopeSweep)
         {
           foreach (byte[] frame in BuildFastSweepCommands(
                      RadioCivAddress, ExpectedScopeProfile.ReceiverCount))
@@ -703,6 +743,7 @@ namespace SkyRoof
     private async Task CloseAuthenticatedSessionAsync(
       UdpClient control, UdpClient civ, UdpClient audio)
     {
+      Volatile.Read(ref digitalWaveform)?.Fail(new IOException("Native Icom TX session disconnected."));
       AudioTxReady = false;
       AudioLinkConnected = false;
       AudioTxNegotiationComplete = false;
@@ -819,6 +860,11 @@ namespace SkyRoof
       // consume a correlated logout reply on the same control socket.
       using var readerLifetime =
         CancellationTokenSource.CreateLinkedTokenSource(token);
+      using var bridge = ExternalCatPipeName == null ? null : new IcomWlanCatBridge(ExternalCatPipeName);
+      if (bridge != null) CivDataReceived += bridge.Offer;
+      var catCommands = Channel.CreateBounded<byte[]>(1);
+      Task? catExit = bridge?.RunAsync((frame, ct) => catCommands.Writer.WriteAsync(frame, ct).AsTask(), readerLifetime.Token);
+      Task<byte[]>? catCommand = bridge == null ? null : catCommands.Reader.ReadAsync(readerLifetime.Token).AsTask();
       Task<UdpReceiveResult> controlReceive =
         control.ReceiveAsync(readerLifetime.Token).AsTask();
       Task<UdpReceiveResult> civReceive =
@@ -830,39 +876,17 @@ namespace SkyRoof
       {
       while (!token.IsCancellationRequested)
       {
-        Task completed = audioWorkerExit == null
-          ? await Task.WhenAny(controlReceive, civReceive, tick)
-          : await Task.WhenAny(controlReceive, civReceive, tick, audioWorkerExit);
-
-        if (audioWorkerExit != null && completed == audioWorkerExit)
+        Task completed = await WaitForStreamWorkAsync(controlReceive, civReceive, tick,
+          audioWorkerExit, catExit, catCommand);
+        if (catCommand != null && completed == catCommand)
         {
-          Task terminated = await audioWorkerExit;
-          await terminated; // Preserve the worker's original failure details.
-          throw new IOException(
-            "Direct LAN audio UDP worker stopped unexpectedly; recovering authenticated media session.");
+          await SendCivDataAsync(civ, await catCommand, token);
+          catCommand = catCommands.Reader.ReadAsync(readerLifetime.Token).AsTask();
         }
-        if (completed == controlReceive)
-        {
-          UdpReceiveResult result = await controlReceive;
-          DatagramCount++;
-          await HandleControlPacketAsync(
-            control,
-            result.Buffer,
-            token);
-
-          controlReceive = control.ReceiveAsync(readerLifetime.Token).AsTask();
-        }
+        else if (completed == controlReceive)
+          controlReceive = await ReceiveStreamingPacketAsync(control, controlReceive, HandleControlPacketAsync, readerLifetime.Token, token);
         else if (completed == civReceive)
-        {
-          UdpReceiveResult result = await civReceive;
-          DatagramCount++;
-          await HandleCivPacketAsync(
-            civ,
-            result.Buffer,
-            token);
-
-          civReceive = civ.ReceiveAsync(readerLifetime.Token).AsTask();
-        }
+          civReceive = await ReceiveStreamingPacketAsync(civ, civReceive, HandleCivPacketAsync, readerLifetime.Token, token);
         else
         {
           if (!await tick)
@@ -880,9 +904,10 @@ namespace SkyRoof
       finally
       {
         readerLifetime.Cancel();
+        if (bridge != null) CivDataReceived -= bridge.Offer;
         try
         {
-          await Task.WhenAll(controlReceive, civReceive)
+          await Task.WhenAll(controlReceive, civReceive, catExit ?? Task.CompletedTask, catCommand ?? (Task)Task.CompletedTask)
             .WaitAsync(TimeSpan.FromMilliseconds(500));
         }
         catch (OperationCanceledException) when (readerLifetime.IsCancellationRequested) { }
@@ -893,6 +918,37 @@ namespace SkyRoof
       }
     }
 
+    private async Task<Task<UdpReceiveResult>> ReceiveStreamingPacketAsync(UdpClient socket,
+      Task<UdpReceiveResult> pending, Func<UdpClient, byte[], CancellationToken, Task> handle,
+      CancellationToken receiveToken, CancellationToken token)
+    {
+      UdpReceiveResult result = await pending;
+      DatagramCount++;
+      await handle(socket, result.Buffer, token);
+      return socket.ReceiveAsync(receiveToken).AsTask();
+    }
+
+    private static async Task<Task> WaitForStreamWorkAsync(Task control, Task civ, Task tick,
+      Task<Task>? audioExit, Task? catExit, Task? catCommand)
+    {
+      var active = new List<Task> { control, civ, tick };
+      if (audioExit != null) active.Add(audioExit);
+      if (catExit != null) active.Add(catExit);
+      if (catCommand != null) active.Add(catCommand);
+      Task completed = await Task.WhenAny(active);
+      if (catExit != null && completed == catExit)
+      {
+        await catExit;
+        throw new IOException("SkyCAT CI-V pipe disconnected; renew the authenticated WLAN grant.");
+      }
+      if (audioExit != null && completed == audioExit)
+      {
+        await await audioExit;
+        throw new IOException("Direct LAN audio UDP worker stopped; renewing media session.");
+      }
+      return completed;
+    }
+
     private async Task MaintenanceTickAsync(
       UdpClient control,
       UdpClient civ,
@@ -901,6 +957,9 @@ namespace SkyRoof
       DateTime now = DateTime.UtcNow;
 
       await MaintainControlSessionAsync(control, civ, now, token);
+      // SkyCAT exclusively owns command/ACK transactions when attached.
+      // Direct scope/meter/MOD polling cannot compete for a generic FB ACK.
+      if (ExternalCatPipeName != null) { ReportAudioDiagnostics(now); return; }
 
       // At most one operator scope write per 50-ms tick; keep the native
       // session responsive to auth, pings, audio and incoming 475-bin sweeps.
@@ -1075,7 +1134,7 @@ namespace SkyRoof
     private async Task PollModInputAsync(
       UdpClient civ, DateTime now, CancellationToken token)
     {
-      if (!AudioOptions.Transmit.Enabled ||
+      if (!HasKnownModRegisters || !AudioOptions.Transmit.Enabled ||
           !AudioLinkConnected ||
           (now - LastModInputPollUtc).TotalMilliseconds < 650)
         return;
@@ -1086,7 +1145,7 @@ namespace SkyRoof
       IcomLanModRegister register =
         ModInputState.NextPoll(NextModInputPollIndex++);
       await SendCivDataAsync(civ,
-        IcomLanModCivCodec.BuildRead(RadioCivAddress, register), token);
+        IcomLanModCivCodec.BuildRead(RadioCivAddress, register, UsesWlanModRegisters), token);
       LastModInputPollUtc = now;
     }
 
@@ -1222,6 +1281,8 @@ namespace SkyRoof
         }
       }
       filterSurvey.Observe(payload, RadioCivAddress, DateTime.UtcNow);
+      // Readbacks from the exclusive SkyCAT owner can update diagnostics;
+      // only the standalone owner may emit a corrective command.
       await ApplyRadioModReadbackAsync(civ, payload, token);
       CivDataReceived?.Invoke(payload);
     }
@@ -1229,7 +1290,7 @@ namespace SkyRoof
     private async Task ApplyRadioModReadbackAsync(
       UdpClient civ, byte[] payload, CancellationToken token)
     {
-      if (!AudioOptions.Transmit.Enabled || payload.Length < 10)
+      if (!HasKnownModRegisters || !AudioOptions.Transmit.Enabled || payload.Length < 10)
         return;
 
       for (int offset = 0; offset + 10 <= payload.Length; offset++)
@@ -1240,12 +1301,12 @@ namespace SkyRoof
           continue;
 
         int size = offset + 11 <= payload.Length &&
-          payload[offset + 7] == (byte)IcomLanModRegister.LanLevel
+          payload[offset + 7] == IcomLanModCivCodec.WireRegister(IcomLanModRegister.LanLevel, UsesWlanModRegisters)
           ? 11 : 10;
         if (offset + size > payload.Length ||
             !IcomLanModCivCodec.TryParse(
               payload.AsSpan(offset, size), RadioCivAddress,
-              out IcomLanModReading reading))
+              out IcomLanModReading reading, UsesWlanModRegisters))
           continue;
 
         bool configuredAutoSelect = AudioOptions.Transmit.AutoSelectLanModInput;
@@ -1254,7 +1315,7 @@ namespace SkyRoof
         // while SkyRoof is actually streaming TX audio with CAT PTT asserted.
         long lastSentTicks = Interlocked.Read(ref LastSentAudioTicks);
         bool streamingPcTx = IcomLanModInputState.ShouldAutoSelect(
-          configuredAutoSelect, IsPttActive?.Invoke() == true,
+          configuredAutoSelect && ExternalCatPipeName == null, IsPttActive?.Invoke() == true,
           lastSentTicks, DateTime.UtcNow.Ticks);
         ModInputState.Apply(reading, configuredAutoSelect);
         if (ModInputState.TryGetCorrection(reading, streamingPcTx,
@@ -1262,12 +1323,12 @@ namespace SkyRoof
         {
           await SendCivDataAsync(civ,
             IcomLanModCivCodec.BuildSourceWrite(
-              RadioCivAddress, register, IcomLanModCivCodec.LanSource),
+              RadioCivAddress, register, IcomLanModCivCodec.NetworkSource(UsesWlanModRegisters), UsesWlanModRegisters),
             token);
           Log.Information(
-            "Direct LAN TX auto-selected LAN for IC-9700 {Register}; " +
+            "Direct LAN TX auto-selected network modulation for {Model} {Register}; " +
             "awaiting independent CI-V readback (not proof of RF output)",
-            register);
+            ExpectedScopeProfile.Model, register);
         }
       }
     }
@@ -2301,6 +2362,7 @@ namespace SkyRoof
           IsStreaming && IsPttActive?.Invoke() == true;
         if (!keyed)
         {
+          RetireDigitalWaveformOnRx();
           if (wasKeyed)
             Interlocked.Increment(ref AudioTxPttInterruptions);
           wasKeyed = false;
@@ -2312,6 +2374,7 @@ namespace SkyRoof
           continue;
         }
         wasKeyed = true;
+        if (await TrySendDigitalFrameAsync(audio, pcm, voiceAgc, token)) continue;
 
         long previousOverflow = pcm.OverflowSamples;
         while (TxAudio.Reader.TryRead(out float[]? captured))
@@ -2330,13 +2393,38 @@ namespace SkyRoof
       }
     }
 
-    private async Task SendTxPcmFrameAsync(
-      UdpClient audio, float[] frame,
-      IcomLanTxVoiceAgc agc, CancellationToken token)
+    private void RetireDigitalWaveformOnRx()
     {
-      float gain = Math.Clamp(
+      var current = Volatile.Read(ref digitalWaveform);
+      if (current == null) return;
+      current.PttLost();
+      if (current.IsDisposed && IsPttActive?.Invoke() != true)
+        Interlocked.CompareExchange(ref digitalWaveform, null, current);
+    }
+
+    private async Task<bool> TrySendDigitalFrameAsync(UdpClient audio,
+      IcomLanTxAudioPacerBuffer voice, IcomLanTxVoiceAgc agc, CancellationToken token)
+    {
+      var current = Volatile.Read(ref digitalWaveform);
+      if (current == null) return false;
+      voice.Reset();
+      agc.Reset();
+      while (TxAudio.Reader.TryRead(out _)) { }
+      float[] frame = current.NextFrame();
+      Interlocked.Increment(ref AudioTxFrames);
+      if (await SendTxPcmFrameAsync(audio, frame, agc, token, digital: true))
+        current.ConfirmFrame();
+      else current.PttLost();
+      return true;
+    }
+
+    private async Task<bool> SendTxPcmFrameAsync(
+      UdpClient audio, float[] frame,
+      IcomLanTxVoiceAgc agc, CancellationToken token, bool digital = false)
+    {
+      float gain = digital ? 1f : Math.Clamp(
         AudioOptions.Transmit.MicrophoneGain, 0, 200) / 100f;
-      bool useAgc = AudioOptions.Transmit.Agc.Enabled;
+      bool useAgc = !digital && AudioOptions.Transmit.Agc.Enabled;
       // When the AGC is active, preserve pre-AGC peaks above full scale
       // until the AGC limiter has a chance to attenuate them. Clamping
       // before the AGC would irreversibly distort a 200% mic-gain peak.
@@ -2355,7 +2443,7 @@ namespace SkyRoof
       // All parts of a 20-ms frame use consecutive UDP sequences.
       for (int offset = 0; offset < frame.Length; offset += maxSamples)
       {
-        if (!IsStreaming || IsPttActive?.Invoke() != true) break;
+        if (!IsStreaming || IsPttActive?.Invoke() != true) return false;
         int length = Math.Min(maxSamples, frame.Length - offset);
         ushort sequence = AudioOuterSeq++;
         byte[] datagram = IcomLanLpcmAudioCodec.EncodeTransmit(
@@ -2381,6 +2469,7 @@ namespace SkyRoof
       Volatile.Write(ref LastSentAudioDbfs,
         rms > 0 ? 20 * Math.Log10(rms) : -120);
       Interlocked.Exchange(ref LastSentAudioTicks, DateTime.UtcNow.Ticks);
+      return true;
     }
 
     internal static double ScaleTxPcm(
@@ -2803,6 +2892,7 @@ namespace SkyRoof
     {
       if (Disposed) return;
       Disposed = true;
+      Volatile.Read(ref digitalWaveform)?.Fail(new IOException("Native Icom TX session disposed."));
 
       try { Control?.Close(); }
       catch (Exception ex) { Log.Debug("Icom Direct LAN control socket disposal failed ({Type})", ex.GetType().Name); }

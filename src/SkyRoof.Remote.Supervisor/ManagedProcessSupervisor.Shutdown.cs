@@ -9,10 +9,20 @@ public sealed partial class ManagedProcessSupervisor
     {
         // Drain non-Device processes concurrently so their exit waits do not
         // consume the shutdown budget needed for the final Device RX/STOP.
-        await Task.WhenAll(children.Where(x =>
-            !string.Equals(x.Spec.Name, "Device", StringComparison.OrdinalIgnoreCase))
-            .Select(child => StopChildAsync(child.Process, logger)));
+        try
+        {
+            await Task.WhenAll(children.Where(x =>
+                !string.Equals(x.Spec.Name, "Device", StringComparison.OrdinalIgnoreCase))
+                .Select(child => StopChildAsync(child.Process, logger)));
+        }
+        finally
+        {
+            await ShutdownDevicesAsync(children, logger);
+        }
+    }
 
+    private static async Task ShutdownDevicesAsync(Child[] children, ILogger logger)
+    {
         foreach (var child in children.Where(x =>
             string.Equals(x.Spec.Name, "Device", StringComparison.OrdinalIgnoreCase)))
         {

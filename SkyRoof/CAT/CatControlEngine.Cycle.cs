@@ -52,6 +52,7 @@ namespace SkyRoof
       if (IcomRfGainReadbackPending)
         TryReadIcomRfGain();
 
+      ProcessIcomAfGain();
       TryReadIcomNetworkField();
       TryReadIcomMeter(urgentCatWork);
       TryReadIcomFilter(urgentCatWork);

@@ -39,7 +39,7 @@ namespace SkyRoof.SSTV
     private IfAfService? sharedIf;
     private readonly object gate = new();
     private CancellationTokenSource? cancel;
-    private sealed record AudioBlock(float[] Samples, DateTime EndUtc);
+    private sealed record AudioBlock(float[] Samples, DateTime EndUtc, bool Discontinuity = false);
     private Channel<AudioBlock>? channel;
     private SstvTimedFrequencyObservation? latestFrequencyObservation;
     internal SstvTimedFrequencyObservation? FrequencyObservation => IsRunning ? Volatile.Read(ref latestFrequencyObservation) : null;

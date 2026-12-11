@@ -31,6 +31,7 @@ namespace SkyRoof
     private readonly IcomDirectLanSettings DirectLanAudioSettings;
     private readonly Func<bool>? DirectLanPttActive;
     private readonly Func<bool>? DirectLanExternalMeterReadback;
+    internal string? ExternalCatPipeName { get; }
     private readonly CivStreamAssembler StreamAssembler;
     private readonly IcomRadioProfile ScopeRadioProfile;
     private readonly IcomScopeAssembler ScopeAssembler;
@@ -189,7 +190,8 @@ namespace SkyRoof
       bool directLanFastSweep = false,
       IcomDirectLanSettings? directLanAudioSettings = null,
       Func<bool>? directLanPttActive = null,
-      Func<bool>? directLanExternalMeterReadback = null)
+      Func<bool>? directLanExternalMeterReadback = null,
+      string? externalCatPipeName = null)
     {
       ConfiguredRadioAddress = (radioAddress ?? string.Empty).Trim();
       SerialPort = Math.Clamp(serialPort, 1, 65535);
@@ -207,6 +209,7 @@ namespace SkyRoof
       DirectLanAudioSettings = directLanAudioSettings ?? new();
       DirectLanPttActive = directLanPttActive;
       DirectLanExternalMeterReadback = directLanExternalMeterReadback;
+      ExternalCatPipeName = externalCatPipeName;
 
       if (UseSkyCatStream && UseDirectLan)
         throw new ArgumentException(
@@ -364,7 +367,8 @@ namespace SkyRoof
             AudioOptions = DirectLanAudioSettings,
             PreferFastScopeSweep = DirectLanFastSweep,
             IsPttActive = DirectLanPttActive,
-            ExternalMeterReadbackAvailable = DirectLanExternalMeterReadback
+            ExternalMeterReadbackAvailable = DirectLanExternalMeterReadback,
+            ExternalCatPipeName = ExternalCatPipeName
           };
 
           session.StatusChanged += DirectSession_StatusChanged;
@@ -456,6 +460,20 @@ namespace SkyRoof
 
     private void DirectSession_MeterReceived(IcomMeterReading reading) =>
       MeterReceived?.Invoke(reading);
+
+    internal IcomNativeWaveform ReserveDigitalWaveform(byte[] pcm)
+    {
+      IcomLanDirectSession? session;
+      lock (DirectSessionSync) session = DirectSession;
+      return (session ?? throw new IOException("No authenticated TX session.")).ReserveDigitalWaveform(pcm);
+    }
+
+    internal IcomNativeWaveform ReserveDigitalTone(Func<(double Hz, float Gain)> tone)
+    {
+      IcomLanDirectSession? session;
+      lock (DirectSessionSync) session = DirectSession;
+      return (session ?? throw new IOException("No authenticated TX session.")).ReserveDigitalTone(tone);
+    }
 
     internal bool TryQueueTransmitAudio(float[] samples, int count)
     {

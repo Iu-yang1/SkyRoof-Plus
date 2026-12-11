@@ -4,7 +4,7 @@ on:
     branches: [master, feature/remote-v1-multiprocess-foundation]
     paths: ['Directory.Build.props','.github/workflows/remote-real-cat-device.yml','tests/SkyRoof.Remote.Device.Integration/**','.github/workflows/compile-check.yml','SkyRoof.sln','protocols/ipc/**','SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','licenses/**','scripts/new_remote_dependency_inventory.py','scripts/resolve_remote_rc_request.py','scripts/test_resolve_remote_rc_request.py','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Dsp/**','src/SkyRoof.Remote.Media/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','tests/SkyRoof.Remote.Media.Integration/**','tests/SkyRoof.Remote.Dsp.Integration/**','.github/workflows/remote-development-package.yml']
   pull_request:
-    paths: ['Directory.Build.props','.github/workflows/remote-real-cat-device.yml','tests/SkyRoof.Remote.Device.Integration/**','protocols/ipc/**','SkyRoof/**','VE3NEA.Dsp.Tests/**','install/**','licenses/**','scripts/new_remote_dependency_inventory.py','scripts/resolve_remote_rc_request.py','scripts/test_resolve_remote_rc_request.py','src/SkyRoof.Remote.SdrBridge/**','src/SkyRoof.Remote.Foundation/**','src/SkyRoof.Remote.Device/**','src/SkyRoof.Remote.Station/**','src/SkyRoof.Remote.Host/**','src/SkyRoof.Remote.Supervisor/**','src/SkyRoof.Remote.Ipc.Contracts/**','src/SkyRoof.Remote.Web/**','deploy/remote/**','tests/SkyRoof.Remote.EndToEnd/**','.github/workflows/remote-development-package.yml']
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -17,12 +17,20 @@ on:
         default: ''
 permissions:
   contents: read
+concurrency:
+  group: integrated-package-${{ (github.event.action != 'labeled' || github.event.label.name == 'ci:package' || github.event.label.name == 'ci:full') && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   desktop-client:
+    if: ${{ github.event_name != 'pull_request' || ((github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci:full') || contains(github.event.pull_request.labels.*.name, 'ci:package')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:package' || github.event.label.name == 'ci:full')) }}
     uses: ./.github/workflows/compile-check.yml
+    with:
+      integrated: true
   rtc-runtime:
+    if: ${{ github.event_name != 'pull_request' || ((github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci:full') || contains(github.event.pull_request.labels.*.name, 'ci:package')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:package' || github.event.label.name == 'ci:full')) }}
     uses: ./.github/workflows/remote-webrtc-datachannel.yml
   q65-runtime:
+    if: ${{ github.event_name != 'pull_request' || ((github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci:full') || contains(github.event.pull_request.labels.*.name, 'ci:package')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:package' || github.event.label.name == 'ci:full')) }}
     uses: ./.github/workflows/remote-q65-native.yml
   packaged-e2e:
     needs: [rtc-runtime, q65-runtime]

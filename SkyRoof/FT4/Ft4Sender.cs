@@ -57,7 +57,7 @@ namespace SkyRoof
     public void StartTuning() => SetMode(SenderMode.Tuning);
     public void StartSending() => SetMode(SenderMode.Sending);
     public void Stop() => SetMode(SenderMode.Off);
-    public bool TxOdd;
+    public volatile bool TxOdd;
 
 
     public SendingStage SenderPhase = SendingStage.Idle;
@@ -116,9 +116,9 @@ namespace SkyRoof
       {
         var encoded = new EncodedReference(message[..len], logicalHz, actualHz);
         if (SenderPhase != SendingStage.Idle && LastEncoded != encoded)
-          ChangedDuringSlot = Slot.SlotNumber;
+          ChangedDuringSlot = NativeRunning ? NativeSlotNumber : Slot.SlotNumber;
         LastEncoded = encoded;
-        if (SenderPhase != SendingStage.Idle)
+        if (!NativeRunning && SenderPhase != SendingStage.Idle)
           Soundcard.Buffer.ExecuteLocked(() =>
             {
               if (SampleIndex > RampSampleCount && SampleIndex < WaveformSampleCount - RampSampleCount)
@@ -153,6 +153,7 @@ namespace SkyRoof
     public void SetMode(SenderMode newMode)
     {
       if (Mode == newMode) return;
+      if (newMode != SenderMode.Off && Mode == SenderMode.Off && NativeBusy) return;
 
       SenderMode oldMode = Mode;
       Mode = newMode;
@@ -162,13 +163,20 @@ namespace SkyRoof
       {
         lock (lockObj) { Stopping = true; }
         Stopping = true;
-        WorkerThread!.Join();
+        if (nativeCancel is not null) CancelNativeWorker();
+        else WorkerThread?.Join();
         Soundcard.Enabled = false;
       }
 
       // starting audio
       else if (oldMode == SenderMode.Off)
       {
+        NativeRunId++;
+        if (NativeRuntime is not null)
+        {
+          StartNativeWorker(newMode);
+          return;
+        }
         Soundcard.Enabled = true;
 
         if (!Soundcard.IsRunning)

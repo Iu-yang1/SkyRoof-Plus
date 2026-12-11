@@ -111,12 +111,13 @@
   <data name="Recorder.Ready" xml:space="preserve"><value>就绪</value></data>
   <data name="Recorder.AudioSource" xml:space="preserve"><value>音频来源</value></data>
   <data name="Recorder.IqSource" xml:space="preserve"><value>I/Q 来源</value></data>
-  <data name="Recorder.SourceAuto" xml:space="preserve"><value>自动（优先 SDR，否则 RS-BA1 音频回环）</value></data>
+  <data name="Recorder.SourceAuto" xml:space="preserve"><value>自动（SDR、IF→AF、Icom 原生 AF、RS-BA1）</value></data>
   <data name="Recorder.SourceSdr" xml:space="preserve"><value>SkyRoof SDR</value></data>
   <data name="Recorder.SourceCapture" xml:space="preserve"><value>Windows AF 采集（USB / CABLE 输出）</value></data>
   <data name="Recorder.SourceLoopback" xml:space="preserve"><value>RS-BA1 回放（WASAPI 回环）</value></data>
   <data name="Recorder.SourceIfAf" xml:space="preserve"><value>IF→AF 解调 PCM（48 kHz）</value></data>
   <data name="Recorder.SourceRawIf" xml:space="preserve"><value>原始 12 kHz IF（48 kHz .if.wav）</value></data>
+  <data name="Recorder.SourceNativeIcom" xml:space="preserve"><value>Icom 原生 LAN/WLAN AF（48 kHz）</value></data>
   <data name="Recorder.IqSdr" xml:space="preserve"><value>SkyRoof SDR I/Q</value></data>
   <data name="Recorder.IqIf" xml:space="preserve"><value>12 kHz IF 转复数 I/Q（48 kHz .iq.wav）</value></data>
   <data name="Recorder.RecordAudio" xml:space="preserve"><value>录制音频</value></data>
@@ -992,4 +993,6 @@
   <data name="Q65.BandActivity" xml:space="preserve"><value>解码活动</value></data>
   <data name="Q65.RxFrequencyMessages" xml:space="preserve"><value>RX 频率消息</value></data>
   <data name="Q65.Source" xml:space="preserve"><value>来源</value></data>
+  <data name="Gain.HardwareAf" xml:space="preserve"><value>IC-705 电台硬件 AF 增益（0–255）</value></data>
+  <data name="Gain.SoftwareAf" xml:space="preserve"><value>本地 / RS-BA1 音频增益</value></data>
 </root>

@@ -45,7 +45,8 @@ namespace SkyRoof
     {
       if (ctx == null) return;
       bool remoteRf = UseRadioRf;
-      bool remoteAf = UseRsBa1Af;
+      RefreshHardwareAfBinding();
+      bool remoteAf = !HardwareAfSelected && UseRsBa1Af;
 
       if (remoteRf != LastRadioRfMode)
       {
@@ -53,7 +54,7 @@ namespace SkyRoof
         LastRfReadbackRequestedUtc = DateTime.MinValue;
         ApplyRfGain();
       }
-      if (remoteAf != LastRemoteAudioMode)
+      if (!HardwareAfSelected && remoteAf != LastRemoteAudioMode)
       {
         LastRemoteAudioMode = remoteAf;
         ApplyAfGain();
@@ -77,6 +78,8 @@ namespace SkyRoof
     public void ApplyAfGain()
     {
       if (ctx == null) return;
+      if (HardwareAfSelected) { RefreshHardwareAfBinding(); return; }
+      SetAfSliderRange(false);
       if (UseRsBa1Af)
       {
         RefreshRsBa1AudioSession();
@@ -152,6 +155,9 @@ namespace SkyRoof
     private void PopulateAudioSessionMenu()
     {
       AfSessionMenu.Items.Clear();
+      if (ctx == null) return;
+      AddHardwareAfMenuItems();
+      if (HardwareAfSelected) return;
       try
       {
         var sessions = RemoteAudio.ListSessions();
@@ -198,6 +204,7 @@ namespace SkyRoof
     private void AfGainSlider_ValueChanged(object sender, EventArgs e)
     {
       if (ctx == null || UpdatingSliders) return;
+      if (HardwareAfSelected) { RequestHardwareAfGain(); return; }
       if (UseRsBa1Af)
       {
         if (ActiveAudioSession == null)

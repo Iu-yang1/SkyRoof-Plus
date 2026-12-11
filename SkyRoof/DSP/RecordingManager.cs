@@ -75,7 +75,9 @@ namespace SkyRoof
         ? RecordingAudioSource.Sdr
         : ctx.IfAf?.IsRunning == true
           ? RecordingAudioSource.IfAfDemodulated
-          : RecordingAudioSource.RsBa1Loopback;
+          : StationRuntimeState.NativeAfConfigured(ctx.Settings)
+            ? RecordingAudioSource.NativeIcomAf
+            : RecordingAudioSource.RsBa1Loopback;
     }
 
     private string? ResolveCaptureDevice() =>
@@ -98,27 +100,7 @@ namespace SkyRoof
 
       if (activeAudioSource == RecordingAudioSource.IfRaw)
       {
-        var source = ctx.IfAf;
-        if (source?.IsRunning == true)
-        {
-          ifAfInput = source;
-          source.RawIfAvailable += ExternalAudioSamplesAvailable;
-          recordingSourceStatus = "Shared raw 12-kHz IF, 48-kHz mono";
-          return;
-        }
-        string? id = ctx.Settings.Audio.RecorderIfCaptureDeviceId ??
-          ctx.Settings.Telemetry.IfCaptureDeviceId;
-        if (string.IsNullOrWhiteSpace(id))
-          throw new InvalidOperationException("Select Recorder 12-kHz IF Capture Device or start IF->AF.");
-        captureInput = new InputSoundcard<float>(
-          id, SdrConst.AUDIO_SAMPLING_RATE,
-          captureBufferMilliseconds: 40, readerBlockSizeSamples: 1600,
-          channelChoice: ctx.Settings.IfAf.CaptureChannel);
-        captureInput.SamplesAvailable += ExternalAudioSamplesAvailable;
-        captureInput.Enabled = true;
-        if (!captureInput.IsRunning)
-          throw new InvalidOperationException("Raw IF capture did not start: " + captureInput.GetDisplayName());
-        recordingSourceStatus = "12-kHz IF capture: " + captureInput.GetDisplayName();
+        StartRawIfInput();
         return;
       }
 
@@ -131,6 +113,14 @@ namespace SkyRoof
         ifAfInput = source;
         source.DemodulatedAfAvailable += ExternalAudioSamplesAvailable;
         recordingSourceStatus = "IF->AF direct decoded 48-kHz PCM (post-DSP)";
+        return;
+      }
+
+      if (activeAudioSource == RecordingAudioSource.NativeIcomAf)
+      {
+        ctx.NativeLanAfAvailable += NativeAudioSamplesAvailable;
+        ctx.EnsureNativeLanAf();
+        recordingSourceStatus = "Icom LAN/WLAN direct 48-kHz AF";
         return;
       }
 
@@ -169,6 +159,31 @@ namespace SkyRoof
       recordingSourceStatus = loopbackInput.IsRunning
         ? "RS-BA1 loopback: " + loopbackInput.GetDisplayName()
         : "RS-BA1 loopback failed to start: " + loopbackInput.GetDisplayName();
+    }
+
+    private void StartRawIfInput()
+    {
+      var source = ctx.IfAf;
+      if (source?.IsRunning == true)
+      {
+        ifAfInput = source;
+        source.RawIfAvailable += ExternalAudioSamplesAvailable;
+        recordingSourceStatus = "Shared raw 12-kHz IF, 48-kHz mono";
+        return;
+      }
+      string? id = ctx.Settings.Audio.RecorderIfCaptureDeviceId ??
+        ctx.Settings.Telemetry.IfCaptureDeviceId;
+      if (string.IsNullOrWhiteSpace(id))
+        throw new InvalidOperationException("Select Recorder 12-kHz IF Capture Device or start IF->AF.");
+      captureInput = new InputSoundcard<float>(
+        id, SdrConst.AUDIO_SAMPLING_RATE,
+        captureBufferMilliseconds: 40, readerBlockSizeSamples: 1600,
+        channelChoice: ctx.Settings.IfAf.CaptureChannel);
+      captureInput.SamplesAvailable += ExternalAudioSamplesAvailable;
+      captureInput.Enabled = true;
+      if (!captureInput.IsRunning)
+        throw new InvalidOperationException("Raw IF capture did not start: " + captureInput.GetDisplayName());
+      recordingSourceStatus = "12-kHz IF capture: " + captureInput.GetDisplayName();
     }
 
     private void StartExternalIqInput()
@@ -215,8 +230,12 @@ namespace SkyRoof
       AddAudioSamples(args, external: true);
     }
 
+    private void NativeAudioSamplesAvailable(DataEventArgs<float> args, bool discontinuity) =>
+      AddAudioSamples(args, external: true);
+
     private void StopExternalAudioInput()
     {
+      ctx.NativeLanAfAvailable -= NativeAudioSamplesAvailable;
       var hub = ifAfInput;
       ifAfInput = null;
       if (hub != null)

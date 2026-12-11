@@ -13,10 +13,14 @@ public sealed partial class IcomLanSatelliteCat
         try
         {
             await RecoverSplitSelectionCoreAsync(ct);
-            byte[] mode = await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x16, 0x5A], 1), ct);
-            if (mode[0] > 1) throw new InvalidDataException("Invalid satellite mode readback.");
-            bool sat = mode[0] == 1;
-            await _control.SelectBandAsync(sat && uplink, ct);
+            bool sat = false;
+            if (!SingleReceiver)
+            {
+                byte[] mode = await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x16, 0x5A], 1), ct);
+                if (mode[0] > 1) throw new InvalidDataException("Invalid satellite mode readback.");
+                sat = mode[0] == 1;
+                await _control.SelectBandAsync(sat && uplink, ct);
+            }
             try
             {
                 byte split = sat ? (byte)0 : (await CivSocket.QueryAsync(new(RadioAddress, 0xE0, [0x0F], 1), ct))[0];

@@ -11,7 +11,8 @@ internal sealed class Q65ConsoleSession
 {
     private InputSoundcard<float>? input;
     private LocalQ65Receive? receiver;
-    private bool sdr;
+    internal const string NativeLanDeviceId = "@icom-lan-af";
+    private bool sdr, nativeLan;
     private long spectrumGeneration;
     private readonly object spectrumGate = new();
     private readonly Queue<Q65SpectrumFrame> spectrumHistory = new();
@@ -29,9 +30,10 @@ internal sealed class Q65ConsoleSession
         long generation;
         lock (spectrumGate) generation = ++spectrumGeneration;
         Volatile.Write(ref sdr, deviceId.Length == 0);
+        Volatile.Write(ref nativeLan, deviceId == NativeLanDeviceId);
         receiver = new LocalQ65Receive(geometry, configuration, results, status,
             frame => PublishSpectrum(generation, frame));
-        if (deviceId.Length == 0) return;
+        if (deviceId.Length == 0 || deviceId == NativeLanDeviceId) return;
         input = new InputSoundcard<float>(deviceId, 48000);
         var source = receiver;
         input.SamplesAvailable += (_, e) => source.Push(e);
@@ -42,6 +44,11 @@ internal sealed class Q65ConsoleSession
     internal void PushSdr(DataEventArgs<float> samples)
     {
         if (Volatile.Read(ref sdr)) Receiver?.Push(samples);
+    }
+
+    internal void PushNativeLan(DataEventArgs<float> samples, bool discontinuity)
+    {
+        if (Volatile.Read(ref nativeLan)) Receiver?.PushPcm(samples.Data.AsSpan(0, samples.Count), samples.Utc, discontinuity);
     }
 
     private void PublishSpectrum(long generation, Q65SpectrumFrame frame)
@@ -64,6 +71,7 @@ internal sealed class Q65ConsoleSession
         if (automaticExchange) CancelTransmission();
         lock (spectrumGate) spectrumGeneration++;
         Volatile.Write(ref sdr, false);
+        Volatile.Write(ref nativeLan, false);
         Interlocked.Exchange(ref receiver, null)?.Dispose();
         input?.Dispose();
         input = null;

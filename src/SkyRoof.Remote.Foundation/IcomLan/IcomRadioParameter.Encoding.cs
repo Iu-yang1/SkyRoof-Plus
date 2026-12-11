@@ -51,7 +51,7 @@ public sealed partial record IcomRadioParameter
     private byte[] EncodeEdges(string value)
     {
         string[] parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        (long minimum, long maximum) = Query[2] switch
+        (long minimum, long maximum) = Ic705 ? Ic705EdgeBounds(Query[2]) : Query[2] switch
         {
             1 => (144_000_000, 148_000_000),
             2 => (430_000_000, 450_000_000),
@@ -60,8 +60,17 @@ public sealed partial record IcomRadioParameter
         };
         if (parts.Length != 2 || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out long low) ||
             !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out long high) ||
-            low < minimum || high > maximum || high <= low || low % 1000 != 0 || high % 1000 != 0)
-            throw new ArgumentException("Fixed edges must be ordered, within the selected band and at 1 kHz resolution.");
+            low < minimum || high > maximum || high <= low || low % (Ic705 ? 100 : 1000) != 0 || high % (Ic705 ? 100 : 1000) != 0)
+            throw new ArgumentException("Fixed edges must be ordered, within the selected band and at the radio's supported resolution.");
         return [.. Frequency(low), .. Frequency(high)];
+    }
+    private static (long Minimum, long Maximum) Ic705EdgeBounds(byte selector)
+    {
+        int range = (selector >> 4) * 10 + (selector & 15);
+        long[] starts = [30_000, 1_600_000, 2_000_000, 6_000_000, 8_000_000,
+            11_000_000, 15_000_000, 20_000_000, 22_000_000, 26_000_000, 30_000_000,
+            45_000_000, 60_000_000, 74_800_000, 108_000_000, 137_000_000, 400_000_000];
+        if (range is < 1 or > 17) throw new ArgumentException("Invalid IC-705 fixed-edge range.");
+        return (starts[range - 1], range == 17 ? 470_000_000 : range == 16 ? 200_000_000 : starts[range]);
     }
 }

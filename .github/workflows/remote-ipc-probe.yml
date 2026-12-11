@@ -9,6 +9,7 @@ on:
       - 'src/SkyRoof.Remote.Ipc.*/**'
       - '.github/workflows/remote-ipc-probe.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
       - 'protocols/ipc/**'
       - 'src/SkyRoof.Remote.Ipc.*/**'
@@ -20,6 +21,7 @@ permissions:
 
 jobs:
   windows-grpc-ipc:
+    if: ${{ github.event_name != 'pull_request' || ((github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci:full')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')) }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
