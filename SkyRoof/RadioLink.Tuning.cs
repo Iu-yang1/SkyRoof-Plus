@@ -113,7 +113,8 @@ namespace SkyRoof
       double rfHz, bool tuningBlocked)
     {
       if (!sdrActive || IsTerrestrial || !IsTransponder || !HasUplink ||
-          TxCust is null || SatCust is null || selected is null ||
+          TxCust is null || SatCust is null || selected?.downlink_low is not long downlinkLow ||
+          selected.downlink_high is not long downlinkHigh ||
           !ReferenceEquals(selected, Tx) || !double.IsFinite(rfHz))
         return WidebandClick.OutsideSelection;
 
@@ -121,7 +122,7 @@ namespace SkyRoof
       double manual = DownlinkManualCorrectionEnabled ? DownlinkManualCorrection : 0;
       if (!double.IsFinite(factor) || factor >= 1) return WidebandClick.Consumed;
       double low = SkyRoof.Orbit.Contracts.RadioLinkMath.CorrectDownlink(BaseDownlinkFrequency, factor, 0, manual);
-      double width = (double)selected.downlink_high!.Value - selected.downlink_low!.Value;
+      double width = (double)downlinkHigh - downlinkLow;
       double high = SkyRoof.Orbit.Contracts.RadioLinkMath.CorrectDownlink(BaseDownlinkFrequency + width, factor, 0, manual);
       if (rfHz < Math.Min(low, high) || rfHz > Math.Max(low, high))
         return WidebandClick.OutsideSelection;

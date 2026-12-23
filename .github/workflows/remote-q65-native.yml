@@ -4,11 +4,13 @@ on:
     branches: [feature/remote-v1-multiprocess-foundation]
     paths:
       - '.github/actions/stage-mfsk/**'
+      - 'scripts/*q65-reference*'
       - 'src/SkyRoof.Remote.Dsp/**'
       - '.github/workflows/remote-q65-native.yml'
   pull_request:
     paths:
       - '.github/actions/stage-mfsk/**'
+      - 'scripts/*q65-reference*'
       - 'src/SkyRoof.Remote.Dsp/**'
       - '.github/workflows/remote-q65-native.yml'
   workflow_dispatch:
@@ -33,6 +35,19 @@ jobs:
         shell: pwsh
         run: |
           cargo test --locked -p mfsk-core --features q65 --lib q65_row_preserves_ap_provenance_without_fabricating_subtype
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check pinned receiver against independent jt9 recording results
+        working-directory: native-mfsk
+        env:
+          MFSK_REQUIRE_CORPUS: '1'
+          RUSTFLAGS: '-C target-feature=+crt-static'
+        shell: pwsh
+        run: |
+          # decoder_depth is compiled only with the 'full' feature. Both
+          # tests read pinned, real WSJT-X WAVs, not our synthetic PCM.
+          cargo test --release --locked -p mfsk-core --features full,internal-testing --test decoder_depth q65_q3_snr_and_dt_are_jt9s -- --exact
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --release --locked -p mfsk-core --features full,internal-testing --test q65_wsjtx_samples q65_snr_matches_jt9_ground_truth -- --exact
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build DSP and run Q65
         shell: pwsh
@@ -70,17 +85,8 @@ jobs:
           dotnet artifacts/q65-dsp/SkyRoof.Remote.Dsp.dll --q65-reference artifacts/q65-reference/baseline.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item native-mfsk/target/release/mfsk.dll artifacts/q65-dsp/mfsk.dll -Force
-          $old = Get-Content artifacts/q65-reference/baseline.json -Raw | ConvertFrom-Json
-          $new = Get-Content artifacts/q65-reference/candidate.json -Raw | ConvertFrom-Json
-          if ($old.Count -ne $new.Count) { throw 'Reference mode count differs' }
-          for ($i = 0; $i -lt $new.Count; $i++) {
-            $a = $old[$i]; $b = $new[$i]
-            if ($a.Mode -ne $b.Mode -or $a.PcmSha256 -ne $b.PcmSha256 -or
-                ($a.Rows | ConvertTo-Json -Depth 5 -Compress) -ne ($b.Rows | ConvertTo-Json -Depth 5 -Compress)) {
-              throw "Q65 numeric decode mismatch: $($b.Mode)"
-            }
-            Write-Host "PASS: $($b.Mode) identical PCM and numeric rows; median decode baseline=$($a.MedianDecodeMs) ms, candidate=$($b.MedianDecodeMs) ms; CPU baseline=$($a.CpuMs) ms, candidate=$($b.CpuMs) ms; working set baseline=$($a.WorkingSetBytes), candidate=$($b.WorkingSetBytes)"
-          }
+          python scripts/check-q65-reference.py artifacts/q65-reference/baseline.json artifacts/q65-reference/candidate.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
