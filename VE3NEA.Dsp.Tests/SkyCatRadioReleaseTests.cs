@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Drawing;
+using System.Windows.Forms;
+using Newtonsoft.Json;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -26,6 +29,79 @@ public sealed class SkyCatRadioReleaseTests
         Assert.Equal("COM22", settings.Embedded.SerialPort);
         settings.Embedded.Enabled = true; // operator can intentionally reconnect
         Assert.False(settings.RadioReleased);
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    public void RestoresExactlyWhichRolesWereReleasedEvenAcrossRestart(bool rx, bool tx, bool worker)
+    {
+        var cat = new CatSettings();
+        cat.RxCat.Enabled = rx; cat.TxCat.Enabled = tx; cat.Embedded.Enabled = worker;
+        for (int i = 0; i < 2; i++)
+        {
+            cat.RequestRadioRelease(); cat.RequestRadioRelease();
+            cat = JsonConvert.DeserializeObject<CatSettings>(JsonConvert.SerializeObject(cat))
+                ?? throw new InvalidOperationException("Missing saved CAT settings");
+            Assert.True(cat.RadioReleased);
+            Assert.True(cat.TryRestoreRadioRoles());
+            Assert.False(cat.TryRestoreRadioRoles());
+            Assert.Equal(rx, cat.RxCat.Enabled);
+            Assert.Equal(tx, cat.TxCat.Enabled);
+            Assert.Equal(worker, cat.Embedded.Enabled);
+        }
+    }
+
+    [Fact]
+    public void NoSnapshotCannotGuessRolesOrStartAnUnconfiguredWorker()
+    {
+        var cat = new CatSettings();
+        Assert.False(cat.TryRestoreRadioRoles());
+        cat.RadioReleaseRequested = true; // old on-disk format
+        Assert.False(cat.TryRestoreRadioRoles());
+        Assert.False(cat.TryRestoreLegacyWorkerOnly());
+        cat.Embedded.SerialPort = "COM22";
+        Assert.True(cat.CanOfferLegacyWorkerRestore);
+        Assert.False(cat.TryRestoreRadioRoles()); // needs explicit worker-only consent
+        Assert.True(cat.TryRestoreLegacyWorkerOnly());
+        Assert.Equal(CatRadioRoles.Embedded, cat.ActiveRoles);
+    }
+
+    [Fact]
+    public void StatusGlyphAndLabelUseCatStylesAndShareBothClickTargets()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var bar = new StatusStrip();
+                using var glyphFont = new Font("Webdings", 9);
+                using var textFont = new Font("Segoe UI", 10);
+                var glyph = new ToolStripStatusLabel("n") { Font = glyphFont, Margin = new Padding(4) };
+                var caption = new ToolStripStatusLabel("RX CAT") { Font = textFont, TextAlign = ContentAlignment.MiddleLeft };
+                bar.Items.Add(glyph); bar.Items.Add(caption);
+                int clicks = 0;
+                var (led, text) = MainForm.InsertSkyCatIndicator(bar, glyph, caption,
+                    (_, _) => clicks++, (_, _) => { }, (_, _) => { });
+                Assert.Equal(glyph.Text, led.Text);
+                Assert.Equal(glyph.Font, led.Font);
+                Assert.Equal(glyph.Margin, led.Margin);
+                Assert.Equal(caption.Font, text.Font);
+                Assert.Equal(caption.TextAlign, text.TextAlign);
+                Assert.Equal(caption.ForeColor, text.ForeColor);
+                Assert.Equal("SkyCAT", text.Text);
+                Assert.Same(led, bar.Items[0]); Assert.Same(text, bar.Items[1]);
+                led.PerformClick(); text.PerformClick();
+                Assert.Equal(2, clicks);
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+        Assert.Null(error);
     }
 
     [Fact]
@@ -83,6 +159,31 @@ public sealed class SkyCatRadioReleaseTests
         host.Apply(cat);
         Assert.Equal(1, launches);
         Assert.Equal(0, Volatile.Read(ref restarts));
+        Assert.True(settings.TryRestoreRadioRoles());
+        host.Apply(cat); // foreign owner still has the port: must not report ready
+        Assert.Equal(EmbeddedSkyCatHost.WorkerState.Off, host.State);
+        Assert.Equal(1, launches);
+        nextOwner.Stop();
+        host.AllowOperatorRetry(); host.Apply(cat);
+        await WaitFor(() => host.IsRunning);
+        Assert.Equal(2, launches);
+        Assert.False(settings.TxCat.Enabled || settings.RxCat.Enabled);
+        settings.RequestRadioRelease(); host.Apply(cat);
+        // The second click is accepted immediately, but must not create a
+        // second owner before the first child has actually exited.
+        Assert.True(host.QueueReapplyWhileStopping(true));
+        Assert.True(host.QueueReapplyWhileStopping(false));
+        Assert.True(host.QueueReapplyWhileStopping(true));
+        Assert.Equal(2, launches);
+        await WaitFor(() => Volatile.Read(ref restarts) == 1);
+        Assert.True(EmbeddedSkyCatHost.PortAvailable(port));
+        Assert.True(settings.TryRestoreRadioRoles());
+        host.Apply(cat);
+        await WaitFor(() => host.IsRunning);
+        Assert.Equal(3, launches);
+        settings.RequestRadioRelease(); host.Apply(cat);
+        await WaitFor(() => host.State == EmbeddedSkyCatHost.WorkerState.Off);
+        Assert.True(EmbeddedSkyCatHost.PortAvailable(port));
     }
 
     private static async Task WaitFor(Func<bool> condition)

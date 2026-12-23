@@ -9,7 +9,9 @@ for the list of currently supported radios. If your radio model is not yet suppo
 
 ### Releasing the radio for another application
 
-Click **● SkyCAT** next to RX CAT in the status bar. This turns off RX CAT and TX CAT together and stops the embedded worker, even if both CAT clients were already off. Its indicator shows the worker shutting down before it goes off. The serial port or shared native WLAN CAT session can then be opened by another application. SkyRoof does not terminate a separately launched rig control server. The saved connection profile is retained; to reconnect, re-enable embedded SkyCAT and the desired CAT direction(s) in CAT settings.
+Click the **SkyCAT** lamp or its caption next to RX CAT. SkyRoof switches off RX CAT and TX CAT, stops its embedded worker, and releases the serial port or shared native WLAN CAT session. The lamp remains amber while the worker exits. Separately launched rig-control servers are not stopped.
+
+Click **SkyCAT** again to restore the CAT paths that were enabled before release; this does not arm transmission. For example, a TX-only radio with an SDR receiver stays TX-only. If you released the radio with an older test build that did not save these directions, SkyRoof offers to start just the configured embedded worker and leaves RX/TX CAT off. Without a usable profile, it opens CAT settings instead.
 
 ## Using skycat.exe
 

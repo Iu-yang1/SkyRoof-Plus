@@ -12,7 +12,7 @@ SkyRoof Plus is an open-source Windows platform for amateur satellite communicat
 
 [**Download**](https://github.com/Iu-yang1/SkyRoof-Plus/releases/latest) · [English guide](docs/fork-guide/overview.md) · [中文指南](docs/zh-cn/fork-guide/overview.md) · [Release notes](RELEASE_NOTES.md) · [Online manual](https://iu-yang1.github.io/SkyRoof/)
 
-**Stable baseline: [v2.0.6](https://github.com/Iu-yang1/SkyRoof-Plus/releases/tag/v.2.0.6) — 2026-12-11.** Windows x64 · .NET 10 · GPL-3.0
+**Stable baseline: [v2.0.7](https://github.com/Iu-yang1/SkyRoof-Plus/releases/tag/v.2.0.7) — 2026-12-23.** Windows x64 · .NET 10 · GPL-3.0
 
 ## Operating modes
 

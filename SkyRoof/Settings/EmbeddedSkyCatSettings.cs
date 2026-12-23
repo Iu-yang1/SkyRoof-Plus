@@ -70,9 +70,9 @@ namespace SkyRoof
     [DisplayName("CW Keyer TCP Port")]
     public int CwPort { get; set; } = 4538;
 
-    internal string? Validate()
+    internal string? Validate(bool validateDisabled = false)
     {
-      if(!Enabled)return null;
+      if(!Enabled && !validateDisabled)return null;
       if(string.IsNullOrWhiteSpace(Model))
         return "SkyCAT radio model is required.";
       if(NativeWlan && Model.Trim() != "30850" && !string.Equals(Model.Trim(), "IC-705-wireless", StringComparison.OrdinalIgnoreCase))

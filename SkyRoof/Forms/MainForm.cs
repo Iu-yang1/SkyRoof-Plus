@@ -130,7 +130,10 @@ namespace SkyRoof
       toolsToolStripMenuItem.DropDownItems.Add(remoteSettings);
       EmbeddedSkyCat.ReapplyRequested += (_, _) => PostRuntimeAction(() =>
       {
-        if (!IsDisposed && !Disposing && ctx.Settings.Cat.Embedded.Enabled)
+        if (IsDisposed || Disposing) return;
+        if (restoreAfterSkyCatExit)
+          CompleteQueuedSkyCatRestore();
+        else if (ctx.Settings.Cat.Embedded.Enabled)
           ApplyEmbeddedSkyCatSettings();
       });
       EmbeddedSkyCat.ReadinessChanged += (_,_) =>

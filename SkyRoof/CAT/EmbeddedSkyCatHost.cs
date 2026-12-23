@@ -58,6 +58,23 @@ namespace SkyRoof
       get {lock(gate)return ready && ProcessAlive(child);}
     }
 
+    internal bool QueueReapplyWhileStopping(bool requested)
+    {
+      lock (gate)
+      {
+        if (disposed || child == null || !requestedStops.Contains(child)) return false;
+        reapplyAfterExit = requested;
+        return true;
+      }
+    }
+
+    // Only an explicit operator retry can clear the unexpected-exit interlock.
+    internal void AllowOperatorRetry()
+    {
+      lock (gate)
+        if (!disposed && !ProcessAlive(child)) restartBlocked = false;
+    }
+
     internal void Apply(EmbeddedSkyCatSettings settings, string? nativeCatPipeName = null, bool nativeAutoMod = false)
     {
       if(disposed)return;
