@@ -32,6 +32,8 @@ public sealed class StationRuntimeState
         !(settings.IfAf.Enabled && settings.IfAf.InputSource == IfAfInputSource.AuthenticatedLanIf);
     internal void EnsureNativeLanAf()
     {
+        if (Settings.Cat.RadioReleased && Settings.Cat.Embedded.NativeWlan)
+            throw new InvalidOperationException("Shared SkyCAT radio released; re-enable CAT before using native LAN audio.");
         if (!NativeAfConfigured(Settings))
             throw new InvalidOperationException("Enable Direct LAN receive AF; for network IF select the IF->AF source.");
         (DirectLanMediaOwner ??= new IcomDirectLanMediaOwner(this, () => false)).GetOrStart();

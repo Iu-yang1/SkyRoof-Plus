@@ -79,6 +79,20 @@ namespace SkyRoof
     [TypeConverter(typeof(ExpandableObjectConverter))]
     public EmbeddedSkyCatSettings Embedded { get; set; } = new();
 
+    // Persist the operator's explicit release: a scope-only client must not
+    // silently reconnect on its next poll or after a restart.
+    [Browsable(false)]
+    public bool RadioReleaseRequested { get; set; }
+
+    internal bool RadioReleased => RadioReleaseRequested && !Embedded.Enabled
+      && !RxCat.Enabled && !TxCat.Enabled;
+
+    internal void RequestRadioRelease()
+    {
+      RadioReleaseRequested = true;
+      RxCat.Enabled = TxCat.Enabled = Embedded.Enabled = false;
+    }
+
     [DisplayName("RX CAT")]
     [Description("RX CAT via rigctld or embedded SkyCAT")]
     [TypeConverter(typeof(ExpandableObjectConverter))]

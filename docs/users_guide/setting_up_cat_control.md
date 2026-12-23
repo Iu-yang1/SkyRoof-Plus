@@ -7,6 +7,10 @@ SkyRoof uses an external program, either skyctld.exe from SkyCAT or rigctld.exe 
 SkyCAT is specifically designed for the best satellite tracking experience. It has an open architecture where support of the new radio models is added by creating the command definition files with the corresponding commands. Check the [SkyCAT web site](https://ve3nea.github.io/SkyCAT/index.html)
 for the list of currently supported radios. If your radio model is not yet supported, either create a command definition file for it using the instructions on the SkyCAT web site, or use rigctld.exe instead (see below).
 
+### Releasing the radio for another application
+
+Click **● SkyCAT** next to RX CAT in the status bar. This turns off RX CAT and TX CAT together and stops the embedded worker, even if both CAT clients were already off. Its indicator shows the worker shutting down before it goes off. The serial port or shared native WLAN CAT session can then be opened by another application. SkyRoof does not terminate a separately launched rig control server. The saved connection profile is retained; to reconnect, re-enable embedded SkyCAT and the desired CAT direction(s) in CAT settings.
+
 ## Using skycat.exe
 
 If your radio is supported by SkyCAT, use skycatd.exe, a command line program that comes as part of the SkyCAT package. To start using it, follow the

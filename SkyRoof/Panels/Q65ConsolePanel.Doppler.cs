@@ -49,6 +49,13 @@ internal sealed partial class Q65ConsolePanel
         finally { changingCat = false; }
     }
 
+    internal void HaltRadioTransmission()
+    {
+        session.CancelTransmission();
+        armedUtc = null;
+        q65Cat.Checked = false;
+    }
+
     private void ReleaseDoppler()
     {
         lastRxPlan = null;

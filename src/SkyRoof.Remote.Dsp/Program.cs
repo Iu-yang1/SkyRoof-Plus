@@ -41,6 +41,12 @@ if (args is ["--telemetry-media-test", var corpus])
     TelemetryMediaSelfTest.Run(corpus);
     return;
 }
+if (args is ["--check-mfsk-version"])
+{
+    MfskQ65Abi.VerifyPackagedRuntime();
+    Console.WriteLine("PASS: loaded mfsk 0.18.0 ABI 3.");
+    return;
+}
 if (args is ["--q65-reference", var reportPath])
 {
     Q65ReferenceComparison.Run(reportPath);

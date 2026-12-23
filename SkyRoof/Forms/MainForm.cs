@@ -120,6 +120,7 @@ namespace SkyRoof
       AddOrbitSourceMenuItems();
       AddLogArchiveMenuItem();
       AddEmbeddedSkyCatMenuItem();
+      ConfigureSkyCatIndicator();
       var remoteSettings = new ToolStripMenuItem("SkyRoof Remote Settings…");
       remoteSettings.Click += (_, _) =>
       {
@@ -127,6 +128,11 @@ namespace SkyRoof
         dialog.ShowDialog(this);
       };
       toolsToolStripMenuItem.DropDownItems.Add(remoteSettings);
+      EmbeddedSkyCat.ReapplyRequested += (_, _) => PostRuntimeAction(() =>
+      {
+        if (!IsDisposed && !Disposing && ctx.Settings.Cat.Embedded.Enabled)
+          ApplyEmbeddedSkyCatSettings();
+      });
       EmbeddedSkyCat.ReadinessChanged += (_,_) =>
       {
         if(!IsHandleCreated || IsDisposed || Disposing)return;
@@ -2329,6 +2335,7 @@ namespace SkyRoof
       {
         UpdateIfAfLinkBar();
         UpdateIcomDirectLanMeterBar();
+        UpdateSkyCatIndicator();
       }
       // 8 Hz (125 ms) ticks
       TickCount += 1;

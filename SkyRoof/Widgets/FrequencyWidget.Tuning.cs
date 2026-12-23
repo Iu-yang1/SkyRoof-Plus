@@ -168,6 +168,24 @@ namespace SkyRoof
       return true;
     }
 
+    internal bool TryTuneSelectedSdrDownlink(double rfHz)
+    {
+      var outcome = RadioLink.TuneSelectedSdrDownlink(ctx.Sdr?.Enabled == true,
+        ctx.SatelliteSelector.SelectedTransmitter, rfHz, ctx.CatControl.Q65CatActive ||
+        IsAfcTransmitting || ctx.Runtime.OtherAudioTxActive || afcCalibrationActive);
+      if (outcome == RadioLink.WidebandClick.Tuned)
+      {
+        AfcController.OnUserTune();
+        SuppressCatTuneFeedback();
+        // Reuse the LIVE engines only. The SDR slicer always follows RX;
+        // a duplex rig also has RX CAT, a TX-only rig has no RX engine.
+        // Do not call SetTransmitter/ApplyTune (these can acquire devices).
+        RadioLinkToRadio();
+        RadioLinkToUi();
+      }
+      return outcome != RadioLink.WidebandClick.OutsideSelection;
+    }
+
     internal bool TuneDownlinkToFrequency(
       double targetFrequency,
       bool useRit,

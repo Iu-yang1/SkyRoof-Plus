@@ -1547,6 +1547,12 @@ namespace SkyRoof
     private void StartCapture()
     {
       if (Capture != null) return;
+      if (ctx.Settings.Cat.RadioReleased && (UsingSkyCatScopeSource ||
+          (UsingDirectLanSource && ctx.Settings.Cat.Embedded.NativeWlan)))
+      {
+        StatusLabel.Text = "SkyCAT radio released; re-enable CAT in Settings before starting this shared radio source.";
+        return;
+      }
 
       if (LocalHold)
       {
@@ -1696,14 +1702,7 @@ namespace SkyRoof
       capture.MeterReceived -= Capture_MeterReceived;
       bool preserveAudio = ReleaseSpectrumCaptureMedia(
         capture, terminateDirectLanMedia);
-      if (SkyCatScopeControl != null)
-      {
-        SkyCatScopeControl.ReadbackReceived -= CatControl_IcomScopeReadbackReceived;
-        SkyCatScopeControl.FixedEdgeReceived -= CatControl_IcomFixedEdgeReadbackReceived;
-        SkyCatScopeControl.Dispose();
-        SkyCatScopeControl = null;
-      }
-      LastIndependentSkyCatReady = false;
+      CloseIndependentSkyCatControl();
       lock (meterStateSync) meterState = new IcomMeterSnapshot();
       NextCatMeterPollUtc = DateTime.MinValue;
       CatMeterPollIndex = 0;
@@ -2219,10 +2218,34 @@ namespace SkyRoof
       (IsIc705Scope || ctx.Settings.IcomLanSpectrum.RadioModel == IcomScopeRadioModel.Ic9700) &&
       SkyCatScopeConnectionAvailable;
 
+    private void CloseIndependentSkyCatControl()
+    {
+      if (SkyCatScopeControl != null)
+      {
+        SkyCatScopeControl.ReadbackReceived -= CatControl_IcomScopeReadbackReceived;
+        SkyCatScopeControl.FixedEdgeReceived -= CatControl_IcomFixedEdgeReadbackReceived;
+        SkyCatScopeControl.Dispose();
+        SkyCatScopeControl = null;
+      }
+      LastIndependentSkyCatReady = false;
+    }
+
+    internal void ReleaseSkyCatSession()
+    {
+      if (Capture?.ExternalCatPipeName != null || UsingSkyCatScopeSource)
+      {
+        StopCapture(terminateDirectLanMedia: true);
+        return;
+      }
+      // A passive spectrum source can keep displaying without a control
+      // socket. Detach that socket without stopping the independent receiver.
+      CloseIndependentSkyCatControl();
+    }
+
     private void EnsureIndependentSkyCatControl()
     {
       IcomLanSpectrumSettings settings = ctx.Settings.IcomLanSpectrum;
-      if (Capture == null || SkyCatScopeControl != null ||
+      if (ctx.Settings.Cat.RadioReleased || Capture == null || SkyCatScopeControl != null ||
           (IcomScopeController.ResolveControlPath(
             settings.Source, ScopeControlPath(settings)) != IcomScopeControlPath.SkyCat) ||
           FilterBackend != null)
