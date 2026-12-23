@@ -21,7 +21,10 @@ internal sealed partial class LegacyStationRuntime
     }
     internal void ApplyEmbeddedSkyCatSettings()
     {
-        var cat = ctx.Settings.Cat.Embedded;
+        var settings = ctx.Settings.Cat;
+        if (settings.Embedded.Enabled || settings.RxCat.Enabled || settings.TxCat.Enabled)
+            settings.RadioReleaseRequested = false;
+        var cat = settings.Embedded;
         if (!cat.Enabled || !cat.NativeWlan)
         {
             EmbeddedSkyCat.Apply(cat);

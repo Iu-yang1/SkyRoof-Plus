@@ -47,7 +47,8 @@ To tune the receiver:
 
 - click on one of the satellite labels to start tracking satellite's transmitter;
 - click within a blue transponder segment to select the transmitter and set the transponder offset;
-- click anywhere on the frequency scale to tune to a terrestrial signal;
+- with an active SDR and a selected linear transponder, left-click a signal inside its calibrated, Doppler-corrected downlink passband on the scale **or waterfall** to move both frequencies. The selected transponder takes priority over overlapping spans; its label need not be visible. With RX and TX CAT on a duplex rig, both radio frequencies follow. With just TX CAT, the SDR follows the downlink and the radio follows only the uplink. Clicking does not enable CAT or key PTT;
+- outside a selected or displayed transponder passband, click an unlabelled frequency to tune a terrestrial signal;
 - drag the green rectangle to another frequency with a mouse;
 - spin the mouse wheel on or near the green rectangle. Hold the **Alt** key down to increase the tuning speed.
 

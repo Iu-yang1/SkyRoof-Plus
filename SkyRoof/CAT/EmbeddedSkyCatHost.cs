@@ -26,6 +26,26 @@ namespace SkyRoof
     // Stop intent belongs to a specific process, never a global boolean.
     private readonly HashSet<Process> requestedStops=new();
     internal event EventHandler? ReadinessChanged;
+    internal event EventHandler? ReapplyRequested;
+    private bool reapplyAfterExit;
+    private readonly Func<ProcessStartInfo, Process?> launch;
+
+    internal EmbeddedSkyCatHost() : this(Process.Start) { }
+    internal EmbeddedSkyCatHost(Func<ProcessStartInfo, Process?> launch) => this.launch = launch;
+
+    internal enum WorkerState { Off, Starting, Ready, Stopping }
+    internal WorkerState State
+    {
+      get
+      {
+        lock (gate)
+        {
+          if (child == null || !ProcessAlive(child)) return WorkerState.Off;
+          if (requestedStops.Contains(child)) return WorkerState.Stopping;
+          return ready ? WorkerState.Ready : WorkerState.Starting;
+        }
+      }
+    }
 
     private static bool ProcessAlive(Process? process)
     {
@@ -38,12 +58,29 @@ namespace SkyRoof
       get {lock(gate)return ready && ProcessAlive(child);}
     }
 
+    internal bool QueueReapplyWhileStopping(bool requested)
+    {
+      lock (gate)
+      {
+        if (disposed || child == null || !requestedStops.Contains(child)) return false;
+        reapplyAfterExit = requested;
+        return true;
+      }
+    }
+
+    // Only an explicit operator retry can clear the unexpected-exit interlock.
+    internal void AllowOperatorRetry()
+    {
+      lock (gate)
+        if (!disposed && !ProcessAlive(child)) restartBlocked = false;
+    }
+
     internal void Apply(EmbeddedSkyCatSettings settings, string? nativeCatPipeName = null, bool nativeAutoMod = false)
     {
       if(disposed)return;
       if(!settings.Enabled || settings.Validate()!=null || (settings.NativeWlan && nativeCatPipeName == null))
       {
-        if(!settings.Enabled)lock(gate)restartBlocked=false;
+        lock(gate) { reapplyAfterExit=false; if(!settings.Enabled)restartBlocked=false; }
         if(settings.Enabled)
           Log.Warning("Embedded SkyCAT worker not launched: {Reason}",settings.Validate());
         Stop();
@@ -62,6 +99,7 @@ namespace SkyRoof
         // worker remains alive. It must terminate before a new launch.
         if(ProcessAlive(child))
         {
+          reapplyAfterExit=true;
           Log.Warning("Old SkyCAT child still exiting; refusing a second CI-V serial owner.");
           return;
         }
@@ -94,7 +132,7 @@ namespace SkyRoof
           start.ArgumentList.Add(nativeCatPipeName);
           start.ArgumentList.Add(nativeAutoMod ? "auto-mod" : "manual-mod");
         }
-        process=Process.Start(start) ?? throw new IOException("SkyCAT worker process failed to launch");
+        process=launch(start) ?? throw new IOException("SkyCAT worker process failed to launch");
         lock(gate)
         {
           child=process;pipe=created;activeKey=key;ready=false;
@@ -149,19 +187,6 @@ namespace SkyRoof
       }
       finally
       {
-        bool wasExpected,isCurrent;
-        lock(gate)
-        {
-          wasExpected=requestedStops.Remove(process);
-          isCurrent=ReferenceEquals(process,child);
-          if(isCurrent)
-          {
-            if(!wasExpected)restartBlocked=true;
-            ready=false;
-            activeKey=null;
-            if(process.HasExited){child=null;pipe=null;}
-          }
-        }
         if(!process.HasExited)
         {
           try { process.Kill(entireProcessTree:true); }
@@ -175,8 +200,26 @@ namespace SkyRoof
               stopEx.GetType().Name);
           }
         }
+        // Do not lose the process handle (or claim the port is released)
+        // merely because a kill was requested. A failed kill retains ownership.
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        bool wasExpected,isCurrent,reapply;
+        lock(gate)
+        {
+          wasExpected=requestedStops.Remove(process);
+          isCurrent=ReferenceEquals(process,child);
+          reapply=isCurrent && wasExpected && reapplyAfterExit && !disposed;
+          if(isCurrent)
+          {
+            if(!wasExpected)restartBlocked=true;
+            ready=false;
+            activeKey=null;
+            child=null;pipe=null;reapplyAfterExit=false;
+          }
+        }
         connection.Dispose();
         process.Dispose();
+        if(reapply) ReapplyRequested?.Invoke(this,EventArgs.Empty);
         if(!wasExpected && isCurrent)
         {
           Log.Warning("SkyCAT child exited. CAT controls remain disabled. Turn Embedded SkyCAT off then on to recover after verifying radio PTT.");
@@ -211,7 +254,7 @@ namespace SkyRoof
       lock(gate)
       {
         process=child;connection=pipe;ready=false;activeKey=null;
-        if(process!=null)requestedStops.Add(process);
+        if(process!=null && !requestedStops.Add(process))return;
       }
       if(process==null)return;
       // No synchronous WriteByte/Flush on WinForms. A non-reading child

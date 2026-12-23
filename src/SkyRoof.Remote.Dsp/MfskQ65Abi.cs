@@ -44,7 +44,7 @@ internal static unsafe class MfskQ65Abi
         public float NbFtolHz, Early, Late, ScoreThreshold;
         public uint MaxCyclesPerBit, ChaseTrials, Pileup, MaxDrift;
         public float FadingB90Ts;
-        public uint FadingModel;
+        public uint FadingModel, Q65Options;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -63,6 +63,23 @@ internal static unsafe class MfskQ65Abi
         public byte Method, IapType;
     }
 
+    // Measured against the pinned mfsk.h, including the native array stride
+    // and the opt-in Q65 extension added after the old fading-model field.
+    internal static void VerifyPackagedRuntime()
+    {
+        uint version = mfsk_version(), abi = mfsk_abi_version();
+        if (version != (18u << 8) || abi != 3)
+            throw new InvalidDataException($"Expected mfsk 0.18.0 ABI 3, got version 0x{version:x}, ABI {abi}.");
+        if (sizeof(ModeInfo) != 112 || sizeof(Params) != 92 || sizeof(Extras) != 164 || sizeof(Row) != 128)
+            throw new InvalidDataException("Unexpected managed mfsk ABI structure sizes.");
+        var extras = new Extras { Size = (uint)sizeof(Extras), Q65Options = uint.MaxValue };
+        Q65Codec.Check(mfsk_extras_init(ref extras));
+        if (extras.Q65Options != 0)
+            throw new InvalidDataException("Q65 default options differ from the pinned header.");
+    }
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern uint mfsk_version();
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern uint mfsk_abi_version();
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]

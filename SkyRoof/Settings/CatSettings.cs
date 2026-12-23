@@ -17,6 +17,9 @@ namespace SkyRoof
     public int ReconnectDelay { get; set; }
   }
 
+  [Flags]
+  public enum CatRadioRoles { None = 0, Rx = 1, Tx = 2, Embedded = 4 }
+
   public class CatSettings : IControlEngineSettings
   {
     [Description("Delay between the command cycles")]
@@ -78,6 +81,56 @@ namespace SkyRoof
     [Description("Run the pinned SkyCAT 1.8 engine inside SkyRoof, using one shared serial CI-V owner.")]
     [TypeConverter(typeof(ExpandableObjectConverter))]
     public EmbeddedSkyCatSettings Embedded { get; set; } = new();
+
+    // Persist the operator's explicit release: a scope-only client must not
+    // silently reconnect on its next poll or after a restart.
+    [Browsable(false)]
+    public bool RadioReleaseRequested { get; set; }
+
+    internal bool RadioReleased => RadioReleaseRequested && !Embedded.Enabled
+      && !RxCat.Enabled && !TxCat.Enabled;
+
+    // Null is deliberately distinct from a known profile, particularly for
+    // installations upgraded after releasing with the old one-way button.
+    [Browsable(false)]
+    public CatRadioRoles? ReleasedRadioRoles { get; set; }
+
+    internal CatRadioRoles ActiveRoles =>
+      (RxCat.Enabled ? CatRadioRoles.Rx : 0) | (TxCat.Enabled ? CatRadioRoles.Tx : 0) |
+      (Embedded.Enabled ? CatRadioRoles.Embedded : 0);
+
+    internal bool CanRestoreRadioRoles => RadioReleased && ReleasedRadioRoles is { } roles
+      && roles != CatRadioRoles.None && (roles & ~(CatRadioRoles.Rx | CatRadioRoles.Tx | CatRadioRoles.Embedded)) == 0;
+
+    internal bool CanOfferLegacyWorkerRestore => RadioReleased && ReleasedRadioRoles == null &&
+      Embedded.Validate(validateDisabled: true) == null;
+
+    internal bool TryRestoreLegacyWorkerOnly()
+    {
+      if (!CanOfferLegacyWorkerRestore) return false;
+      // The operator explicitly accepted worker-only restore; RX/TX history is unknown.
+      ReleasedRadioRoles = CatRadioRoles.Embedded;
+      return TryRestoreRadioRoles();
+    }
+
+    internal bool TryRestoreRadioRoles()
+    {
+      if (!CanRestoreRadioRoles) return false;
+      var roles = ReleasedRadioRoles.GetValueOrDefault();
+      RxCat.Enabled = roles.HasFlag(CatRadioRoles.Rx);
+      TxCat.Enabled = roles.HasFlag(CatRadioRoles.Tx);
+      Embedded.Enabled = roles.HasFlag(CatRadioRoles.Embedded);
+      RadioReleaseRequested = false;
+      return true;
+    }
+
+    internal void RequestRadioRelease()
+    {
+      if (ActiveRoles != CatRadioRoles.None) ReleasedRadioRoles = ActiveRoles;
+      else if (!RadioReleased) ReleasedRadioRoles = null;
+      RadioReleaseRequested = true;
+      RxCat.Enabled = TxCat.Enabled = Embedded.Enabled = false;
+    }
 
     [DisplayName("RX CAT")]
     [Description("RX CAT via rigctld or embedded SkyCAT")]

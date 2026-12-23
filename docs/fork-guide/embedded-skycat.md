@@ -53,3 +53,9 @@ the main process, although hardware transport I/O is isolated. This is
 not yet full scheduler process isolation. Child process death cannot
 physically guarantee motor STOP or PTT OFF without independent firmware/
 hardware fail-safe mechanisms.
+
+### Disconnect and reconnect from the status bar
+
+Click either the **SkyCAT** lamp or its label to release the embedded worker, RX CAT and TX CAT. Amber means the worker is still starting or stopping. While it is stopping, click once to queue a reconnect after release, or again to cancel it. Click the grey lamp again to restore exactly the roles that were enabled before release, even after restarting SkyRoof. A worker-only setup stays worker-only; reconnect does not resume queued FT4/Q65 transmissions. Green means the worker handshake succeeded, not that RF or hardware PTT was verified.
+
+If an older version released the station without saving the roles, SkyRoof can offer to start **only** the worker with the saved profile. Neither RX CAT nor TX CAT is guessed. With no profile, the button opens settings. Red means the worker failed: verify hardware PTT is off, free the port, and click to retry (Shift-click to release instead).

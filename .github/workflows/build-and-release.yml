@@ -269,6 +269,9 @@ jobs:
         shell: pwsh
         run: ./scripts/stage-skytlm-fork.ps1
 
+      - name: Build and stage pinned MFSK FT4/Q65 runtime
+        uses: ./.github/actions/stage-mfsk
+
       - name: Build pinned HamNoise display backend
         shell: pwsh
         run: ./scripts/build-hamnoise.ps1

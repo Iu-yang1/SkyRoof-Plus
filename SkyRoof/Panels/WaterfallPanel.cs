@@ -271,7 +271,7 @@ namespace SkyRoof
 
     private void WaterfallControl_MouseUp(object? sender, MouseEventArgs e)
     {
-      if (!Dragging)
+      if (e.Button == MouseButtons.Left && !Dragging)
         HandleFrequencyClick(e.X, int.MaxValue);
 
       Dragging = false;
@@ -424,7 +424,12 @@ namespace SkyRoof
         return;
       }
 
-      // tarnasponder bar clicked
+      // Prefer the active link over display labels, which may overlap or be
+      // absent. A click on a label and Ctrl-click retain their explicit actions.
+      if (ctx.FrequencyControl.TryTuneSelectedSdrDownlink(ScaleControl.PixelToFreq(x)))
+        return;
+
+      // Other transponder bar clicked
       label = ScaleControl.GetTransponderUnderCursor(x);
 
       // tune to offset in transponder passband

@@ -287,7 +287,9 @@ namespace SkyRoof
       UpdateTxButtons();
     }
 
-    private void HaltTxBtn_MouseDown(object sender, MouseEventArgs e)
+    private void HaltTxBtn_MouseDown(object sender, MouseEventArgs e) => HaltRadioTransmission();
+
+    internal void HaltRadioTransmission()
     {
       Sender.Stop();
       UpdateTxButtons();
@@ -571,7 +573,7 @@ namespace SkyRoof
 
       BeginInvoke(() =>
       {
-        if (nativeClosing || Sender != owner || owner.NativeRunId != run || (native && owner.Mode == SenderMode.Off)) return;
+        if (nativeClosing || Sender != owner || owner.NativeRunId != run || owner.Mode == SenderMode.Off) return;
         Ft4TimeBar1.Transmitting = digital;
         if (!native)
         {

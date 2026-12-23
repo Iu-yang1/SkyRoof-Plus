@@ -1,3 +1,11 @@
+# SkyRoof Fork v.2.0.7 / MFSK 0.18, wideband transponder tuning and SkyCAT ownership
+
+- Ship pinned FT4/Q65 runtime, ABI checks, deterministic TX/RX numeric regressions and independent jt9 recording comparisons.
+- Use the selected linear transponder when clicking the SDR waterfall or scale; keep the existing CAT topology and PTT state.
+- Match the RX/TX CAT status bar presentation and toggle real SkyCAT release/reconnect without restoring pending transmissions.
+
+---
+
 # SkyRoof Fork v.2.0.6 / IC-705 WLAN and full desktop version display
 
 - Native IC-705 single-receiver WLAN CAT, AF gain and modulation readback, shared SkyCAT transport, model-specific scope edges.

@@ -104,6 +104,36 @@ namespace SkyRoof
       ComputeFrequencies();
     }
 
+    // The SDR spectrum axis is RF (including an SDR transverter's LO), not the
+    // rig's IF or an uncorrected SatNOGS frequency. A selected transponder
+    // wins over overlapping cached labels, even when no pass label is drawn.
+    internal enum WidebandClick { OutsideSelection, Consumed, Tuned }
+
+    internal WidebandClick TuneSelectedSdrDownlink(bool sdrActive, SatnogsDbTransmitter? selected,
+      double rfHz, bool tuningBlocked)
+    {
+      if (!sdrActive || IsTerrestrial || !IsTransponder || !HasUplink ||
+          TxCust is null || SatCust is null || selected?.downlink_low is not long downlinkLow ||
+          selected.downlink_high is not long downlinkHigh ||
+          !ReferenceEquals(selected, Tx) || !double.IsFinite(rfHz))
+        return WidebandClick.OutsideSelection;
+
+      double factor = DownlinkDopplerCorrectionEnabled ? DopplerFactor : 0;
+      double manual = DownlinkManualCorrectionEnabled ? DownlinkManualCorrection : 0;
+      if (!double.IsFinite(factor) || factor >= 1) return WidebandClick.Consumed;
+      double low = SkyRoof.Orbit.Contracts.RadioLinkMath.CorrectDownlink(BaseDownlinkFrequency, factor, 0, manual);
+      double width = (double)downlinkHigh - downlinkLow;
+      double high = SkyRoof.Orbit.Contracts.RadioLinkMath.CorrectDownlink(BaseDownlinkFrequency + width, factor, 0, manual);
+      if (rfHz < Math.Min(low, high) || rfHz > Math.Max(low, high))
+        return WidebandClick.OutsideSelection;
+
+      // A busy link or a same-frequency click must not fall through to the
+      // terrestrial action (which would destroy the satellite CAT topology).
+      if (tuningBlocked) return WidebandClick.Consumed;
+      return SetCorrectedDownlinkFrequency(rfHz, useRit: false)
+        ? WidebandClick.Tuned : WidebandClick.Consumed;
+    }
+
     /// <summary>
     /// Move the logical receive point to an absolute corrected RF frequency.
     /// This solves the same frequency model used by ComputeFrequencies instead

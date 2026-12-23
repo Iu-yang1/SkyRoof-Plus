@@ -32,6 +32,13 @@ if (-not (Test-Path -LiteralPath $builtTlm) -or
   throw 'SkyRoof application output is not using pinned UNNE-capable SkyTlm'
 }
 
+# Some standalone orbit-only gates intentionally build without a codec. For
+# release/compile pipelines, require the exact DLL and licence staged by CI.
+if (Test-Path 'Vendor/Mfsk/x64/mfsk.dll') {
+  $mandatory += 'mfsk.dll'
+  $expectedMfsk = (Get-FileHash 'Vendor/Mfsk/x64/mfsk.dll').Hash
+}
+
 # Verify the actual Chinese satellite resource, not merely the neutral fallback.
 # The DLL must exist in the build output AND survive the Inno Setup payload.
 $zhResourceRelative = 'zh-CN\SkyRoof.resources.dll'
@@ -60,6 +67,17 @@ if ($p.ExitCode -ne 0) {
 
 if (-not (Test-Path -LiteralPath (Join-Path $target 'licenses\SkyCAT-MIT.txt'))) {
   throw 'Installer omitted required SkyCAT MIT attribution.'
+}
+
+if ($expectedMfsk) {
+  foreach ($dir in @($build, $target)) {
+    if ((Get-FileHash (Join-Path $dir 'mfsk.dll')).Hash -ne $expectedMfsk) {
+      throw "Desktop MFSK codec differs from pinned CI output: $dir"
+    }
+  }
+  foreach ($notice in 'LICENSE.txt', 'SOURCE.txt', 'Cargo.lock') {
+    if (!(Test-Path (Join-Path $target "licenses/mfsk/$notice"))) { throw "Missing MFSK notice: $notice" }
+  }
 }
 
 # SkyCAT reads rig command definitions at runtime, not as resources.

@@ -1,0 +1,31 @@
+name: Stage MFSK digital codec
+description: Build the pinned FT4/Q65 C ABI for SkyRoof Windows packages
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: Iu-yang1/mfsk-core-tx5dr
+        ref: 2ce7bcb2fab974f07799c0feff58e69e79b5078c
+        path: native-mfsk
+        persist-credentials: false
+    - uses: dtolnay/rust-toolchain@1.100.0
+    - name: Build static-CRT DLL and stage provenance
+      shell: pwsh
+      env:
+        RUSTFLAGS: '-C target-feature=+crt-static'
+      run: |
+        Push-Location native-mfsk
+        try {
+          $revision = (git rev-parse HEAD).Trim()
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked -p mfsk-ffi --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } finally { Pop-Location }
+        New-Item -ItemType Directory -Force Vendor/Mfsk/x64, licenses/mfsk | Out-Null
+        Copy-Item native-mfsk/target/release/mfsk.dll Vendor/Mfsk/x64/
+        Copy-Item native-mfsk/LICENSE licenses/mfsk/LICENSE.txt
+        Copy-Item native-mfsk/Cargo.lock licenses/mfsk/Cargo.lock
+        "https://github.com/Iu-yang1/mfsk-core-tx5dr/archive/$revision.zip" | Set-Content licenses/mfsk/SOURCE.txt
+        Get-FileHash Vendor/Mfsk/x64/mfsk.dll -Algorithm SHA256

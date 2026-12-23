@@ -1,3 +1,21 @@
+# SkyRoof-Plus v.2.0.7
+
+## 2026-12-23 · FT4/Q65、SDR 转发器联动与 SkyCAT 电台释放
+
+- **FT4 / Q65：** 桌面安装包和远程 DSP 统一使用 MFSK 0.18.0（`2ce7bcb`）。Q65 接收器跟随 WSJT-X beta13，报告的 SNR、DT 可与旧版本不同；回归验证包括实录和发射波形，不以旧数值相同作为精度依据。
+- **宽带频谱：** 连接 SDR 后，在所选线性转发器的校准下行通带内左击，瀑布图和刻度都能联动上下行；无需点中卫星标签。双工电台及仅 TX CAT＋SDR 接收均沿用当前设备分工，点选不启用 PTT。
+- **SkyCAT：** 底栏状态灯与 RX CAT / TX CAT 使用相同样式。点击释放内置 SkyCAT 及其占用的电台；再次点击可恢复此前启用的连接，不擅自开启另一方向的 CAT，也不重发待发任务。
+- 安装包未签名。实际电台、串口/无线网络连接与射频收发请在自己的台站验收。
+
+## English
+
+- Both desktop and remote DSP packages use MFSK 0.18.0 for FT4 and Q65. The Q65 receiver follows WSJT-X beta13; SNR and timing estimates may differ from the previous release. Regression checks cover recordings and transmit PCM.
+- With an active SDR, left-click the selected linear transponder’s calibrated passband on the wideband scale or waterfall to tune both frequencies. Existing duplex and TX-only radio roles are retained; tuning does not key PTT.
+- The SkyCAT indicator matches the RX/TX CAT lamps. Click to release the embedded radio and click again to reconnect previously enabled paths. Reconnection does not arm TX or replay queued messages.
+- Unsigned Windows installers; actual serial/WLAN handover and RF operation require station-side verification.
+
+---
+
 # SkyRoof-Plus v.2.0.6
 
 ## 2026-12-11 — IC-705 原生 WLAN 与完整客户端版本号
