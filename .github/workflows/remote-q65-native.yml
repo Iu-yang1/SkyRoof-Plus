@@ -45,10 +45,20 @@ jobs:
         run: |
           # decoder_depth is compiled only with the 'full' feature. Both
           # tests read pinned, real WSJT-X WAVs, not our synthetic PCM.
-          cargo test --release --locked -p mfsk-core --features full,internal-testing --test decoder_depth q65_q3_snr_and_dt_are_jt9s -- --exact
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --release --locked -p mfsk-core --features full,internal-testing --test q65_wsjtx_samples q65_snr_matches_jt9_ground_truth -- --exact
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $q3 = cargo test --release --locked -p mfsk-core --features full,internal-testing --test decoder_depth q65_q3_snr_and_dt_are_jt9s -- --exact 2>&1
+          $status = $LASTEXITCODE
+          $q3 | Write-Output
+          if ($status -ne 0) { exit $status }
+          if (-not ($q3 -match 'test result: ok[.] 1 passed;')) { throw '30A jt9 oracle did not execute' }
+          $snr = cargo test --release --locked -p mfsk-core --features full,internal-testing --test q65_wsjtx_samples q65_snr_matches_jt9_ground_truth -- --exact --nocapture 2>&1
+          $status = $LASTEXITCODE
+          $snr | Write-Output
+          if ($status -ne 0) { exit $status }
+          foreach ($recording in '60D VK7MO/K6QPV','120D VK3WE/VK7MO','120E KB7IJ/N0AN','300A VK7MO/VK7PD') {
+            if (-not ($snr -match [regex]::Escape("Q65-${recording}: ours="))) {
+              throw "Missing real recording jt9 comparison: $recording"
+            }
+          }
       - name: Build DSP and run Q65
         shell: pwsh
         run: |
